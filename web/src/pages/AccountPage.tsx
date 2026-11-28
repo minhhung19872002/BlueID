@@ -3,6 +3,7 @@ import { App, Button, Card, Descriptions, Form, Select, Space, Table, Tag, Typog
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type Me, type SessionInfo, type User } from "../api/client";
 import { formatDateTime, timeZones, type DisplayPrefs } from "../format";
+import { MyOrgCard } from "./MyOrgCard";
 
 interface SettingsForm {
   locale: string | null;
@@ -43,6 +44,7 @@ export function AccountPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
           <Descriptions.Item label={t("user.last_sign_in")}>{formatDateTime(u.lastSignInAt, prefs)}</Descriptions.Item>
         </Descriptions>
       </Card>
+      <MyOrgCard me={me} />
       <Card title={t("account.settings")}>
         <Form<SettingsForm>
           layout="vertical"
@@ -84,7 +86,7 @@ export function AccountPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
           loading={sessions.isPending}
           dataSource={sessions.data ?? []}
           pagination={false}
-          scroll={{ x: true }}
+          style={{ overflowX: "auto" }}
           columns={[
             { title: t("session.device"), dataIndex: "userAgent", render: (v: string | null, s) => <>{v ?? "—"} {s.current && <Tag color="blue">{t("session.this_device")}</Tag>}</> },
             { title: t("session.ip"), dataIndex: "ip", render: (v: string | null) => v ?? "—" },

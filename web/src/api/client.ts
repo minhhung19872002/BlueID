@@ -117,3 +117,140 @@ export interface Tenant {
   domains: string[];
   users: number;
 }
+
+// ---------------- Directory (Phase 4, docs/05 8.3) ----------------
+
+export interface Address {
+  address: string;
+  type: "PRIMARY" | "ALIAS";
+}
+
+/** The directory User object (admin portal and /directory/v1). */
+export interface DirectoryUser extends User {
+  addresses: Address[];
+  mobilePhone: string | null;
+  businessPhone: string | null;
+  employeeId: string | null;
+  managerId: string | null;
+  orgUnitId: string | null;
+  usageLocation: string | null;
+  licenses: string[];
+  photo: { etag: string } | null;
+  deletedAt: string | null;
+  restoreUntil: string | null;
+}
+
+export type GroupType = "SECURITY" | "DISTRIBUTION" | "MAIL_SECURITY";
+
+export interface Group {
+  id: string;
+  displayName: string;
+  description: string | null;
+  mail: string | null;
+  type: GroupType;
+  membership: "ASSIGNED" | "DYNAMIC";
+  dynamicRule: string | null;
+  visibility: "PUBLIC" | "PRIVATE";
+  source: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Member {
+  type: "user" | "group";
+  id: string;
+  displayName: string;
+  mail: string | null;
+}
+
+export interface Domain {
+  id: string;
+  name: string;
+  unicodeName: string;
+  verified: boolean;
+  verifiedAt: string | null;
+  isDefault: boolean;
+  federated: boolean;
+  verificationRecord: string;
+}
+
+export interface OrgUnit {
+  id: string;
+  parentId: string | null;
+  name: string;
+}
+
+export interface License {
+  sku: string;
+  resource: string | null;
+  assignedVia: string[];
+}
+
+export interface Subscription {
+  sku: string;
+  resource: string | null;
+  seats: number;
+  used: number;
+  validTo: string | null;
+  status: string;
+}
+
+export interface Resource {
+  id: string;
+  identifier: string;
+  name: string;
+  appRoles: { value: string; displayName: string }[];
+  licenseSkus: string[];
+}
+
+export interface AppRoleAssignment {
+  id: string;
+  resourceId: string;
+  role: string;
+  userId: string | null;
+  groupId: string | null;
+  applicationId: string | null;
+  principalName: string | null;
+}
+
+export interface AdminRoleAssignment {
+  id: string;
+  role: string;
+  userId: string | null;
+  userPrincipalName: string | null;
+  scope: "TENANT" | "ORG_UNIT";
+  orgUnitId: string | null;
+}
+
+export interface RowError {
+  row: number;
+  userPrincipalName: string | null;
+  field: string | null;
+  code: string;
+  message: string;
+}
+
+export interface ImportResult {
+  created: number;
+  updated: number;
+  errors: RowError[];
+}
+
+export interface BulkResult {
+  id: string;
+  ok: boolean;
+  code: string | null;
+  message: string | null;
+}
+
+/** Downloads a file from the API with the session cookie (export). */
+export async function download(path: string, fileName: string): Promise<void> {
+  const res = await fetch(path, { credentials: "same-origin" });
+  if (!res.ok) throw new ApiFailure(res.status, [], res.statusText);
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  a.click();
+  URL.revokeObjectURL(url);
+}

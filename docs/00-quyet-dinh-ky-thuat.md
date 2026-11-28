@@ -352,3 +352,44 @@ GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
   `https://id.blue.test:54443`): đăng ký passkey trong portal, đăng nhập không tên/không mật khẩu (`amr` = hwk, user, mfa),
   bộ đếm tăng, passkey làm bước hai, thư thông báo tới Mailpit qua SMTP — **PASS 9/9**.
 - Bộ kiểm thử tuân thủ OpenID chạy lại sau khi đổi luồng đăng nhập: docs/07.
+
+## D18. Danh bạ (Phase 4)
+
+- **Tên miền.** Chỉ tên miền **đã xác minh** là duy nhất toàn hệ thống (`ux_domains_domain` lọc `verified_at IS NOT NULL`);
+  khai báo chưa xác minh chỉ duy nhất trong tenant — không ai "giữ chỗ" được tên miền của người khác. Xác minh bằng bản ghi
+  TXT `blueid-verify=<32 hex>` ở đỉnh tên miền, tra DNS thật mỗi lần (DnsClient, không đệm; `BID_DNS_SERVERS` tuỳ chọn).
+  Phép thử chạy CoreDNS thật. Tên miền mà nhãn trộn hệ chữ (Latin + Kirin…) cần `confirmMixedScript` (đặc tả 0.2).
+- **Tên đồng hình** (đặc tả 0.2): "khung" kiểu UTS #39 nhưng **hẹp có chủ ý** — NFKC, chữ thường, chỉ gập chữ khác hệ trông
+  như Latin (Kirin а→a, Hy Lạp ο→o…). Không bỏ dấu ("Lê" ≠ "Le" trong tiếng Việt), không gập l/I, rn/m: người thật không bao
+  giờ đụng nhau. Tên đăng nhập so toàn hệ thống, tên hiển thị trong tenant; trùng nguyên văn không phải giả mạo.
+- **Xoá mềm**: người dùng ẩn khỏi mọi nơi, phiên kết thúc, **địa chỉ vẫn giữ** tới khi xoá hẳn (không ai chiếm địa chỉ của
+  người có thể được khôi phục); khôi phục về `ACTIVE`; sau 30 ngày `DeletedUserPurger` (Web, mỗi giờ) xoá hẳn mọi dữ liệu
+  mang tên người đó, nhật ký kiểm toán chỉ còn mã. **Giữ pháp lý** (sản phẩm báo đang giữ) cần API nội bộ — làm cùng
+  `/internal/v1` ở Phase 5.
+- **Nhóm lồng** tối đa 5 cấp, chống vòng; mọi thay đổi thành viên, giấy phép, nhóm động của một tenant nối tiếp nhau qua
+  `pg_advisory_xact_lock` (hai quản trị viên lồng A↔B cùng lúc: đúng một bên thắng — phép thử song song).
+- **Nhóm động** dùng ngôn ngữ lọc của API (một cây biểu thức chạy được cả trong SQL lẫn bộ nhớ): tính lại cho một người khi
+  thuộc tính/trạng thái/quản lý/đơn vị của họ đổi, cho cả tenant khi luật đổi. Không sửa tay thành viên nhóm động.
+- **Giấy phép** = gán trực tiếp + gán cho nhóm mà người đó là **thành viên trực tiếp** (như Entra; nhóm lồng không truyền
+  giấy phép). Ghế = số người còn sống giữ SKU; mọi thao tác có thể làm tăng ghế (gán, thêm thành viên, nhóm động, khôi phục)
+  kiểm trong khoá tenant và bị từ chối khi vượt (`license_seats_exhausted`) — không ai mất sản phẩm âm thầm, không vượt ghế.
+  Giảm số ghế dưới số đang dùng bị từ chối. `user.license_changed` đi tới đúng tài nguyên sở hữu SKU.
+- **Vai trò**: vai trò ứng dụng gán cho người, nhóm (bắc cầu) hoặc ứng dụng; claim `roles`/`lic`/`groups` chỉ của tài nguyên
+  `aud`, đọc lại mỗi lần làm mới thẻ. "Vai trò quản trị do sản phẩm đăng ký" (MAIL_ADMIN…) thực hiện bằng vai trò ứng dụng của
+  tài nguyên (`Mail.Admin`), BlueID không diễn giải quyền của sản phẩm. Vai trò quản trị BlueID gán theo tenant hoặc đơn vị tổ
+  chức: theo đơn vị chỉ dùng cho quản trị **người dùng** của cây đơn vị đó (ngoài tầm → 404 như không tồn tại); nhóm, tên
+  miền, giấy phép, vai trò cần phạm vi tenant. Tenant không bao giờ mất quản trị viên toàn cục cuối cùng.
+- **API danh bạ** kiểm thẻ như một sản phẩm (docs/05 5.2) với khoá từ vòng khoá trong CSDL; thẻ uỷ quyền còn phải có phiên
+  sống (thu hồi có tác dụng ngay, bài học 2). Delta không lưu trạng thái: token ký (Data Protection) mang `change_seq` và thời
+  điểm, cận trên cố định khi bắt đầu một vòng.
+- **Ảnh**: máy chủ không có thư viện ảnh (không giải mã ảnh người dùng gửi lên). Portal cắt vuông và thu nhỏ bằng canvas thành
+  48/96/240; máy chủ chỉ đọc header PNG/JPEG để kiểm loại và kích thước thật, ≤ 256 KB mỗi ảnh.
+- **CSV**: RFC 4180, `,` hoặc `;`, UTF-8 có BOM khi xuất, chống chèn công thức (ô bắt đầu `= + - @` thêm `'`); mỗi dòng một
+  giao dịch, kết quả là danh sách dòng lỗi để sửa tại chỗ. Thao tác hàng loạt tối đa 500 người, kết quả theo từng người.
+
+## Bằng chứng Phase 4 (2026-11-28)
+
+- `dotnet test BlueID.slnx`: 113 unit + 84 tích hợp xanh (PostgreSQL 16 và CoreDNS thật qua Testcontainers); `npx vitest run` 4 xanh.
+- Portal (Playwright qua Caddy, 1366×768 và 375×812): trang Người dùng, ngăn chi tiết, Nhóm, Tổ chức, Tài khoản — không cuộn
+  ngang, **không còn vi phạm CSP** (BUG-020).
+- Bộ kiểm thử tuân thủ OpenID chạy lại: docs/07.

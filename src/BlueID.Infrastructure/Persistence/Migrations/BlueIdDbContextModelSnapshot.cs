@@ -2315,6 +2315,12 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(256)")
                         .HasColumnName("display_name");
 
+                    b.Property<string>("DisplayNameSkeleton")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("display_name_skeleton");
+
                     b.Property<string>("EmployeeId")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
@@ -2419,6 +2425,12 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("updated_by");
 
+                    b.Property<string>("UpnSkeleton")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)")
+                        .HasColumnName("upn_skeleton");
+
                     b.Property<string>("UsageLocation")
                         .HasMaxLength(2)
                         .HasColumnType("character varying(2)")
@@ -2442,10 +2454,16 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_users_tenant_id");
 
+                    b.HasIndex("UpnSkeleton")
+                        .HasDatabaseName("ix_users_upn_skeleton");
+
                     b.HasIndex("UserPrincipalName")
                         .IsUnique()
                         .HasDatabaseName("ux_users_upn")
                         .HasFilter("deleted_at IS NULL");
+
+                    b.HasIndex("TenantId", "DisplayNameSkeleton")
+                        .HasDatabaseName("ix_users_tenant_id_display_name_skeleton");
 
                     b.HasIndex("TenantId", "ExternalId")
                         .IsUnique()

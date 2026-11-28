@@ -60,6 +60,9 @@ public sealed class User : Entity
     /// <summary>Sign-in name in e-mail form, NFC, domain part as A-label lower case. Unique system-wide.</summary>
     public string UserPrincipalName { get; set; } = "";
     public string DisplayName { get; set; } = "";
+    /// <summary>Look-alike skeletons (Confusables): a new name that only differs by look-alike letters is refused.</summary>
+    public string UpnSkeleton { get; set; } = "";
+    public string DisplayNameSkeleton { get; set; } = "";
     public string? GivenName { get; set; }
     public string? FamilyName { get; set; }
     public string? Mail { get; set; }

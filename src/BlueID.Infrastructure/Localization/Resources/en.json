@@ -220,5 +220,15 @@
   "error.role_not_assigned": "This role is not assigned.",
   "error.tenant_not_found": "Organisation not found.",
   "error.usage_location_invalid": "Use a two-letter country code, for example VN.",
-  "error.user_restore_window_passed": "The 30 days to restore this person have passed."
+  "error.user_restore_window_passed": "The 30 days to restore this person have passed.",
+  "error.bulk_action_invalid": "Unknown bulk action.",
+  "error.bulk_size_invalid": "Choose between 1 and {max} people.",
+  "error.csv_invalid": "The CSV file cannot be read.",
+  "error.csv_password_required": "A new person needs a password.",
+  "error.csv_unknown_column": "Unknown column: {column}.",
+  "error.csv_upn_column_required": "The file needs a userPrincipalName column.",
+  "error.csv_too_many_rows": "At most {max} rows per file.",
+  "error.confusable_name": "This name looks like an existing one but uses look-alike letters. Choose another.",
+  "error.mixed_script_domain": "This domain mixes alphabets (for example Latin and Cyrillic), a common trick in fake addresses. Confirm to add it anyway.",
+  "error.group_mail_taken": "This mail address is already in use."
 }

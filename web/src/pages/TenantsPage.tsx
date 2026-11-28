@@ -15,7 +15,7 @@ export function TenantsPage() {
         loading={list.isPending}
         dataSource={list.data ?? []}
         pagination={false}
-        scroll={{ x: true }}
+        style={{ overflowX: "auto" }}
         columns={[
           { title: t("tenants.name"), dataIndex: "name" },
           { title: t("tenants.slug"), dataIndex: "slug" },

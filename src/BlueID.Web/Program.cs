@@ -43,6 +43,8 @@ builder.Services.AddSingleton(BlueID.Infrastructure.Mail.SmtpSettings.Load(build
 builder.Services.AddSingleton<BlueID.Infrastructure.Mail.IMailTransport, BlueID.Infrastructure.Mail.SmtpMailTransport>();
 builder.Services.AddSingleton<BlueID.Application.Mail.MailSender>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Mail.MailSender>());
+builder.Services.AddSingleton<BlueID.Application.Features.Directory.DeletedUserPurger>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Features.Directory.DeletedUserPurger>());
 // Razor would otherwise write every non-ASCII letter as &#x...; (BUG-003): Vietnamese pages become unreadable source
 // and three times larger. HTML-significant characters are still encoded.
 builder.Services.Configure<Microsoft.Extensions.WebEncoders.WebEncoderOptions>(o =>
@@ -163,6 +165,7 @@ namespace BlueID.Web
                 await db.Database.MigrateAsync();
             }
 
+            await BlueID.Application.Directory.SkeletonBackfill.RunAsync(db, CancellationToken.None);
             var seeder = sp.GetRequiredService<SampleDataSeeder>();
             var options = new SeedOptions(config["BID_PLATFORM_DOMAIN"] ?? "blue.test", config["BID_PLATFORM_ADMIN_UPN"], config["BID_PLATFORM_ADMIN_PASSWORD"],
                 config["BID_SEED_USER_PASSWORD"]);

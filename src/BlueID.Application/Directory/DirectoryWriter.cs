@@ -54,7 +54,8 @@ public sealed record UserPatch(
 public partial interface IDirectoryWriter
 {
     Task<Tenant> CreateTenantAsync(string name, string slug, TenantType type, string defaultLocale, string defaultTimeZone, Actor actor, CancellationToken ct);
-    Task<TenantDomain> AddDomainAsync(Guid tenantId, string domain, bool verified, bool isDefault, Actor actor, CancellationToken ct);
+    /// <summary>A domain whose labels mix scripts (Latin + Cyrillic…) needs <paramref name="confirmMixedScript"/> (PROMPT 0.2).</summary>
+    Task<TenantDomain> AddDomainAsync(Guid tenantId, string domain, bool verified, bool isDefault, Actor actor, CancellationToken ct, bool confirmMixedScript = false);
     Task<User> CreateUserAsync(Guid tenantId, NewUser input, Actor actor, CancellationToken ct);
     Task<User> UpdateUserAsync(Guid tenantId, Guid userId, UserPatch patch, Actor actor, CancellationToken ct);
     Task SetUserEnabledAsync(Guid tenantId, Guid userId, bool enabled, string reason, Actor actor, CancellationToken ct);
@@ -114,11 +115,17 @@ public sealed partial class DirectoryWriter(
         }, ct);
     }
 
-    public async Task<TenantDomain> AddDomainAsync(Guid tenantId, string domain, bool verified, bool isDefault, Actor actor, CancellationToken ct)
+    public async Task<TenantDomain> AddDomainAsync(Guid tenantId, string domain, bool verified, bool isDefault, Actor actor, CancellationToken ct,
+        bool confirmMixedScript = false)
     {
         if (!Identifiers.TryNormalizeDomain(domain, out var d))
         {
             throw new ValidationFailedException([new FieldError("domain", "domain_invalid")]);
+        }
+
+        if (!confirmMixedScript && Identifiers.DomainForDisplay(d).Split('.').Any(Confusables.MixesScripts))
+        {
+            throw AppException.Unprocessable("mixed_script_domain");
         }
 
         var row = new TenantDomain
@@ -183,11 +190,14 @@ public sealed partial class DirectoryWriter(
             throw AppException.Unprocessable("domain_not_verified");
         }
 
+        await EnsureNotConfusableAsync(tenantId, null, upn, displayName, ct);
         var user = new User
         {
             TenantId = tenantId,
             UserPrincipalName = upn,
+            UpnSkeleton = Confusables.Skeleton(upn),
             DisplayName = displayName,
+            DisplayNameSkeleton = Confusables.Skeleton(displayName),
             GivenName = Clean(input.GivenName),
             FamilyName = Clean(input.FamilyName),
             Mail = upn,
@@ -283,6 +293,12 @@ public sealed partial class DirectoryWriter(
         if (changed.Count == 0)
         {
             return user;
+        }
+
+        if (changed.Contains("displayName"))
+        {
+            await EnsureNotConfusableAsync(tenantId, user.Id, null, user.DisplayName, ct);
+            user.DisplayNameSkeleton = Confusables.Skeleton(user.DisplayName);
         }
 
         return await InTransactionAsync(async () =>
@@ -617,6 +633,33 @@ public sealed partial class DirectoryWriter(
         }
 
         return ids;
+    }
+
+    /// <summary>
+    /// Refuses a sign-in name (system-wide) or display name (in the tenant) that looks like an existing one but is
+    /// spelt differently — "аdmin" with a Cyrillic а next to "admin" (PROMPT 0.2). Identical names are not "confusable".
+    /// </summary>
+    private async Task EnsureNotConfusableAsync(Guid tenantId, Guid? self, string? upn, string? displayName, CancellationToken ct)
+    {
+        if (upn is not null)
+        {
+            var skeleton = Confusables.Skeleton(upn);
+            if (await db.Users.IgnoreQueryFilters().AnyAsync(u => u.UpnSkeleton == skeleton && u.UserPrincipalName != upn && u.Id != self &&
+                                                                  (u.DeletedAt == null || u.DeletedRestoreUntil != null), ct))
+            {
+                throw AppException.Unprocessable("confusable_name");
+            }
+        }
+
+        if (displayName is not null)
+        {
+            var skeleton = Confusables.Skeleton(displayName);
+            if (await db.Users.IgnoreQueryFilters().AnyAsync(u => u.TenantId == tenantId && u.DisplayNameSkeleton == skeleton && u.DisplayName != displayName &&
+                                                                  u.Id != self && u.DeletedAt == null, ct))
+            {
+                throw AppException.Unprocessable("confusable_name");
+            }
+        }
     }
 
     private async Task<User> FindUserAsync(Guid tenantId, Guid userId, CancellationToken ct) =>

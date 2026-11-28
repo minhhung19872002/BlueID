@@ -1,0 +1,204 @@
+import { useState } from "react";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { App, Button, Drawer, Form, Input, List, Modal, Popconfirm, Radio, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import { useTranslation } from "react-i18next";
+import { api, ApiFailure, type DirectoryUser, type Group, type GroupType, type Me, type Member, type Page, type Subscription } from "../api/client";
+
+interface NewGroupForm {
+  displayName: string;
+  description?: string;
+  type: GroupType;
+  mail?: string;
+  membership: "ASSIGNED" | "DYNAMIC";
+  dynamicRule?: string;
+  visibility: "PUBLIC" | "PRIVATE";
+}
+
+/** Groups (PROMPT 6.3): security, distribution, mail-enabled security; nested; dynamic by rule. */
+export function GroupsPage({ me }: { me: Me }) {
+  const { t } = useTranslation();
+  const { message } = App.useApp();
+  const qc = useQueryClient();
+  const [search, setSearch] = useState("");
+  const [creating, setCreating] = useState(false);
+  const [open, setOpen] = useState<Group | null>(null);
+  const canWrite = me.permissions.includes("directory.groups.write");
+  const list = useInfiniteQuery({
+    queryKey: ["groups", search],
+    initialPageParam: null as string | null,
+    queryFn: ({ pageParam }) => api<Page<Group>>(`/admin/v1/groups?top=50&count=true&search=${encodeURIComponent(search)}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ""}`),
+    getNextPageParam: (last) => last.nextCursor,
+  });
+  const onError = (e: unknown) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed"));
+  const create = useMutation({
+    mutationFn: (v: NewGroupForm) => api<Group>("/admin/v1/groups", { method: "POST", body: v }),
+    onSuccess: async () => {
+      setCreating(false);
+      await qc.invalidateQueries({ queryKey: ["groups"] });
+    },
+    onError,
+  });
+  const [form] = Form.useForm<NewGroupForm>();
+  const type = Form.useWatch("type", form);
+  const membership = Form.useWatch("membership", form);
+  const rows = list.data?.pages.flatMap((p) => p.items) ?? [];
+  return (
+    <Space direction="vertical" size="large" style={{ width: "100%" }}>
+      <Typography.Title level={2}>{t("groups.title")}</Typography.Title>
+      <Space wrap>
+        <Input.Search allowClear aria-label={t("groups.search")} placeholder={t("groups.search")} onSearch={setSearch} style={{ maxWidth: 360 }} />
+        {canWrite && <Button type="primary" onClick={() => setCreating(true)}>{t("groups.create")}</Button>}
+      </Space>
+      <Table<Group>
+        rowKey="id"
+        loading={list.isPending}
+        dataSource={rows}
+        pagination={false}
+        style={{ overflowX: "auto" }}
+        columns={[
+          { title: t("groups.name"), dataIndex: "displayName", render: (v: string, g) => <Button type="link" style={{ padding: 0 }} onClick={() => setOpen(g)}>{v}</Button> },
+          { title: t("groups.type"), dataIndex: "type", render: (v: GroupType) => t(`groups.type_${v.toLowerCase()}`) },
+          { title: t("groups.membership"), dataIndex: "membership", render: (v: string) => <Tag color={v === "DYNAMIC" ? "purple" : "default"}>{t(`groups.membership_${v.toLowerCase()}`)}</Tag> },
+          { title: t("groups.mail"), dataIndex: "mail", render: (v: string | null) => (v ? <bdi>{v}</bdi> : "—") },
+          { title: t("groups.visibility"), dataIndex: "visibility", render: (v: string) => t(`groups.visibility_${v.toLowerCase()}`) },
+        ]}
+      />
+      {list.hasNextPage && <Button onClick={() => void list.fetchNextPage()} loading={list.isFetchingNextPage}>{t("common.load_more")}</Button>}
+      <Modal open={creating} title={t("groups.create")} onCancel={() => setCreating(false)} onOk={() => form.submit()} confirmLoading={create.isPending} destroyOnClose>
+        <Form<NewGroupForm> form={form} layout="vertical" initialValues={{ type: "SECURITY", membership: "ASSIGNED", visibility: "PRIVATE" }} onFinish={(v) => create.mutate(v)}>
+          <Form.Item name="displayName" label={t("groups.name")} rules={[{ required: true }]}><Input maxLength={256} /></Form.Item>
+          <Form.Item name="description" label={t("groups.description")}><Input.TextArea maxLength={1024} /></Form.Item>
+          <Form.Item name="type" label={t("groups.type")}>
+            <Radio.Group options={(["SECURITY", "DISTRIBUTION", "MAIL_SECURITY"] as const).map((x) => ({ value: x, label: t(`groups.type_${x.toLowerCase()}`) }))} />
+          </Form.Item>
+          {type !== "SECURITY" && <Form.Item name="mail" label={t("groups.mail")} rules={[{ required: true }]}><Input type="email" /></Form.Item>}
+          <Form.Item name="membership" label={t("groups.membership")}>
+            <Radio.Group options={(["ASSIGNED", "DYNAMIC"] as const).map((x) => ({ value: x, label: t(`groups.membership_${x.toLowerCase()}`) }))} />
+          </Form.Item>
+          {membership === "DYNAMIC" && (
+            <Form.Item name="dynamicRule" label={t("groups.rule")} extra={t("groups.rule_help")} rules={[{ required: true }]}>
+              <Input.TextArea placeholder='department eq "Kế toán"' />
+            </Form.Item>
+          )}
+          <Form.Item name="visibility" label={t("groups.visibility")}>
+            <Radio.Group options={(["PRIVATE", "PUBLIC"] as const).map((x) => ({ value: x, label: t(`groups.visibility_${x.toLowerCase()}`) }))} />
+          </Form.Item>
+        </Form>
+      </Modal>
+      {open && <GroupDrawer group={open} me={me} onClose={() => setOpen(null)} />}
+    </Space>
+  );
+}
+
+function GroupDrawer({ group, me, onClose }: { group: Group; me: Me; onClose: () => void }) {
+  const { t } = useTranslation();
+  const { message } = App.useApp();
+  const qc = useQueryClient();
+  const canWrite = me.permissions.includes("directory.groups.write");
+  const canLicenses = me.permissions.includes("licenses.write");
+  const [transitive, setTransitive] = useState(false);
+  const members = useQuery({ queryKey: ["group", group.id, "members", transitive], queryFn: () => api<Member[]>(`/admin/v1/groups/${group.id}/members?transitive=${transitive}`) });
+  const owners = useQuery({ queryKey: ["group", group.id, "owners"], queryFn: () => api<Member[]>(`/admin/v1/groups/${group.id}/owners`) });
+  const licenses = useQuery({ queryKey: ["group", group.id, "licenses"], queryFn: () => api<string[]>(`/admin/v1/groups/${group.id}/licenses`) });
+  const subs = useQuery({ queryKey: ["subscriptions"], queryFn: () => api<Subscription[]>("/admin/v1/subscriptions"), enabled: canLicenses });
+  const [q, setQ] = useState("");
+  const users = useQuery({ queryKey: ["users", "pick", q], queryFn: () => api<Page<DirectoryUser>>(`/admin/v1/users?top=20&search=${encodeURIComponent(q)}`), enabled: q.length > 0 });
+  const groups = useQuery({ queryKey: ["groups", "pick", q], queryFn: () => api<Page<Group>>(`/admin/v1/groups?top=20&search=${encodeURIComponent(q)}`), enabled: q.length > 0 });
+  const onError = (e: unknown) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed"));
+  const call = useMutation({
+    mutationFn: (x: { path: string; method: string; body?: unknown }) => api<unknown>(`/admin/v1/groups/${group.id}${x.path}`, { method: x.method, body: x.body }),
+    onSuccess: async (_, x) => {
+      if (x.path === "" && x.method === "DELETE") onClose();
+      await qc.invalidateQueries({ queryKey: ["group", group.id] });
+      await qc.invalidateQueries({ queryKey: ["groups"] });
+    },
+    onError,
+  });
+  const dynamic = group.membership === "DYNAMIC";
+  const picker = (onPick: (v: string) => void, withGroups: boolean) => (
+    <Select
+      showSearch
+      filterOption={false}
+      onSearch={setQ}
+      value={null}
+      style={{ minWidth: 280 }}
+      placeholder={t("groups.add_member")}
+      options={[
+        ...(users.data?.items ?? []).map((u) => ({ value: `user:${u.id}`, label: `${u.displayName} (${u.userPrincipalName})` })),
+        ...(withGroups ? (groups.data?.items ?? []).filter((g) => g.id !== group.id).map((g) => ({ value: `group:${g.id}`, label: `${t("groups.group")}: ${g.displayName}` })) : []),
+      ]}
+      onChange={(v: string | null) => v && onPick(v)}
+    />
+  );
+  return (
+    <Drawer open width={640} onClose={onClose} title={group.displayName}>
+      {dynamic && <Typography.Paragraph><Tag color="purple">{t("groups.membership_dynamic")}</Tag> <code>{group.dynamicRule}</code></Typography.Paragraph>}
+      <Tabs
+        items={[
+          {
+            key: "members",
+            label: t("groups.members"),
+            children: (
+              <Space direction="vertical" style={{ width: "100%" }}>
+                <Radio.Group value={transitive} onChange={(e) => setTransitive(e.target.value as boolean)} optionType="button"
+                  options={[{ value: false, label: t("groups.direct") }, { value: true, label: t("groups.transitive") }]} />
+                {canWrite && !dynamic && picker((v) => {
+                  const [kind, id] = v.split(":");
+                  call.mutate({ path: "/members", method: "POST", body: kind === "user" ? { userId: id } : { groupId: id } });
+                }, true)}
+                <List
+                  dataSource={members.data ?? []}
+                  renderItem={(m) => (
+                    <List.Item actions={canWrite && !dynamic && !transitive ? [
+                      <Button key="rm" size="small" danger onClick={() => call.mutate({ path: `/members/${m.id}`, method: "DELETE" })}>{t("common.remove")}</Button>,
+                    ] : []}>
+                      {m.type === "group" && <Tag>{t("groups.group")}</Tag>} {m.displayName} {m.mail && <Typography.Text type="secondary"><bdi>{m.mail}</bdi></Typography.Text>}
+                    </List.Item>
+                  )}
+                />
+              </Space>
+            ),
+          },
+          {
+            key: "owners",
+            label: t("groups.owners"),
+            children: (
+              <Space direction="vertical" style={{ width: "100%" }}>
+                {canWrite && picker((v) => call.mutate({ path: "/owners", method: "POST", body: { userId: v.split(":")[1] } }), false)}
+                <List dataSource={owners.data ?? []} renderItem={(m) => (
+                  <List.Item actions={canWrite ? [<Button key="rm" size="small" danger onClick={() => call.mutate({ path: `/owners/${m.id}`, method: "DELETE" })}>{t("common.remove")}</Button>] : []}>
+                    {m.displayName}
+                  </List.Item>
+                )} />
+              </Space>
+            ),
+          },
+          {
+            key: "licenses",
+            label: t("user.licenses"),
+            children: (
+              <Space direction="vertical" style={{ width: "100%" }}>
+                <Typography.Text type="secondary">{t("groups.license_help")}</Typography.Text>
+                <List dataSource={licenses.data ?? []} renderItem={(s) => (
+                  <List.Item actions={canLicenses ? [<Button key="rm" size="small" danger onClick={() => call.mutate({ path: `/licenses/${encodeURIComponent(s)}`, method: "DELETE" })}>{t("common.remove")}</Button>] : []}>
+                    <Tag>{s}</Tag>
+                  </List.Item>
+                )} />
+                {canLicenses && (
+                  <Select style={{ minWidth: 240 }} value={null} placeholder={t("user.assign_license")}
+                    options={(subs.data ?? []).map((s) => ({ value: s.sku, label: `${s.sku} (${s.used}/${s.seats})` }))}
+                    onChange={(sku) => sku && call.mutate({ path: "/licenses", method: "POST", body: { sku } })} />
+                )}
+              </Space>
+            ),
+          },
+        ]}
+      />
+      {canWrite && (
+        <Popconfirm title={t("groups.delete_confirm")} onConfirm={() => call.mutate({ path: "", method: "DELETE" })} okText={t("common.yes")} cancelText={t("common.no")}>
+          <Button danger style={{ marginBlockStart: 16 }}>{t("groups.delete")}</Button>
+        </Popconfirm>
+      )}
+    </Drawer>
+  );
+}

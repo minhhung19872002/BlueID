@@ -75,3 +75,14 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Mail: BID_SMTP_* (dev → Mailpit, UI 127.0.0.1:54025); tests record mail (`stack.MailToAsync`).
 - Seed/test passwords must pass the policy (no part of the user's name ≥ 4 letters, not in the blocklist).
 - acr_values are a preference list: first BlueID value counts (BUG-019).
+
+## Directory (Phase 4)
+- Writes: `Application/Directory/DirectoryWriter*.cs` (partial; one tenant advisory lock for membership/licence/dynamic-group
+  changes). Reads: `DirectoryQueries` (shared by /admin/v1 and /directory/v1, delta). Filter language: `Directory/Filter.cs`
+  (also dynamic group rules; one expression for SQL and memory).
+- /directory/v1 uses bearer tokens (`DirectoryBearer`, `[RequireScope]`); admin user endpoints check `AdminReach` (org units).
+- Tests: `DirectoryWorld` (tenant dir.test + clients), CoreDNS container for TXT (`StackFixture.DnsToken`).
+- After `npm run build` restart `dev-run.sh web`: it reads portal index.html at start (else blank pages, BUG-020 probe).
+- Python heredocs turn `
+` / `
+` in C# strings into real newlines: write such edits with the Edit tool.

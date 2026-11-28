@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.2** · Ngày: 2026-11-28 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.3** · Ngày: 2026-11-28 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -408,6 +408,13 @@ Xác thực: `Authorization: Bearer` access token với `aud = {issuer}/director
 - `filter`: biểu thức `attr op value` nối `and`/`or`, ngoặc; `op` ∈ `eq ne sw co gt ge lt le in`; chuỗi trong `"…"`.
   Thuộc tính lọc được ghi trong OpenAPI. Ví dụ: `department eq "Kế toán" and accountEnabled eq true`.
 - `top` tối đa 999 (mặc định 100).
+- (1.3) Thêm `not` và chữ không phân biệt hoa thường ở mọi phép so sánh chữ; `ne` khớp cả giá trị rỗng; `null` chỉ đi với
+  `eq`/`ne`. `orderBy` ∈ `displayName` (mặc định), `userPrincipalName`. Thuộc tính lọc được:
+  - User: `id`, `userPrincipalName`, `displayName`, `givenName`, `familyName`, `mail`, `jobTitle`, `department`, `office`,
+    `employeeId`, `usageLocation`, `locale`, `externalId`, `managerId`, `orgUnitId`, `accountType`, `source`, `status`,
+    `accountEnabled`, `createdAt`, `updatedAt`.
+  - Group: `id`, `displayName`, `mail`, `externalId`, `type`, `membership`, `visibility`, `source`, `createdAt`.
+- Lỗi cú pháp/thuộc tính lạ: 400 `filter_invalid` (`message` nói lý do). Luật nhóm động dùng cùng ngôn ngữ, trừ `id` và ngày.
 
 ### 8.3. Đối tượng
 
@@ -455,6 +462,19 @@ ASSIGNED|DYNAMIC, dynamicRule, visibility: PUBLIC|PRIVATE, source, externalId, c
 | GET | `/tenant` | `directory.read` | `{ id, name, defaultLocale, defaultTimeZone, dataRegion, status }` |
 | GET | `/users/delta`, `/groups/delta` | `directory.delta` | Truy vấn delta (8.5) |
 
+Ghi rõ ở 1.3:
+- Các danh sách quan hệ (`directReports`, `memberOf`, `members`, `owners`, `licenses`…) trả cùng khuôn `{ items, nextCursor }`.
+  Thành viên nhóm: `{ type: "user" | "group", id, displayName, mail }`; thêm thành viên: `POST …/members` thân
+  `{ "type": "user" | "group", "id": "…" }`.
+- `GET /users/{id}` trả tiêu đề `ETag`; `PATCH` không có `If-Match` → 412 `if_match_required`, lệch → 412 `etag_mismatch`.
+- `DELETE /users/{id}` = **xoá mềm** (204): người dùng biến khỏi danh sách, khôi phục được trong 30 ngày (sự kiện
+  `user.deleted` có `restoreUntil`); sau đó xoá hẳn (`user.deleted` lần nữa, `permanent: true`).
+- Thẻ uỷ quyền (`directory.read`): thấy mọi người dùng của tenant, nhóm `PUBLIC` và nhóm `PRIVATE` mà người đó là thành
+  viên (kể cả lồng) hoặc chủ; nhóm riêng khác trả 404. Thẻ ứng dụng `.all` thấy hết.
+- Thẻ uỷ quyền chỉ dùng được khi phiên đăng nhập (`sid`) còn hiệu lực: thu hồi phiên/khoá tài khoản → 401 ngay.
+- Ghi bằng `directory.readwrite` cần vai trò quản trị của chính người dùng (toàn tenant); `directory.readwrite.all` chỉ cho
+  ứng dụng first-party hoặc được quản trị viên tenant đồng ý.
+
 ### 8.5. Truy vấn delta
 
 1. Lần đầu: `GET /directory/v1/users/delta` → trả các trang `{ "items": [...], "nextCursor": "…" }`; trang cuối có
@@ -466,6 +486,11 @@ ASSIGNED|DYNAMIC, dynamicRule, visibility: PUBLIC|PRIVATE, source, externalId, c
 4. Thay đổi thành viên nhóm nằm trong `groups/delta` với `"membersDelta": { "added": [...], "removed": [...] }`.
 
 Delta đi theo `change_seq` tăng dần toàn tenant nên không mất thay đổi xảy ra trong lúc đang đọc.
+
+Ghi rõ ở 1.3: vòng đầu của `groups/delta` mang toàn bộ thành viên hiện có trong `membersDelta.added`; ở các vòng sau,
+`membersDelta` là **kết quả ròng** của cả vòng (thêm rồi bớt cùng một thành viên trong vòng thì không xuất hiện). Con trỏ
+trang và `deltaToken` là chuỗi mờ, gắn với tenant và loại (`users`/`groups`); dùng nhầm → 400 `cursor_invalid` /
+`delta_token_invalid`.
 
 ---
 
@@ -516,6 +541,10 @@ Giới hạn tốc độ theo máy khách. Khuôn trả lời như 8.1.
 | `validation_failed` | 400 | Xem `errors[].field` |
 | `user_not_found`, `group_not_found`, `domain_not_found`, `address_not_found` | 404 | |
 | `upn_taken`, `address_taken`, `domain_taken`, `group_mail_taken` | 409 | Vi phạm duy nhất toàn hệ thống |
+| `filter_invalid`, `order_by_invalid`, `delta_token_invalid` | 400 | (1.3) |
+| `if_match_required` | 412 | (1.3) `PATCH` thiếu `If-Match` |
+| `manager_cycle`, `group_is_dynamic`, `group_rule_invalid` | 422 | (1.3) |
+| `member_exists`, `license_already_assigned` | 409 | (1.3) |
 | `domain_not_verified` | 422 | Địa chỉ thuộc tên miền chưa xác minh của tenant |
 | `license_seats_exhausted` | 409 | Hết ghế |
 | `group_nesting_cycle`, `group_nesting_too_deep` | 422 | |
@@ -557,3 +586,4 @@ Băm mật khẩu Argon2id hiện có của BlueMail: xem `docs/00` D1 (kiểm �
 | 1.0 | 2026-11-25 | Bản đầu (Phase 0) |
 | 1.1 | 2026-11-25 | Làm rõ (Phase 2, trước khi có sản phẩm nào tích hợp): client assertion phải có `typ: client-authentication+jwt`. Thêm: `client_secret_post` tuỳ chọn theo ứng dụng (mặc định tắt); claim `scope` (RFC 9068) bên cạnh `scp`; ghi rõ claim `oi_*` là nội bộ; giá trị `iss` chính xác là issuer **kèm `/` cuối** như trong discovery (ví dụ `https://id.example.com/`) — sản phẩm luôn lấy issuer từ discovery và so nguyên chuỗi |
 | 1.2 | 2026-11-28 | Thêm (Phase 3): mục 5.3.1 — bảng `amr`/`acr` theo cách đăng nhập, `acr_values` (`mfa`, `phr`) ở authorize, `urn:blueid:acr:phr` trong `acr_values_supported`. Sự kiện `user.credentials_changed` bắt đầu phát `kind` = `mfa_added` / `mfa_removed` (đã có từ 1.0). Không đổi gì sẵn có |
+| 1.3 | 2026-11-28 | Thêm/ghi rõ (Phase 4, trước khi có sản phẩm nào tích hợp): thuộc tính lọc, `not`, `orderBy`, ETag/412, xoá mềm qua API, khả năng thấy nhóm riêng của thẻ uỷ quyền, khuôn danh sách quan hệ, `membersDelta` vòng đầu và kết quả ròng, mã lỗi mới. `roles`, `lic`, `groups`/`hasgroups` bắt đầu được phát (đã có từ 1.0): `groups` là nhóm bắc cầu; `groupClaims = SECURITY` gồm nhóm bảo mật và bảo mật có thư. Không đổi gì sẵn có |

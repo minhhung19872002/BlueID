@@ -26,6 +26,20 @@ public sealed class AdminUsersController(ISender mediator) : ControllerBase
         [FromQuery] string? cursor = null, [FromQuery] bool count = false, CancellationToken ct = default) =>
         ApiResponses.Ok(await mediator.Send(new ListUsers(search, top, cursor, count, filter), ct));
 
+    [HttpGet("export.csv")]
+    [RequirePermission(Permissions.UsersRead)]
+    public async Task<IActionResult> Export(CancellationToken ct) =>
+        File(System.Text.Encoding.UTF8.GetBytes(await mediator.Send(new ExportUsers(), ct)), "text/csv; charset=utf-8", "users.csv");
+
+    [HttpPost("import")]
+    [RequirePermission(Permissions.UsersWrite)]
+    [RequestSizeLimit(2_000_000)]
+    public async Task<ApiResponse<ImportResult>> Import([FromBody] ImportUsers body, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(body, ct));
+
+    [HttpPost("bulk")]
+    [RequirePermission(Permissions.UsersWrite)]
+    public async Task<ApiResponse<IReadOnlyList<BulkResult>>> Bulk([FromBody] BulkUsers body, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(body, ct));
+
     [HttpGet("deleted")]
     [RequirePermission(Permissions.UsersWrite)]
     public async Task<ApiResponse<IReadOnlyList<DirectoryUserDto>>> Deleted(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListDeletedUsers(), ct));

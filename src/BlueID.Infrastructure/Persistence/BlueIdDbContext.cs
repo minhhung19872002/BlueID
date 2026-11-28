@@ -90,6 +90,10 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.HasIndex(x => new { x.TenantId, x.DisplayName, x.Id });
             e.HasIndex(x => new { x.TenantId, x.ExternalId }).IsUnique().HasFilter("external_id IS NOT NULL AND deleted_at IS NULL").HasDatabaseName("ux_users_external_id");
             e.HasIndex(x => x.ManagerId);
+            e.Property(x => x.UpnSkeleton).HasMaxLength(320);
+            e.Property(x => x.DisplayNameSkeleton).HasMaxLength(256);
+            e.HasIndex(x => x.UpnSkeleton);
+            e.HasIndex(x => new { x.TenantId, x.DisplayNameSkeleton });
             e.HasIndex(x => x.OrgUnitId);
             e.Property(x => x.EmployeeId).HasMaxLength(64);
             e.Property(x => x.UsageLocation).HasMaxLength(2);

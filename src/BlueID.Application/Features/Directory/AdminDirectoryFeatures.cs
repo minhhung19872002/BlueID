@@ -262,7 +262,7 @@ public sealed record CreateOrgUnit(string Name, Guid? ParentId) : IRequest<OrgUn
 public sealed record UpdateOrgUnit(Guid Id, string? Name, Guid? ParentId, bool MoveToRoot) : IRequest<OrgUnitDto>;
 public sealed record DeleteOrgUnit(Guid Id) : IRequest<Unit>;
 public sealed record ListDomains : IRequest<IReadOnlyList<DomainDto>>;
-public sealed record AddDomain(string Domain) : IRequest<DomainDto>;
+public sealed record AddDomain(string Domain, bool ConfirmMixedScript = false) : IRequest<DomainDto>;
 public sealed record VerifyDomain(Guid Id) : IRequest<DomainDto>;
 public sealed record SetDefaultDomain(Guid Id) : IRequest<Unit>;
 public sealed record RemoveDomain(Guid Id) : IRequest<Unit>;
@@ -296,7 +296,7 @@ public sealed class TenantStructureHandlers(IDirectoryWriter writer, ICurrentUse
 
     public async Task<DomainDto> Handle(AddDomain r, CancellationToken ct)
     {
-        var d = await writer.AddDomainAsync(me.TenantId, r.Domain ?? "", false, false, me.Actor, ct);
+        var d = await writer.AddDomainAsync(me.TenantId, r.Domain ?? "", false, false, me.Actor, ct, r.ConfirmMixedScript);
         return (await queries.DomainsAsync(me.TenantId, false, ct)).First(x => x.Id == d.Id);
     }
 

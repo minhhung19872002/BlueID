@@ -106,3 +106,27 @@ và `api`, portal đã build).
 | P3-14 | Thông báo, đăng nhập gần đây | Không thư ở lần đăng nhập đầu; trình duyệt mới → thư (giờ theo múi giờ); trình duyệt cũ → không; phiên cũ không đổi được phương thức (`recent_sign_in_required`) | `New_devices_send_a_notice_and_sign_in_method_changes_need_a_recent_sign_in` | ✅ |
 | P3-15 | `acr_values` (hợp đồng 1.2) | Discovery có 1fa/mfa/phr; phiên 1fa + `acr_values=mfa` → đăng nhập lại `acr=mfa`; thẻ có `acr` mfa và `amr` pwd, otp, mfa; người chưa có MFA → đăng ký | `Discovery_lists_the_three_assurance_levels_of_contract_1_2`, `Acr_values_mfa_steps_up_a_password_session_and_the_token_tells_the_truth` | ✅ |
 | P3-16 | Dịch, giấy phép | Khoá en/vi khớp (máy chủ và portal); mọi mã lỗi có câu; gói mới có trong docs/09 | `LocalisationTests`, `format.test.ts`, `LicenceListTests` | ✅ |
+
+## Phase 4 — Danh bạ
+
+Chạy: `dotnet test BlueID.slnx` (Docker: PostgreSQL và CoreDNS), `cd web && npx vitest run`.
+
+| Mã | Kịch bản | Mong đợi | Bằng chứng | |
+|---|---|---|---|---|
+| P4-01 | Tên miền | Thêm chưa xác minh không chặn tenant khác; TXT sai → 422; TXT đúng (DNS thật) → xác minh, sự kiện; tenant khác không xác minh được nữa (409); đang dùng → không xoá | `Domain_is_verified_by_its_txt_record_and_then_belongs_to_one_tenant_only` | ✅ |
+| P4-02 | Đổi tên, bí danh | Tên cũ thành bí danh, đăng nhập bằng tên mới; bí danh ngoài tên miền đã xác minh → 422; địa chỉ duy nhất toàn hệ thống → 409 | `Rename_keeps_the_old_address_as_an_alias_and_addresses_stay_unique` | ✅ |
+| P4-03 | Xoá mềm / khôi phục / xoá hẳn | Phiên mất ngay; địa chỉ giữ chỗ; khôi phục; xoá hẳn → sự kiện `permanent: true`, địa chỉ được giải phóng; tự xoá hẳn sau 30 ngày | `Soft_delete_restore_and_purge_follow_the_contract`, `People_deleted_more_than_thirty_days_ago_are_purged` | ✅ |
+| P4-04 | Quản lý | Không vòng; `directReports`, `manager` (cả `upn:`) | `Managers_cannot_loop_and_direct_reports_follow` | ✅ |
+| P4-05 | Nhóm lồng | Bắc cầu; vòng → 422; quá 5 cấp → 422; lồng A↔B song song → đúng một bên thắng | `Nested_groups_are_transitive_acyclic_and_limited_in_depth_even_in_parallel` | ✅ |
+| P4-06 | Nhóm động | Theo thuộc tính (không phân biệt hoa thường), theo trạng thái; không sửa tay; sự kiện thành viên | `Dynamic_groups_follow_attributes_and_say_so_in_events` | ✅ |
+| P4-07 | Giấy phép, ghế | 3 lượt gán song song cho 2 ghế → đúng 2; không giảm ghế dưới số dùng; sự kiện tới đúng sản phẩm; claim `lic` | `Licences_never_exceed_the_seats_bought_even_in_parallel_and_reach_the_token` | ✅ |
+| P4-08 | Vai trò ứng dụng | Qua nhóm lồng → `roles`, `groups` trong thẻ của đúng tài nguyên, không lọt sang tài nguyên khác; vai trò lạ → 400 | `App_roles_through_nested_groups_reach_only_their_own_resource` | ✅ |
+| P4-09 | API danh bạ | Lọc + `select` + phân trang con trỏ + `count` cùng tập dòng; thuộc tính lạ → 400; ETag/If-Match → 412; tenant khác 404; thiếu phạm vi 403; thẻ rác 401 | `Directory_api_filters_selects_pages_counts_and_checks_etags` | ✅ |
+| P4-10 | Delta | Vòng đầu đủ; mỗi thay đổi một lần ở trạng thái mới nhất; `@removed`; `membersDelta` ròng; không đổi → rỗng | `Delta_returns_each_change_once_with_removals_and_membership_changes` | ✅ |
+| P4-11 | Thẻ uỷ quyền | Nhóm riêng ẩn (trừ khi là thành viên); ghi cần vai trò quản trị; thu hồi phiên → 401 ngay | `Delegated_tokens_see_public_groups_lose_access_with_the_session_and_need_admin_roles_to_write` | ✅ |
+| P4-12 | Quản trị theo đơn vị | Chỉ thấy/sửa người trong cây đơn vị; ngoài → 404; chuyển ra ngoài → 403; nhóm cần phạm vi tenant | `Org_unit_administrators_reach_only_their_units` | ✅ |
+| P4-13 | Ảnh | Sai kích thước → 400; ảnh đúng phục vụ kèm ETag; xoá → 404 | `Photos_are_checked_by_size_and_served_with_an_etag`, `ImageProbeTests` | ✅ |
+| P4-14 | CSV, hàng loạt | Dòng lỗi báo đúng số dòng và mã; cột lạ → 400; xuất chống chèn công thức; hàng loạt theo từng người, trần 500 | `Csv_import_reports_each_bad_row_…`, `Bulk_actions_report_per_person_…`, `CsvTests` | ✅ |
+| P4-15 | Ngôn ngữ lọc | Đúng nghĩa (hoa thường, null, in, not, ngày); mọi dạng sai → `filter_invalid`; sâu/dài bị chặn | `FilterTests` | ✅ |
+| P4-16 | Tên đồng hình, tên miền trộn hệ chữ | `оwner` (o Kirin) cạnh `owner` → 422; trùng nguyên văn được; tên miền trộn → 422 trừ khi xác nhận | `Look_alike_names_and_mixed_script_domains_are_refused`, `ConfusableTests` | ✅ |
+| P4-17 | Giao diện | 1366/375 không cuộn ngang; 0 vi phạm CSP | Playwright 2026-11-28 (BUG-020) | ✅ |

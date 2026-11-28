@@ -60,3 +60,19 @@ public sealed class RevokeMySessionHandler(IDirectoryWriter writer, ICurrentUser
         return n == 0 ? throw AppException.NotFound("session_not_found") : n;
     }
 }
+
+/// <summary>The person's place in the organisation (PROMPT 6.3 org chart): manager, direct reports, unit.</summary>
+public sealed record MyOrgDto(BlueID.Application.Directory.DirectoryUserDto? Manager, IReadOnlyList<BlueID.Application.Directory.DirectoryUserDto> DirectReports, string? OrgUnit,
+    bool HasPhoto);
+
+public sealed record GetMyOrg : IRequest<MyOrgDto>;
+
+public sealed class GetMyOrgHandler(BlueIdDbContext db, ICurrentUser me, BlueID.Application.Directory.DirectoryQueries queries) : IRequestHandler<GetMyOrg, MyOrgDto>
+{
+    public async Task<MyOrgDto> Handle(GetMyOrg r, CancellationToken ct)
+    {
+        var user = await db.Users.AsNoTracking().FirstAsync(u => u.Id == me.UserId, ct);
+        var unit = user.OrgUnitId is { } ou ? await db.OrgUnits.Where(o => o.Id == ou).Select(o => o.Name).FirstOrDefaultAsync(ct) : null;
+        return new MyOrgDto(await queries.ManagerAsync(user, ct), await queries.DirectReportsAsync(user, ct), unit, user.PhotoKey is not null);
+    }
+}

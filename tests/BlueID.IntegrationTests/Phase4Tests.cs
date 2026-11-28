@@ -483,4 +483,92 @@ public sealed class Phase4Tests(StackFixture stack)
         (await stack.ApiAsync(cookie, HttpMethod.Delete, "/me/v1/photo")).Status.Should().Be(HttpStatusCode.OK);
         (await world.CallAsync(token, HttpMethod.Get, $"/directory/v1/users/{person.Id}/photo")).Status.Should().Be(HttpStatusCode.NotFound);
     }
+
+    [Fact]
+    public async Task Csv_import_reports_each_bad_row_and_export_is_safe_for_spreadsheets()
+    {
+        var admin = await AdminCookieAsync();
+        var existing = await world.UserAsync("csv.existing");
+        var csv = string.Join("\r\n",
+            "userPrincipalName;displayName;department;password",
+            "csv.new@dir.test;Người Mới;Kinh doanh;Lantern-Orchid-Thirty",
+            $"{existing.UserPrincipalName};;Kế toán;",
+            "csv.wrongdomain@elsewhere.test;Wrong Domain;;Lantern-Orchid-Thirty",
+            "csv.weak@dir.test;Weak Password;;password1234",
+            "csv.formula@dir.test;=HYPERLINK(\"http://evil\");;Lantern-Orchid-Thirty",
+            "");
+        var (st, body) = await stack.ApiAsync(admin, HttpMethod.Post, "/admin/v1/users/import", new { csv });
+        st.Should().Be(HttpStatusCode.OK, body.ToString());
+        var data = body.GetProperty("data");
+        data.GetProperty("created").GetInt32().Should().Be(2);
+        data.GetProperty("updated").GetInt32().Should().Be(1);
+        var errors = data.GetProperty("errors").EnumerateArray().Select(e => (e.GetProperty("row").GetInt32(), e.GetProperty("code").GetString())).ToList();
+        errors.Should().BeEquivalentTo([(4, "domain_not_verified"), (5, "password_common")]);
+        (await world.DbAsync(db => db.Users.IgnoreQueryFilters().Where(u => u.Id == existing.Id).Select(u => u.Department).SingleAsync())).Should().Be("Kế toán");
+        (await stack.ApiAsync(admin, HttpMethod.Post, "/admin/v1/users/import", new { csv = string.Join("\r\n", "userPrincipalName,secret", "x@dir.test,1") })).Status
+            .Should().Be(HttpStatusCode.BadRequest);
+
+        using var c = stack.Api.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { HandleCookies = false });
+        using var req = new HttpRequestMessage(HttpMethod.Get, "/admin/v1/users/export.csv");
+        req.Headers.Add("Cookie", admin);
+        var res = await c.SendAsync(req);
+        res.Content.Headers.ContentType!.MediaType.Should().Be("text/csv");
+        var text = await res.Content.ReadAsStringAsync();
+        var rows = Csv.Parse(text, 100_000);
+        rows[0].Should().Contain(["userPrincipalName", "displayName", "status"]).And.NotContain("password");
+        rows.Single(r => r[0] == "csv.formula@dir.test")[1].Should().StartWith("'=", "formula injection is defused");
+    }
+
+    [Fact]
+    public async Task Bulk_actions_report_per_person_and_have_a_ceiling()
+    {
+        var admin = await AdminCookieAsync();
+        var a = await world.UserAsync("bulk.one");
+        var b = await world.UserAsync("bulk.two");
+        var me = await world.DbAsync(db => db.Users.IgnoreQueryFilters().Where(u => u.UserPrincipalName == DirectoryWorld.Admin).Select(u => u.Id).SingleAsync());
+        var (st, body) = await stack.ApiAsync(admin, HttpMethod.Post, "/admin/v1/users/bulk", new { action = "disable", ids = new[] { a.Id, b.Id, me, Guid.NewGuid() } });
+        st.Should().Be(HttpStatusCode.OK, body.ToString());
+        var results = body.GetProperty("data").EnumerateArray().ToDictionary(r => r.GetProperty("id").GetGuid(), r => r.GetProperty("ok").GetBoolean() ? "ok" : r.GetProperty("code").GetString());
+        results[a.Id].Should().Be("ok");
+        results[b.Id].Should().Be("ok");
+        results[me].Should().Be("cannot_disable_self");
+        results.Values.Should().Contain("user_not_found");
+        (await stack.ApiAsync(admin, HttpMethod.Post, "/admin/v1/users/bulk", new { action = "disable", ids = Enumerable.Range(0, 501).Select(_ => Guid.NewGuid()) })).Status
+            .Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task People_deleted_more_than_thirty_days_ago_are_purged()
+    {
+        var u = await world.UserAsync("old.leaver");
+        await world.WriterAsync((w, t) => w.DeleteUserAsync(t, u.Id, Actor.System, default));
+        await world.DbAsync(db => db.Users.IgnoreQueryFilters().Where(x => x.Id == u.Id)
+            .ExecuteUpdateAsync(x => x.SetProperty(v => v.DeletedRestoreUntil, DateTimeOffset.UtcNow.AddMinutes(-1))));
+        var purger = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Application.Features.Directory.DeletedUserPurger>(stack.Web.Services);
+        (await purger.RunOnceAsync(default)).Should().BeGreaterThanOrEqualTo(1);
+        (await world.DbAsync(db => db.Users.IgnoreQueryFilters().AnyAsync(x => x.Id == u.Id))).Should().BeFalse();
+        (await world.DbAsync(db => db.UserAddresses.IgnoreQueryFilters().AnyAsync(x => x.UserId == u.Id))).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Look_alike_names_and_mixed_script_domains_are_refused()
+    {
+        var admin = await AdminCookieAsync();
+        var (st, body) = await stack.ApiAsync(admin, HttpMethod.Post, "/admin/v1/users",
+            new { userPrincipalName = "\u043ewner@dir.test", displayName = "Someone Else", password = "Lantern-Orchid-Thirty", mustChangePassword = false });
+        st.Should().Be(HttpStatusCode.UnprocessableEntity, body.ToString());
+        body.GetProperty("errors")[0].GetProperty("code").GetString().Should().Be("confusable_name", "Cyrillic o next to owner@dir.test");
+        var (st2, body2) = await stack.ApiAsync(admin, HttpMethod.Post, "/admin/v1/users",
+            new { userPrincipalName = "impostor.a@dir.test", displayName = "Tenant \u041ewner", password = "Lantern-Orchid-Thirty", mustChangePassword = false });
+        st2.Should().Be(HttpStatusCode.UnprocessableEntity, body2.ToString());
+        var (st3, _) = await stack.ApiAsync(admin, HttpMethod.Post, "/admin/v1/users",
+            new { userPrincipalName = "impostor.b@dir.test", displayName = "Tenant Owner", password = "Lantern-Orchid-Thirty", mustChangePassword = false });
+        st3.Should().Be(HttpStatusCode.Created, "the same name spelt the same way is two people with one name, not a spoof");
+
+        var (st4, body4) = await stack.ApiAsync(admin, HttpMethod.Post, "/admin/v1/domains", new { domain = "p\u0430ypal-mixed.test" });
+        st4.Should().Be(HttpStatusCode.UnprocessableEntity);
+        body4.GetProperty("errors")[0].GetProperty("code").GetString().Should().Be("mixed_script_domain");
+        (await stack.ApiAsync(admin, HttpMethod.Post, "/admin/v1/domains", new { domain = "p\u0430ypal-mixed.test", confirmMixedScript = true })).Status
+            .Should().Be(HttpStatusCode.OK);
+    }
 }

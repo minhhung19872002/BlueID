@@ -18,6 +18,9 @@ public sealed class MeController(ISender mediator) : ControllerBase
     [HttpPatch("settings")]
     public async Task<ApiResponse<UserDto>> UpdateSettings([FromBody] UpdateMySettings body, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(body, ct));
 
+    [HttpGet("org")]
+    public async Task<ApiResponse<MyOrgDto>> Org(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetMyOrg(), ct));
+
     [HttpGet("sessions")]
     public async Task<ApiResponse<IReadOnlyList<SessionDto>>> Sessions(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListMySessions(), ct));
 

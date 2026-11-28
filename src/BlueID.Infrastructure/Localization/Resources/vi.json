@@ -220,5 +220,15 @@
   "error.role_not_assigned": "Vai trò này chưa được gán.",
   "error.tenant_not_found": "Không tìm thấy tổ chức.",
   "error.usage_location_invalid": "Hãy dùng mã quốc gia hai chữ cái, ví dụ VN.",
-  "error.user_restore_window_passed": "Đã quá 30 ngày để khôi phục người này."
+  "error.user_restore_window_passed": "Đã quá 30 ngày để khôi phục người này.",
+  "error.bulk_action_invalid": "Thao tác hàng loạt không hợp lệ.",
+  "error.bulk_size_invalid": "Hãy chọn từ 1 đến {max} người.",
+  "error.csv_invalid": "Không đọc được tệp CSV.",
+  "error.csv_password_required": "Người mới cần có mật khẩu.",
+  "error.csv_unknown_column": "Cột không hợp lệ: {column}.",
+  "error.csv_upn_column_required": "Tệp cần có cột userPrincipalName.",
+  "error.csv_too_many_rows": "Tối đa {max} dòng mỗi tệp.",
+  "error.confusable_name": "Tên này trông giống một tên đã có nhưng dùng chữ cái đồng hình. Hãy chọn tên khác.",
+  "error.mixed_script_domain": "Tên miền trộn nhiều bảng chữ (ví dụ Latin và Kirin), thủ thuật hay gặp ở địa chỉ giả. Hãy xác nhận nếu vẫn muốn thêm.",
+  "error.group_mail_taken": "Địa chỉ thư này đã được dùng."
 }

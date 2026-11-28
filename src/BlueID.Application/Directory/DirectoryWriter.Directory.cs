@@ -254,6 +254,8 @@ public sealed partial class DirectoryWriter
             return user;
         }
 
+        await EnsureNotConfusableAsync(tenantId, userId, upn, null, ct);
+
         return await InTransactionAsync(async () =>
         {
             var old = user.UserPrincipalName;
@@ -276,6 +278,7 @@ public sealed partial class DirectoryWriter
             }
 
             user.UserPrincipalName = upn;
+            user.UpnSkeleton = Confusables.Skeleton(upn);
             user.Mail = upn;
             await SaveUniqueAsync(ct, ("ux_users_upn", "upn_taken"), ("ux_user_addresses_address", "address_taken"));
             await ChangeAsync(tenantId, "user", userId, "updated", new { changed = ChangedName }, ct, "user.updated");
@@ -498,7 +501,7 @@ public sealed partial class DirectoryWriter
                 db.UserAddresses.Add(new UserAddress { TenantId = tenantId, GroupId = group.Id, Address = mail, Type = AddressType.Primary });
             }
 
-            await SaveUniqueAsync(ct, ("ux_user_addresses_address", "address_taken"), ("ux_groups_external_id", "external_id_taken"));
+            await SaveUniqueAsync(ct, ("ux_user_addresses_address", "group_mail_taken"), ("ux_groups_external_id", "external_id_taken"));
             await ChangeAsync(tenantId, "group", group.Id, "created",
                 new { name, type = EnumConversions.ToUpperName(group.Type), mail }, ct, "group.created");
             await audit.WriteAsync(Audit(actor, tenantId, "group.created", "group", group.Id, null, new { name, type = group.Type.ToString(), mail, rule }), ct);
@@ -584,7 +587,7 @@ public sealed partial class DirectoryWriter
                 }
             }
 
-            await SaveUniqueAsync(ct, ("ux_user_addresses_address", "address_taken"));
+            await SaveUniqueAsync(ct, ("ux_user_addresses_address", "group_mail_taken"));
             await ChangeAsync(tenantId, "group", groupId, "updated", new { changed }, ct, "group.updated");
             await audit.WriteAsync(Audit(actor, tenantId, "group.updated", "group", groupId, null, new { changed }), ct);
             if (ruleChanged)

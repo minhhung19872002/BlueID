@@ -69,3 +69,7 @@ Lỗi BlueID mà bộ kiểm thử tìm ra và đã sửa: BUG-012 … BUG-017 (
 4 SKIPPED · **0 FAILED**; Form Post OP như vậy; Config OP 1 PASSED; RP-Initiated Logout 3 PASSED · 8 REVIEW; Back-Channel
 Logout 2 PASSED — cảnh báo và bài bỏ qua đúng danh sách có chủ ý ở trên. Lượt đầu trượt
 `oidcc-ensure-request-with-acr-values-succeeds` (BUG-019, đã sửa).
+
+**Chạy lại sau Phase 4 (2026-11-28)**, thẻ có thêm `roles`/`lic`/`groups` theo tài nguyên: Basic OP và Form Post OP 21 PASSED ·
+5 REVIEW · 5 WARNING · 4 SKIPPED · **0 FAILED**; Config OP 1 PASSED; RP-Initiated Logout 3 PASSED · 8 REVIEW; Back-Channel
+Logout 2 PASSED.

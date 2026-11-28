@@ -7,16 +7,17 @@ import { useTranslation } from "react-i18next";
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { api, type Me } from "./api/client";
 import i18n, { isRtl, pickLanguage } from "./i18n";
+import { cspNonce } from "./cspNonce";
 import { AccountPage } from "./pages/AccountPage";
 import { SecurityPage } from "./pages/SecurityPage";
+import { GroupsPage } from "./pages/GroupsPage";
+import { OrganisationPage } from "./pages/OrganisationPage";
 import { UsersPage } from "./pages/UsersPage";
 import { TenantsPage } from "./pages/TenantsPage";
 import type { DisplayPrefs } from "./format";
 
 const { Header, Sider, Content } = Layout;
 
-/** Per-response nonce BlueID.Web puts in index.html; Ant Design adds it to the style tags it injects (CSP). */
-const cspNonce = document.querySelector<HTMLMetaElement>('meta[name="csp-nonce"]')?.content;
 
 function Shell({ me }: { me: Me }) {
   const { t } = useTranslation();
@@ -31,10 +32,13 @@ function Shell({ me }: { me: Me }) {
   };
   const canUsers = me.permissions.includes("directory.users.read");
   const canTenants = me.isPlatform && me.permissions.includes("platform.tenants.read");
+  const canGroups = me.permissions.includes("directory.groups.read");
   const items = [
     { key: "/", label: <Link to="/">{t("nav.account")}</Link> },
     { key: "/security", label: <Link to="/security">{t("nav.security")}</Link> },
     ...(canUsers ? [{ key: "/admin/users", label: <Link to="/admin/users">{t("nav.users")}</Link> }] : []),
+    ...(canGroups ? [{ key: "/admin/groups", label: <Link to="/admin/groups">{t("nav.groups")}</Link> }] : []),
+    ...(canUsers ? [{ key: "/admin/organisation", label: <Link to="/admin/organisation">{t("nav.organisation")}</Link> }] : []),
     ...(canTenants ? [{ key: "/platform/tenants", label: <Link to="/platform/tenants">{t("nav.tenants")}</Link> }] : []),
   ];
   return (
@@ -70,6 +74,8 @@ function Shell({ me }: { me: Me }) {
               <Route path="/" element={<AccountPage me={me} prefs={prefs} />} />
               <Route path="/security" element={<SecurityPage prefs={prefs} />} />
               {canUsers && <Route path="/admin/users" element={<UsersPage me={me} prefs={prefs} />} />}
+              {canGroups && <Route path="/admin/groups" element={<GroupsPage me={me} />} />}
+              {canUsers && <Route path="/admin/organisation" element={<OrganisationPage me={me} />} />}
               {canTenants && <Route path="/platform/tenants" element={<TenantsPage />} />}
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
