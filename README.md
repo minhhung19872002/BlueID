@@ -18,18 +18,18 @@ directory API.
 | 3 | MFA: TOTP, passkeys/WebAuthn (Chrome virtual authenticator), email codes, recovery codes, self-service reset, password policy, anti-guessing, security notices; contract 1.2 (`acr_values`) | ✅ done |
 | 4 | Directory: domains (DNS TXT), users (rename, aliases, soft delete/restore/purge, photos, CSV, bulk), groups (nested, dynamic), org units, managers, licences and seats, app/admin roles, directory API + delta; contract 1.3 | ✅ done |
 | 5 | Security events (SET push RFC 8935 / poll RFC 8936), re-challenge (`insufficient_claims`), `BlueID.AspNetCore`, `@blueid/client`, BFF sample, app passwords, `/internal/v1`, legal hold; contract 1.4 | ✅ done |
-| 6 | Guests (B2B), cross-tenant access, Token Exchange, Device Authorization, PAR | next |
+| 6 | Guests (B2B: account and e-mail code guests, guest sessions tied to the home session, expiry/review), cross-tenant access settings, Token Exchange, Device Authorization, PAR, ES256 per application, any loopback port; contract 1.5 | ✅ done |
+| 7 | Full "My account" and admin portal, branding, sign-in logs, reports | next |
 
-Phase 5 finished on 2026-11-29. Open items carried forward:
-- Phase 6: Token Exchange server side and `IBlueIdTokenExchange` in the package; ES256 signing per client; any loopback port for
-  native apps (RFC 8252 7.3); PAR is already offered by OpenIddict and used by .NET clients (BUG-025) — Phase 6 makes it a
-  checked part of the contract.
+Phase 6 finished on 2026-11-29. Open items carried forward:
 - Phase 7/8: tenant suspension (`tenant_suspended`, the package already honours `tenant.suspended`), "new location" notices
-  (offline GeoIP), allowed AAGUID list (D17); Hangfire vs. the in-process mail/event senders when BlueID.Worker arrives (D17).
+  (offline GeoIP), allowed AAGUID list (D17); Hangfire vs. the in-process mail/event senders when BlueID.Worker arrives (D17);
+  per-partner cross-tenant settings in the portal (API exists; the portal edits the default row); a guest directory policy
+  wider than "own profile" (D21).
 - OBS-001 (docs/08): one unexplained mass failure of integration tests, not reproduced since.
 - Conformance REVIEW screenshots need a human review before an official OpenID certification (docs/07).
-- Tests: 117 unit, 96 integration, 4 portal vitest, 7 `@blueid/client` vitest — all green;
-  `scripts/dev-webauthn-check.py` PASS 9/9; `scripts/dev-events-check.py` PASS (sample session ends 2.4 s after a disable).
+- Tests: 131 unit, 106 integration, 4 portal vitest, 7 `@blueid/client` vitest — all green;
+  `scripts/dev-webauthn-check.py` PASS 9/9; `scripts/dev-events-check.py` PASS; `scripts/dev-guests-check.py` PASS.
 
 ## Integration packages (Phase 5)
 

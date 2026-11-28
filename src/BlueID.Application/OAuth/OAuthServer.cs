@@ -119,6 +119,8 @@ public static class OAuthServer
                 // Not defined by RFC 9126 / RFC 8414 (the conformance suite flags it); OpenIddict adds it late, so it is
                 // removed from the response just before it is written.
                 ctx.Response.RemoveParameter("pushed_authorization_request_endpoint_auth_methods_supported");
+                // Same for the device endpoint (not in RFC 8628 / RFC 8414; BUG-027).
+                ctx.Response.RemoveParameter("device_authorization_endpoint_auth_methods_supported");
                 return default;
             }).SetOrder(int.MinValue + 100_000));
             var aspnet = o.UseAspNetCore()

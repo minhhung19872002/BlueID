@@ -43,7 +43,7 @@ public sealed record SignInRequest(
 /// </summary>
 public sealed class SignInService(
     BlueIdDbContext db, PasswordService passwords, SessionService sessions, PolicyReader policies, MfaService mfa, SecurityNotices notices,
-    TimeProvider clock)
+    Guests.GuestAccess guests, TimeProvider clock)
 {
     public const int FreeFailures = 5;
     /// <summary>Failures from unknown devices, all IPs together, before the account-wide delay starts.</summary>
@@ -183,7 +183,7 @@ public sealed class SignInService(
     /// </summary>
     public async Task<Session?> CompleteAsync(
         User user, IReadOnlyList<string> amr, string? ip, string? userAgent, byte[]? deviceHash, bool mfaUsed, bool rememberDevice, string? clientId,
-        CancellationToken ct)
+        CancellationToken ct, Guid? parentSessionId = null)
     {
         var now = clock.GetUtcNow();
         var fresh = await db.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(u => u.Id == user.Id, ct);
@@ -195,10 +195,16 @@ public sealed class SignInService(
             return null;
         }
 
+        if (await guests.CheckAsync(fresh, ct) is { } guestRefused)
+        {
+            await LogAsync(user.UserPrincipalName, clientId, null, ip, userAgent, fresh, tenant, Domain.SignInResult.Failure, guestRefused, mfaUsed, ct);
+            return null;
+        }
+
         var firstSignIn = fresh.LastSignInAt is null;
         await db.Users.IgnoreQueryFilters().Where(u => u.Id == user.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.LastSignInAt, now), ct);
         user.LastSignInAt = now;
-        var session = await sessions.CreateAsync(fresh, amr, ip, userAgent, ct);
+        var session = await sessions.CreateAsync(fresh, amr, ip, userAgent, ct, parentSessionId);
         if (deviceHash is not null)
         {
             var policy = await policies.MfaAsync(user.TenantId, ct);

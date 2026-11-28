@@ -132,6 +132,28 @@ Phạm vi OIDC chuẩn: `openid`, `profile`, `email`, `offline_access` (cấp re
 | Xác thực máy khách: `private_key_jwt` (RFC 7523, **bắt buộc cho sản phẩm Blue**), `client_secret_basic` | `client_secret_post` chỉ cho ứng dụng được đăng ký riêng phương thức này (mặc định tắt, thêm ở 1.1); `client_secret_jwt` không hỗ trợ; `none` cho máy khách công khai (SPA, ứng dụng gốc) |
 | Ứng dụng gốc (RFC 8252): redirect loopback `http://127.0.0.1:{bất kỳ cổng}/path`, scheme riêng `com.example.app:/cb` | Cổng loopback là ngoại lệ duy nhất của "khớp chính xác" (RFC 8252 §7.3) |
 
+### 4.1. Khách mời và nhiều tổ chức (1.5)
+
+- Một người có thể làm **khách** ở tổ chức khác: khách là một người dùng riêng của tổ chức mời (`sub` riêng, `acct = guest`,
+  `home_tid` = tổ chức gốc khi khách dùng tài khoản BlueID; không có `home_tid` khi khách đăng nhập bằng mã email). Thẻ của
+  khách mang `tid` = tổ chức mời; `roles`/`lic`/`groups` của khách ở tổ chức đó.
+- Tham số authorize **`bid_tenant`** = mã tenant hoặc tên miền đã xác minh: tổ chức ứng dụng muốn người dùng làm việc. Khác
+  tổ chức của phiên hiện tại → BlueID đưa người dùng qua trang chuyển tổ chức (mở phiên khách nếu được mời và được phép);
+  với `prompt=none` → `interaction_required`. Giá trị không biết bị bỏ qua (chỉ là gợi ý).
+- Phiên khách **gắn với phiên gốc**: phiên gốc kết thúc (đăng xuất, thu hồi, khoá tài khoản gốc, đổi mật khẩu) → phiên khách
+  kết thúc theo, có đăng xuất kênh sau và `user.sessions_revoked` cho người dùng khách. Mỗi lần kiểm phiên/làm mới thẻ đều kiểm
+  lại: lời mời đã chấp nhận, chưa hết hạn, tài khoản và tổ chức gốc còn hoạt động, cài đặt liên tenant của **cả hai** bên cho
+  phép. Không đạt → `invalid_grant` ở làm mới thẻ, 401 ở API danh bạ.
+- Khách chỉ đọc được **hồ sơ của chính mình** trong `/directory/v1` (thẻ uỷ quyền); mọi truy vấn khác → `403
+  guest_directory_limited`. Sản phẩm muốn giới hạn khác cho khách dựa vào claim `acct`.
+- Sự kiện: lời mời tạo khách → `user.created` (`accountType = "guest"`); chấp nhận → `user.updated`
+  (`changed: ["invitationState", "homeTenantId"]`); rà soát (gia hạn) chỉ vào nhật ký thay đổi của delta, không phát sự kiện.
+- Quản trị (API riêng): `POST /admin/v1/guests/invitations` (`{ "email", "displayName", "expiresInDays": 1–730 }`, quyền
+  `directory.guests.invite`), `GET /admin/v1/guests`, `POST /admin/v1/guests/{id}/review` (`{ "expiresInDays" }`), xoá khách
+  như xoá người dùng; `GET|PUT /admin/v1/policies/cross-tenant` (`{ "partnerTenantId": null|"…", "inboundAllowed",
+  "inboundTrustMfa", "outboundAllowed" }`), `DELETE /admin/v1/policies/cross-tenant/partners/{id}`. Mặc định khi chưa cài:
+  vào/ra được, **không** tin MFA của tổ chức gốc.
+
 | **Bị từ chối** (có phép thử âm) | Mã lỗi |
 |---|---|
 | Implicit (`response_type=token`, `id_token`, `id_token token`) | `unsupported_response_type` |
@@ -596,6 +618,10 @@ nút); sản phẩm nhiều nút đăng ký `IBlueIdRevocations` / `IBlueIdEvent
 | `confusable_name` | 422 | Tên đăng nhập/hiển thị trùng đồng hình với một tên đã có |
 | `exchange_rule_same_resource`, `scope_not_of_resource` | 400 | (1.5) Luật đổi thẻ sai |
 | `exchange_rule_not_found` | 404 | (1.5) |
+| `guest_is_member`, `guest_already_invited`, `invitation_already_redeemed` | 409 | (1.5) |
+| `guest_expiry_invalid`, `email_invalid` | 400 | (1.5) |
+| `guest_directory_limited` | 403 | (1.5) Khách chỉ đọc hồ sơ của mình |
+| `cross_tenant_policy_not_found`, `tenant_not_found` | 404 | (1.5) |
 | `mixed_script_domain` | 422 | Cảnh báo tên miền trộn nhiều hệ chữ (cần xác nhận lại với `confirmMixedScript=true`) |
 | `session_not_found`, `app_password_not_found`, `resource_not_found` | 404 | (1.4) |
 | `app_passwords_disabled` | 403 | (1.4) Chính sách tenant tắt mật khẩu ứng dụng |
@@ -634,4 +660,4 @@ Băm mật khẩu Argon2id hiện có của BlueMail: xem `docs/00` D1 (kiểm �
 | 1.2 | 2026-11-28 | Thêm (Phase 3): mục 5.3.1 — bảng `amr`/`acr` theo cách đăng nhập, `acr_values` (`mfa`, `phr`) ở authorize, `urn:blueid:acr:phr` trong `acr_values_supported`. Sự kiện `user.credentials_changed` bắt đầu phát `kind` = `mfa_added` / `mfa_removed` (đã có từ 1.0). Không đổi gì sẵn có |
 | 1.3 | 2026-11-28 | Thêm/ghi rõ (Phase 4, trước khi có sản phẩm nào tích hợp): thuộc tính lọc, `not`, `orderBy`, ETag/412, xoá mềm qua API, khả năng thấy nhóm riêng của thẻ uỷ quyền, khuôn danh sách quan hệ, `membersDelta` vòng đầu và kết quả ròng, mã lỗi mới. `roles`, `lic`, `groups`/`hasgroups` bắt đầu được phát (đã có từ 1.0): `groups` là nhóm bắc cầu; `groupClaims = SECURITY` gồm nhóm bảo mật và bảo mật có thư. Không đổi gì sẵn có |
 | 1.4 | 2026-11-29 | Thêm/ghi rõ (Phase 5, trước khi có sản phẩm nào tích hợp): cách xác thực `/events/v1/poll` (thẻ có `events.poll` của ứng dụng gắn tài nguyên), sự kiện `FAILED` vẫn kéo được; hành vi `claims`/`xms_cc` ở BlueID; `PUT /internal/v1/users/{sub}/legal-hold` (phạm vi mới `internal.users.legal_hold`), người gọi `/internal/v1` phải gắn tài nguyên, giới hạn tốc độ, khuôn trả lời nhóm ở `by-address`; quy tắc mật khẩu ứng dụng; trường `appPasswordsAllowed` của chính sách MFA; mã lỗi mới. Gói `BlueID.AspNetCore` và `@blueid/client` 1.4. Không đổi gì sẵn có |
-| 1.5 | 2026-11-29 | Thêm (Phase 6, trước khi có sản phẩm nào tích hợp): Device Authorization và Token Exchange chạy thật (đã có trong 1.0, nay ghi chi tiết: trang `/device`, luật đổi thẻ và API quản trị của nó, claim `act`, trả lời không có refresh token), `grant_types_supported` thêm hai grant đó; PAR bắt buộc theo ứng dụng có phép thử; ES256 theo ứng dụng, JWKS có khoá EC; cổng loopback tuỳ ý (đã có trong 1.0) chạy thật; `IBlueIdTokenExchange` trong gói. Không đổi gì sẵn có |
+| 1.5 | 2026-11-29 | Thêm (Phase 6, trước khi có sản phẩm nào tích hợp): Device Authorization và Token Exchange chạy thật (đã có trong 1.0, nay ghi chi tiết: trang `/device`, luật đổi thẻ và API quản trị của nó, claim `act`, trả lời không có refresh token), `grant_types_supported` thêm hai grant đó; PAR bắt buộc theo ứng dụng có phép thử; ES256 theo ứng dụng, JWKS có khoá EC; cổng loopback tuỳ ý (đã có trong 1.0) chạy thật; `IBlueIdTokenExchange` trong gói. Khách mời và nhiều tổ chức (mục 4.1): tham số `bid_tenant`, phiên khách gắn phiên gốc, giới hạn danh bạ của khách, API khách mời và cài đặt liên tenant, mã lỗi mới. Không đổi gì sẵn có |

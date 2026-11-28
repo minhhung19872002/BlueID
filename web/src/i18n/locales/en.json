@@ -7,7 +7,8 @@
     "sign_out": "Sign out",
     "security": "Sign-in and security",
     "groups": "Groups",
-    "organisation": "Organisation"
+    "organisation": "Organisation",
+    "guests": "Guests"
   },
   "common": {
     "loading": "Loading…",
@@ -248,5 +249,31 @@
     "revoked": "App password revoked",
     "used": "Created {{added}} · last used {{used}} from {{ip}}",
     "used_never": "Created {{added}} · never used"
+  },
+  "guests": {
+    "title": "Guests",
+    "invite": "Invite a guest",
+    "email": "E-mail address",
+    "name": "Name",
+    "days": "Access for (days)",
+    "send": "Send invitation",
+    "invited": "Invitation sent",
+    "list": "Guests of the organisation",
+    "home": "Home organisation",
+    "email_code": "E-mail code",
+    "state": "State",
+    "accepted": "Accepted",
+    "pending": "Invitation sent",
+    "expired": "Expired",
+    "until": "Access until",
+    "last_sign_in": "Last sign-in",
+    "review": "Keep {{days}} more days",
+    "cross_tenant": "Access between organisations",
+    "cross_tenant_intro": "Applies to every other organisation unless a partner has its own settings.",
+    "inbound": "People of other organisations may join as guests",
+    "trust_mfa": "Trust their organisation's two-step sign-in",
+    "outbound": "Our people may join other organisations as guests",
+    "saved": "Saved",
+    "partners": "Own settings for: {{names}}"
   }
 }

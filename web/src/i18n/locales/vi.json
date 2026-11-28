@@ -7,7 +7,8 @@
     "sign_out": "Đăng xuất",
     "security": "Đăng nhập và bảo mật",
     "groups": "Nhóm",
-    "organisation": "Tổ chức"
+    "organisation": "Tổ chức",
+    "guests": "Khách mời"
   },
   "common": {
     "loading": "Đang tải…",
@@ -248,5 +249,31 @@
     "revoked": "Đã thu hồi mật khẩu ứng dụng",
     "used": "Tạo {{added}} · dùng gần nhất {{used}} từ {{ip}}",
     "used_never": "Tạo {{added}} · chưa dùng"
+  },
+  "guests": {
+    "title": "Khách mời",
+    "invite": "Mời khách",
+    "email": "Địa chỉ email",
+    "name": "Tên",
+    "days": "Thời hạn (ngày)",
+    "send": "Gửi lời mời",
+    "invited": "Đã gửi lời mời",
+    "list": "Khách của tổ chức",
+    "home": "Tổ chức gốc",
+    "email_code": "Mã email",
+    "state": "Trạng thái",
+    "accepted": "Đã chấp nhận",
+    "pending": "Đã gửi lời mời",
+    "expired": "Hết hạn",
+    "until": "Truy cập tới",
+    "last_sign_in": "Đăng nhập gần nhất",
+    "review": "Giữ thêm {{days}} ngày",
+    "cross_tenant": "Truy cập giữa các tổ chức",
+    "cross_tenant_intro": "Áp dụng cho mọi tổ chức khác, trừ đối tác có cài đặt riêng.",
+    "inbound": "Người của tổ chức khác được vào làm khách",
+    "trust_mfa": "Tin đăng nhập hai bước của tổ chức họ",
+    "outbound": "Người của chúng ta được làm khách ở tổ chức khác",
+    "saved": "Đã lưu",
+    "partners": "Có cài đặt riêng: {{names}}"
   }
 }

@@ -1,0 +1,96 @@
+using BlueID.Application.Common;
+using BlueID.Application.Directory;
+using BlueID.Application.Guests;
+using BlueID.Application.Web;
+using BlueID.Domain;
+using BlueID.Infrastructure.Persistence;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueID.Application.Features.Guests;
+
+public sealed record GuestDto(Guid Id, string? Mail, string DisplayName, string InvitationState, Guid? HomeTenantId, string? HomeTenantName,
+    DateTimeOffset? ExpiresAt, DateTimeOffset? LastSignInAt, DateTimeOffset CreatedAt, bool EmailCodeGuest);
+
+public sealed record ListGuests : IRequest<IReadOnlyList<GuestDto>>;
+
+public sealed record InviteGuest(string Email, string? DisplayName, int ExpiresInDays = 180) : IRequest<GuestDto>;
+
+/// <summary>Periodic review (PROMPT 6.4): keep the guest for another period.</summary>
+public sealed record ReviewGuest(Guid Id, int ExpiresInDays) : IRequest<GuestDto>;
+
+public sealed record CrossTenantSettingsDto(bool InboundAllowed, bool InboundTrustMfa, bool OutboundAllowed)
+{
+    public static CrossTenantSettingsDto From(CrossTenantSettings s) => new(s.InboundAllowed, s.InboundTrustMfa, s.OutboundAllowed);
+}
+
+public sealed record PartnerSettingsDto(Guid TenantId, string Name, CrossTenantSettingsDto Settings);
+
+public sealed record CrossTenantDto(CrossTenantSettingsDto Default, IReadOnlyList<PartnerSettingsDto> Partners);
+
+public sealed record GetCrossTenant : IRequest<CrossTenantDto>;
+
+/// <summary>PartnerTenantId null = the default for every other organisation.</summary>
+public sealed record SetCrossTenant(Guid? PartnerTenantId, bool InboundAllowed, bool InboundTrustMfa, bool OutboundAllowed) : IRequest<CrossTenantDto>;
+
+public sealed record RemoveCrossTenant(Guid PartnerTenantId) : IRequest<CrossTenantDto>;
+
+public sealed class GuestHandlers(BlueIdDbContext db, ICurrentUser me, Invitations invitations, IDirectoryWriter writer, TimeProvider clock)
+    : IRequestHandler<ListGuests, IReadOnlyList<GuestDto>>, IRequestHandler<InviteGuest, GuestDto>, IRequestHandler<ReviewGuest, GuestDto>
+{
+    public async Task<IReadOnlyList<GuestDto>> Handle(ListGuests r, CancellationToken ct) =>
+        await (from u in db.Users.IgnoreQueryFilters()
+               join t in db.Tenants.IgnoreQueryFilters() on u.HomeTenantId equals t.Id into home
+               from t in home.DefaultIfEmpty()
+               where u.TenantId == me.TenantId && u.AccountType == AccountType.Guest && u.DeletedAt == null
+               orderby u.GuestExpiresAt
+               select new GuestDto(u.Id, u.Mail, u.DisplayName, u.InvitationState ?? GuestStates.Pending, u.HomeTenantId, t == null ? null : t.Name, u.GuestExpiresAt,
+                   u.LastSignInAt, u.CreatedAt, u.HomeUserId == null && u.InvitationState == GuestStates.Accepted)).ToListAsync(ct);
+
+    public async Task<GuestDto> Handle(InviteGuest r, CancellationToken ct)
+    {
+        var guest = await invitations.InviteAsync(me.TenantId, r.Email, r.DisplayName, r.ExpiresInDays, me.Actor, ct);
+        return (await Handle(new ListGuests(), ct)).Single(g => g.Id == guest.Id);
+    }
+
+    public async Task<GuestDto> Handle(ReviewGuest r, CancellationToken ct)
+    {
+        if (r.ExpiresInDays is < 1 or > 730)
+        {
+            throw new ValidationFailedException([new FieldError("expiresInDays", "guest_expiry_invalid")]);
+        }
+
+        await writer.ExtendGuestAsync(me.TenantId, r.Id, clock.GetUtcNow().AddDays(r.ExpiresInDays), me.Actor, ct);
+        return (await Handle(new ListGuests(), ct)).Single(g => g.Id == r.Id);
+    }
+}
+
+public sealed class CrossTenantHandlers(BlueIdDbContext db, ICurrentUser me, IDirectoryWriter writer)
+    : IRequestHandler<GetCrossTenant, CrossTenantDto>, IRequestHandler<SetCrossTenant, CrossTenantDto>, IRequestHandler<RemoveCrossTenant, CrossTenantDto>
+{
+    public async Task<CrossTenantDto> Handle(GetCrossTenant r, CancellationToken ct)
+    {
+        var rows = await (from p in db.CrossTenantPolicies.IgnoreQueryFilters()
+                          join t in db.Tenants.IgnoreQueryFilters() on p.PartnerTenantId equals t.Id into partner
+                          from t in partner.DefaultIfEmpty()
+                          where p.TenantId == me.TenantId && p.DeletedAt == null
+                          select new { Row = p, Name = t == null ? null : t.Name }).AsNoTracking().ToListAsync(ct);
+        var defaults = rows.FirstOrDefault(x => x.Row.PartnerTenantId is null)?.Row;
+        return new CrossTenantDto(
+            CrossTenantSettingsDto.From(defaults is null ? CrossTenantSettings.Default : GuestAccess.Parse(defaults)),
+            rows.Where(x => x.Row.PartnerTenantId is not null).OrderBy(x => x.Name)
+                .Select(x => new PartnerSettingsDto(x.Row.PartnerTenantId!.Value, x.Name ?? "", CrossTenantSettingsDto.From(GuestAccess.Parse(x.Row)))).ToList());
+    }
+
+    public async Task<CrossTenantDto> Handle(SetCrossTenant r, CancellationToken ct)
+    {
+        await writer.SetCrossTenantPolicyAsync(me.TenantId, r.PartnerTenantId, new CrossTenantSettings(r.InboundAllowed, r.InboundTrustMfa, r.OutboundAllowed), me.Actor, ct);
+        return await Handle(new GetCrossTenant(), ct);
+    }
+
+    public async Task<CrossTenantDto> Handle(RemoveCrossTenant r, CancellationToken ct)
+    {
+        await writer.RemoveCrossTenantPolicyAsync(me.TenantId, r.PartnerTenantId, me.Actor, ct);
+        return await Handle(new GetCrossTenant(), ct);
+    }
+}

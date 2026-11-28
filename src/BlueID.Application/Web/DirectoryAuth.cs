@@ -138,6 +138,20 @@ public sealed class RequireScopeAttribute(params string[] scopes) : Attribute, I
                               u.Status == UserStatus.Active
                         select s.Id).AnyAsync(http.RequestAborted);
             caller = new DirectoryCaller(tid, sub, null, granted);
+            if (ok && await db.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(u => u.Id == sub && u.AccountType == AccountType.Guest, http.RequestAborted) is { } guest)
+            {
+                // Guests (docs/00 D21): the same guest rules as every session check, and the directory shows them only themselves.
+                ok = await http.RequestServices.GetRequiredService<Guests.GuestAccess>().CheckAsync(guest, http.RequestAborted) is null &&
+                     await (from gs in db.Sessions.IgnoreQueryFilters()
+                            where gs.Id == Guid.Parse(p.FindFirstValue("sid")!)
+                            select gs.ParentSessionId == null || db.Sessions.IgnoreQueryFilters()
+                                .Any(ps => ps.Id == gs.ParentSessionId && ps.RevokedAt == null && ps.DeletedAt == null && ps.ExpiresAt > now)).FirstOrDefaultAsync(http.RequestAborted);
+                if (ok && !(HttpMethods.IsGet(http.Request.Method) && string.Equals(http.Request.Path.Value?.TrimEnd('/'), "/directory/v1/users/" + sub.ToString("D"), StringComparison.OrdinalIgnoreCase)))
+                {
+                    context.Result = new ObjectResult(ApiResponses.Error(http, "guest_directory_limited")) { StatusCode = StatusCodes.Status403Forbidden };
+                    return;
+                }
+            }
         }
 
         if (!ok)

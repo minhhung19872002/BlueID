@@ -632,6 +632,22 @@ public sealed partial class DirectoryWriter(
             await db.Sessions.IgnoreQueryFilters().Where(x => ids.Contains(x.Id))
                 .ExecuteUpdateAsync(x => x.SetProperty(v => v.RevokedAt, clock.GetUtcNow()).SetProperty(v => v.RevokeReason, reason), ct);
             await backchannel.EnqueueAsync(ids, ct);
+            // Guest sessions opened from these sessions end with them (docs/00 D21), and the guest's products hear it.
+            var children = await db.Sessions.IgnoreQueryFilters()
+                .Where(x => x.ParentSessionId != null && ids.Contains(x.ParentSessionId.Value) && x.RevokedAt == null)
+                .Select(x => new { x.Id, x.UserId, x.TenantId }).ToListAsync(ct);
+            if (children.Count > 0)
+            {
+                var childIds = children.Select(c => c.Id).ToList();
+                await db.Sessions.IgnoreQueryFilters().Where(x => childIds.Contains(x.Id))
+                    .ExecuteUpdateAsync(x => x.SetProperty(v => v.RevokedAt, clock.GetUtcNow()).SetProperty(v => v.RevokeReason, reason), ct);
+                await backchannel.EnqueueAsync(childIds, ct);
+                foreach (var g in children.GroupBy(c => (c.TenantId, c.UserId)))
+                {
+                    await ChangeAsync(g.Key.TenantId, "user", g.Key.UserId, "sessions_revoked", new { reason, sessionIds = g.Select(c => c.Id).ToList() }, ct,
+                        "user.sessions_revoked");
+                }
+            }
         }
 
         return ids;

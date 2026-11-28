@@ -35,6 +35,8 @@ public static class ApplicationServices
         services.AddScoped<AppPasswords>();
         services.AddScoped<OAuth.ExchangeRules>();
         services.AddScoped<OAuth.OAuthTargets>();
+        services.AddScoped<Guests.GuestAccess>();
+        services.AddScoped<Guests.Invitations>();
         services.AddSingleton<Events.SetFactory>();
         services.AddSingleton<Events.EventPoll>();
         services.AddScoped<Events.PlatformNotices>();

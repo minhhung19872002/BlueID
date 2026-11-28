@@ -391,3 +391,50 @@ public sealed class PlatformExchangeRulesController(Application.OAuth.ExchangeRu
 
     public sealed record RuleBody(string? From, string? To, IReadOnlyList<string>? Scopes);
 }
+
+/// <summary>Guests of the administrator's tenant (PROMPT 6.4): invitations and periodic review.</summary>
+[ApiController]
+[Route("admin/v1/guests")]
+public sealed class AdminGuestsController(ISender mediator) : ControllerBase
+{
+    [HttpGet]
+    [RequirePermission(Permissions.UsersRead)]
+    public async Task<ApiResponse<IReadOnlyList<Application.Features.Guests.GuestDto>>> List(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Guests.ListGuests(), ct));
+
+    [HttpPost("invitations")]
+    [RequirePermission(Permissions.GuestsInvite)]
+    public async Task<ActionResult<ApiResponse<Application.Features.Guests.GuestDto>>> Invite([FromBody] Application.Features.Guests.InviteGuest body, CancellationToken ct)
+    {
+        var g = await mediator.Send(body, ct);
+        return Created($"/admin/v1/users/{g.Id}", ApiResponses.Ok(g));
+    }
+
+    [HttpPost("{id:guid}/review")]
+    [RequirePermission(Permissions.UsersWrite)]
+    public async Task<ApiResponse<Application.Features.Guests.GuestDto>> Review(Guid id, [FromBody] ReviewBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Guests.ReviewGuest(id, body.ExpiresInDays), ct));
+
+    public sealed record ReviewBody(int ExpiresInDays);
+}
+
+/// <summary>Cross-tenant access settings of the administrator's tenant (PROMPT 6.4).</summary>
+[ApiController]
+[Route("admin/v1/policies/cross-tenant")]
+public sealed class AdminCrossTenantController(ISender mediator) : ControllerBase
+{
+    [HttpGet]
+    [RequirePermission(Permissions.PoliciesRead)]
+    public async Task<ApiResponse<Application.Features.Guests.CrossTenantDto>> Get(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Guests.GetCrossTenant(), ct));
+
+    [HttpPut]
+    [RequirePermission(Permissions.PoliciesWrite)]
+    public async Task<ApiResponse<Application.Features.Guests.CrossTenantDto>> Set([FromBody] Application.Features.Guests.SetCrossTenant body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(body, ct));
+
+    [HttpDelete("partners/{partnerTenantId:guid}")]
+    [RequirePermission(Permissions.PoliciesWrite)]
+    public async Task<ApiResponse<Application.Features.Guests.CrossTenantDto>> Remove(Guid partnerTenantId, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Guests.RemoveCrossTenant(partnerTenantId), ct));
+}

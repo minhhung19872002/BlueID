@@ -1,0 +1,45 @@
+@page "/guest/signin"
+@model GuestSignInModel
+@{
+    ViewData["Title"] = T["guest_signin.title"].Value;
+}
+<h1 id="page-title">@T["guest_signin.title"]</h1>
+@if (Model.Message is not null)
+{
+    <p class="alert" role="alert" id="guest-message">@T[Model.Message]</p>
+}
+@if (Model.Organisations.Count > 0)
+{
+    <p>@T["guest_signin.choose"]</p>
+    <form method="post" asp-page-handler="Choose">
+        <input type="hidden" asp-for="Proven">
+        <input type="hidden" asp-for="ReturnUrl">
+        <ul class="methods">
+            @foreach (var (id, name) in Model.Organisations)
+            {
+                <li><button type="submit" name="tenant" value="@id" class="secondary"><bdi>@name</bdi></button></li>
+            }
+        </ul>
+    </form>
+}
+else if (Model.CodeStep)
+{
+    <p>@T["guest_signin.code_sent"]</p>
+    <form method="post" asp-page-handler="Verify">
+        <input type="hidden" asp-for="Email">
+        <input type="hidden" asp-for="ReturnUrl">
+        <label for="Code">@T["guest_signin.code"]</label>
+        <input id="Code" name="Code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required autofocus>
+        <button type="submit" id="guest-verify">@T["guest_signin.sign_in"]</button>
+    </form>
+}
+else
+{
+    <p>@T["guest_signin.intro"]</p>
+    <form method="post" asp-page-handler="Email">
+        <input type="hidden" asp-for="ReturnUrl">
+        <label for="Email">@T["guest_signin.email"]</label>
+        <input id="Email" name="Email" type="email" value="@Model.Email" autocomplete="email" required autofocus>
+        <button type="submit" id="guest-send">@T["guest_signin.send"]</button>
+    </form>
+}

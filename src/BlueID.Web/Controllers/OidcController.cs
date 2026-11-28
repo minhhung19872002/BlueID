@@ -105,6 +105,19 @@ public sealed class OidcController(
         }
 
         var user = await db.Users.IgnoreQueryFilters().AsNoTracking().FirstAsync(u => u.Id == session.UserId, ct);
+        // bid_tenant (docs/05 4, 1.5): the organisation the application wants the person in. Another one than the session's
+        // goes through /switch, which opens the person's guest session there (or says why not).
+        if ((string?)request.GetParameter(TenantParameter) is { Length: > 0 } wanted && await TenantOfAsync(wanted, ct) is { } wantedTenant &&
+            wantedTenant != user.TenantId)
+        {
+            if (request.HasPromptValue(PromptValues.None))
+            {
+                return Fail(Errors.InteractionRequired, "The person must switch organisation.");
+            }
+
+            return Redirect("/switch?tenant=" + wantedTenant.ToString("D") + "&ReturnUrl=" + Uri.EscapeDataString(AuthorizeUrlWithout(PromptValues.Login)));
+        }
+
         if (!app.MultiTenant && app.TenantId != user.TenantId)
         {
             return Fail(Errors.AccessDenied, "The application is not available to this organisation.");
@@ -489,6 +502,21 @@ public sealed class OidcController(
     }
 
     /// <summary>The authorize request as a local URL without the given prompt value and without our marker (no loops).</summary>
+    public const string TenantParameter = "bid_tenant";
+
+    /// <summary>A tenant id, or one of its verified domains (null when unknown: the parameter is then only a hint and ignored).</summary>
+    private async Task<Guid?> TenantOfAsync(string value, CancellationToken ct)
+    {
+        if (Guid.TryParse(value, out var id))
+        {
+            return await db.Tenants.IgnoreQueryFilters().AnyAsync(t => t.Id == id && t.DeletedAt == null, ct) ? id : null;
+        }
+
+        return Infrastructure.Text.Identifiers.TryNormalizeDomain(value, out var domain)
+            ? await db.Domains.IgnoreQueryFilters().Where(d => d.Domain == domain && d.VerifiedAt != null && d.DeletedAt == null).Select(d => (Guid?)d.TenantId).FirstOrDefaultAsync(ct)
+            : null;
+    }
+
     private string AuthorizeUrlWithout(string prompt)
     {
         var pairs = (Request.HasFormContentType ? Request.Form.Select(f => (f.Key, f.Value.ToString())) : Request.Query.Select(q => (q.Key, q.Value.ToString())))

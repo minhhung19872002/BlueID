@@ -681,6 +681,67 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.ToTable("consents", "apps");
                 });
 
+            modelBuilder.Entity("BlueID.Domain.CrossTenantPolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Inbound")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("inbound");
+
+                    b.Property<string>("Outbound")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("outbound");
+
+                    b.Property<Guid?>("PartnerTenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("partner_tenant_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_cross_tenant");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_cross_tenant_tenant_id");
+
+                    b.HasIndex("TenantId", "PartnerTenantId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_cross_tenant_partner")
+                        .HasFilter("deleted_at IS NULL");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("TenantId", "PartnerTenantId"), false);
+
+                    b.ToTable("cross_tenant", "policy");
+                });
+
             modelBuilder.Entity("BlueID.Domain.EmailToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1987,6 +2048,10 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_seen_at");
 
+                    b.Property<Guid?>("ParentSessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parent_session_id");
+
                     b.Property<string>("RevokeReason")
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)")
@@ -2019,6 +2084,9 @@ namespace BlueID.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_sessions");
+
+                    b.HasIndex("ParentSessionId")
+                        .HasDatabaseName("ix_sessions_parent_session_id");
 
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_sessions_tenant_id");
@@ -2583,16 +2651,25 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("given_name");
 
+                    b.Property<DateTimeOffset?>("GuestExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("guest_expires_at");
+
                     b.Property<Guid?>("HomeTenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("home_tenant_id");
+
+                    b.Property<Guid?>("HomeUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("home_user_id");
 
                     b.Property<string>("HourCycle")
                         .HasColumnType("text")
                         .HasColumnName("hour_cycle");
 
                     b.Property<string>("InvitationState")
-                        .HasColumnType("text")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
                         .HasColumnName("invitation_state");
 
                     b.Property<string>("JobTitle")
@@ -2718,6 +2795,16 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ux_users_external_id")
                         .HasFilter("external_id IS NOT NULL AND deleted_at IS NULL");
+
+                    b.HasIndex("TenantId", "HomeUserId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_users_guest_home")
+                        .HasFilter("home_user_id IS NOT NULL AND deleted_at IS NULL");
+
+                    b.HasIndex("TenantId", "Mail")
+                        .IsUnique()
+                        .HasDatabaseName("ux_users_guest_mail")
+                        .HasFilter("account_type = 'GUEST' AND deleted_at IS NULL");
 
                     b.HasIndex("TenantId", "DisplayName", "Id")
                         .HasDatabaseName("ix_users_tenant_id_display_name_id");

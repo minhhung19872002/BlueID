@@ -40,6 +40,7 @@ builder.Services.AddBlueIdDirectoryBearer();
 builder.Services.AddSingleton<PendingPasswordChange>();
 builder.Services.AddSingleton<PendingSignIn>();
 builder.Services.AddScoped<SignInFinisher>();
+builder.Services.AddScoped<BlueID.Web.Services.GuestSessions>();
 // System mail: queued in the database by every process, delivered by the Web nodes (docs/00 D17).
 builder.Services.AddSingleton(BlueID.Infrastructure.Mail.SmtpSettings.Load(builder.Configuration, plainHttpAllowed));
 builder.Services.AddSingleton<BlueID.Infrastructure.Mail.IMailTransport, BlueID.Infrastructure.Mail.SmtpMailTransport>();

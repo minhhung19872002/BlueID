@@ -53,6 +53,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<EventDelivery> EventDeliveries => Set<EventDelivery>();
     public DbSet<AppPassword> AppPasswords => Set<AppPassword>();
     public DbSet<ExchangeRule> ExchangeRules => Set<ExchangeRule>();
+    public DbSet<CrossTenantPolicy> CrossTenantPolicies => Set<CrossTenantPolicy>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -98,6 +99,12 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.HasIndex(x => x.UpnSkeleton);
             e.HasIndex(x => new { x.TenantId, x.DisplayNameSkeleton });
             e.HasIndex(x => x.OrgUnitId);
+            // A person is a guest in a tenant at most once (PROMPT 6.4).
+            e.HasIndex(x => new { x.TenantId, x.HomeUserId }).IsUnique().HasFilter("home_user_id IS NOT NULL AND deleted_at IS NULL")
+                .HasDatabaseName("ux_users_guest_home");
+            e.Property(x => x.InvitationState).HasMaxLength(32);
+            // One invitation per e-mail address per tenant.
+            e.HasIndex(x => new { x.TenantId, x.Mail }).IsUnique().HasFilter("account_type = 'GUEST' AND deleted_at IS NULL").HasDatabaseName("ux_users_guest_mail");
             e.Property(x => x.EmployeeId).HasMaxLength(64);
             e.Property(x => x.UsageLocation).HasMaxLength(2);
         });
@@ -154,6 +161,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.UserAgent).HasMaxLength(512);
             e.Property(x => x.RevokeReason).HasMaxLength(64);
             e.HasIndex(x => new { x.UserId, x.RevokedAt });
+            e.HasIndex(x => x.ParentSessionId);
         });
         b.Entity<SignInLog>(e =>
         {
@@ -389,6 +397,14 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.HasIndex(x => new { x.Status, x.NextAttemptAt });
             e.HasIndex(x => new { x.ResourceId, x.SubjectType, x.SubjectId, x.SubjectSeq });
             e.HasIndex(x => x.Jti).IsUnique().HasDatabaseName("ux_deliveries_jti");
+        });
+        Owned<CrossTenantPolicy>(b, "policy", "cross_tenant", e =>
+        {
+            e.Property(x => x.Inbound).HasColumnType("jsonb");
+            e.Property(x => x.Outbound).HasColumnType("jsonb");
+            // One default row and one row per partner: NULL partner counts as one value.
+            e.HasIndex(x => new { x.TenantId, x.PartnerTenantId }).IsUnique().AreNullsDistinct(false).HasFilter("deleted_at IS NULL")
+                .HasDatabaseName("ux_cross_tenant_partner");
         });
         Owned<ExchangeRule>(b, "apps", "exchange_rules", e =>
         {

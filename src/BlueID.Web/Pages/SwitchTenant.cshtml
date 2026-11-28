@@ -1,0 +1,25 @@
+@page "/switch"
+@model SwitchTenantModel
+@{
+    ViewData["Title"] = T["switch.title"].Value;
+}
+<h1 id="page-title">@T["switch.title"]</h1>
+@if (Model.OrganisationName is not null)
+{
+    <p><strong><bdi>@Model.OrganisationName</bdi></strong></p>
+}
+@if (Model.Message is not null)
+{
+    <p class="alert" role="alert" id="switch-message">@T[Model.Message]</p>
+}
+@if (Model.CodeStep)
+{
+    <p>@T["switch.code_sent"]</p>
+    <form method="post">
+        <input type="hidden" name="tenant" value="@Model.Tenant">
+        <input type="hidden" asp-for="ReturnUrl">
+        <label for="Code">@T["switch.code"]</label>
+        <input id="Code" name="Code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required autofocus>
+        <button type="submit" id="switch-verify">@T["switch.continue"]</button>
+    </form>
+}

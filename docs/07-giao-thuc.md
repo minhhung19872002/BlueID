@@ -77,3 +77,7 @@ Logout 2 PASSED — cảnh báo và bài bỏ qua đúng danh sách có chủ ý
 **Chạy lại sau Phase 4 (2026-11-28)**, thẻ có thêm `roles`/`lic`/`groups` theo tài nguyên: Basic OP và Form Post OP 21 PASSED ·
 5 REVIEW · 5 WARNING · 4 SKIPPED · **0 FAILED**; Config OP 1 PASSED; RP-Initiated Logout 3 PASSED · 8 REVIEW; Back-Channel
 Logout 2 PASSED.
+
+Chạy lại 2026-11-29 (Phase 6: Device Authorization, Token Exchange, ES256, loopback, `bid_tenant`): Basic OP, Form Post OP,
+RP-Initiated Logout, Back-Channel Logout giống bảng trên, **0 FAILED**; Config OP có một cảnh báo trường discovery lạ
+(BUG-027), đã sửa và chạy lại: PASSED.

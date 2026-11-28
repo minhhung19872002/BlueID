@@ -1,0 +1,48 @@
+@page "/invite"
+@model InviteModel
+@{
+    ViewData["Title"] = T["invite.title"].Value;
+}
+<h1 id="page-title">@T["invite.title"]</h1>
+@if (Model.Message is not null)
+{
+    <p class="alert" role="alert" id="invite-message">@T[Model.Message]</p>
+}
+@if (Model.Invitation is { } inv)
+{
+    <p>@T["invite.intro"] <strong><bdi>@inv.Tenant.Name</bdi></strong></p>
+    <p class="who"><bdi>@inv.Guest.Mail</bdi></p>
+    @if (inv.HomeUserId is not null)
+    {
+        if (Model.SignInNeeded)
+        {
+            <p>@T["invite.sign_in_first"]</p>
+            <p><a id="invite-sign-in" href="/login?fresh=true&login_hint=@Uri.EscapeDataString(inv.Guest.Mail ?? "")&ReturnUrl=@Uri.EscapeDataString("/invite?token=" + Model.Token)">@T["invite.sign_in"]</a></p>
+        }
+        else
+        {
+            <form method="post" asp-page-handler="Accept">
+                <input type="hidden" name="token" value="@Model.Token">
+                <button type="submit" id="invite-accept">@T["invite.accept"]</button>
+            </form>
+        }
+    }
+    else if (Model.CodeStep)
+    {
+        <p>@T["invite.code_sent"]</p>
+        <form method="post" asp-page-handler="Verify">
+            <input type="hidden" name="token" value="@Model.Token">
+            <label for="Code">@T["invite.code"]</label>
+            <input id="Code" name="Code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required autofocus>
+            <button type="submit" id="invite-verify">@T["invite.accept"]</button>
+        </form>
+    }
+    else
+    {
+        <p>@T["invite.code_intro"]</p>
+        <form method="post" asp-page-handler="SendCode">
+            <input type="hidden" name="token" value="@Model.Token">
+            <button type="submit" id="invite-send-code">@T["invite.send_code"]</button>
+        </form>
+    }
+}

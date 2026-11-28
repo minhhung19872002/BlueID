@@ -95,3 +95,13 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   the sample reaches BlueID through a Caddy-like split handler (Web vs Api paths).
 - Real-browser end-to-end: `python scripts/dev-events-check.py [shot-dir]` (dev web, api, sample running): disables a new
   acme.test user and expects the sample session to end in < 5 s. The browser flow uses PAR and form_post (BUG-024/025).
+
+## Guests, exchange, device (Phase 6)
+- Guests: `Application/Guests` (`GuestAccess` rules + cross-tenant settings, `Invitations` mail/codes), writer partial
+  `DirectoryWriter.Guests.cs`; pages `/invite`, `/switch`, `/guest/signin` (`Web/Services/GuestSessions`). A guest session has
+  `parent_session_id`; every way a session ends cascades to its guest sessions (keep it that way when adding one).
+- Token Exchange: `OidcController.ExchangeAsync` + `ExchangeRules`; OpenIddict's authorized-party check is replaced by
+  `AuthorizedParty` (subject tokens only). Device flow: `Pages/Device` + `DeviceRequests.cs`. Target rules: `OAuthTargets`.
+- Key ring has RS256 and ES256 keys; `KeyRing.Active` is RS256, `ActiveOf("ES256")` for ES256 applications (`PerClientSigning`).
+- Real-browser guest check: `python scripts/dev-guests-check.py [shot-dir]` (reads Mailpit at 127.0.0.1:54025).
+

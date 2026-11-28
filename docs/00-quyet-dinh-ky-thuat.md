@@ -468,3 +468,35 @@ GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
 - **Loopback (RFC 8252 §7.3)**: thay `OpenIddictApplicationManager` bằng `BlueIdApplicationManager`: khớp chính xác trước;
   nếu không, URI `http://127.0.0.1` hoặc `http://[::1]` đã đăng ký khớp mọi cổng, cùng đường dẫn và query. `localhost`
   không được ngoại lệ (RFC 8252 §8.3).
+
+## D21. Khách mời và truy cập liên tenant (Phase 6)
+
+- **Khách là người dùng của tổ chức mời** (như Entra): `account_type = GUEST`, `sub` riêng, sign-in name
+  `local_domain#ext#@<tên miền mặc định của tổ chức mời>` (duy nhất toàn hệ thống), **không** chiếm địa chỉ thư (địa chỉ được
+  mời vẫn là của chủ nó; `mail` của khách = địa chỉ được mời, duy nhất trong tổ chức qua `ux_users_guest_mail`). Một người là
+  khách của một tổ chức nhiều nhất một lần (`ux_users_guest_home`).
+- **Lời mời**: thư có liên kết dùng một lần (256 bit, chỉ lưu SHA-256, 30 ngày). Địa chỉ thuộc một tài khoản BlueID → phải
+  đăng nhập đúng tài khoản đó để chấp nhận (khách "tài khoản"); địa chỉ khác → chứng minh bằng mã 6 số gửi tới địa chỉ đó
+  (khách "mã email": 10 phút, 5 lần thử, 5 mã/giờ, so trong thời gian cố định, một lần dùng do UPDATE có điều kiện quyết định).
+- **Phiên khách gắn phiên gốc** (`auth.sessions.parent_session_id`): khách tài khoản không có mật khẩu ở tổ chức mời; trang
+  `/switch` mở phiên khách từ phiên gốc. Mọi lối kết thúc phiên gốc kết thúc phiên khách (thu hồi kèm sự kiện cho người dùng
+  khách). Kiểm phiên (`SessionService`, API danh bạ) kiểm thêm: phiên gốc còn sống, `GuestAccess` (lời mời, hạn, tài khoản và
+  tổ chức gốc, cài đặt hai phía). Về tổ chức gốc = dùng lại phiên gốc (không xác thực lại, vì chính nó là lần đăng nhập).
+- **Cài đặt liên tenant** (`policy.cross_tenant`): một dòng mặc định (`partner_tenant_id` NULL, duy nhất nhờ `NULLS NOT
+  DISTINCT`) và dòng riêng theo đối tác (thắng dòng mặc định). Vào được chỉ khi tổ chức mời cho vào **và** tổ chức gốc cho ra.
+  Mặc định khi chưa cài: cho vào/ra (mời khách là mục đích của tính năng), **không tin MFA gốc** (an toàn hơn).
+- **MFA của khách**: tin MFA gốc → phiên khách mang `amr` của phiên gốc; không tin → chỉ yếu tố thứ nhất, và nếu tổ chức mời bắt
+  MFA thì bước thứ hai là mã gửi tới địa chỉ được mời (`otp` + `mfa`). Khách mã email chỉ có một yếu tố: tổ chức **bắt MFA không
+  nhận** khách mã email (an toàn hơn; báo rõ cho người dùng và quản trị viên mời tài khoản BlueID thay thế).
+- **Hết hạn và rà soát**: mỗi khách có `guest_expires_at` (1–730 ngày); hết hạn → mọi phiên và thẻ của khách thôi hiệu lực ngay
+  ở lần kiểm sau; quản trị viên "rà soát" bằng cách gia hạn. Không có job riêng: kiểm lúc dùng.
+- **Danh bạ**: thẻ uỷ quyền của khách chỉ đọc hồ sơ của chính khách (`guest_directory_limited`). An toàn hơn "giới hạn theo
+  chính sách" của đặc tả: chính sách mở rộng có thể thêm sau mà không phá hợp đồng.
+- **Không lộ ai được mời**: `/guest/signin` luôn trả lời "nếu địa chỉ này được mời, mã đang được gửi".
+
+## Bằng chứng Phase 6 (2026-11-29)
+
+- `dotnet test BlueID.slnx`: 131 unit + 106 tích hợp xanh; portal vitest 4, `@blueid/client` vitest 7 xanh.
+- `scripts/dev-guests-check.py` (Chromium qua Caddy): trang Khách mời 1366/375 không cuộn ngang, mời → thư Mailpit → mã → vào
+  portal, 0 vi phạm CSP. `scripts/dev-events-check.py` vẫn PASS (2,45 s).
+- Bộ kiểm thử tuân thủ OpenID: 5 hồ sơ, 0 FAILED (docs/07; BUG-027 sửa trong phase).

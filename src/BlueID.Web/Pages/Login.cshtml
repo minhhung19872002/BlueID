@@ -24,6 +24,7 @@
         <p class="hint" id="name-hint">@T["login.user_name_hint"]</p>
         <button type="submit" id="login-next">@T["login.next"]</button>
     </form>
+    <p class="links"><a href="/guest/signin@(back)" id="login-guest">@T["login.guest"]</a></p>
     <form method="post" asp-page-handler="Passkey" data-webauthn="get" data-options-url="/login?handler=PasskeyOptions" data-requires-webauthn hidden>
         <input type="hidden" asp-for="ReturnUrl">
         <input type="hidden" name="State">

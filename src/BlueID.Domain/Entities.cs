@@ -77,7 +77,12 @@ public sealed class User : Entity
     public string? PhotoKey { get; set; }
     public AccountType AccountType { get; set; } = AccountType.Member;
     public Guid? HomeTenantId { get; set; }
+    /// <summary>Guests (PROMPT 6.4): the BlueID account in the home tenant this guest signs in with; null = e-mail code guest.</summary>
+    public Guid? HomeUserId { get; set; }
+    /// <summary>Guests: PENDING_ACCEPTANCE until the invitation is redeemed, then ACCEPTED.</summary>
     public string? InvitationState { get; set; }
+    /// <summary>Guests: access ends then unless an administrator reviews and extends it (PROMPT 6.4).</summary>
+    public DateTimeOffset? GuestExpiresAt { get; set; }
     public UserSource Source { get; set; } = UserSource.Local;
     public string? ExternalId { get; set; }
     public UserStatus Status { get; set; } = UserStatus.Active;
@@ -171,6 +176,8 @@ public sealed class Session : Entity
     public DateTimeOffset ExpiresAt { get; set; }
     public DateTimeOffset? RevokedAt { get; set; }
     public string? RevokeReason { get; set; }
+    /// <summary>A guest session opened from the person's home session: it ends with it (docs/00 D21).</summary>
+    public Guid? ParentSessionId { get; set; }
 }
 
 public enum SignInResult { Success, Failure, Blocked, Interrupted }
@@ -245,4 +252,17 @@ public sealed class AuditLog
     public DateTimeOffset OccurredAt { get; set; }
     public byte[] PrevHash { get; set; } = [];
     public byte[] Hash { get; set; } = [];
+}
+
+/// <summary>
+/// Cross-tenant access settings (PROMPT 6.4, policy.cross_tenant): what this tenant allows for people of a partner tenant
+/// (<see cref="PartnerTenantId"/> null = the default for every other tenant).
+/// </summary>
+public sealed class CrossTenantPolicy : Entity
+{
+    public Guid? PartnerTenantId { get; set; }
+    /// <summary>jsonb { "allowed": bool, "trustMfa": bool }: people of the partner coming in as guests.</summary>
+    public string Inbound { get; set; } = "{}";
+    /// <summary>jsonb { "allowed": bool }: this tenant's people going to the partner as guests.</summary>
+    public string Outbound { get; set; } = "{}";
 }

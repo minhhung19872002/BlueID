@@ -26,6 +26,7 @@ public sealed class Phase2Tests(StackFixture stack)
         Strings(d, "grant_types_supported").Should().BeEquivalentTo("authorization_code", "refresh_token", "client_credentials",
             "urn:ietf:params:oauth:grant-type:token-exchange", "urn:ietf:params:oauth:grant-type:device_code");
         d.GetProperty("device_authorization_endpoint").GetString().Should().EndWith("/connect/device");
+        d.TryGetProperty("device_authorization_endpoint_auth_methods_supported", out _).Should().BeFalse("not a registered metadata field (BUG-027)");
         // client_secret_post is listed but accepted only from applications registered for it (docs/00 D16, tested separately).
         Strings(d, "token_endpoint_auth_methods_supported").Should().NotContain("client_secret_jwt").And.Contain(["private_key_jwt", "client_secret_basic"]);
         d.GetProperty("backchannel_logout_supported").GetBoolean().Should().BeTrue();
