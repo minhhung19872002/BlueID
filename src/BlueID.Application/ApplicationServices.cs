@@ -40,6 +40,9 @@ public static class ApplicationServices
         services.AddScoped<OAuth.ConsentTokens>();
         services.AddScoped<Access.ConditionalAccess>();
         services.AddScoped<Federation.FederatedSignIn>();
+        services.AddScoped<Scim.ScimService>();
+        services.AddScoped<Provisioning.ProvisioningAuth>();
+        services.AddScoped<Provisioning.PassThrough>();
         services.AddSingleton<Events.SetFactory>();
         services.AddSingleton<Events.EventPoll>();
         services.AddScoped<Events.PlatformNotices>();

@@ -21,6 +21,7 @@ import { SettingsPage } from "./pages/SettingsPage";
 import { PlatformOpsPage } from "./pages/PlatformOpsPage";
 import { AccessPage } from "./pages/AccessPage";
 import { FederationPage } from "./pages/FederationPage";
+import { ProvisioningPage } from "./pages/ProvisioningPage";
 import type { DisplayPrefs } from "./format";
 
 const { Header, Sider, Content } = Layout;
@@ -55,6 +56,7 @@ function Shell({ me }: { me: Me }) {
     ...(canApps ? [{ key: "/admin/apps", label: <Link to="/admin/apps">{t("nav.apps")}</Link> }] : []),
     ...(canPolicies ? [{ key: "/admin/access", label: <Link to="/admin/access">{t("nav.access")}</Link> }] : []),
     ...(canPolicies ? [{ key: "/admin/federation", label: <Link to="/admin/federation">{t("nav.federation")}</Link> }] : []),
+    ...(canPolicies ? [{ key: "/admin/provisioning", label: <Link to="/admin/provisioning">{t("nav.provisioning")}</Link> }] : []),
     ...(canLogs ? [{ key: "/admin/sign-ins", label: <Link to="/admin/sign-ins">{t("nav.sign_ins")}</Link> }] : []),
     ...(canAudit ? [{ key: "/admin/audit", label: <Link to="/admin/audit">{t("nav.audit")}</Link> }] : []),
     ...(canLogs ? [{ key: "/admin/reports", label: <Link to="/admin/reports">{t("nav.reports")}</Link> }] : []),
@@ -104,6 +106,7 @@ function Shell({ me }: { me: Me }) {
               {canApps && <Route path="/admin/apps" element={<AppsPage me={me} prefs={prefs} />} />}
               {canPolicies && <Route path="/admin/access" element={<AccessPage me={me} />} />}
               {canPolicies && <Route path="/admin/federation" element={<FederationPage me={me} prefs={prefs} />} />}
+              {canPolicies && <Route path="/admin/provisioning" element={<ProvisioningPage me={me} prefs={prefs} />} />}
               {canLogs && <Route path="/admin/sign-ins" element={<SignInLogsPage prefs={prefs} />} />}
               {canAudit && <Route path="/admin/audit" element={<AuditPage prefs={prefs} />} />}
               {canLogs && <Route path="/admin/reports" element={<ReportsPage me={me} prefs={prefs} />} />}

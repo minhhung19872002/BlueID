@@ -257,7 +257,8 @@ public sealed class Phase1Tests(StackFixture stack)
         var unguarded = actions.Where(x =>
             x.m.GetCustomAttribute<RequirePermissionAttribute>() is null && x.t.GetCustomAttribute<RequirePermissionAttribute>() is null &&
             x.m.GetCustomAttribute<SelfGuardedAttribute>() is null && x.t.GetCustomAttribute<SelfGuardedAttribute>() is null &&
-            x.m.GetCustomAttribute<RequireScopeAttribute>() is null && x.m.GetCustomAttribute<AllowAnonymousAttribute>() is null)
+            x.m.GetCustomAttribute<RequireScopeAttribute>() is null && x.m.GetCustomAttribute<AllowAnonymousAttribute>() is null &&
+            x.t.GetCustomAttribute<BlueID.Application.Provisioning.RequireProvisioningClientAttribute>() is null)
             .Select(x => $"{x.t.Name}.{x.m.Name}").ToList();
         unguarded.Should().BeEmpty();
     }

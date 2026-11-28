@@ -43,7 +43,7 @@ public sealed record SignInRequest(
 /// </summary>
 public sealed class SignInService(
     BlueIdDbContext db, PasswordService passwords, SessionService sessions, PolicyReader policies, MfaService mfa, SecurityNotices notices,
-    Guests.GuestAccess guests, Access.ConditionalAccess access, TimeProvider clock)
+    Guests.GuestAccess guests, Access.ConditionalAccess access, Provisioning.PassThrough passThrough, TimeProvider clock)
 {
     public const int FreeFailures = 5;
 
@@ -97,9 +97,19 @@ public sealed class SignInService(
         var current = user is null || locked ? null : await passwords.CurrentAsync(user.Id, ct);
         // Unknown user and locked account still pay for one derivation (VerifyAsync uses the dummy hash when current is null).
         var passwordOk = await passwords.VerifyAsync(user ?? new User(), current, r.Password, ct);
+        // People synchronised from the customer's directory: the agent checks the password there (PROMPT 6.10, docs/00 D25).
+        bool? passThroughOk = null;
+        // Once a tenant checks them at its directory, it always does: an offline agent never means "use another password".
+        var passThroughUsed = user is { Source: UserSource.LdapSync } && !locked && await passThrough.ConfiguredAsync(user.TenantId, ct);
+        if (passThroughUsed)
+        {
+            passThroughOk = await passThrough.VerifyAsync(user!, r.Password, ct);
+            passwordOk = passThroughOk == true;
+        }
 
         var failure = user is null ? "unknown_user"
             : locked ? "locked"
+            : passThroughUsed && passThroughOk is null ? "pass_through_unavailable"
             : !passwordOk ? "bad_password"
             : AccountGate(user, tenant);
         // A domain sent to the organisation's IdP (PROMPT 6.9) no longer signs in with BlueID passwords, even old ones.
@@ -125,8 +135,9 @@ public sealed class SignInService(
         await db.Lockouts.Where(l => l.Key == pairKey || l.Key == accountKey).ExecuteDeleteAsync(ct);
         DetachLockouts(pairRow, accountRow);
         var passwordPolicy = await policies.PasswordAsync(user!.TenantId, ct);
-        var mustChange = current!.MustChange ||
-                         (passwordPolicy.MaxAgeDays is { } days && (user.PasswordLastChangedAt ?? current.CreatedAt) < now.AddDays(-days));
+        // The customer's directory owns a passed-through password: BlueID neither ages nor changes it.
+        var mustChange = !passThroughUsed && (current!.MustChange ||
+                         (passwordPolicy.MaxAgeDays is { } days && (user.PasswordLastChangedAt ?? current.CreatedAt) < now.AddDays(-days)));
 
         var (next, extra) = await DecideAsync(user, r.DeviceHash, r.Ip, r.RequiredAcr, ct, r.ClientId);
         if (next != SignInNext.Done)

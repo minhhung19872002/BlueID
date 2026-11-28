@@ -28,7 +28,8 @@ Mỗi dòng: chuẩn, phase làm, trạng thái, bằng chứng. Trạng thái: 
 | OAuth for Native Apps (RFC 8252) | 2 → 6 | ✅ | Scheme riêng khớp chính xác; cổng loopback tuỳ ý trên `127.0.0.1`/`[::1]` (§7.3), không cho `localhost` (§8.3): P6-06 |
 | SAML 2.0 SP (Web Browser SSO, Redirect + POST binding) | 9 | ✅ | AuthnRequest HTTP-Redirect (deflate), Response HTTP-POST, metadata SP/IdP: Keycloak 26.4 thật `scripts/dev-federation-check.py`; mẫu XSW1–8 và các lỗi cổ điển: `SamlTests`; P9-02…04 |
 | OpenID Connect RP (BlueID là máy khách của IdP khách) | 9 | ✅ | Discovery, mã + PKCE S256, kiểm id token (OIDC Core 3.1.3.7): Keycloak thật; P9-05 |
-| SCIM 2.0 (RFC 7643, 7644) | 10 | ⬜ | Máy khách SCIM độc lập |
+| SCIM 2.0 (RFC 7643, 7644) | 10 | ✅ | Máy khách độc lập scim2-tester 0.6.6: 161 PASSED, 0 WARNING, 20 FAILED thuộc khác biệt có chủ đích (D25); kiểu Entra/Okta: P10-02…04; BlueID Connect với OpenLDAP 10 000 người: P10-08 |
+| LDAP v3 (RFC 4511), Simple Paged Results (RFC 2696), lọc (RFC 4515) | 10 | ✅ | BlueID Connect đọc OpenLDAP dev 10 000 người, bind kiểm mật khẩu: P10-08 |
 | SAML 2.0 IdP | 11 | ⬜ | |
 | IDNA2008 / UTS #46 (A-label, `IdnMapping` trên ICU), địa chỉ UTF-8 (RFC 6531), Unicode NFC | 1 | ✅ | `IdentifierTests` (đối chứng Punycode với bộ mã hoá của Python) |
 | UTS #39 (đồng hình), cảnh báo tên miền trộn hệ chữ | 4 | ✅ | `ConfusableTests`, `Look_alike_names_and_mixed_script_domains_are_refused` (ghi sót ở Phase 4) |

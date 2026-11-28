@@ -5,7 +5,7 @@
 
 {$BID_HOST} {
 	encode zstd gzip
-	@api path /directory /directory/* /admin/v1 /admin/v1/* /me/v1 /me/v1/* /internal/v1/* /scim/*
+	@api path /directory /directory/* /admin/v1 /admin/v1/* /me/v1 /me/v1/* /internal/v1/* /scim/* /agent/v1/*
 	handle @api {
 		reverse_proxy api:8080
 	}

@@ -338,5 +338,12 @@
   "error.identity_provider_invalid": "The identity provider settings are not complete or not valid.",
   "error.saml_metadata_invalid": "The SAML metadata has no entity ID, single sign-on address or signing certificate.",
   "error.federated_domain_password": "This organisation signs in through its own identity provider.",
-  "login.federation_continue": "Your organisation signs in with {0}. Taking you there…"
+  "login.federation_continue": "Your organisation signs in with {0}. Taking you there…",
+  "error.provisioning_client_not_found": "This provisioning client does not exist.",
+  "error.provisioning_client_name_taken": "A provisioning client with this name already exists.",
+  "error.provisioning_client_invalid": "The provisioning client is not complete or not valid.",
+  "error.provisioning_client_has_no_token": "Only token clients have a token.",
+  "error.provisioning_key_invalid": "The public key must be an RSA (2048 bits or more) or EC P-256 public JWK.",
+  "error.provisioning_key_rsa_required": "Pass-through authentication needs an RSA key (2048 bits or more).",
+  "error.external_id_invalid": "The external id is too long."
 }

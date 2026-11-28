@@ -1,0 +1,529 @@
+using System.Net;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using BlueID.Application.Common;
+using BlueID.Application.Directory;
+using BlueID.Domain;
+using BlueID.Infrastructure.Persistence;
+using BlueID.Infrastructure.Text;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueID.Application.Scim;
+
+/// <summary>Who is calling the SCIM endpoint: a provisioning client of one tenant (docs/00 D25).</summary>
+public sealed record ScimCaller(Guid TenantId, Guid ClientId, string ClientName, ProvisioningKind Kind)
+{
+    /// <summary>Token clients (customer IdPs) own SCIM-sourced objects; Connect agents own LDAP_SYNC ones.</summary>
+    public UserSource Source => Kind == ProvisioningKind.Agent ? UserSource.LdapSync : UserSource.Scim;
+
+    public Actor Actor => new(null, "provisioning:" + ClientName, null, null, "system");
+}
+
+/// <summary>
+/// SCIM 2.0 Users and Groups (RFC 7643/7644) on top of the directory. A provisioning client sees and changes only the
+/// members and groups of its own source in its tenant; everything else does not exist for it (a userName taken by
+/// another person is a 409 uniqueness). Passwords sent over SCIM are not accepted: provisioned people sign in through
+/// their organisation's IdP, pass-through authentication or a password reset (docs/00 D25).
+/// </summary>
+public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
+{
+    private IQueryable<User> Users(ScimCaller c) =>
+        db.Users.IgnoreQueryFilters().Where(u => u.TenantId == c.TenantId && u.DeletedAt == null && u.Source == c.Source && u.AccountType == AccountType.Member);
+
+    private IQueryable<Group> Groups(ScimCaller c) =>
+        db.Groups.IgnoreQueryFilters().Where(g => g.TenantId == c.TenantId && g.DeletedAt == null && g.Source == c.Source);
+
+    private static Dictionary<string, ScimComparison> UserAttributes() => new(StringComparer.Ordinal)
+    {
+        ["id"] = ScimCompare.Id<User>(u => u.Id),
+        ["externalid"] = ScimCompare.Text<User>(u => u.ExternalId, caseExact: true),
+        ["username"] = ScimCompare.Text<User>(u => u.UserPrincipalName),
+        ["displayname"] = ScimCompare.Text<User>(u => u.DisplayName),
+        ["name.formatted"] = ScimCompare.Text<User>(u => u.DisplayName),
+        ["name.givenname"] = ScimCompare.Text<User>(u => u.GivenName),
+        ["name.familyname"] = ScimCompare.Text<User>(u => u.FamilyName),
+        ["title"] = ScimCompare.Text<User>(u => u.JobTitle),
+        ["locale"] = ScimCompare.Text<User>(u => u.Locale),
+        ["preferredlanguage"] = ScimCompare.Text<User>(u => u.Locale),
+        ["timezone"] = ScimCompare.Text<User>(u => u.TimeZone),
+        ["active"] = ScimCompare.Flag<User>(u => u.Status == UserStatus.Active),
+        ["emails"] = ScimCompare.Text<User>(u => u.UserPrincipalName),
+        ["emails.value"] = ScimCompare.Text<User>(u => u.UserPrincipalName),
+        ["emails.type"] = ScimCompare.Constant("work"),
+        ["emails.primary"] = ScimCompare.Constant("true"),
+        ["meta.created"] = ScimCompare.Date<User>(u => u.CreatedAt),
+        ["meta.lastmodified"] = ScimCompare.Date<User>(u => u.UpdatedAt),
+        ["enterprise.employeenumber"] = ScimCompare.Text<User>(u => u.EmployeeId),
+        ["enterprise.department"] = ScimCompare.Text<User>(u => u.Department),
+    };
+
+    private Dictionary<string, ScimComparison> GroupAttributes()
+    {
+        var members = db.GroupMembers.IgnoreQueryFilters();
+        return new(StringComparer.Ordinal)
+        {
+            ["id"] = ScimCompare.Id<Group>(g => g.Id),
+            ["externalid"] = ScimCompare.Text<Group>(g => g.ExternalId, caseExact: true),
+            ["displayname"] = ScimCompare.Text<Group>(g => g.DisplayName),
+            ["meta.created"] = ScimCompare.Date<Group>(g => g.CreatedAt),
+            ["meta.lastmodified"] = ScimCompare.Date<Group>(g => g.UpdatedAt),
+            ["members.value"] = ScimCompare.Custom<Group>((op, value) =>
+            {
+                if (op != "eq")
+                {
+                    throw ScimException.InvalidFilter("Only members.value eq is supported.");
+                }
+
+                var id = Guid.TryParse(value, out var g) ? g : Guid.Empty;
+                return x => members.Any(m => m.GroupId == x.Id && m.DeletedAt == null && (m.MemberUserId == id || m.MemberGroupId == id));
+            }),
+            ["members"] = ScimCompare.Custom<Group>((op, value) =>
+            {
+                var id = Guid.TryParse(value, out var g) ? g : Guid.Empty;
+                return op == "pr"
+                    ? x => members.Any(m => m.GroupId == x.Id && m.DeletedAt == null)
+                    : op == "eq"
+                        ? x => members.Any(m => m.GroupId == x.Id && m.DeletedAt == null && (m.MemberUserId == id || m.MemberGroupId == id))
+                        : throw ScimException.InvalidFilter("Only members eq / pr are supported.");
+            }),
+        };
+    }
+
+    private static (int Start, int Count) Page(int? startIndex, int? count) =>
+        (Math.Max(1, startIndex ?? 1), Math.Clamp(count ?? 100, 0, ScimResources.MaxPage));
+
+    // ---------------- Users ----------------
+
+    public async Task<JsonObject> ListUsersAsync(ScimCaller c, string baseUrl, string? filter, int? startIndex, int? count, string? attributes, string? excluded,
+        CancellationToken ct)
+    {
+        var q = Users(c);
+        if (!string.IsNullOrWhiteSpace(filter))
+        {
+            q = q.Where(ScimFilter.Parse<User>(filter, UserAttributes()));
+        }
+
+        var (start, take) = Page(startIndex, count);
+        var total = await q.LongCountAsync(ct);
+        var rows = take == 0 ? [] : await q.OrderBy(u => u.Id).Skip(start - 1).Take(take).AsNoTracking().ToListAsync(ct);
+        return ScimResources.List(rows.Select(u => ScimResources.Project(ScimResources.User(u, baseUrl, u.ManagerId, null), attributes, excluded)), total, start);
+    }
+
+    public async Task<JsonObject> GetUserAsync(ScimCaller c, string baseUrl, Guid id, string? attributes, string? excluded, CancellationToken ct) =>
+        ScimResources.Project(await UserJsonAsync(c, baseUrl, await UserAsync(c, id, ct), ct), attributes, excluded);
+
+    public async Task<JsonObject> CreateUserAsync(ScimCaller c, string baseUrl, JsonElement body, CancellationToken ct)
+    {
+        var input = ReadUser(body.ValueKind == JsonValueKind.Object ? JsonNode.Parse(body.GetRawText())!.AsObject() : throw ScimException.InvalidValue("A JSON object is expected."));
+        var user = await Translate(() => writer.CreateUserAsync(c.TenantId, new NewUser(input.UserName, input.DisplayName, input.GivenName, input.FamilyName,
+            input.Title, input.Department, input.Locale, input.TimeZone, Source: c.Source, ExternalId: input.ExternalId), c.Actor, ct));
+        await Translate(async () =>
+        {
+            await writer.UpdateUserAsync(c.TenantId, user.Id, new UserPatch(MobilePhone: input.Mobile ?? "", BusinessPhone: input.WorkPhone ?? "",
+                EmployeeId: input.EmployeeNumber ?? ""), c.Actor, ct);
+            if (input.Manager is { } m && await Users(c).AnyAsync(u => u.Id == m, ct))
+            {
+                await writer.SetManagerAsync(c.TenantId, user.Id, m, c.Actor, ct);
+            }
+
+            if (!input.Active)
+            {
+                await writer.SetUserEnabledAsync(c.TenantId, user.Id, false, "provisioning", c.Actor, ct);
+            }
+
+            return true;
+        });
+        return await UserJsonAsync(c, baseUrl, await UserAsync(c, user.Id, ct), ct);
+    }
+
+    public async Task<JsonObject> ReplaceUserAsync(ScimCaller c, string baseUrl, Guid id, JsonElement body, CancellationToken ct)
+    {
+        var user = await UserAsync(c, id, ct);
+        if (body.ValueKind != JsonValueKind.Object)
+        {
+            throw ScimException.InvalidValue("A JSON object is expected.");
+        }
+
+        await SaveUserAsync(c, user, ReadUser(JsonNode.Parse(body.GetRawText())!.AsObject()), ct);
+        return await UserJsonAsync(c, baseUrl, await UserAsync(c, id, ct), ct);
+    }
+
+    public async Task<JsonObject> PatchUserAsync(ScimCaller c, string baseUrl, Guid id, JsonElement body, CancellationToken ct)
+    {
+        var user = await UserAsync(c, id, ct);
+        var doc = await UserJsonAsync(c, baseUrl, user, ct);
+        ScimPatch.Apply(doc, body);
+        await SaveUserAsync(c, user, ReadUser(doc, patching: true), ct);
+        return await UserJsonAsync(c, baseUrl, await UserAsync(c, id, ct), ct);
+    }
+
+    public async Task DeleteUserAsync(ScimCaller c, Guid id, CancellationToken ct)
+    {
+        await UserAsync(c, id, ct);
+        await Translate(async () =>
+        {
+            await writer.DeleteUserAsync(c.TenantId, id, c.Actor, ct);
+            return true;
+        });
+    }
+
+    private async Task<User> UserAsync(ScimCaller c, Guid id, CancellationToken ct) =>
+        await Users(c).AsNoTracking().FirstOrDefaultAsync(u => u.Id == id, ct) ?? throw ScimException.NotFound($"User {id} not found.");
+
+    private async Task<JsonObject> UserJsonAsync(ScimCaller c, string baseUrl, User u, CancellationToken ct)
+    {
+        var groups = await (from m in db.GroupMembers.IgnoreQueryFilters()
+                            join g in db.Groups.IgnoreQueryFilters() on m.GroupId equals g.Id
+                            where m.MemberUserId == u.Id && m.DeletedAt == null && g.DeletedAt == null && g.TenantId == c.TenantId
+                            orderby g.DisplayName
+                            select new { g.Id, g.DisplayName }).Take(1000).ToListAsync(ct);
+        return ScimResources.User(u, baseUrl, u.ManagerId, groups.Select(g => (g.Id, g.DisplayName)).ToList());
+    }
+
+    private sealed record UserInput(string UserName, string DisplayName, string? GivenName, string? FamilyName, string? Title, string? Department, string? Locale,
+        string? TimeZone, string? ExternalId, bool Active, string? Mobile, string? WorkPhone, string? EmployeeNumber, Guid? Manager);
+
+    private static UserInput ReadUser(JsonObject o, bool patching = false)
+    {
+        var userName = Str(o, "userName");
+        if (string.IsNullOrWhiteSpace(userName))
+        {
+            throw patching ? ScimException.Mutability("userName is required and cannot be removed.") : ScimException.InvalidValue("userName is required.");
+        }
+
+        var name = Get(o, "name") as JsonObject;
+        var given = name is null ? null : Str(name, "givenName");
+        var family = name is null ? null : Str(name, "familyName");
+        var display = Str(o, "displayName") ?? (name is null ? null : Str(name, "formatted"));
+        if (string.IsNullOrWhiteSpace(display))
+        {
+            display = string.Join(' ', new[] { given, family }.Where(n => !string.IsNullOrWhiteSpace(n)));
+        }
+
+        if (string.IsNullOrWhiteSpace(display))
+        {
+            display = userName;
+        }
+
+        string? mobile = null, work = null;
+        if (Get(o, "phoneNumbers") is JsonArray phones)
+        {
+            foreach (var ph in phones.OfType<JsonObject>())
+            {
+                var type = Str(ph, "type")?.ToLowerInvariant();
+                var value = Str(ph, "value");
+                if (type == "mobile")
+                {
+                    mobile ??= value;
+                }
+                else
+                {
+                    work ??= value;
+                }
+            }
+        }
+
+        var ext = o.FirstOrDefault(kv => string.Equals(kv.Key, ScimResources.EnterpriseSchema, StringComparison.OrdinalIgnoreCase)).Value as JsonObject;
+        Guid? manager = null;
+        if (ext is not null && Get(ext, "manager") is { } m)
+        {
+            var raw = m is JsonObject mo ? Str(mo, "value") : m.GetValueKind() == JsonValueKind.String ? m.GetValue<string>() : null;
+            if (raw is not null)
+            {
+                manager = Guid.TryParse(raw, out var g) ? g : throw ScimException.InvalidValue("manager.value is not a user id.");
+            }
+        }
+
+        // A value BlueID cannot keep is refused, never silently dropped (BUG-035).
+        var locale = Str(o, "preferredLanguage") ?? Str(o, "locale");
+        if (locale is not null && !Locales.IsValid(locale))
+        {
+            throw ScimException.InvalidValue("locale / preferredLanguage must be a language tag such as en-US.");
+        }
+
+        var tz = Str(o, "timezone");
+        if (tz is not null && !TimeZones.IsValid(tz))
+        {
+            throw ScimException.InvalidValue("timezone must be an IANA time zone such as Asia/Ho_Chi_Minh.");
+        }
+        return new UserInput(userName.Trim(), display.Trim(), given, family, Str(o, "title"), ext is null ? null : Str(ext, "department"),
+            locale, tz, Str(o, "externalId"),
+            Bool(Get(o, "active")) ?? true, mobile, work, ext is null ? null : Str(ext, "employeeNumber"), manager);
+    }
+
+    private async Task SaveUserAsync(ScimCaller c, User user, UserInput input, CancellationToken ct)
+    {
+        await Translate(async () =>
+        {
+            if (!Identifiers.TryNormalizeAddress(input.UserName, out var upn))
+            {
+                throw ScimException.InvalidValue("userName is not a valid sign-in name.");
+            }
+
+            if (!string.Equals(upn, user.UserPrincipalName, StringComparison.Ordinal))
+            {
+                await writer.RenameUserAsync(c.TenantId, user.Id, upn, c.Actor, ct);
+            }
+
+            await writer.UpdateUserAsync(c.TenantId, user.Id, new UserPatch(input.DisplayName, input.GivenName ?? "", input.FamilyName ?? "", input.Title ?? "",
+                input.Department ?? "", MobilePhone: input.Mobile ?? "", BusinessPhone: input.WorkPhone ?? "", Locale: input.Locale ?? "",
+                TimeZone: input.TimeZone ?? "", EmployeeId: input.EmployeeNumber ?? ""), c.Actor, ct);
+            await writer.SetExternalIdAsync(c.TenantId, "user", user.Id, input.ExternalId, c.Actor, ct);
+            Guid? manager = input.Manager is { } m && m != user.Id && await Users(c).AnyAsync(u => u.Id == m, ct) ? m : null;
+            if (manager != user.ManagerId)
+            {
+                await writer.SetManagerAsync(c.TenantId, user.Id, manager, c.Actor, ct);
+            }
+
+            await writer.SetUserEnabledAsync(c.TenantId, user.Id, input.Active, "provisioning", c.Actor, ct);
+            return true;
+        });
+    }
+
+    // ---------------- Groups ----------------
+
+    public async Task<JsonObject> ListGroupsAsync(ScimCaller c, string baseUrl, string? filter, int? startIndex, int? count, string? attributes, string? excluded,
+        CancellationToken ct)
+    {
+        var q = Groups(c);
+        if (!string.IsNullOrWhiteSpace(filter))
+        {
+            q = q.Where(ScimFilter.Parse<Group>(filter, GroupAttributes()));
+        }
+
+        var (start, take) = Page(startIndex, count);
+        var total = await q.LongCountAsync(ct);
+        var rows = take == 0 ? [] : await q.OrderBy(g => g.Id).Skip(start - 1).Take(take).AsNoTracking().ToListAsync(ct);
+        var withMembers = WantsMembers(attributes, excluded);
+        var list = new List<JsonObject>();
+        foreach (var g in rows)
+        {
+            list.Add(ScimResources.Project(ScimResources.Group(g, baseUrl, withMembers ? await MembersAsync(g.Id, ct) : null), attributes, excluded));
+        }
+
+        return ScimResources.List(list, total, start);
+    }
+
+    public async Task<JsonObject> GetGroupAsync(ScimCaller c, string baseUrl, Guid id, string? attributes, string? excluded, CancellationToken ct)
+    {
+        var g = await GroupAsync(c, id, ct);
+        return ScimResources.Project(ScimResources.Group(g, baseUrl, WantsMembers(attributes, excluded) ? await MembersAsync(id, ct) : null), attributes, excluded);
+    }
+
+    public async Task<JsonObject> CreateGroupAsync(ScimCaller c, string baseUrl, JsonElement body, CancellationToken ct)
+    {
+        var input = ReadGroup(body.ValueKind == JsonValueKind.Object ? JsonNode.Parse(body.GetRawText())!.AsObject() : throw ScimException.InvalidValue("A JSON object is expected."));
+        var (users, groups) = await ResolveMembersAsync(c, input, ct);
+        var g = await Translate(() => writer.CreateGroupAsync(c.TenantId, new NewGroup(input.DisplayName, ExternalId: input.ExternalId, Source: c.Source), c.Actor, ct));
+        await Translate(async () =>
+        {
+            await writer.ChangeMembersAsync(c.TenantId, g.Id, users, groups, [], c.Actor, ct);
+            return true;
+        });
+        return ScimResources.Group(await GroupAsync(c, g.Id, ct), baseUrl, await MembersAsync(g.Id, ct));
+    }
+
+    public async Task<JsonObject> ReplaceGroupAsync(ScimCaller c, string baseUrl, Guid id, JsonElement body, CancellationToken ct)
+    {
+        var g = await GroupAsync(c, id, ct);
+        if (body.ValueKind != JsonValueKind.Object)
+        {
+            throw ScimException.InvalidValue("A JSON object is expected.");
+        }
+
+        await SaveGroupAsync(c, g, ReadGroup(JsonNode.Parse(body.GetRawText())!.AsObject()), ct);
+        return ScimResources.Group(await GroupAsync(c, id, ct), baseUrl, await MembersAsync(id, ct));
+    }
+
+    public async Task<JsonObject?> PatchGroupAsync(ScimCaller c, string baseUrl, Guid id, JsonElement body, CancellationToken ct)
+    {
+        var g = await GroupAsync(c, id, ct);
+        var doc = ScimResources.Group(g, baseUrl, await MembersAsync(id, ct));
+        ScimPatch.Apply(doc, body);
+        await SaveGroupAsync(c, g, ReadGroup(doc, patching: true), ct);
+        // RFC 7644 3.5.2: 204 is allowed; big groups are not sent back after every membership change.
+        return null;
+    }
+
+    public async Task DeleteGroupAsync(ScimCaller c, Guid id, CancellationToken ct)
+    {
+        await GroupAsync(c, id, ct);
+        await Translate(async () =>
+        {
+            await writer.DeleteGroupAsync(c.TenantId, id, c.Actor, ct);
+            return true;
+        });
+    }
+
+    private static bool WantsMembers(string? attributes, string? excluded) =>
+        !(excluded ?? "").Split(',', StringSplitOptions.TrimEntries).Any(a => a.Equals("members", StringComparison.OrdinalIgnoreCase)) &&
+        (string.IsNullOrWhiteSpace(attributes) || attributes.Split(',', StringSplitOptions.TrimEntries).Any(a => a.StartsWith("members", StringComparison.OrdinalIgnoreCase)));
+
+    private async Task<Group> GroupAsync(ScimCaller c, Guid id, CancellationToken ct) =>
+        await Groups(c).AsNoTracking().FirstOrDefaultAsync(g => g.Id == id, ct) ?? throw ScimException.NotFound($"Group {id} not found.");
+
+    private async Task<IReadOnlyList<(Guid, string, bool)>> MembersAsync(Guid groupId, CancellationToken ct)
+    {
+        var users = await (from m in db.GroupMembers.IgnoreQueryFilters()
+                           join u in db.Users.IgnoreQueryFilters() on m.MemberUserId equals u.Id
+                           where m.GroupId == groupId && m.DeletedAt == null && u.DeletedAt == null
+                           orderby u.Id
+                           select new { u.Id, u.DisplayName }).ToListAsync(ct);
+        var groups = await (from m in db.GroupMembers.IgnoreQueryFilters()
+                            join g in db.Groups.IgnoreQueryFilters() on m.MemberGroupId equals g.Id
+                            where m.GroupId == groupId && m.DeletedAt == null && g.DeletedAt == null
+                            orderby g.Id
+                            select new { g.Id, g.DisplayName }).ToListAsync(ct);
+        return [.. users.Select(u => (u.Id, u.DisplayName, false)), .. groups.Select(g => (g.Id, g.DisplayName, true))];
+    }
+
+    /// <summary>Alternates: a member whose value is unknown may be named by its $ref (the id there is tried instead).</summary>
+    private sealed record GroupInput(string DisplayName, string? ExternalId, IReadOnlyList<Guid> Members, IReadOnlyDictionary<Guid, Guid> Alternates);
+
+    private static GroupInput ReadGroup(JsonObject o, bool patching = false)
+    {
+        var name = Str(o, "displayName");
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            throw patching ? ScimException.Mutability("displayName is required and cannot be removed.") : ScimException.InvalidValue("displayName is required.");
+        }
+
+        var members = new List<Guid>();
+        var alternates = new Dictionary<Guid, Guid>();
+        if (Get(o, "members") is JsonArray list)
+        {
+            foreach (var m in list.OfType<JsonObject>())
+            {
+                if (Guid.TryParse(Str(m, "value"), out var id))
+                {
+                    members.Add(id);
+                    if (RefId(Str(m, "$ref")) is { } byRef && byRef != id)
+                    {
+                        alternates[id] = byRef;
+                    }
+                }
+                else if (RefId(Str(m, "$ref")) is { } only)
+                {
+                    members.Add(only);
+                }
+                else
+                {
+                    throw ScimException.InvalidValue($"'{Str(m, "value")}' is not a member id.");
+                }
+            }
+        }
+
+        return new GroupInput(name.Trim(), Str(o, "externalId"), members.Distinct().ToList(), alternates);
+    }
+
+    /// <summary>The id at the end of a member's $ref (".../Users/{id}" or ".../Groups/{id}").</summary>
+    private static Guid? RefId(string? reference) =>
+        reference is not null && Uri.TryCreate(reference, UriKind.Absolute, out var u) && u.Segments.Length >= 2 &&
+        u.Segments[^2].TrimEnd('/') is "Users" or "Groups" && Guid.TryParse(u.Segments[^1], out var id) ? id : null;
+
+    /// <summary>Members must be users or groups this client provisioned (an unknown id is an error, not silently dropped).</summary>
+    private async Task<(List<Guid> Users, List<Guid> Groups)> ResolveMembersAsync(ScimCaller c, GroupInput input, CancellationToken ct)
+    {
+        if (input.Members.Count == 0)
+        {
+            return ([], []);
+        }
+
+        var candidates = input.Members.Concat(input.Alternates.Values).Distinct().ToList();
+        var users = await Users(c).Where(u => candidates.Contains(u.Id)).Select(u => u.Id).ToListAsync(ct);
+        var groups = await Groups(c).Where(g => candidates.Contains(g.Id)).Select(g => g.Id).ToListAsync(ct);
+        var known = users.Concat(groups).ToHashSet();
+        var resolved = new List<Guid>();
+        var unknown = new List<Guid>();
+        foreach (var id in input.Members)
+        {
+            if (known.Contains(id))
+            {
+                resolved.Add(id);
+            }
+            else if (input.Alternates.TryGetValue(id, out var alt) && known.Contains(alt))
+            {
+                resolved.Add(alt);
+            }
+            else
+            {
+                unknown.Add(id);
+            }
+        }
+
+        if (unknown.Count > 0)
+        {
+            throw ScimException.InvalidValue("Unknown members: " + string.Join(", ", unknown.Take(5)));
+        }
+
+        return (users.Where(resolved.Contains).ToList(), groups.Where(resolved.Contains).ToList());
+    }
+
+    private async Task SaveGroupAsync(ScimCaller c, Group g, GroupInput input, CancellationToken ct)
+    {
+        var (users, groups) = await ResolveMembersAsync(c, input, ct);
+        var current = await db.GroupMembers.IgnoreQueryFilters().Where(m => m.GroupId == g.Id && m.DeletedAt == null)
+            .Select(m => m.MemberUserId ?? m.MemberGroupId!.Value).ToListAsync(ct);
+        var wanted = users.Concat(groups).ToHashSet();
+        await Translate(async () =>
+        {
+            if (!string.Equals(input.DisplayName, g.DisplayName, StringComparison.Ordinal))
+            {
+                await writer.UpdateGroupAsync(c.TenantId, g.Id, new GroupPatch(DisplayName: input.DisplayName), c.Actor, ct);
+            }
+
+            await writer.SetExternalIdAsync(c.TenantId, "group", g.Id, input.ExternalId, c.Actor, ct);
+            await writer.ChangeMembersAsync(c.TenantId, g.Id, users.Where(u => !current.Contains(u)).ToList(), groups.Where(x => !current.Contains(x)).ToList(),
+                current.Where(m => !wanted.Contains(m)).ToList(), c.Actor, ct);
+            return true;
+        });
+    }
+
+    // ---------------- helpers ----------------
+
+    private static JsonNode? Get(JsonObject o, string name) =>
+        o.FirstOrDefault(kv => string.Equals(kv.Key, name, StringComparison.OrdinalIgnoreCase)).Value;
+
+    private static string? Str(JsonObject o, string name) => Get(o, name) switch
+    {
+        null => null,
+        JsonValue v when v.GetValueKind() == JsonValueKind.String => v.GetValue<string>() is { Length: > 0 } s ? s : null,
+        JsonValue v when v.GetValueKind() is JsonValueKind.Number => v.ToJsonString(),
+        JsonValue v when v.GetValueKind() is JsonValueKind.Null => null,
+        _ => throw ScimException.InvalidValue($"'{name}' must be a string."),
+    };
+
+    /// <summary>true/false, also as the strings Entra sends ("False").</summary>
+    private static bool? Bool(JsonNode? n) => n switch
+    {
+        null => null,
+        JsonValue v when v.GetValueKind() is JsonValueKind.True or JsonValueKind.False => v.GetValue<bool>(),
+        JsonValue v when v.GetValueKind() == JsonValueKind.String && bool.TryParse(v.GetValue<string>(), out var b) => b,
+        _ => throw ScimException.InvalidValue("active must be true or false."),
+    };
+
+    /// <summary>Directory errors in SCIM terms (RFC 7644 3.12).</summary>
+    private static async Task<T> Translate<T>(Func<Task<T>> work)
+    {
+        try
+        {
+            return await work();
+        }
+        catch (ValidationFailedException e)
+        {
+            throw ScimException.InvalidValue(string.Join("; ", e.Errors.Select(x => $"{x.Field}: {x.Code}")));
+        }
+        catch (AppException e) when (e.Status == HttpStatusCode.Conflict || e.Code is "upn_taken" or "address_taken" or "external_id_taken" or "confusable_name")
+        {
+            throw ScimException.Uniqueness(e.Code);
+        }
+        catch (AppException e) when (e.Status == HttpStatusCode.NotFound)
+        {
+            throw ScimException.NotFound(e.Code);
+        }
+        catch (AppException e)
+        {
+            throw ScimException.InvalidValue(e.Code);
+        }
+    }
+}

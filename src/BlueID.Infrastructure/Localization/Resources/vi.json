@@ -338,5 +338,12 @@
   "error.identity_provider_invalid": "Cài đặt nhà cung cấp định danh chưa đủ hoặc không hợp lệ.",
   "error.saml_metadata_invalid": "Metadata SAML thiếu entity ID, địa chỉ đăng nhập một lần hoặc chứng chỉ ký.",
   "error.federated_domain_password": "Tổ chức này đăng nhập qua nhà cung cấp định danh riêng.",
-  "login.federation_continue": "Tổ chức của bạn đăng nhập qua {0}. Đang chuyển bạn tới đó…"
+  "login.federation_continue": "Tổ chức của bạn đăng nhập qua {0}. Đang chuyển bạn tới đó…",
+  "error.provisioning_client_not_found": "Không có client cấp phát này.",
+  "error.provisioning_client_name_taken": "Đã có client cấp phát mang tên này.",
+  "error.provisioning_client_invalid": "Client cấp phát chưa đủ thông tin hoặc không hợp lệ.",
+  "error.provisioning_client_has_no_token": "Chỉ client kiểu token mới có token.",
+  "error.provisioning_key_invalid": "Khoá công khai phải là JWK công khai RSA (từ 2048 bit) hoặc EC P-256.",
+  "error.provisioning_key_rsa_required": "Xác thực chuyển tiếp cần khoá RSA (từ 2048 bit).",
+  "error.external_id_invalid": "External id quá dài."
 }

@@ -331,3 +331,39 @@ public sealed class FederatedIdentity : Entity
     public string Subject { get; set; } = "";
     public Guid UserId { get; set; }
 }
+
+public enum ProvisioningKind { Token, Agent }
+
+/// <summary>
+/// Who may push users and groups into a tenant over SCIM (PROMPT 6.10, docs/00 D25): a customer IdP with a bearer token
+/// (only its SHA-256 is kept), or a BlueID Connect agent that signs every request with its key (public JWK kept).
+/// Token clients manage SCIM-sourced objects, agents manage LDAP_SYNC-sourced ones.
+/// </summary>
+public sealed class ProvisioningClient : Entity
+{
+    public string Name { get; set; } = "";
+    public ProvisioningKind Kind { get; set; }
+    public byte[]? TokenHash { get; set; }
+    public string? PublicKeyJwk { get; set; }
+    /// <summary>Agent only: BlueID asks it to check passwords of LDAP_SYNC people against the customer directory.</summary>
+    public bool PassThrough { get; set; }
+    public bool Enabled { get; set; } = true;
+    public DateTimeOffset? LastUsedAt { get; set; }
+    /// <summary>Agent only: what its last sync reported (jsonb: counts, errors, finished at).</summary>
+    public string? LastSyncReport { get; set; }
+}
+
+public enum PassThroughState { Pending, Claimed, Valid, Invalid, Failed }
+
+/// <summary>
+/// One password check asked of an agent (docs/00 D25). The password is encrypted to the agent's key and erased as soon as
+/// the agent claims it; the row then only records the outcome.
+/// </summary>
+public sealed class PassThroughRequest : Entity
+{
+    public Guid UserId { get; set; }
+    public Guid? ClaimedBy { get; set; }
+    public byte[]? Ciphertext { get; set; }
+    public PassThroughState State { get; set; } = PassThroughState.Pending;
+    public DateTimeOffset ExpiresAt { get; set; }
+}

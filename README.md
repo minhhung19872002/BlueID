@@ -22,19 +22,39 @@ directory API.
 | 7 | "My account" (activity, apps with access, groups, devices, download my data), admin portal (overview, sign-in and audit logs, reports, applications with expiring secrets and consents, settings, password/MFA policies), branding of sign-in pages, platform operations (event health, key rotation); contract 1.6 | ✅ done |
 | 8 | Conditional access (one evaluator for sign-in, authorize, refresh, device, app passwords), named locations, report-only mode, "what if", emergency accounts and anti-lockout; contract 1.7 | ✅ done |
 | 9 | Federation with customers' IdPs: SAML 2.0 SP (XSW-hardened `SignedXml`), OIDC RP (PKCE), home-realm discovery by domain, JIT and linking; contract 1.8 | ✅ done |
-| 10 | SCIM 2.0 server; BlueID Connect (AD/LDAP sync, pass-through authentication) | next |
+| 10 | SCIM 2.0 server (independent client: scim2-tester), BlueID Connect (AD/LDAP sync: 10 000 OpenLDAP people, rerun without duplicates), pass-through authentication over an outbound agent channel; contract 1.9 | ✅ done |
+| 11 | BlueID as SAML IdP / OIDC provider for third-party applications, outbound SCIM client | next |
 
-Phase 9 finished on 2026-11-29. Open items carried forward:
+Phase 10 finished on 2026-11-29. Open items carried forward:
 - Tenant suspension (`tenant_suspended`, the package already honours `tenant.suspended`); "new location" notices and a richer
   sign-in risk need an offline GeoIP / reputation source (D17, D23); allowed AAGUID list (D17); Hangfire vs. the in-process
   mail/event senders when BlueID.Worker arrives (D17).
 - Per-partner cross-tenant settings in the portal (API exists); a guest directory policy wider than "own profile" (D21).
 - OBS-001, OBS-002 (docs/08): unexplained one-off integration test failures, not reproduced since.
 - SAML: encrypted assertions, signed AuthnRequests and SAML single logout are not supported yet (D24).
+- SCIM: the deliberate differences of D25 (sign-in names as userName, one locale field, one phone per type…); bulk, sort and
+  ETags are not offered. Connect does not install itself as a Windows service / systemd unit yet (it runs as `blueid-connect run`).
 - Conformance REVIEW screenshots need a human review before an official OpenID certification (docs/07).
-- Tests: 141 unit, 123 integration, 4 portal vitest, 7 `@blueid/client` vitest — all green; real browser:
-  `scripts/dev-portal-check.py` 34 PASS, `scripts/dev-federation-check.py` (Keycloak) all PASS, `scripts/dev-guests-check.py`,
+- Tests: 168 unit, 132 integration, 4 portal vitest, 7 `@blueid/client` vitest — all green; OpenID conformance 0 failed;
+  `scripts/dev-connect-check.py` 13 PASS (10 000 LDAP people), `scripts/dev-scim-conformance.py` 161 passed; real browser:
+  `scripts/dev-portal-check.py` 36 PASS, `scripts/dev-federation-check.py` (Keycloak) all PASS, `scripts/dev-guests-check.py`,
   `scripts/dev-events-check.py`, `scripts/dev-webauthn-check.py`.
+
+## BlueID Connect (Phase 10)
+
+The agent a customer runs next to their Active Directory / LDAP (`src/BlueID.Connect`, needs only outbound HTTPS to BlueID):
+
+```sh
+blueid-connect keygen agent.pem      # prints the public JWK: register it in the portal (Provisioning → BlueID Connect agent)
+blueid-connect sync                  # one full synchronisation (sync --delta: changes since the last run)
+blueid-connect run                   # full sync, then changes every Sync:IntervalSeconds, and pass-through authentication
+```
+
+Settings: `appsettings.json` next to the program or `CONNECT_<Section>__<Name>` variables — `BlueId:Issuer`, `TenantId`, `ClientId`,
+`KeyFile`; `Ldap:Host`, `Port`, `Security` (ldaps | starttls), `BindDn`, `BindPassword`, `UserBase`, `GroupBase`, attribute names
+(defaults: OpenLDAP inetOrgPerson; for AD set `IdAttribute=objectGUID`, `UserNameAttribute=userPrincipalName`,
+`DepartmentAttribute=department`, `ChangedAttribute=whenChanged`, `AccountControlAttribute=userAccountControl`, filters);
+`PassThrough:Enabled`. Dev acceptance: `python scripts/dev-connect-check.py`.
 
 ## Integration packages (Phase 5)
 

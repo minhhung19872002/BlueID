@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- BlueID Connect: the agent installed in a customer's network (PROMPT 6.10). It depends on nothing of BlueID's own code:
+       only SCIM 2.0 and the agent API of the contract (docs/05). -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>blueid-connect</AssemblyName>
+    <RootNamespace>BlueID.Connect</RootNamespace>
+    <Version>1.0.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.DirectoryServices.Protocols" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Microsoft.IdentityModel.JsonWebTokens" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="BlueID.IntegrationTests" />
+    <InternalsVisibleTo Include="BlueID.UnitTests" />
+  </ItemGroup>
+</Project>

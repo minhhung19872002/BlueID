@@ -17,7 +17,8 @@
     "settings": "Settings",
     "operations": "Operations",
     "access": "Conditional access",
-    "federation": "Federated sign-in"
+    "federation": "Federated sign-in",
+    "provisioning": "Provisioning"
   },
   "common": {
     "loading": "Loading…",
@@ -529,5 +530,39 @@
     "jit_long": "Create the account on first sign-in (just in time)",
     "trust_mfa_long": "Accept the provider's multi-factor sign-in as BlueID MFA",
     "enabled": "Enabled"
+  },
+  "provisioning": {
+    "title": "Provisioning",
+    "intro": "People and groups can come from your identity provider over SCIM 2.0, or from your Active Directory / LDAP through BlueID Connect, an agent you run in your network. Each sees only the people it brought.",
+    "endpoints": "Addresses",
+    "scim_url": "SCIM base URL (tenant URL)",
+    "tenant_id": "Tenant ID",
+    "token_once": "Copy this token now: it is shown only once.",
+    "clients": "Provisioning clients",
+    "name": "Name",
+    "kind": "Kind",
+    "state": "State",
+    "disabled": "Disabled",
+    "online": "Online",
+    "offline": "Offline",
+    "pass_through": "Pass-through",
+    "last_used": "Last call",
+    "last_sync": "Last sync",
+    "report": "{{created}} created, {{updated}} updated, {{unchanged}} unchanged, {{disabled}} switched off, {{failed}} failed of {{read}} people; {{groups}} groups ({{when}})",
+    "disable": "Disable",
+    "enable": "Enable",
+    "pass_through_on": "Turn on pass-through",
+    "pass_through_off": "Turn off pass-through",
+    "rotate": "New token",
+    "rotate_confirm": "Issue a new token? The current one stops working at once.",
+    "delete_confirm": "Delete this provisioning client?",
+    "add": "Add a provisioning client",
+    "kind_token": "Identity provider (SCIM token)",
+    "kind_agent": "BlueID Connect agent",
+    "jwk": "Agent public key (JWK)",
+    "jwk_hint": "The output of \"blueid-connect keygen\". Only the public key: the private key never leaves the agent.",
+    "jwk_not_json": "The public key is not valid JSON.",
+    "pass_through_long": "Check passwords of synchronised people at your directory (pass-through authentication)",
+    "create": "Add"
   }
 }

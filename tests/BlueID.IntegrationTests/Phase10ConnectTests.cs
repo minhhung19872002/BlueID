@@ -1,0 +1,134 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using BlueID.Application.Directory;
+using BlueID.Application.Features.Provisioning;
+using BlueID.Connect;
+using BlueID.Domain;
+using BlueID.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.IdentityModel.Tokens;
+
+namespace BlueID.IntegrationTests;
+
+/// <summary>Phase 10 (docs/06 P10): the real BlueID Connect sync engine and pass-through worker against BlueID, with an in-memory directory.</summary>
+[Collection(StackCollection.Name)]
+public sealed class Phase10ConnectTests(StackFixture stack)
+{
+    private const string Domain = "sync.test";
+
+    private sealed class FakeDirectory : IDirectorySource
+    {
+        public List<DirectoryUser> Users { get; } = [];
+        public List<DirectoryGroup> Groups { get; } = [];
+        public Dictionary<string, string> Passwords { get; } = new(StringComparer.Ordinal);
+
+        public Task<IReadOnlyList<DirectoryUser>> UsersAsync(DateTimeOffset? changedSince, CancellationToken ct) => Task.FromResult<IReadOnlyList<DirectoryUser>>([.. Users]);
+
+        public Task<IReadOnlyList<DirectoryGroup>> GroupsAsync(DateTimeOffset? changedSince, CancellationToken ct) => Task.FromResult<IReadOnlyList<DirectoryGroup>>([.. Groups]);
+
+        public Task<PasswordCheck> CheckPasswordAsync(string userName, string? externalId, string password, CancellationToken ct) =>
+            Task.FromResult(Users.FirstOrDefault(u => u.UserName == userName && u.ExternalId == externalId) is { } u &&
+                            Passwords.TryGetValue(u.ExternalId, out var p) && p == password && password.Length > 0
+                ? PasswordCheck.Valid
+                : PasswordCheck.Invalid);
+    }
+
+    private async Task<(Guid Tenant, SignedClient Client, RSA Key)> AgentAsync(string slug, string domain)
+    {
+        var key = RSA.Create(2048);
+        var jwk = JsonWebKeyConverter.ConvertFromRSASecurityKey(new RsaSecurityKey(key.ExportParameters(false)));
+        await using var scope = stack.WebScope();
+        var w = scope.ServiceProvider.GetRequiredService<IDirectoryWriter>();
+        var t = await w.CreateTenantAsync("Sync Test " + slug, slug, TenantType.Customer, "en", "UTC", Actor.System, default);
+        await w.AddDomainAsync(t.Id, domain, true, true, Actor.System, default);
+        var publicJwk = ProvisioningHandlers.PublicKey(JsonDocument.Parse(JsonSerializer.Serialize(new { kty = "RSA", n = jwk.N, e = jwk.E })).RootElement, true);
+        var agent = await w.CreateProvisioningClientAsync(t.Id, "Connect", ProvisioningKind.Agent, null, publicJwk, true, Actor.System, default);
+        var http = stack.Api.CreateClient();
+        return (t.Id, new SignedClient(http, StackFixture.Issuer, t.Id, agent.Id, key), key);
+    }
+
+    private static DirectoryUser Person(int i, string? title = "Staff", string domain = Domain) =>
+        new($"uuid-{i:0000}", $"uid=p{i},ou=people,dc=sync,dc=test", $"p{i}@{domain}", $"Person Nr{i}", "Person", $"Nr{i}", title, "Sales", $"E{i:0000}", true);
+
+    [Fact]
+    public async Task A_rerun_creates_nothing_twice_and_only_writes_what_changed()
+    {
+        var (tenant, client, _) = await AgentAsync("sync-rerun", Domain);
+        var dir = new FakeDirectory();
+        for (var i = 0; i < 30; i++)
+        {
+            dir.Users.Add(Person(i));
+        }
+
+        dir.Groups.Add(new DirectoryGroup("g-sales", "cn=sales,ou=groups,dc=sync,dc=test", "dept-sales", [.. dir.Users.Take(20).Select(u => u.Dn.ToUpperInvariant())]));
+        dir.Groups.Add(new DirectoryGroup("g-all", "cn=all,ou=groups,dc=sync,dc=test", "everyone", [.. dir.Users.Select(u => u.Dn)]));
+        var engine = new SyncEngine(client, dir, NullLogger<SyncEngine>.Instance);
+
+        var first = await engine.RunAsync(null, default);
+        first.UsersCreated.Should().Be(30, string.Join(" | ", first.Errors));
+        first.GroupsCreated.Should().Be(2);
+
+        var second = await engine.RunAsync(null, default);
+        (second.UsersCreated, second.UsersUpdated, second.UsersUnchanged, second.UsersDisabled).Should().Be((0, 0, 30, 0));
+        (second.GroupsCreated, second.GroupsUpdated, second.GroupsUnchanged).Should().Be((0, 0, 2));
+
+        // One person changes title, one leaves, the sales group loses a member.
+        dir.Users[3] = Person(3, "Lead");
+        var leaver = dir.Users[29];
+        dir.Users.RemoveAt(29);
+        dir.Groups[0] = dir.Groups[0] with { MemberDns = [.. dir.Groups[0].MemberDns.Skip(1)] };
+        dir.Groups[1] = dir.Groups[1] with { MemberDns = [.. dir.Users.Select(u => u.Dn)] };
+        var third = await engine.RunAsync(null, default);
+        (third.UsersCreated, third.UsersUpdated, third.UsersDisabled, third.UsersFailed).Should().Be((0, 1, 1, 0), string.Join(" | ", third.Errors));
+        third.GroupsUpdated.Should().Be(2);
+
+        await using var scope = stack.WebScope();
+        var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
+        var users = await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.TenantId == tenant && u.DeletedAt == null).ToListAsync();
+        users.Should().HaveCount(30).And.OnlyContain(u => u.Source == UserSource.LdapSync);
+        users.Single(u => u.ExternalId == "uuid-0003").JobTitle.Should().Be("Lead");
+        users.Single(u => u.ExternalId == leaver.ExternalId).Status.Should().Be(UserStatus.Disabled);
+        var sales = await db.Groups.IgnoreQueryFilters().AsNoTracking().SingleAsync(g => g.TenantId == tenant && g.ExternalId == "g-sales");
+        (await db.GroupMembers.IgnoreQueryFilters().CountAsync(m => m.GroupId == sales.Id && m.DeletedAt == null)).Should().Be(19);
+        var agent = await db.ProvisioningClients.IgnoreQueryFilters().AsNoTracking().SingleAsync(c => c.TenantId == tenant);
+        JsonDocument.Parse(agent.LastSyncReport!).RootElement.GetProperty("users").GetProperty("disabled").GetInt32().Should().Be(1);
+    }
+
+    [Fact]
+    public async Task The_worker_answers_pass_through_checks_from_the_directory()
+    {
+        const string domain = "sync-pt.test";
+        var (tenant, client, key) = await AgentAsync("sync-pt", domain);
+        var dir = new FakeDirectory();
+        dir.Users.Add(Person(1, domain: domain));
+        dir.Passwords["uuid-0001"] = "Ad-Side-Password-42";
+        await new SyncEngine(client, dir, NullLogger<SyncEngine>.Instance).RunAsync(null, default);
+        var worker = new PassThroughWorker(client, dir, key, NullLogger<PassThroughWorker>.Instance);
+        await worker.OnceAsync(0, default); // the agent is online now
+
+        using var stop = new CancellationTokenSource();
+        var loop = Task.Run(async () =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                await worker.OnceAsync(1, default);
+            }
+        });
+        try
+        {
+            (await stack.SignInAsync($"p1@{domain}", "Ad-Side-Password-42")).Cookie.Should().NotBeNull();
+            (await stack.SignInAsync($"p1@{domain}", "Wrong-Password-42x")).Cookie.Should().BeNull();
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            await loop;
+        }
+
+        await using var scope = stack.WebScope();
+        (await scope.ServiceProvider.GetRequiredService<BlueIdDbContext>().PassThroughRequests.IgnoreQueryFilters()
+            .CountAsync(r => r.TenantId == tenant && r.Ciphertext != null)).Should().Be(0);
+    }
+}

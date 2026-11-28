@@ -215,3 +215,21 @@ Chạy: `dotnet test BlueID.slnx`; IdP thật: `python scripts/dev-federation-ch
 | P9-06 | API quản trị | Thông tin SP đúng; chứng chỉ theo thumbprint; bí mật không bao giờ trả lại; IdP đang dùng không xoá được; metadata có DTD → 400; metadata SP phục vụ đúng | `Admin_sees_the_service_provider_details_and_cannot_delete_a_provider_in_use` | ✅ |
 | P9-07 | Keycloak thật (trình duyệt) | SAML: an.nguyen gõ tên ở BlueID → Keycloak → portal, tạo `JIT`; OIDC: maria.garcia (có sẵn) → Keycloak → portal, được liên kết | `scripts/dev-federation-check.py` toàn PASS (13–15 mục tuỳ dữ liệu có sẵn; BUG-032) | ✅ |
 | P9-08 | Giao diện | Trang Đăng nhập liên kết 1366/375 không cuộn ngang, không lỗi console/CSP | `scripts/dev-portal-check.py` 34 PASS | ✅ |
+
+## Phase 10 — SCIM 2.0, BlueID Connect, xác thực chuyển tiếp
+
+Chạy: `dotnet test BlueID.slnx`; nghiệm thu: `python scripts/dev-connect-check.py`; đối chứng SCIM: `.cache/venv-scim/Scripts/python scripts/dev-scim-conformance.py`.
+
+| Mã | Kịch bản | Mong đợi | Bằng chứng | |
+|---|---|---|---|---|
+| P10-01 | Khám phá, xác thực | ServiceProviderConfig/Schemas/ResourceTypes; token sai, tenant khác, token ở kênh tác tử → 401 dạng SCIM | `Discovery_endpoints_answer_only_a_provisioning_client_of_the_tenant` | ✅ |
+| P10-02 | Vòng đời người kiểu Entra | Tìm theo `userName`, tạo (Location), trùng → 409, PATCH (`Replace`, `"False"`, value path, URN), PUT xoá phần bỏ qua và đổi tên, DELETE → 404 | `An_idp_creates_finds_patches_replaces_and_deletes_a_user_the_way_entra_does` | ✅ |
+| P10-03 | Phạm vi | Người tạo tay không thấy, không tắt được; trùng tên → 409 `uniqueness`; lỗi lọc/JSON → `invalidFilter`/`invalidSyntax` | `A_client_sees_only_what_it_provisioned_and_bad_requests_get_scim_errors` | ✅ |
+| P10-04 | Nhóm | Tạo với thành viên, PATCH thêm/bớt/đổi tên, lọc `members[value eq]`, `excludedAttributes=members`, thành viên lạ → 400 | `Groups_with_members_are_created_patched_filtered_and_listed_without_members` | ✅ |
+| P10-05 | Chữ ký tác tử | Dùng lại JWT, sai thân, sai đường dẫn, khoá lạ → 401; tác tử tạo người `LDAP_SYNC`, token IdP không thấy | `Agent_requests_are_signed_bound_to_their_body_and_used_once` | ✅ |
+| P10-06 | Chuyển tiếp | Tác tử nói đúng → vào; sai → không; không còn bản mã; tác tử vắng → `pass_through_unavailable` | `Pass_through_asks_the_agent_and_never_keeps_the_password`, `The_worker_answers_pass_through_checks_from_the_directory` | ✅ |
+| P10-07 | Đồng bộ lặp lại | `SyncEngine` thật: lần 2 không tạo/sửa gì; đổi 1, rời 1, đổi thành viên → đúng những thay đổi đó; báo cáo lưu ở BlueID | `A_rerun_creates_nothing_twice_and_only_writes_what_changed` | ✅ |
+| P10-08 | **Nghiệm thu: OpenLDAP 10 000 người** | Đúng 10 000 người, 10 000 `externalId`, 8 nhóm/10 000 thành viên; chạy lại 0 tạo 0 sửa; delta; chuyển tiếp trên trình duyệt | `scripts/dev-connect-check.py` 13 PASS | ✅ |
+| P10-09 | Máy khách SCIM độc lập | scim2-tester 0.6.6: 161 PASSED, 0 WARNING; 20 FAILED chỉ thuộc khác biệt có chủ đích (D25) | `scripts/dev-scim-conformance.py`; `What_the_independent_scim_client_found_stays_fixed` | ✅ |
+| P10-10 | Bộ lọc/PATCH, fuzz | Bộ lọc theo RFC, sai → `invalidFilter`; 5 000 bộ lọc ngẫu nhiên chỉ ra `invalidFilter`; PATCH kiểu Entra/Okta | `ScimTests` (27) | ✅ |
+| P10-11 | Giao diện | Trang Cấp phát 1366/375 không cuộn ngang, không lỗi console/CSP | `scripts/dev-portal-check.py` 36 PASS | ✅ |

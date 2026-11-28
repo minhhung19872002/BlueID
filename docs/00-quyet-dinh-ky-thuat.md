@@ -596,6 +596,59 @@ GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
 - `scripts/dev-portal-check.py` (Chromium qua Caddy, 13 trang × 1366/375): 32 PASS, không cuộn ngang, 0 lỗi console/CSP.
 - Bộ kiểm thử tuân thủ OpenID chạy lại (authorize và làm mới thẻ có thêm đánh giá chính sách): 5 hồ sơ, 0 FAILED.
 
+## D25. Nhận người dùng: SCIM 2.0 server, BlueID Connect, xác thực chuyển tiếp (Phase 10)
+
+- **SCIM tự viết** (`Application/Scim`): bộ đọc filter RFC 7644 biên dịch thành cây biểu thức (EF dịch ra SQL, cùng giới hạn độ
+  dài/độ sâu/số điều kiện như bộ lọc danh bạ); PATCH áp lên dạng JSON của tài nguyên rồi lưu như PUT — một bộ kiểm cho cả hai. Mọi ghi
+  qua `IDirectoryWriter` (thêm `ChangeMembersAsync` theo lô: một transaction, một khoá tenant, cùng kiểm vòng/độ sâu/ghế như từng cái;
+  `SetExternalIdAsync`). Chấp nhận kiểu Entra/Okta: `"Replace"`, `"False"`, value path, URN làm path.
+- **Phạm vi theo nguồn**: client token quản lý `SCIM`, tác tử quản lý `LDAP_SYNC`; người tạo tay, khách mời, người JIT không tồn
+  tại với client (tránh việc IdP tắt hay đổi tên người không phải của nó). Trùng tên với người ngoài phạm vi → 409.
+- **Mật khẩu qua SCIM bị bỏ qua**: người được cấp phát đăng nhập qua IdP của tổ chức (D24), xác thực chuyển tiếp, hoặc đặt lại mật khẩu.
+- **Xác thực client**: token `bidp_` + 32 byte ngẫu nhiên, chỉ lưu SHA-256 (chỉ mục duy nhất), so `FixedTimeEquals`. Tác tử ký **mỗi
+  yêu cầu** bằng JWT gắn phương thức, đường dẫn, SHA-256 của thân, `jti` một lần (`auth.used_tokens` loại `agent`), sống ≤ 5 phút:
+  bắt được một yêu cầu cũng không phát lại hay sửa được ("SCIM có chữ ký" của PROMPT 6.10). Bộ lọc `[RequireProvisioningClient]` thay
+  cho `[RequirePermission]` (phép thử quét endpoint công nhận nó).
+- **Đường dẫn**: `/scim/v2/{tenantId}` và `/agent/v1/{tenantId}` ở BlueID.Api (thêm `/agent/v1/*` vào Caddy dev và production);
+  không dùng `/connect/*` vì đó là endpoint OAuth.
+- **BlueID Connect** (`src/BlueID.Connect`, `blueid-connect keygen|sync|run`): không tham chiếu mã BlueID, chỉ hợp đồng. Đọc LDAP/AD
+  bằng `System.DirectoryServices.Protocols` (tìm kiếm phân trang RFC 2696; ldaps/StartTLS, chỉ cho văn bản trần khi bật rõ cho thư mục
+  thử). Khớp theo id bền của danh bạ (`entryUUID`/`objectGUID` → `externalId`), không theo tên: chạy lại không tạo trùng, đổi tên vẫn là
+  một người. Không đổi thì không ghi. Lượt đầy đủ **tắt** (không xoá) người đã rời danh bạ; lượt thay đổi (`modifyTimestamp`/
+  `whenChanged` ≥ lần trước − 5 phút) chạy theo chu kỳ, lượt đầy đủ mỗi 24 giờ. Nhóm sau người, thành viên bằng mã BlueID; ghi nhóm
+  bằng PUT chỉ khi tên/thành viên khác. Báo cáo mỗi lượt gửi về BlueID (trang Cấp phát).
+- **Xác thực chuyển tiếp**: BlueID không bao giờ mở kết nối vào mạng khách — tác tử long-poll ra ngoài. Mật khẩu là JWE (RSA-OAEP +
+  A256CBC-HS512) tới khoá tác tử, gắn mã yêu cầu và người; bản mã bị xoá khi tác tử nhận việc (giao dịch `FOR UPDATE SKIP LOCKED`).
+  Tác tử bind LDAP bằng DN tìm theo tên đăng nhập, kiểm `externalId` khớp, **từ chối mật khẩu rỗng** (bind rỗng là bind ẩn danh và
+  "thành công", RFC 4513 5.1.2). Một khi tenant bật chuyển tiếp, người `LDAP_SYNC` **luôn** được kiểm ở danh bạ: tác tử vắng (không
+  gọi trong 2 phút) hay không trả lời trong 12 giây → đăng nhập thất bại (`pass_through_unavailable` trong nhật ký), không quay về
+  mật khẩu khác. Trang đăng nhập vẫn báo lỗi chung chung (báo "danh bạ không trả lời" là lộ tài khoản tồn tại). Khoá theo lần sai và
+  giới hạn tốc độ vẫn áp dụng, nên BlueID không thành công cụ dò mật khẩu AD.
+- **Khác biệt có chủ đích với máy khách SCIM độc lập** (`scim2-tester` 0.6.6, xem bằng chứng): `userName` phải là tên đăng nhập
+  trong tên miền đã xác minh; `members[].value` phải là người/nhóm của chính client (mã lạ → 400, không bỏ qua — trừ khi `$ref` trỏ
+  về một đối tượng BlueID của client); `name.formatted` suy ra từ `displayName` (không lưu riêng); `locale` và `preferredLanguage`
+  là một trường; `displayName` và `active` luôn có (không xoá được); số điện thoại giữ một số `mobile` và một số `work`; giá trị BlueID
+  không giữ được (múi giờ, ngôn ngữ, `manager.value` không phải mã) → 400 `invalidValue`, không lặng lẽ bỏ (BUG-035).
+- Gói mới (docs/09): `System.DirectoryServices.Protocols` 10.0.15, `Microsoft.Extensions.Hosting` 10.0.15,
+  `Microsoft.IdentityModel.JsonWebTokens` 8.19.2 (trước đã có gián tiếp).
+
+## Bằng chứng Phase 10 (2026-11-29)
+
+- **Nghiệm thu** (`scripts/dev-connect-check.py`, OpenLDAP dev 10 000 người / 8 nhóm, BlueID Connect qua Caddy, 13 PASS): lượt đầu
+  tạo 10 000 người, 0 lỗi, 346 s; 8 nhóm giữ 10 000 thành viên; BlueID có đúng 10 000 người `LDAP_SYNC` với 10 000 `externalId` khác
+  nhau; **chạy lại: 0 tạo, 0 sửa, 10 000 giữ nguyên, 4 s**, vẫn đúng 10 000 người; đổi chức danh trong LDAP → lượt thay đổi đọc 1, sửa 1;
+  xác thực chuyển tiếp trong Chromium thật: mật khẩu LDAP vào được, mật khẩu sai bị từ chối, không còn bản mã nào trong BlueID, nhật ký
+  tác tử không có mật khẩu.
+- **Máy khách SCIM độc lập** (`scripts/dev-scim-conformance.py`, scim2-tester 0.6.6 của dự án python-scim qua Caddy): lượt đầu 87
+  PASSED / 10 WARNING / 46 FAILED → sửa BUG-034, BUG-035, BUG-036 → **161 PASSED / 0 WARNING / 20 FAILED**; 20 FAILED còn lại đều thuộc
+  các khác biệt có chủ đích ở D25 (members lạ 10, `name.formatted` 4, `locale`/`preferredLanguage` 3, xoá `displayName`/`active` 2,
+  loại số điện thoại 2). Bộ sinh dữ liệu của công cụ chỉ được chỉnh theo ràng buộc đã công bố (tên đăng nhập, ngôn ngữ, múi giờ, loại số
+  điện thoại, bỏ `manager`).
+- `dotnet test BlueID.slnx`: 168 unit + 132 tích hợp xanh; bộ kiểm thử tuân thủ OpenID chạy lại (bước mật khẩu có chuyển tiếp):
+  5 hồ sơ, 0 FAILED; `scripts/dev-portal-check.py` (15 trang × 1366/375): 36 PASS.
+- Nội dung phép thử: SCIM kiểu Entra, phạm vi theo nguồn, chữ ký tác tử (thân, đường dẫn, phát lại, khoá lạ), chuyển tiếp (đúng,
+  sai, tác tử vắng), `SyncEngine`/`PassThroughWorker` thật với danh bạ giả; `ScimTests` (bộ lọc, PATCH, 5 000 bộ lọc ngẫu nhiên).
+
 ## Bằng chứng Phase 9 (2026-11-29)
 
 - `dotnet test BlueID.slnx`: 141 unit (có `SamlTests`: XSW1–8 và các lỗi cổ điển) + 123 tích hợp xanh.

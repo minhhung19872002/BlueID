@@ -130,3 +130,14 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Real IdP check: `python scripts/dev-federation-check.py [shot-dir]` (dev web+api, Keycloak realm doitac; hosts line includes
   idp.doitac.test; it marks doitac.test verified directly in the dev DB).
 
+## Provisioning (Phase 10)
+- SCIM: `Application/Scim` (`ScimFilter` → expression tree, `ScimPatch` on the JSON form then saved like PUT, `ScimService` scoped by
+  source: token clients own SCIM objects, agents own LDAP_SYNC). Api: `ScimController` `/scim/v2/{tenantId}`, `AgentController`
+  `/agent/v1/{tenantId}`, guarded by `[RequireProvisioningClient(area)]` (caller + body in HttpContext.Items). Writes: `DirectoryWriter.Provisioning.cs`.
+- Agent requests are JWTs bound to method, path+query and body hash (`ProvisioningAuth`); tests sign them like `SignedClient` does.
+- Pass-through: `Provisioning/PassThrough` (JWE to the agent key, claim erases the ciphertext); `SignInService` uses it for LDAP_SYNC people
+  whenever the tenant has a pass-through agent — never falls back to a local password.
+- `src/BlueID.Connect` references no BlueID code. Integration tests run its `SyncEngine`/`PassThroughWorker` with a fake directory
+  (`Phase10ConnectTests`); the real OpenLDAP 10 000-person check is `python scripts/dev-connect-check.py` (dev web+api, Caddy reloaded
+  after a Caddyfile change: `docker restart blueid-dev-caddy-1`; Connect built). Its `BlueId:ResolveTo` replaces a hosts-file line.
+

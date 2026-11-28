@@ -149,7 +149,7 @@ public sealed class StackFixture : IAsyncLifetime
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var path = request.RequestUri!.AbsolutePath;
-            var toApi = path == "/directory" || new[] { "/directory/", "/admin/v1", "/me/v1", "/internal/v1/", "/scim/" }.Any(p => path.StartsWith(p, StringComparison.Ordinal));
+            var toApi = path == "/directory" || new[] { "/directory/", "/admin/v1", "/me/v1", "/internal/v1/", "/scim/", "/agent/v1/" }.Any(p => path.StartsWith(p, StringComparison.Ordinal));
             return (toApi ? _api : _web).SendAsync(request, cancellationToken);
         }
 

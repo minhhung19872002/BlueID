@@ -60,6 +60,8 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<EmergencyAccount> EmergencyAccounts => Set<EmergencyAccount>();
     public DbSet<IdentityProvider> IdentityProviders => Set<IdentityProvider>();
     public DbSet<FederatedIdentity> FederatedIdentities => Set<FederatedIdentity>();
+    public DbSet<ProvisioningClient> ProvisioningClients => Set<ProvisioningClient>();
+    public DbSet<PassThroughRequest> PassThroughRequests => Set<PassThroughRequest>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -417,6 +419,19 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             // One BlueID person per identity at a provider; one identity per person at a provider.
             e.HasIndex(x => new { x.ProviderId, x.Subject }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_federated_subject");
             e.HasIndex(x => new { x.ProviderId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_federated_user");
+        });
+        Owned<ProvisioningClient>(b, "provisioning", "clients", e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.Kind).UpperEnum().HasMaxLength(8);
+            e.Property(x => x.LastSyncReport).HasColumnType("jsonb");
+            e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_provisioning_clients_name");
+            e.HasIndex(x => x.TokenHash).IsUnique().HasFilter("token_hash IS NOT NULL AND deleted_at IS NULL").HasDatabaseName("ux_provisioning_clients_token");
+        });
+        Owned<PassThroughRequest>(b, "provisioning", "pass_through_requests", e =>
+        {
+            e.Property(x => x.State).UpperEnum().HasMaxLength(8);
+            e.HasIndex(x => new { x.TenantId, x.State, x.ExpiresAt }).HasDatabaseName("ix_pass_through_pending");
         });
         Owned<AccessPolicy>(b, "policy", "access_policies", e =>
         {

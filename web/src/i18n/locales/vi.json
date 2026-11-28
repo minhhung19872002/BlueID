@@ -17,7 +17,8 @@
     "settings": "Cài đặt",
     "operations": "Vận hành",
     "access": "Truy cập có điều kiện",
-    "federation": "Đăng nhập liên kết"
+    "federation": "Đăng nhập liên kết",
+    "provisioning": "Cấp phát"
   },
   "common": {
     "loading": "Đang tải…",
@@ -529,5 +530,39 @@
     "jit_long": "Tạo tài khoản ở lần đăng nhập đầu tiên (just in time)",
     "trust_mfa_long": "Chấp nhận đăng nhập nhiều yếu tố của nhà cung cấp như MFA của BlueID",
     "enabled": "Bật"
+  },
+  "provisioning": {
+    "title": "Cấp phát người dùng",
+    "intro": "Người dùng và nhóm có thể đến từ nhà cung cấp định danh của bạn qua SCIM 2.0, hoặc từ Active Directory / LDAP qua BlueID Connect — tác tử chạy trong mạng của bạn. Mỗi nguồn chỉ thấy những người do nó đưa vào.",
+    "endpoints": "Địa chỉ",
+    "scim_url": "Địa chỉ gốc SCIM (tenant URL)",
+    "tenant_id": "Mã tenant",
+    "token_once": "Hãy sao chép token này ngay: nó chỉ hiện một lần.",
+    "clients": "Client cấp phát",
+    "name": "Tên",
+    "kind": "Loại",
+    "state": "Trạng thái",
+    "disabled": "Đã tắt",
+    "online": "Đang chạy",
+    "offline": "Không chạy",
+    "pass_through": "Xác thực chuyển tiếp",
+    "last_used": "Lần gọi cuối",
+    "last_sync": "Lần đồng bộ cuối",
+    "report": "Tạo {{created}}, sửa {{updated}}, giữ nguyên {{unchanged}}, tắt {{disabled}}, lỗi {{failed}} trên {{read}} người; {{groups}} nhóm ({{when}})",
+    "disable": "Tắt",
+    "enable": "Bật",
+    "pass_through_on": "Bật xác thực chuyển tiếp",
+    "pass_through_off": "Tắt xác thực chuyển tiếp",
+    "rotate": "Token mới",
+    "rotate_confirm": "Cấp token mới? Token hiện tại ngừng hoạt động ngay.",
+    "delete_confirm": "Xoá client cấp phát này?",
+    "add": "Thêm client cấp phát",
+    "kind_token": "Nhà cung cấp định danh (token SCIM)",
+    "kind_agent": "Tác tử BlueID Connect",
+    "jwk": "Khoá công khai của tác tử (JWK)",
+    "jwk_hint": "Kết quả của lệnh \"blueid-connect keygen\". Chỉ khoá công khai: khoá riêng không bao giờ rời tác tử.",
+    "jwk_not_json": "Khoá công khai không phải JSON hợp lệ.",
+    "pass_through_long": "Kiểm mật khẩu của người được đồng bộ tại danh bạ của bạn (xác thực chuyển tiếp)",
+    "create": "Thêm"
   }
 }
