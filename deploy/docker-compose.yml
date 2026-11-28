@@ -42,6 +42,14 @@ services:
       BID_PLATFORM_ADMIN_PASSWORD: ${BID_PLATFORM_ADMIN_PASSWORD:-}
       BID_SEED_SAMPLE_DATA: ${BID_SEED_SAMPLE_DATA:-false}
       BID_SEED_USER_PASSWORD: ${BID_SEED_USER_PASSWORD:-}
+      # System mail (password reset, sign-in codes, security notices) is delivered by web (docs/00 D17).
+      BID_SMTP_HOST: ${BID_SMTP_HOST:?}
+      BID_SMTP_PORT: ${BID_SMTP_PORT:-587}
+      BID_SMTP_SECURITY: ${BID_SMTP_SECURITY:-starttls}
+      BID_SMTP_USER: ${BID_SMTP_USER:-}
+      BID_SMTP_PASSWORD: ${BID_SMTP_PASSWORD:-}
+      BID_SMTP_FROM: ${BID_SMTP_FROM:?}
+      BID_SMTP_FROM_NAME: ${BID_SMTP_FROM_NAME:-BlueID}
     depends_on:
       postgres: { condition: service_healthy }
 

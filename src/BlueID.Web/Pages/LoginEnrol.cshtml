@@ -1,0 +1,58 @@
+@page "/login/enrol"
+@model LoginEnrolModel
+@{
+    ViewData["Title"] = T["enrol.title"].Value;
+}
+<h1 id="page-title">@T["enrol.title"]</h1>
+@if (Model.RecoveryCodes is not null)
+{
+    <p class="notice" role="status">@T["enrol.done"]</p>
+    @if (Model.RecoveryCodes.Count > 0)
+    {
+        <p>@T["enrol.codes_intro"]</p>
+        <ul class="codes" id="recovery-codes" aria-label="@T["enrol.codes_label"]">
+            @foreach (var c in Model.RecoveryCodes)
+            {
+                <li>@c</li>
+            }
+        </ul>
+        <p class="hint">@T["enrol.codes_hint"]</p>
+    }
+    <form method="post" asp-page-handler="Continue">
+        <input type="hidden" name="c" value="@Model.ContinueToken">
+        <button type="submit" id="enrol-continue">@T["enrol.continue"]</button>
+    </form>
+}
+else
+{
+    <p>@(Model.PasskeyOnly ? T["enrol.intro_phr"] : T["enrol.intro"])</p>
+    @if (Model.ErrorText is not null)
+    {
+        <p class="alert" role="alert" id="enrol-error">@Model.ErrorText</p>
+    }
+    <form method="post" asp-page-handler="Passkey" data-webauthn="create" data-options-url="/login/enrol?handler=PasskeyOptions&t=@Uri.EscapeDataString(Model.Token!)"
+          data-requires-webauthn hidden>
+        <input type="hidden" name="t" value="@Model.Token">
+        <input type="hidden" name="State">
+        <input type="hidden" name="Credential">
+        <h2>@T["enrol.passkey_title"]</h2>
+        <p class="hint">@T["enrol.passkey_hint"]</p>
+        <button type="button" id="enrol-passkey" data-webauthn-start>@T["enrol.passkey_add"]</button>
+        <p class="alert" role="alert" data-webauthn-error hidden>@T["login.error_passkey"]</p>
+    </form>
+    @if (Model.Totp is not null)
+    {
+        <form method="post" asp-page-handler="Totp" novalidate>
+            <input type="hidden" name="t" value="@Model.Token">
+            <input type="hidden" name="MethodId" value="@Model.Totp.MethodId">
+            <h2>@T["enrol.totp_title"]</h2>
+            <p class="hint">@T["enrol.totp_hint"]</p>
+            <img class="qr" src="@Model.Totp.QrDataUri" alt="@T["enrol.qr_alt"]" width="192" height="192">
+            <p class="hint">@T["enrol.secret_label"] <span class="secret" id="totp-secret">@Model.Totp.Secret</span></p>
+            <label for="EnrolCode">@T["enrol.code_label"]</label>
+            <input id="EnrolCode" name="Code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required>
+            <button type="submit" id="enrol-totp-submit">@T["enrol.verify"]</button>
+        </form>
+    }
+}
+<script src="~/js/webauthn.js" asp-append-version="true" defer></script>

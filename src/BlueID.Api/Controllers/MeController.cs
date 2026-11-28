@@ -9,7 +9,7 @@ namespace BlueID.Api.Controllers;
 /// <summary>"My account" (/me/v1): only the caller's own data; every handler scopes by the session's user id.</summary>
 [ApiController]
 [Route("me/v1")]
-[SelfGuarded("acts only on the signed-in user's own profile and sessions")]
+[SelfGuarded("acts only on the signed-in user's own profile, sessions and sign-in methods")]
 public sealed class MeController(ISender mediator) : ControllerBase
 {
     [HttpGet]
@@ -23,4 +23,50 @@ public sealed class MeController(ISender mediator) : ControllerBase
 
     [HttpDelete("sessions/{id:guid}")]
     public async Task<ApiResponse<int>> RevokeSession(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new RevokeMySession(id), ct));
+
+    // Sign-in methods (PROMPT 6.1, 6.7). Changes need a recent sign-in (RecentSignIn).
+
+    [HttpGet("security")]
+    public async Task<ApiResponse<SecurityInfoDto>> Security(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetMySecurity(), ct));
+
+    [HttpPost("security/totp")]
+    public async Task<ApiResponse<Application.Auth.TotpEnrolment>> BeginTotp([FromBody] BeginTotp body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(body, ct));
+
+    [HttpPost("security/totp/{id:guid}/confirm")]
+    public async Task<ApiResponse<EnrolResult>> ConfirmTotp(Guid id, [FromBody] CodeBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new ConfirmTotp(id, body.Code), ct));
+
+    [HttpPost("security/email")]
+    public async Task<ApiResponse<Guid>> BeginEmail([FromBody] BeginEmailOtp body, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(body, ct));
+
+    [HttpPost("security/email/{id:guid}/confirm")]
+    public async Task<ApiResponse<EnrolResult>> ConfirmEmail(Guid id, [FromBody] CodeBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new ConfirmEmailOtp(id, body.Code), ct));
+
+    [HttpPost("security/passkeys/options")]
+    public async Task<ApiResponse<Application.Auth.WebAuthnChallenge>> PasskeyOptions(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new PasskeyOptions(), ct));
+
+    [HttpPost("security/passkeys")]
+    public async Task<ApiResponse<EnrolResult>> RegisterPasskey([FromBody] RegisterPasskey body, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(body, ct));
+
+    [HttpPost("security/recovery-codes")]
+    public async Task<ApiResponse<IReadOnlyList<string>>> RecoveryCodes(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new RegenerateRecoveryCodes(), ct));
+
+    [HttpPost("security/methods/{id:guid}/default")]
+    public async Task<ApiResponse<object?>> SetDefault(Guid id, CancellationToken ct)
+    {
+        await mediator.Send(new SetMyDefaultMfaMethod(id), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
+    [HttpDelete("security/methods/{id:guid}")]
+    public async Task<ApiResponse<object?>> RemoveMethod(Guid id, CancellationToken ct)
+    {
+        await mediator.Send(new RemoveMyMfaMethod(id), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
+    public sealed record CodeBody(string Code);
 }

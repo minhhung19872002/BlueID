@@ -1,0 +1,128 @@
+namespace BlueID.Domain;
+
+public enum MfaMethodType { Totp, Webauthn, EmailOtp, RecoveryCodes }
+
+/// <summary>
+/// A second factor (or a passkey) of a user (PROMPT 4 auth.mfa_methods). A TOTP row exists from the start of its
+/// enrolment but counts only once <see cref="ConfirmedAt"/> is set (the person typed a correct code).
+/// </summary>
+public sealed class MfaMethod : Entity
+{
+    public Guid UserId { get; set; }
+    public MfaMethodType Type { get; set; }
+    public string Name { get; set; } = "";
+    /// <summary>TOTP secret, AES-GCM under the master key (purpose "mfa-totp").</summary>
+    public byte[]? SecretEncrypted { get; set; }
+    /// <summary>TOTP: last 30-second step accepted (a code is never accepted twice).</summary>
+    public long? LastUsedStep { get; set; }
+    /// <summary>EMAIL_OTP: the address codes go to (NFC, domain as A-label).</summary>
+    public string? Email { get; set; }
+    /// <summary>WebAuthn credential id (unique system-wide).</summary>
+    public byte[]? CredentialId { get; set; }
+    /// <summary>WebAuthn public key, COSE_Key bytes as the authenticator sent them.</summary>
+    public byte[]? PublicKey { get; set; }
+    public long SignCount { get; set; }
+    public Guid? Aaguid { get; set; }
+    /// <summary>jsonb array of transport hints ("internal", "usb", "hybrid"…).</summary>
+    public string Transports { get; set; } = "[]";
+    /// <summary>WebAuthn: the credential is discoverable and verified the user at registration (usable as a passkey).</summary>
+    public bool IsPasskey { get; set; }
+    /// <summary>WebAuthn attestation format seen at registration ("none", "packed").</summary>
+    public string? AttestationFormat { get; set; }
+    public bool IsDefault { get; set; }
+    public DateTimeOffset? ConfirmedAt { get; set; }
+    public DateTimeOffset? LastUsedAt { get; set; }
+}
+
+/// <summary>One recovery code of a user's current set, HMAC'd at rest, usable once.</summary>
+public sealed class RecoveryCode : Entity
+{
+    public Guid UserId { get; set; }
+    public Guid MethodId { get; set; }
+    public byte[] CodeHash { get; set; } = [];
+    public DateTimeOffset? UsedAt { get; set; }
+}
+
+public enum EmailTokenPurpose { Verify, Reset, Invite, Otp }
+
+/// <summary>A token or code sent by mail (PROMPT 4 auth.email_tokens). Only its keyed hash is stored.</summary>
+public sealed class EmailToken : Entity
+{
+    public Guid UserId { get; set; }
+    public EmailTokenPurpose Purpose { get; set; }
+    public byte[] TokenHash { get; set; } = [];
+    /// <summary>Where it was sent (OTP to an enrolled address, reset to the chosen address).</summary>
+    public string? SentTo { get; set; }
+    /// <summary>OTP: the method it belongs to (enrolment or sign-in); null for links.</summary>
+    public Guid? MethodId { get; set; }
+    public int Attempts { get; set; }
+    public DateTimeOffset ExpiresAt { get; set; }
+    public DateTimeOffset? UsedAt { get; set; }
+}
+
+/// <summary>
+/// A browser a user has signed in from, identified by the hash of a long-lived random cookie. A first sign-in from an
+/// unknown device sends a security notice; "remember this device" skips the second factor until the given time.
+/// </summary>
+public sealed class KnownDevice : Entity
+{
+    public Guid UserId { get; set; }
+    public byte[] DeviceHash { get; set; } = [];
+    public DateTimeOffset LastSeenAt { get; set; }
+    public string? Ip { get; set; }
+    public string? UserAgent { get; set; }
+    public DateTimeOffset? MfaRememberedUntil { get; set; }
+}
+
+/// <summary>Password rules of a tenant (PROMPT 4 policy.password_policies). Absent row = the defaults below.</summary>
+public sealed class PasswordPolicy : Entity
+{
+    public const int DefaultMinLength = 12;
+    public const int FloorMinLength = 8;
+    public const int DefaultHistory = 5;
+
+    public int MinLength { get; set; } = DefaultMinLength;
+    /// <summary>How many of the four classes (lower, upper, digit, other) a password needs; 0 = no composition rule.</summary>
+    public int RequireClasses { get; set; }
+    public bool BlocklistEnabled { get; set; } = true;
+    /// <summary>Password must be changed after this many days; null = never (NIST SP 800-63B).</summary>
+    public int? MaxAgeDays { get; set; }
+    /// <summary>The last N passwords may not be reused.</summary>
+    public int History { get; set; } = DefaultHistory;
+}
+
+public enum PasskeyAttestation { None, Packed }
+
+/// <summary>Second-factor rules of a tenant. Absent row = the defaults below.</summary>
+public sealed class MfaPolicy : Entity
+{
+    /// <summary>Every member must use a second factor; people without one enrol right after their next password sign-in.</summary>
+    public bool Required { get; set; }
+    public bool EmailOtpAllowed { get; set; }
+    /// <summary>"Remember this device" lasts this many days; 0 = the option is not offered.</summary>
+    public int RememberDeviceDays { get; set; } = 14;
+    /// <summary>NONE accepts any authenticator; PACKED requires a verified packed attestation statement.</summary>
+    public PasskeyAttestation PasskeyAttestation { get; set; } = PasskeyAttestation.None;
+}
+
+public enum MailStatus { Pending, Sent, Failed }
+
+/// <summary>
+/// A message waiting for the SMTP sender. Subject and body are encrypted (purpose "mail-outbox"): reset links and codes
+/// must not sit in the database in clear. The body is wiped once the message is sent.
+/// </summary>
+public sealed class MailMessage
+{
+    public long Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid? UserId { get; set; }
+    public string Template { get; set; } = "";
+    public string ToAddress { get; set; } = "";
+    public byte[]? Content { get; set; }
+    public MailStatus Status { get; set; } = MailStatus.Pending;
+    public int Attempts { get; set; }
+    public DateTimeOffset NextAttemptAt { get; set; }
+    public string? LastError { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? SentAt { get; set; }
+}

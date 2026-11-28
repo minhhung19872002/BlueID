@@ -35,6 +35,13 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<SessionClient> SessionClients => Set<SessionClient>();
     public DbSet<LogoutDelivery> LogoutDeliveries => Set<LogoutDelivery>();
     public DbSet<UsedToken> UsedTokens => Set<UsedToken>();
+    public DbSet<MfaMethod> MfaMethods => Set<MfaMethod>();
+    public DbSet<RecoveryCode> RecoveryCodes => Set<RecoveryCode>();
+    public DbSet<EmailToken> EmailTokens => Set<EmailToken>();
+    public DbSet<KnownDevice> KnownDevices => Set<KnownDevice>();
+    public DbSet<PasswordPolicy> PasswordPolicies => Set<PasswordPolicy>();
+    public DbSet<MfaPolicy> MfaPolicies => Set<MfaPolicy>();
+    public DbSet<MailMessage> MailMessages => Set<MailMessage>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -132,7 +139,51 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.UserAgent).HasMaxLength(512);
             e.HasIndex(x => new { x.TenantId, x.OccurredAt });
             e.HasIndex(x => new { x.UserId, x.OccurredAt });
+            // Mass-guessing detection counts recent failures of one IP (docs/00 D17).
+            e.HasIndex(x => new { x.Ip, x.OccurredAt });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId);
+        });
+        Owned<MfaMethod>(b, "auth", "mfa_methods", e =>
+        {
+            e.Property(x => x.Type).UpperEnum().HasMaxLength(16);
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.Property(x => x.Email).HasColumnType("citext").HasMaxLength(320);
+            e.Property(x => x.Transports).HasColumnType("jsonb");
+            e.Property(x => x.AttestationFormat).HasMaxLength(32);
+            e.HasIndex(x => new { x.UserId, x.Type });
+            // A credential id belongs to one account in the whole system (WebAuthn L2 7.1 step 22).
+            e.HasIndex(x => x.CredentialId).IsUnique().HasFilter("credential_id IS NOT NULL AND deleted_at IS NULL").HasDatabaseName("ux_mfa_methods_credential_id");
+            e.HasIndex(x => x.UserId, "ux_mfa_methods_one_default").IsUnique().HasFilter("is_default AND deleted_at IS NULL").HasDatabaseName("ux_mfa_methods_one_default");
+            e.HasIndex(x => x.UserId, "ux_mfa_methods_one_recovery_set").IsUnique().HasFilter("type = 'RECOVERY_CODES' AND deleted_at IS NULL").HasDatabaseName("ux_mfa_methods_one_recovery_set");
+            e.HasIndex(x => x.UserId, "ux_mfa_methods_one_email").IsUnique().HasFilter("type = 'EMAIL_OTP' AND deleted_at IS NULL").HasDatabaseName("ux_mfa_methods_one_email");
+        });
+        Owned<RecoveryCode>(b, "auth", "recovery_codes", e =>
+        {
+            e.HasIndex(x => new { x.UserId, x.UsedAt });
+            e.HasIndex(x => x.MethodId);
+        });
+        Owned<EmailToken>(b, "auth", "email_tokens", e =>
+        {
+            e.Property(x => x.Purpose).UpperEnum().HasMaxLength(16);
+            e.Property(x => x.SentTo).HasColumnType("citext").HasMaxLength(320);
+            e.HasIndex(x => new { x.UserId, x.Purpose, x.CreatedAt });
+            e.HasIndex(x => x.TokenHash);
+        });
+        Owned<KnownDevice>(b, "auth", "known_devices", e =>
+        {
+            e.Property(x => x.Ip).HasMaxLength(64);
+            e.Property(x => x.UserAgent).HasMaxLength(512);
+            e.HasIndex(x => new { x.UserId, x.DeviceHash }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_known_devices_user_device");
+        });
+        b.Entity<MailMessage>(e =>
+        {
+            e.ToTable("mail_messages", "auth");
+            e.Property(x => x.Template).HasMaxLength(64);
+            e.Property(x => x.ToAddress).HasMaxLength(320);
+            e.Property(x => x.Status).UpperEnum().HasMaxLength(16);
+            e.Property(x => x.LastError).HasMaxLength(512);
+            e.HasIndex(x => new { x.Status, x.NextAttemptAt });
+            e.HasIndex(x => new { x.UserId, x.CreatedAt });
         });
         b.Entity<Lockout>(e =>
         {
@@ -155,6 +206,16 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.HasIndex(x => new { x.RoleCode, x.UserId, x.GroupId, x.Scope, x.ScopeId }).IsUnique()
                 .HasFilter("deleted_at IS NULL").AreNullsDistinct(false).HasDatabaseName("ux_admin_role_assignments");
             e.HasOne<AdminRole>().WithMany().HasForeignKey(x => x.RoleCode).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        Owned<PasswordPolicy>(b, "policy", "password_policies", e =>
+        {
+            e.HasIndex(x => x.TenantId, "ux_password_policies_tenant").IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_password_policies_tenant");
+        });
+        Owned<MfaPolicy>(b, "policy", "mfa_policies", e =>
+        {
+            e.Property(x => x.PasskeyAttestation).UpperEnum().HasMaxLength(16);
+            e.HasIndex(x => x.TenantId, "ux_mfa_policies_tenant").IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_mfa_policies_tenant");
         });
 
         b.Entity<AuditLog>(e =>

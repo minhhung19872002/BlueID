@@ -8,6 +8,7 @@ import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react
 import { api, type Me } from "./api/client";
 import i18n, { isRtl, pickLanguage } from "./i18n";
 import { AccountPage } from "./pages/AccountPage";
+import { SecurityPage } from "./pages/SecurityPage";
 import { UsersPage } from "./pages/UsersPage";
 import { TenantsPage } from "./pages/TenantsPage";
 import type { DisplayPrefs } from "./format";
@@ -32,6 +33,7 @@ function Shell({ me }: { me: Me }) {
   const canTenants = me.isPlatform && me.permissions.includes("platform.tenants.read");
   const items = [
     { key: "/", label: <Link to="/">{t("nav.account")}</Link> },
+    { key: "/security", label: <Link to="/security">{t("nav.security")}</Link> },
     ...(canUsers ? [{ key: "/admin/users", label: <Link to="/admin/users">{t("nav.users")}</Link> }] : []),
     ...(canTenants ? [{ key: "/platform/tenants", label: <Link to="/platform/tenants">{t("nav.tenants")}</Link> }] : []),
   ];
@@ -66,6 +68,7 @@ function Shell({ me }: { me: Me }) {
           <main>
             <Routes>
               <Route path="/" element={<AccountPage me={me} prefs={prefs} />} />
+              <Route path="/security" element={<SecurityPage prefs={prefs} />} />
               {canUsers && <Route path="/admin/users" element={<UsersPage me={me} prefs={prefs} />} />}
               {canTenants && <Route path="/platform/tenants" element={<TenantsPage />} />}
               <Route path="*" element={<Navigate to="/" replace />} />

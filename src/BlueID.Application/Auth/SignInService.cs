@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using BlueID.Application.Mail;
 using BlueID.Domain;
 using BlueID.Infrastructure.Persistence;
 using BlueID.Infrastructure.Text;
@@ -7,22 +9,48 @@ namespace BlueID.Application.Auth;
 
 public enum SignInStatus { Success, Failed }
 
+/// <summary>What the person does after a correct password.</summary>
+public enum SignInNext
+{
+    /// <summary>Signed in: <see cref="SignInOutcome.Session"/> is set.</summary>
+    Done,
+    /// <summary>A second factor is needed (their own, or the e-mail extra challenge when <see cref="SignInOutcome.ExtraChallenge"/>).</summary>
+    SecondFactor,
+    /// <summary>The tenant requires a second factor and the person has none: enrol first.</summary>
+    Enrol,
+}
+
 /// <summary>
 /// Outcome shown to the person: only success or one generic failure (PROMPT 0, rule 8). <see cref="FailureCode"/> is
 /// for the sign-in log only and never reaches the page.
 /// </summary>
-public sealed record SignInOutcome(SignInStatus Status, User? User, Session? Session, bool MustChangePassword, string? FailureCode);
+public sealed record SignInOutcome(
+    SignInStatus Status, User? User, Session? Session, bool MustChangePassword, string? FailureCode,
+    SignInNext Next = SignInNext.Done, bool ExtraChallenge = false);
 
-public sealed record SignInRequest(string UserName, string Password, string? Ip, string? UserAgent, string? ClientId = null, string? Resource = null);
+/// <param name="DeviceHash">SHA-256 of the browser's device cookie (null when the caller has none).</param>
+/// <param name="RequiredAcr">urn:blueid:acr:mfa or :phr when the application asked for it (acr_values).</param>
+public sealed record SignInRequest(
+    string UserName, string Password, string? Ip, string? UserAgent, string? ClientId = null, string? Resource = null,
+    byte[]? DeviceHash = null, string? RequiredAcr = null);
 
 /// <summary>
-/// Password sign-in. Every path costs one PBKDF2 derivation (unknown name, locked, wrong password, right password),
-/// so the answer time does not tell whether the account exists. Soft lockout is per (account, IP) with growing delay,
-/// never a hard lock an attacker could put on someone else (PROMPT 6.1); a per-IP limit sits in front (rate limiter).
+/// Password sign-in and the end of every sign-in (password, second factor, passkey). Every password path costs one
+/// PBKDF2 derivation (unknown name, locked, wrong password, right password) and at least <see cref="MinimumDuration"/>,
+/// so the answer time does not tell whether the account exists. Guessing (docs/00 D12, D17):
+/// soft lockout per (account, IP); per account across all IPs for devices the account has never used (the owner's
+/// own browsers are never locked out by strangers); an IP that fails on many accounts gets an extra challenge.
 /// </summary>
-public sealed class SignInService(BlueIdDbContext db, PasswordService passwords, SessionService sessions, TimeProvider clock)
+public sealed class SignInService(
+    BlueIdDbContext db, PasswordService passwords, SessionService sessions, PolicyReader policies, MfaService mfa, SecurityNotices notices,
+    TimeProvider clock)
 {
     public const int FreeFailures = 5;
+    /// <summary>Failures from unknown devices, all IPs together, before the account-wide delay starts.</summary>
+    public const int FreeAccountFailures = 20;
+    /// <summary>Distinct accounts failed from one IP within <see cref="MassGuessWindow"/> that make the IP suspicious.</summary>
+    public const int MassGuessAccounts = 10;
+    public static readonly TimeSpan MassGuessWindow = TimeSpan.FromMinutes(15);
     public static readonly TimeSpan MaxDelay = TimeSpan.FromMinutes(15);
 
     /// <summary>Every answer takes at least this long, so the extra lookups of an existing account do not show.</summary>
@@ -55,84 +83,188 @@ public sealed class SignInService(BlueIdDbContext db, PasswordService passwords,
             }
         }
 
-        var lockKey = user is null ? null : $"u:{user.Id:N}|ip:{r.Ip ?? "-"}";
-        var lockRow = lockKey is null ? null : await db.Lockouts.FirstOrDefaultAsync(l => l.Key == lockKey, ct);
-        var locked = lockRow?.Until is { } until && until > now;
+        var knownDevice = user is not null && r.DeviceHash is { } dh &&
+                          await db.KnownDevices.IgnoreQueryFilters().AnyAsync(d => d.UserId == user.Id && d.DeviceHash == dh && d.DeletedAt == null, ct);
+        var pairKey = user is null ? null : $"u:{user.Id:N}|ip:{r.Ip ?? "-"}";
+        var accountKey = user is null ? null : $"u:{user.Id:N}";
+        var pairRow = pairKey is null ? null : await db.Lockouts.FirstOrDefaultAsync(l => l.Key == pairKey, ct);
+        var accountRow = accountKey is null ? null : await db.Lockouts.FirstOrDefaultAsync(l => l.Key == accountKey, ct);
+        var locked = (pairRow?.Until is { } until && until > now) || (!knownDevice && accountRow?.Until is { } au && au > now);
 
         var current = user is null || locked ? null : await passwords.CurrentAsync(user.Id, ct);
         // Unknown user and locked account still pay for one derivation (VerifyAsync uses the dummy hash when current is null).
         var passwordOk = await passwords.VerifyAsync(user ?? new User(), current, r.Password, ct);
 
-        string? failure = null;
-        if (user is null)
-        {
-            failure = "unknown_user";
-        }
-        else if (locked)
-        {
-            failure = "locked";
-        }
-        else if (!passwordOk)
-        {
-            failure = "bad_password";
-        }
-        else if (user.Status != UserStatus.Active)
-        {
-            failure = "user_disabled";
-        }
-        else if (tenant is null || tenant.Status is not (TenantStatus.Active or TenantStatus.Trial))
-        {
-            failure = "tenant_inactive";
-        }
-
+        var failure = user is null ? "unknown_user"
+            : locked ? "locked"
+            : !passwordOk ? "bad_password"
+            : AccountGate(user, tenant);
         if (failure is not null)
         {
-            if (lockKey is not null && failure is "bad_password")
+            if (failure is "bad_password")
             {
-                await RecordFailureAsync(lockKey, user!.TenantId, lockRow, now, ct);
+                await RecordFailureAsync(pairKey!, user!.TenantId, FreeFailures, ct);
+                if (!knownDevice)
+                {
+                    await RecordFailureAsync(accountKey!, user.TenantId, FreeAccountFailures, ct);
+                }
             }
 
-            await LogAsync(r, user, tenant, Domain.SignInResult.Failure, failure, now, ct);
+            await LogAsync(r.UserName, r.ClientId, r.Resource, r.Ip, r.UserAgent, user, tenant, Domain.SignInResult.Failure, failure, false, ct);
             return new SignInOutcome(SignInStatus.Failed, null, null, false, failure);
         }
 
-        if (lockRow is not null)
+        await db.Lockouts.Where(l => l.Key == pairKey || l.Key == accountKey).ExecuteDeleteAsync(ct);
+        DetachLockouts(pairRow, accountRow);
+        var passwordPolicy = await policies.PasswordAsync(user!.TenantId, ct);
+        var mustChange = current!.MustChange ||
+                         (passwordPolicy.MaxAgeDays is { } days && (user.PasswordLastChangedAt ?? current.CreatedAt) < now.AddDays(-days));
+
+        var (next, extra) = await DecideAsync(user, r.DeviceHash, r.Ip, r.RequiredAcr, ct);
+        if (next != SignInNext.Done)
         {
-            db.Lockouts.Remove(lockRow);
+            await LogAsync(r.UserName, r.ClientId, r.Resource, r.Ip, r.UserAgent, user, tenant, Domain.SignInResult.Interrupted,
+                next == SignInNext.Enrol ? "mfa_enrolment_required" : extra ? "extra_challenge" : "mfa_required", false, ct);
+            return new SignInOutcome(SignInStatus.Success, user, null, mustChange, null, next, extra);
         }
 
-        user!.LastSignInAt = now;
-        await db.SaveChangesAsync(ct);
-        var session = await sessions.CreateAsync(user, ["pwd"], r.Ip, r.UserAgent, ct);
-        await LogAsync(r, user, tenant, Domain.SignInResult.Success, null, now, ct);
-        return new SignInOutcome(SignInStatus.Success, user, session, current!.MustChange, null);
+        var session = await CompleteAsync(user, ["pwd"], r.Ip, r.UserAgent, r.DeviceHash, false, false, r.ClientId, ct);
+        return session is null
+            ? new SignInOutcome(SignInStatus.Failed, null, null, false, "account_gate")
+            : new SignInOutcome(SignInStatus.Success, user, session, mustChange, null);
     }
 
-    /// <summary>Delay after the free failures: 2^(n-5) seconds, capped at 15 minutes.</summary>
-    public static TimeSpan DelayAfter(int failures) =>
-        failures < FreeFailures ? TimeSpan.Zero : TimeSpan.FromSeconds(Math.Min(MaxDelay.TotalSeconds, Math.Pow(2, Math.Min(20, failures - FreeFailures))));
-
-    private async Task RecordFailureAsync(string key, Guid tenantId, Lockout? row, DateTimeOffset now, CancellationToken ct)
+    /// <summary>Whether a second factor (or enrolment) is needed after the password.</summary>
+    private async Task<(SignInNext Next, bool Extra)> DecideAsync(User user, byte[]? deviceHash, string? ip, string? requiredAcr, CancellationToken ct)
     {
+        var factors = await mfa.FactorsAsync(user, ct);
+        var policy = await policies.MfaAsync(user.TenantId, ct);
+        var suspicious = ip is not null && await SuspiciousIpAsync(ip, ct);
+        if (factors.Count == 0 && !policy.Required && requiredAcr is null && !suspicious)
+        {
+            return (SignInNext.Done, false);
+        }
+
+        if (!suspicious && requiredAcr is null && policy.RememberDeviceDays > 0 && deviceHash is not null && factors.Count > 0 &&
+            await db.KnownDevices.IgnoreQueryFilters().AnyAsync(d => d.UserId == user.Id && d.DeviceHash == deviceHash && d.DeletedAt == null &&
+                                                                     d.MfaRememberedUntil > clock.GetUtcNow(), ct))
+        {
+            return (SignInNext.Done, false);
+        }
+
+        if (factors.Count > 0)
+        {
+            return (SignInNext.SecondFactor, false);
+        }
+
+        // No factor of their own: the extra challenge after mass guessing is a code to their primary address.
+        return suspicious && !policy.Required && requiredAcr is null ? (SignInNext.SecondFactor, true) : (SignInNext.Enrol, false);
+    }
+
+    /// <summary>Many different accounts failed from this IP recently (credential stuffing, password spraying).</summary>
+    public async Task<bool> SuspiciousIpAsync(string ip, CancellationToken ct)
+    {
+        var since = clock.GetUtcNow() - MassGuessWindow;
+        var accounts = await db.SignInLogs.IgnoreQueryFilters()
+            .Where(l => l.Ip == ip && l.Result == Domain.SignInResult.Failure && l.OccurredAt > since)
+            .Select(l => l.UpnAttemptedHash).Distinct().CountAsync(ct);
+        return accounts >= MassGuessAccounts;
+    }
+
+    /// <summary>The same account and tenant rule for every way in (lesson 8); null = allowed.</summary>
+    public static string? AccountGate(User user, Tenant? tenant) =>
+        user.Status != UserStatus.Active || user.DeletedAt is not null ? "user_disabled"
+        : tenant is null || tenant.Status is not (TenantStatus.Active or TenantStatus.Trial) ? "tenant_inactive"
+        : null;
+
+    /// <summary>
+    /// Ends a successful sign-in: account gate again (the account may have changed between steps), session, known
+    /// device (+ notice on a new one), "remember this device", success row in the sign-in log. Null = refused.
+    /// </summary>
+    public async Task<Session?> CompleteAsync(
+        User user, IReadOnlyList<string> amr, string? ip, string? userAgent, byte[]? deviceHash, bool mfaUsed, bool rememberDevice, string? clientId,
+        CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var fresh = await db.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(u => u.Id == user.Id, ct);
+        var tenant = fresh is null ? null : await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(t => t.Id == fresh.TenantId, ct);
+        if (fresh is null || AccountGate(fresh, tenant) is { } refused || fresh.SecurityStamp != user.SecurityStamp)
+        {
+            await LogAsync(user.UserPrincipalName, clientId, null, ip, userAgent, fresh, tenant, Domain.SignInResult.Failure,
+                fresh is null || fresh.SecurityStamp != user.SecurityStamp ? "stamp_changed" : AccountGate(fresh, tenant), mfaUsed, ct);
+            return null;
+        }
+
+        var firstSignIn = fresh.LastSignInAt is null;
+        await db.Users.IgnoreQueryFilters().Where(u => u.Id == user.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.LastSignInAt, now), ct);
+        user.LastSignInAt = now;
+        var session = await sessions.CreateAsync(fresh, amr, ip, userAgent, ct);
+        if (deviceHash is not null)
+        {
+            var policy = await policies.MfaAsync(user.TenantId, ct);
+            var remembered = rememberDevice && policy.RememberDeviceDays > 0 ? now.AddDays(policy.RememberDeviceDays) : (DateTimeOffset?)null;
+            var ua = userAgent is { Length: > 512 } u2 ? u2[..512] : userAgent;
+            var isNew = await db.Database.SqlQuery<bool>($"""
+                INSERT INTO auth.known_devices (id, tenant_id, user_id, device_hash, last_seen_at, ip, user_agent, mfa_remembered_until, created_at, updated_at)
+                VALUES ({Guid.CreateVersion7()}, {user.TenantId}, {user.Id}, {deviceHash}, {now}, {ip}, {ua}, {remembered}::timestamptz, {now}, {now})
+                ON CONFLICT (user_id, device_hash) WHERE deleted_at IS NULL DO UPDATE
+                    SET last_seen_at = {now}, ip = {ip}, user_agent = {ua}, updated_at = {now},
+                        mfa_remembered_until = COALESCE({remembered}::timestamptz, auth.known_devices.mfa_remembered_until)
+                RETURNING (xmax = 0) AS value
+                """).ToListAsync(ct);
+            if (isNew[0] && !firstSignIn)
+            {
+                await notices.NewSignInAsync(fresh, ip, userAgent, ct);
+            }
+        }
+
+        await LogAsync(user.UserPrincipalName, clientId, null, ip, userAgent, fresh, tenant, Domain.SignInResult.Success, null, mfaUsed, ct);
+        return session;
+    }
+
+    /// <summary>Records a failed second-factor or passkey attempt (the page still shows one generic message).</summary>
+    public async Task LogFailureAsync(string attempted, User? user, string? ip, string? userAgent, string code, CancellationToken ct)
+    {
+        var tenant = user is null ? null : await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(t => t.Id == user.TenantId, ct);
+        await LogAsync(attempted, null, null, ip, userAgent, user, tenant, Domain.SignInResult.Failure, code, false, ct);
+    }
+
+    /// <summary>Delay after the free failures: 2^(n-free) seconds, capped at 15 minutes.</summary>
+    public static TimeSpan DelayAfter(int failures, int free = FreeFailures) =>
+        failures < free ? TimeSpan.Zero : TimeSpan.FromSeconds(Math.Min(MaxDelay.TotalSeconds, Math.Pow(2, Math.Min(20, failures - free))));
+
+    /// <summary>SHA-256 of a device cookie value: only the hash is stored.</summary>
+    public static byte[] DeviceHash(string cookieValue) => SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(cookieValue));
+
+    private async Task RecordFailureAsync(string key, Guid tenantId, int free, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
         // Atomic increment: parallel wrong guesses must all count.
         var failures = await db.Database.SqlQuery<int>($"""
             INSERT INTO auth.lockouts (key, tenant_id, failures, until, updated_at) VALUES ({key}, {tenantId}, 1, NULL, {now})
             ON CONFLICT (key) DO UPDATE SET failures = auth.lockouts.failures + 1, updated_at = {now}
             RETURNING failures AS value
             """).ToListAsync(ct);
-        var delay = DelayAfter(failures[0]);
+        var delay = DelayAfter(failures[0], free);
         if (delay > TimeSpan.Zero)
         {
             await db.Lockouts.Where(l => l.Key == key).ExecuteUpdateAsync(l => l.SetProperty(x => x.Until, now + delay), ct);
         }
+    }
 
-        if (row is not null)
+    private void DetachLockouts(params Lockout?[] rows)
+    {
+        foreach (var row in rows)
         {
-            db.Entry(row).State = EntityState.Detached;
+            if (row is not null)
+            {
+                db.Entry(row).State = EntityState.Detached;
+            }
         }
     }
 
-    private async Task LogAsync(SignInRequest r, User? user, Tenant? tenant, Domain.SignInResult result, string? failure, DateTimeOffset now, CancellationToken ct)
+    private async Task LogAsync(string attempted, string? clientId, string? resource, string? ip, string? userAgent, User? user, Tenant? tenant,
+        Domain.SignInResult result, string? failure, bool mfaUsed, CancellationToken ct)
     {
         // Attempts for unknown names are logged under the platform tenant so every row has a tenant_id (as in BlueMail D4).
         var tenantId = tenant?.Id ?? await db.Tenants.IgnoreQueryFilters().Where(t => t.Type == TenantType.Platform).Select(t => t.Id).FirstOrDefaultAsync(ct);
@@ -140,14 +272,15 @@ public sealed class SignInService(BlueIdDbContext db, PasswordService passwords,
         {
             TenantId = tenantId,
             UserId = user?.Id,
-            UpnAttemptedHash = Identifiers.HashForLog(r.UserName),
-            ClientId = r.ClientId,
-            Resource = r.Resource,
-            Ip = r.Ip,
-            UserAgent = r.UserAgent is { Length: > 512 } ua ? ua[..512] : r.UserAgent,
+            UpnAttemptedHash = Identifiers.HashForLog(attempted),
+            ClientId = clientId,
+            Resource = resource,
+            Ip = ip,
+            UserAgent = userAgent is { Length: > 512 } ua ? ua[..512] : userAgent,
             Result = result,
             FailureCode = failure,
-            OccurredAt = now,
+            MfaUsed = mfaUsed,
+            OccurredAt = clock.GetUtcNow(),
         });
         await db.SaveChangesAsync(ct);
     }

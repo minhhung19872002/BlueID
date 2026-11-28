@@ -14,9 +14,10 @@
     <PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" />
     <PackageReference Include="Serilog.AspNetCore" />
     <PackageReference Include="OpenIddict.EntityFrameworkCore" />
+    <PackageReference Include="Net.Codecrete.QrCodeGenerator" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Localization\Resources\*.json" />
-    <EmbeddedResource Include="Security\Data\*.txt" />
+    <EmbeddedResource Include="Security\Data\*.gz" LogicalName="BlueID.Security.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

@@ -82,3 +82,27 @@ tóm tắt `python scripts/conformance/summary.py <plan-id>`.
 | P2-25 | D14 | Không tạo được máy khách miễn PKCE ngoài chế độ tuân thủ; máy khách mang cờ bị tắt khi khởi động | `Conformance_exemption_cannot_exist_outside_conformance_mode` | ✅ |
 | P2-26 | Khoá chủ, khoá Data Protection | Mã hoá theo mục đích, phát hiện sửa; khoá cookie không còn ở dạng rõ | `MasterKeyTests` | ✅ |
 | P2-27 | **Bộ kiểm thử tuân thủ OpenID** (5 hồ sơ) | Không bài nào FAILED; cảnh báo/REVIEW có lý do ghi trong docs/07 | `scripts/conformance/run.sh` | xem docs/07 |
+
+## Phase 3 — Xác thực nhiều lớp, mật khẩu, chống dò
+
+Chạy: `dotnet test BlueID.slnx`; trình duyệt thật: `python scripts/dev-webauthn-check.py` (dev compose, `scripts/dev-run.sh web`
+và `api`, portal đã build).
+
+| Mã | Kịch bản | Mong đợi | Bằng chứng | |
+|---|---|---|---|---|
+| P3-01 | TOTP | Vector RFC 6238/4226; lệch ±1 bước; QR `otpauth://`; mã sai không đăng ký; đăng ký → 10 mã khôi phục, sự kiện `credentials_changed` (`mfa_added`), thư thông báo | `TotpTests`, `Totp_enrolment_then_sign_in_needs_the_code_and_each_code_works_once` | ✅ |
+| P3-02 | Bước hai sau mật khẩu | Chưa có cookie sau mật khẩu; mã đúng → phiên `amr` = pwd, otp, mfa; nhật ký `mfa_used`; cùng mã lần hai bị từ chối | Như trên | ✅ |
+| P3-03 | Một lần dùng, song song | Cùng mã TOTP 4 yêu cầu song song → đúng 1; cùng mã khôi phục → đúng 1 (không phân biệt hoa thường) | `Same_code_used_twice_in_parallel_has_exactly_one_winner` | ✅ |
+| P3-04 | Thử sai bước hai | Sau nhiều mã sai: "quá nhiều lần thử", cả mã khôi phục đúng cũng phải đợi | `Wrong_codes_slow_the_account_down_and_recovery_codes_finish_the_sign_in` | ✅ |
+| P3-05 | WebAuthn phía máy chủ | Đăng ký/khẳng định đúng (ES256, RS256, none, packed tự chứng, packed x5c); sai origin (cả cổng), challenge, type, crossOrigin, RP ID, UP, UV, BE/BS, chữ ký, byte thừa, khoá yếu/ngoài đường cong → từ chối đúng lý do | `WebAuthnVerifierTests`, `CborTests` | ✅ |
+| P3-06 | Passkey | Đăng ký qua API; state dùng lại → 422; credential trùng → 409; đăng nhập không mật khẩu (`amr` hwk, user, mfa; `acr` phr); phát lại, bộ đếm lùi, user handle sai → từ chối; passkey làm bước hai | `Passkey_registers_and_signs_in_without_a_password_and_replays_are_refused` | ✅ |
+| P3-07 | **Trình xác thực ảo của Chrome** | Portal thêm passkey; đăng nhập chỉ bằng passkey; bước hai; bộ đếm tăng; thư thật qua SMTP (Mailpit); 375 px không cuộn ngang | `scripts/dev-webauthn-check.py` PASS 9/9 (2026-11-28) | ✅ |
+| P3-08 | Chính sách bắt buộc MFA | Mật khẩu → trang đăng ký (QR); xác nhận → mã khôi phục hiện một lần → phiên; "nhớ thiết bị 7 ngày" có tác dụng; tắt nhớ → hỏi lại ngay | `Required_mfa_makes_people_enrol_right_after_the_password` | ✅ |
+| P3-09 | Mã qua thư | Bị cấm khi chính sách tắt (403); bật → đăng ký bằng mã trong thư, đăng nhập bằng mã mới; tắt lại → không còn tính | `Email_codes_only_when_the_tenant_allows_them` | ✅ |
+| P3-10 | Quên mật khẩu | Có/không có tài khoản: cùng HTML, ≥ 400 ms; liên kết trong thư; mật khẩu phổ biến bị từ chối mà liên kết còn dùng được; đặt xong mọi phiên mất, thư thông báo, sự kiện; liên kết dùng lần hai vô hiệu | `Self_service_reset_hides_accounts_uses_single_links_and_ends_every_session` | ✅ |
+| P3-11 | Đặt lại khi có authenticator | Bỏ qua bước TOTP không đổi được; qua TOTP → đổi được | `Reset_for_someone_with_an_authenticator_also_needs_the_authenticator` | ✅ |
+| P3-12 | Chính sách mật khẩu | Độ dài theo ký tự hiển thị; danh sách lộ (kể cả hậu tố số); tên; loại ký tự; giá trị ngoài khoảng → 400; tối thiểu 16 có tác dụng ngay; lịch sử; quá tuổi → buộc đổi | `PasswordRuleTests`, `Password_policy_is_read_at_once_and_history_is_kept` | ✅ |
+| P3-13 | Chống dò | IP sai trên 10 tài khoản → mật khẩu đúng cần thử thách thêm (mã thư); IP khác bình thường; 23 lần sai song song từ 23 IP → thiết bị lạ phải đợi, thiết bị của chủ vẫn vào | `Mass_guessing_from_one_ip_brings_an_extra_challenge_and_strangers_cannot_lock_the_owner_out` | ✅ |
+| P3-14 | Thông báo, đăng nhập gần đây | Không thư ở lần đăng nhập đầu; trình duyệt mới → thư (giờ theo múi giờ); trình duyệt cũ → không; phiên cũ không đổi được phương thức (`recent_sign_in_required`) | `New_devices_send_a_notice_and_sign_in_method_changes_need_a_recent_sign_in` | ✅ |
+| P3-15 | `acr_values` (hợp đồng 1.2) | Discovery có 1fa/mfa/phr; phiên 1fa + `acr_values=mfa` → đăng nhập lại `acr=mfa`; thẻ có `acr` mfa và `amr` pwd, otp, mfa; người chưa có MFA → đăng ký | `Discovery_lists_the_three_assurance_levels_of_contract_1_2`, `Acr_values_mfa_steps_up_a_password_session_and_the_token_tells_the_truth` | ✅ |
+| P3-16 | Dịch, giấy phép | Khoá en/vi khớp (máy chủ và portal); mọi mã lỗi có câu; gói mới có trong docs/09 | `LocalisationTests`, `format.test.ts`, `LicenceListTests` | ✅ |

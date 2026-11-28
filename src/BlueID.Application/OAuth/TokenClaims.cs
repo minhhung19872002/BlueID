@@ -25,6 +25,20 @@ public static class TokenClaims
     public const string ResourceScopes = "scp";
     public const string AcrSingleFactor = "urn:blueid:acr:1fa";
     public const string AcrMultiFactor = "urn:blueid:acr:mfa";
+    /// <summary>Phishing-resistant: a passkey or security key was part of the sign-in (docs/05 5.3).</summary>
+    public const string AcrPhishingResistant = "urn:blueid:acr:phr";
+
+    /// <summary>acr of a sign-in from its amr: phr with a hardware-bound key, mfa with two factors, else 1fa.</summary>
+    public static string AcrOf(IReadOnlyList<string> amr) =>
+        amr.Contains("mfa") ? amr.Contains("hwk") ? AcrPhishingResistant : AcrMultiFactor : AcrSingleFactor;
+
+    /// <summary>Whether a sign-in meets a requested acr (phr ⊃ mfa ⊃ 1fa).</summary>
+    public static bool Satisfies(IReadOnlyList<string> amr, string requested) => requested switch
+    {
+        AcrPhishingResistant => AcrOf(amr) == AcrPhishingResistant,
+        AcrMultiFactor => AcrOf(amr) is AcrMultiFactor or AcrPhishingResistant,
+        _ => true,
+    };
 
     public sealed record SessionFacts(Guid SessionId, DateTimeOffset AuthTime, IReadOnlyList<string> Amr);
 
@@ -38,7 +52,7 @@ public static class TokenClaims
             .SetClaim(AccountKind, user.AccountType == AccountType.Guest ? "guest" : "member")
             .SetClaim(IdentityType, "user")
             .SetClaim(Claims.AuthenticationTime, session.AuthTime.ToUnixTimeSeconds())
-            .SetClaim(Claims.AuthenticationContextReference, session.Amr.Contains("mfa") ? AcrMultiFactor : AcrSingleFactor)
+            .SetClaim(Claims.AuthenticationContextReference, AcrOf(session.Amr))
             .SetClaim(Version, ContractVersion);
         id.SetClaims(Claims.AuthenticationMethodReference, [.. session.Amr]);
         if (user.HomeTenantId is { } home)

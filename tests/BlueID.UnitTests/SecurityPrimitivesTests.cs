@@ -58,15 +58,6 @@ public sealed class PasswordHasherTests
     }
 
     [Fact]
-    public void Password_rules()
-    {
-        PasswordService.Validate("short").Should().Be("password_too_short");
-        PasswordService.Validate("twelve-chars").Should().BeNull();
-        // Grapheme clusters, not UTF-16 units: 11 emoji are 11 characters.
-        PasswordService.Validate(string.Concat(Enumerable.Repeat("👍🏽", 11))).Should().Be("password_too_short");
-    }
-
-    [Fact]
     public void Soft_lockout_delay_grows_and_is_capped()
     {
         SignInService.DelayAfter(4).Should().Be(TimeSpan.Zero);

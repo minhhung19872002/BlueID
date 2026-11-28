@@ -2,8 +2,13 @@
 @model LoginModel
 @{
     ViewData["Title"] = T["login.title"].Value;
+    var back = string.IsNullOrEmpty(Model.ReturnUrl) ? "" : "?ReturnUrl=" + Uri.EscapeDataString(Model.ReturnUrl);
 }
 <h1 id="page-title">@T["login.title"]</h1>
+@if (Model.NoticeKey is not null)
+{
+    <p class="notice" role="status">@T[Model.NoticeKey]</p>
+}
 @if (Model.ErrorKey is not null)
 {
     <p class="alert" role="alert" id="login-error">@T[Model.ErrorKey]</p>
@@ -12,23 +17,35 @@
 {
     <form method="post" asp-page-handler="Name" novalidate>
         <input type="hidden" asp-for="ReturnUrl">
+        <input type="hidden" name="acr" value="@Model.Acr">
         <label for="UserName">@T["login.user_name"]</label>
         <input id="UserName" name="UserName" type="email" value="@Model.UserName" autocomplete="username" autocapitalize="none" spellcheck="false"
                required autofocus aria-describedby="@(Model.ErrorKey is null ? "name-hint" : "login-error name-hint")">
         <p class="hint" id="name-hint">@T["login.user_name_hint"]</p>
         <button type="submit" id="login-next">@T["login.next"]</button>
     </form>
+    <form method="post" asp-page-handler="Passkey" data-webauthn="get" data-options-url="/login?handler=PasskeyOptions" data-requires-webauthn hidden>
+        <input type="hidden" asp-for="ReturnUrl">
+        <input type="hidden" name="State">
+        <input type="hidden" name="Credential">
+        <p class="or">@T["login.or"]</p>
+        <button type="button" class="secondary" id="login-passkey" data-webauthn-start>@T["login.passkey"]</button>
+        <p class="alert" role="alert" data-webauthn-error hidden>@T["login.error_passkey"]</p>
+    </form>
 }
 else
 {
     <form method="post" asp-page-handler="Password" novalidate>
         <input type="hidden" asp-for="ReturnUrl">
+        <input type="hidden" name="acr" value="@Model.Acr">
         <input type="hidden" name="UserName" value="@Model.UserName">
         <p class="who"><span class="sr-only">@T["login.signing_in_as"] </span><bdi>@Model.UserName</bdi>
-            <a href="/login@(string.IsNullOrEmpty(Model.ReturnUrl) ? "" : "?ReturnUrl=" + Uri.EscapeDataString(Model.ReturnUrl))">@T["login.change_user"]</a></p>
+            <a href="/login@(back)">@T["login.change_user"]</a></p>
         <label for="Password">@T["login.password"]</label>
         <input id="Password" name="Password" type="password" autocomplete="current-password" required autofocus
                aria-describedby="@(Model.ErrorKey is null ? null : "login-error")">
         <button type="submit" id="login-submit">@T["login.sign_in"]</button>
     </form>
+    <p class="links"><a href="/password/forgot" id="login-forgot">@T["login.forgot"]</a></p>
 }
+<script src="~/js/webauthn.js" asp-append-version="true" defer></script>

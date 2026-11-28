@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.1** · Ngày: 2026-11-25 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.2** · Ngày: 2026-11-28 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -223,6 +223,27 @@ Ví dụ access token của BlueMail (đã giải mã):
   "locale": "vi", "zoneinfo": "Asia/Ho_Chi_Minh", "hour_cycle": "h23", "ver": "1.0"
 }
 ```
+
+#### 5.3.1. Mức đảm bảo: `amr`, `acr`, `acr_values` (thêm ở 1.2)
+
+`amr` liệt kê **mọi** cách người dùng đã chứng minh trong lần đăng nhập của phiên (RFC 8176):
+
+| Cách đăng nhập | `amr` | `acr` |
+|---|---|---|
+| Chỉ mật khẩu | `["pwd"]` | `urn:blueid:acr:1fa` |
+| Mật khẩu + mã ứng dụng xác thực (TOTP), mã qua thư hoặc mã khôi phục | `["pwd", "otp", "mfa"]` | `urn:blueid:acr:mfa` |
+| Mật khẩu + passkey/khoá bảo mật | `["pwd", "hwk", "mfa"]` (+ `"user"` khi khoá xác minh người dùng) | `urn:blueid:acr:phr` |
+| Passkey không mật khẩu (luôn có xác minh người dùng) | `["hwk", "user", "mfa"]` | `urn:blueid:acr:phr` |
+
+- Thứ bậc: `phr` ⊃ `mfa` ⊃ `1fa`. Discovery liệt kê cả ba trong `acr_values_supported`.
+- Ứng dụng cần mức cao hơn gửi `acr_values=urn:blueid:acr:mfa` (hoặc `…:phr`) ở `/connect/authorize`. Phiên hiện có thấp
+  hơn mức đó → BlueID cho người dùng đăng nhập lại ở mức ấy (người chưa có phương thức thứ hai sẽ đăng ký ngay); `prompt=none`
+  → `login_required`. `acr_values` là danh sách **theo thứ tự ưu tiên** (OIDC Core 3.1.2.1): giá trị BlueID **đầu tiên**
+  quyết định (giá trị lạ bị bỏ qua); `1fa` đứng đầu nghĩa là phiên nào cũng được.
+- `acr_values` là **yêu cầu, không phải bảo đảm**: thẻ luôn mang `acr` **thật sự đạt được** (ví dụ người dùng bỏ ngang và
+  đăng nhập lại chỉ bằng mật khẩu). Ứng dụng cần mức đảm bảo **PHẢI** tự kiểm `acr` trong id token/access token.
+- "Nhớ thiết bị này" (chính sách tenant) bỏ qua bước hai ở lần đăng nhập sau trên cùng trình duyệt: phiên đó có `amr` =
+  `["pwd"]`, `acr` = `1fa` — đúng sự thật; ứng dụng cần `mfa` vẫn nhận được nhờ `acr_values`.
 
 ### 5.4. Thời hạn mặc định (cấu hình theo tenant và theo tài nguyên)
 
@@ -535,3 +556,4 @@ Băm mật khẩu Argon2id hiện có của BlueMail: xem `docs/00` D1 (kiểm �
 |---|---|---|
 | 1.0 | 2026-11-25 | Bản đầu (Phase 0) |
 | 1.1 | 2026-11-25 | Làm rõ (Phase 2, trước khi có sản phẩm nào tích hợp): client assertion phải có `typ: client-authentication+jwt`. Thêm: `client_secret_post` tuỳ chọn theo ứng dụng (mặc định tắt); claim `scope` (RFC 9068) bên cạnh `scp`; ghi rõ claim `oi_*` là nội bộ; giá trị `iss` chính xác là issuer **kèm `/` cuối** như trong discovery (ví dụ `https://id.example.com/`) — sản phẩm luôn lấy issuer từ discovery và so nguyên chuỗi |
+| 1.2 | 2026-11-28 | Thêm (Phase 3): mục 5.3.1 — bảng `amr`/`acr` theo cách đăng nhập, `acr_values` (`mfa`, `phr`) ở authorize, `urn:blueid:acr:phr` trong `acr_values_supported`. Sự kiện `user.credentials_changed` bắt đầu phát `kind` = `mfa_added` / `mfa_removed` (đã có từ 1.0). Không đổi gì sẵn có |

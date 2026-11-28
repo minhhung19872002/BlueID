@@ -16,7 +16,8 @@ namespace BlueID.Web.Pages;
 /// sign-in page; the ticket names the user and the security stamp it was issued for.
 /// </summary>
 [EnableRateLimiting(WebRateLimits.SignIn)]
-public sealed class ChangePasswordModel(PendingPasswordChange pending, IDirectoryWriter writer, SessionService sessions, BlueIdDbContext db) : PageModel
+public sealed class ChangePasswordModel(PendingPasswordChange pending, IDirectoryWriter writer, SessionService sessions, BlueIdDbContext db,
+    Microsoft.Extensions.Localization.IStringLocalizer t) : PageModel
 {
     [BindProperty(SupportsGet = true, Name = "t")]
     public string? Token { get; set; }
@@ -27,7 +28,7 @@ public sealed class ChangePasswordModel(PendingPasswordChange pending, IDirector
     [BindProperty]
     public string? ConfirmPassword { get; set; }
 
-    public string? ErrorKey { get; private set; }
+    public string? ErrorText { get; private set; }
 
     public IActionResult OnGet() => pending.Read(Token) is null ? RedirectToPage("/Login") : Page();
 
@@ -41,7 +42,7 @@ public sealed class ChangePasswordModel(PendingPasswordChange pending, IDirector
 
         if (string.IsNullOrEmpty(NewPassword) || NewPassword != ConfirmPassword)
         {
-            ErrorKey = "change_password.error_mismatch";
+            ErrorText = t["change_password.error_mismatch"].Value;
             return Page();
         }
 
@@ -58,11 +59,11 @@ public sealed class ChangePasswordModel(PendingPasswordChange pending, IDirector
         }
         catch (ValidationFailedException ex)
         {
-            ErrorKey = "error." + ex.Errors[0].Code;
+            ErrorText = t.ErrorText(ex);
             return Page();
         }
 
-        var session = await sessions.CreateAsync(user, ["pwd"], HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString(), ct);
+        var session = await sessions.CreateAsync(user, ticket.Amr ?? ["pwd"], HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString(), ct);
         await HttpContext.SignInAsync(SessionCookie.Scheme, SessionCookie.Principal(user, session), new AuthenticationProperties { IsPersistent = true });
         var back = ticket.ReturnUrl is { } r && Url.IsLocalUrl(r) ? r : "/portal/";
         return LocalRedirect(back);

@@ -278,3 +278,77 @@ của bộ kiểm thử (chỉ khi `BID_CONFORMANCE_MODE=true`).
 
 Bộ kiểm thử tuân thủ OpenID `release-v5.3.4` chạy với BlueID dev (`sh scripts/conformance/run.sh`), kết quả chi tiết
 và lý do từng cảnh báo: `docs/07-giao-thuc.md` mục "Bộ kiểm thử tuân thủ OpenID". `dotnet test`: xem docs/06 Phase 2.
+
+## D17. Xác thực nhiều lớp, chính sách mật khẩu, chống dò (Phase 3)
+
+**TOTP.** RFC 6238 trên HMAC của `System.Security.Cryptography`: SHA-1, 6 chữ số, 30 giây, lệch ±1 bước — đúng bộ tham số
+mọi ứng dụng xác thực đọc được từ `otpauth://` (HMAC-SHA1 không bị ảnh hưởng bởi va chạm SHA-1). Bí mật 160 bit, mã hoá
+AES-GCM bằng khoá con `mfa-totp` của khoá chủ. Mỗi mã dùng **một lần**: `last_used_step` chỉ tăng, cập nhật nguyên tử
+(hai lần dùng song song: một bên thắng). Mã QR: SVG từ `Net.Codecrete.QrCodeGenerator` (MIT, không phụ thuộc; QRCoder bị
+loại vì kéo `System.Drawing.Common`, chỉ chạy trên Windows).
+
+**WebAuthn tự viết** (đặc tả 6.1): bộ đọc CBOR chặt (không tag, không float, không độ dài vô định, không khoá trùng, không
+byte thừa, sâu ≤ 16), khoá COSE ES256 (P-256, kiểm điểm nằm trên đường cong) và RS256 (≥ 2048 bit). **EdDSA không bật**:
+.NET 10 chưa có Ed25519 sẵn (đặc tả chỉ cho phép khi có). Kiểm đủ các bước của WebAuthn L2 7.1/7.2: `type`, challenge (so
+thời gian cố định), **origin khớp chính xác** (kể cả cổng), cấm `crossOrigin`, băm RP ID, cờ UP/UV/BE/BS, dữ liệu credential,
+attestation `none` và `packed` (tự chứng hoặc `x5c` kèm yêu cầu chứng chỉ 8.2.1, AAGUID khớp). RP ID = host của issuer.
+Challenge nằm trong trạng thái ký + mã hoá (Data Protection, 5 phút), dùng một lần (`auth.used_tokens` loại `webauthn`).
+Bộ đếm chữ ký chỉ tăng (cập nhật nguyên tử); lùi → từ chối (khoá bị nhân bản). Đăng ký luôn xin khoá **discoverable + UV**
+nên mọi khoá đăng ký đều đăng nhập không mật khẩu được. Chính sách `PACKED` đòi attestation đầy đủ có `x5c` kiểm được;
+**không** có kho gốc tin cậy (FIDO MDS cần mạng) — ghi rõ ở đây, danh sách AAGUID cho phép để Phase 8.
+
+**amr/acr** (hợp đồng 1.2 mục 5.3.1): mật khẩu `pwd`; TOTP, mã thư, mã khôi phục `otp`; khoá `hwk` (+`user` khi UV); `mfa`
+khi có hai loại yếu tố hoặc khoá có UV. `acr`: `phr` khi có `hwk`+`mfa`, `mfa`, còn lại `1fa`. `acr_values` ở authorize:
+phiên thấp hơn → đăng nhập lại ở mức đó; thẻ luôn mang `acr` thật (không vòng lặp, ứng dụng tự kiểm). "Nhớ thiết bị" cho
+phiên `pwd`/`1fa` — trung thực; ứng dụng cần MFA dùng `acr_values`.
+
+**Mã qua thư** chỉ khi chính sách tenant cho; gửi tới địa chỉ người dùng đăng ký (đã xác minh bằng mã), không phải mặc
+định hộp thư chính — vì hộp thư chính thường nằm ở BlueMail, mà BlueMail đăng nhập bằng BlueID. Mã 6 số, HMAC-SHA256 (khoá
+con `email-otp`, gắn `user_id`) khi lưu, 10 phút, tối đa 5 lần thử mỗi mã, gửi lại ≥ 30 giây, ≤ 5 mã/giờ. **Mã khôi phục**:
+10 mã ~50 bit, HMAC khi lưu, dùng một lần (UPDATE nguyên tử); tạo tự động cùng phương thức thứ hai đầu tiên, xoá cùng
+phương thức cuối cùng; không tính là "phương thức".
+
+**Thử sai bước hai**: theo tài khoản trên mọi IP (`mfa:u:<id>`), 5 lần miễn phí rồi trễ như mật khẩu (D12). Người tới bước
+này đã biết mật khẩu.
+
+**Chống dò bổ sung (hoàn tất D12).** (1) Theo tài khoản trên mọi IP, **chỉ tính thiết bị lạ**: 20 lần sai miễn phí rồi trễ
+2^(n−20) giây tới 15 phút; trình duyệt đã từng đăng nhập thành công (cookie thiết bị `__Host-bid_device`, 400 ngày, chỉ lưu
+SHA-256) không bao giờ bị người lạ khoá. (2) IP sai trên ≥ 10 tài khoản khác nhau trong 15 phút là IP đáng ngờ: mật khẩu
+đúng từ IP đó **không đủ** — người có MFA làm bước hai như thường (không được "nhớ thiết bị"), người chưa có MFA nhận **mã
+qua thư chính** ("thử thách thêm" không cần JavaScript hay CAPTCHA bên ngoài).
+
+**Chính sách mật khẩu** (`policy.password_policies`, thiếu dòng = mặc định): tối thiểu 12 (sàn 8), số loại ký tự (mặc
+định 0 — NIST 800-63B), **danh sách mật khẩu phổ biến/đã lộ đóng gói** (NCSC 100k qua SecLists, MIT; ≥ 8 ký tự; cả dạng
+"từ trong danh sách + số/ký hiệu"), không chứa tên đăng nhập/tên (phần ≥ 4 ký tự), lịch sử 5, tuổi tối đa (mặc định không).
+Áp dụng ở mọi nơi đặt mật khẩu (tạo người, đổi, đặt lại). Mật khẩu quá tuổi → buộc đổi ở lần đăng nhập sau.
+**Chính sách MFA** (`policy.mfa_policies`): bắt buộc (đăng ký ngay sau mật khẩu), cho phép mã thư, số ngày nhớ thiết bị
+(0 = tắt, tắt là xoá mọi "nhớ" ngay — bài học 5), attestation `none|packed`. API `/admin/v1/policies/{password,mfa}`,
+quyền mới `policies.read|write`.
+
+**Quên mật khẩu.** Trả lời giống hệt, sàn 400 ms; liên kết 256 bit (chỉ lưu SHA-256), 30 phút, một lần, ≤ 3/giờ, tới địa
+chỉ mã thư đã đăng ký hoặc địa chỉ chính. Người có TOTP/passkey phải qua thêm yếu tố đó (hoặc mã khôi phục): hộp thư một
+mình không chiếm được tài khoản. Đặt xong: mọi phiên kết thúc (`ChangePasswordAsync`), xoá khoá mềm, không tự đăng nhập.
+
+**Đổi phương thức cần đăng nhập gần đây** (30 phút, theo thời điểm tạo phiên): cookie bị đánh cắp không đủ để thêm
+authenticator của kẻ trộm hay gỡ của chủ; portal đưa qua `/login?fresh=true`.
+
+**Thư hệ thống.** `auth.mail_messages` (ghi trong giao dịch của thay đổi), nội dung mã hoá khoá con `mail-outbox`, xoá sau khi
+gửi; `MailSender` (dịch vụ nền của Web, `FOR UPDATE SKIP LOCKED`, thử lại lùi dần 8 lần). SMTP bằng `System.Net.Mail`
+(STARTTLS, SMTPUTF8) — **không dùng MailKit** vì kéo BouncyCastle (thư viện mật mã ngoài, trái nguyên tắc mục 1); cổng 465
+(TLS ngầm) vì thế không hỗ trợ, dùng 587. Hangfire (đặc tả mục 1) chưa cần ở Phase 3; quyết định lại khi có BlueID.Worker
+(Phase 5). Thông báo bảo mật: thiết bị mới (không gửi ở lần đăng nhập đầu tiên đời tài khoản), đổi mật khẩu, thêm/bớt
+phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 giờ của người nhận. **"Vị trí mới" chưa làm**: cần nguồn
+GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
+
+**Hệ quả.** Hợp đồng 1.2 (chỉ thêm). Sự kiện `user.credentials_changed` phát `mfa_added`/`mfa_removed`. Thiết lập mới:
+`BID_SMTP_HOST`, `BID_SMTP_PORT`, `BID_SMTP_SECURITY` (`starttls`|`none` — `none` chỉ dev/test), `BID_SMTP_USER`,
+`BID_SMTP_PASSWORD`, `BID_SMTP_FROM`, `BID_SMTP_FROM_NAME`.
+
+## Bằng chứng Phase 3 (2026-11-28)
+
+- `dotnet test BlueID.slnx`: unit (vector RFC 6238/4226, CBOR theo RFC 8949 phụ lục A + 12 dạng đầu vào lạ, WebAuthn đúng/sai
+  từng bước, chính sách mật khẩu) và tích hợp (PostgreSQL thật) — số liệu ở docs/06 Phase 3.
+- **Trình xác thực ảo của Chrome** (`python scripts/dev-webauthn-check.py`, Playwright + DevTools `WebAuthn.*`, qua Caddy
+  `https://id.blue.test:54443`): đăng ký passkey trong portal, đăng nhập không tên/không mật khẩu (`amr` = hwk, user, mfa),
+  bộ đếm tăng, passkey làm bước hai, thư thông báo tới Mailpit qua SMTP — **PASS 9/9**.
+- Bộ kiểm thử tuân thủ OpenID chạy lại sau khi đổi luồng đăng nhập: docs/07.

@@ -12,7 +12,8 @@ public sealed class PendingPasswordChange(IDataProtectionProvider provider, Time
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
     private readonly ITimeLimitedDataProtector protector = provider.CreateProtector("blueid.pending-password-change").ToTimeLimitedDataProtector();
 
-    public sealed record Ticket(Guid UserId, Guid TenantId, string Stamp, string? ReturnUrl);
+    /// <param name="Amr">What the person proved before the change (carried into the new session).</param>
+    public sealed record Ticket(Guid UserId, Guid TenantId, string Stamp, string? ReturnUrl, string[]? Amr = null);
 
     public string Issue(Ticket t) => protector.Protect(JsonSerializer.Serialize(t), clock.GetUtcNow() + Lifetime);
 

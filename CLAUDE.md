@@ -63,3 +63,15 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Dev hosts: host-run processes map dev names through BID_DEV_HOSTS / SAMPLE_DEV_HOSTS (Development only); the browser
   needs the hosts-file line from README (or Playwright `--host-resolver-rules`).
 - Never type `cat > file` without input in a shell command: it waits on stdin until the tool times out.
+
+## MFA (Phase 3)
+- Own code: `Infrastructure/WebAuthn` (CBOR, COSE, verifier), `Infrastructure/Security/Totp.cs`, password blocklist
+  (`Security/Data/common-passwords.txt.gz`). Application: `MfaService`, `WebAuthnService`, `SignInService` (decides the second
+  step, `CompleteAsync` ends every way in), `PasswordRules`/`PolicyReader`, `PasswordResetService`, `Mail/*` (queue + sender).
+- Web pages: `/login` (passkey button), `/login/mfa`, `/login/enrol`, `/password/forgot`, `/password/reset`; state between
+  steps = `PendingSignIn` ticket. Browser JS only in `wwwroot/js/webauthn.js` (CSP script-src 'self').
+- WebAuthn RP ID/origin come from BID_ISSUER (tests: `id.test` / `http://id.test`; `tests/Shared/SoftAuthenticator.cs`).
+- Real-browser check: `python scripts/dev-webauthn-check.py [shot-dir]` (dev web + api running, portal built).
+- Mail: BID_SMTP_* (dev → Mailpit, UI 127.0.0.1:54025); tests record mail (`stack.MailToAsync`).
+- Seed/test passwords must pass the policy (no part of the user's name ≥ 4 letters, not in the blocklist).
+- acr_values are a preference list: first BlueID value counts (BUG-019).

@@ -84,7 +84,11 @@ public sealed class OidcController(
         }
         var tooOld = session is not null && request.MaxAge is { } maxAge && clock.GetUtcNow() - session.CreatedAt > TimeSpan.FromSeconds(maxAge) && !reauthenticated;
         var forceLogin = request.HasPromptValue(PromptValues.Login) && !reauthenticated;
-        if (session is null || forceLogin || tooOld)
+        // acr_values (docs/05 5.3): a session below the requested level signs in again with that level. Once the person
+        // has signed in again the token carries the acr actually reached; the application decides (no loop).
+        var requestedAcr = RequestedAcr(request);
+        var acrShort = session is not null && requestedAcr is not null && !reauthenticated && !TokenClaims.Satisfies(TokenClaims.AmrOf(session), requestedAcr);
+        if (session is null || forceLogin || tooOld || acrShort)
         {
             if (request.HasPromptValue(PromptValues.None))
             {
@@ -357,7 +361,23 @@ public sealed class OidcController(
             url += "&ui_locales=" + Uri.EscapeDataString(request.UiLocales.Split(' ')[0]);
         }
 
+        if (RequestedAcr(request) is { } acr)
+        {
+            url += "&acr=" + (acr == TokenClaims.AcrPhishingResistant ? "phr" : "mfa");
+        }
+
         return url;
+    }
+
+    /// <summary>
+    /// The level asked for: acr_values are "in order of preference" (OIDC Core 3.1.2.1), so the first BlueID value counts
+    /// (unknown values are skipped). 1fa first = any session will do (null).
+    /// </summary>
+    private static string? RequestedAcr(OpenIddictRequest request)
+    {
+        var first = (request.AcrValues ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .FirstOrDefault(v => v is TokenClaims.AcrSingleFactor or TokenClaims.AcrMultiFactor or TokenClaims.AcrPhishingResistant);
+        return first == TokenClaims.AcrSingleFactor ? null : first;
     }
 
     /// <summary>The authorize request as a local URL without the given prompt value and without our marker (no loops).</summary>

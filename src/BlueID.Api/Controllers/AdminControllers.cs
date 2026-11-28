@@ -1,5 +1,6 @@
 using BlueID.Application.Common;
 using BlueID.Application.Directory;
+using BlueID.Application.Features.Policies;
 using BlueID.Application.Features.Tenants;
 using BlueID.Application.Features.Users;
 using BlueID.Application.Security;
@@ -74,4 +75,26 @@ public sealed class PlatformTenantsController(ISender mediator) : ControllerBase
         var t = await mediator.Send(body, ct);
         return Created($"/admin/v1/platform/tenants/{t.Id}", ApiResponses.Ok(t));
     }
+}
+
+/// <summary>Password and second-factor policy of the administrator's tenant (read at every sign-in: lesson 5).</summary>
+[ApiController]
+[Route("admin/v1/policies")]
+public sealed class AdminPoliciesController(ISender mediator) : ControllerBase
+{
+    [HttpGet("password")]
+    [RequirePermission(Permissions.PoliciesRead)]
+    public async Task<ApiResponse<PasswordPolicyDto>> GetPassword(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetPasswordPolicy(), ct));
+
+    [HttpPut("password")]
+    [RequirePermission(Permissions.PoliciesWrite)]
+    public async Task<ApiResponse<PasswordPolicyDto>> SetPassword([FromBody] SetPasswordPolicy body, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(body, ct));
+
+    [HttpGet("mfa")]
+    [RequirePermission(Permissions.PoliciesRead)]
+    public async Task<ApiResponse<MfaPolicyDto>> GetMfa(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetMfaPolicy(), ct));
+
+    [HttpPut("mfa")]
+    [RequirePermission(Permissions.PoliciesWrite)]
+    public async Task<ApiResponse<MfaPolicyDto>> SetMfa([FromBody] SetMfaPolicy body, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(body, ct));
 }

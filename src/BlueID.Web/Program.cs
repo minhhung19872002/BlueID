@@ -36,6 +36,13 @@ builder.Services.AddSingleton<IStringLocalizerFactory, JsonStringLocalizerFactor
 builder.Services.AddSingleton<IStringLocalizer, JsonStringLocalizer>();
 builder.Services.AddBlueIdSessionCookie(plainHttpAllowed, isApi: false);
 builder.Services.AddSingleton<PendingPasswordChange>();
+builder.Services.AddSingleton<PendingSignIn>();
+builder.Services.AddScoped<SignInFinisher>();
+// System mail: queued in the database by every process, delivered by the Web nodes (docs/00 D17).
+builder.Services.AddSingleton(BlueID.Infrastructure.Mail.SmtpSettings.Load(builder.Configuration, plainHttpAllowed));
+builder.Services.AddSingleton<BlueID.Infrastructure.Mail.IMailTransport, BlueID.Infrastructure.Mail.SmtpMailTransport>();
+builder.Services.AddSingleton<BlueID.Application.Mail.MailSender>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Mail.MailSender>());
 // Razor would otherwise write every non-ASCII letter as &#x...; (BUG-003): Vietnamese pages become unreadable source
 // and three times larger. HTML-significant characters are still encoded.
 builder.Services.Configure<Microsoft.Extensions.WebEncoders.WebEncoderOptions>(o =>

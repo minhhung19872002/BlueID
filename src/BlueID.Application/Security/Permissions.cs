@@ -16,9 +16,11 @@ public static class Permissions
     public const string RolesRead = "roles.read";
     public const string PlatformTenantsRead = "platform.tenants.read";
     public const string PlatformTenantsWrite = "platform.tenants.write";
+    public const string PoliciesRead = "policies.read";
+    public const string PoliciesWrite = "policies.write";
 
     public static readonly IReadOnlyList<string> All =
-        [UsersRead, UsersWrite, UsersSecurity, AuditRead, SignInLogsRead, RolesRead, PlatformTenantsRead, PlatformTenantsWrite];
+        [UsersRead, UsersWrite, UsersSecurity, AuditRead, SignInLogsRead, RolesRead, PlatformTenantsRead, PlatformTenantsWrite, PoliciesRead, PoliciesWrite];
 }
 
 public static class AdminRoles
@@ -39,18 +41,20 @@ public static class AdminRoles
     /// <summary>Built-in role → permissions. Product roles (MAIL_ADMIN…) are registered by resources in Phase 4.</summary>
     public static readonly IReadOnlyDictionary<string, string[]> BuiltIn = new Dictionary<string, string[]>
     {
-        [GlobalAdmin] = [Permissions.UsersRead, Permissions.UsersWrite, Permissions.UsersSecurity, Permissions.AuditRead, Permissions.SignInLogsRead, Permissions.RolesRead],
+        [GlobalAdmin] = [Permissions.UsersRead, Permissions.UsersWrite, Permissions.UsersSecurity, Permissions.AuditRead, Permissions.SignInLogsRead, Permissions.RolesRead,
+            Permissions.PoliciesRead, Permissions.PoliciesWrite],
         [UserAdmin] = [Permissions.UsersRead, Permissions.UsersWrite],
         [GroupsAdmin] = [Permissions.UsersRead],
         [HelpdeskAdmin] = [Permissions.UsersRead, Permissions.UsersSecurity],
-        [SecurityAdmin] = [Permissions.UsersRead, Permissions.UsersSecurity, Permissions.SignInLogsRead, Permissions.AuditRead, Permissions.RolesRead],
-        [SecurityReader] = [Permissions.UsersRead, Permissions.SignInLogsRead, Permissions.AuditRead, Permissions.RolesRead],
+        [SecurityAdmin] = [Permissions.UsersRead, Permissions.UsersSecurity, Permissions.SignInLogsRead, Permissions.AuditRead, Permissions.RolesRead,
+            Permissions.PoliciesRead, Permissions.PoliciesWrite],
+        [SecurityReader] = [Permissions.UsersRead, Permissions.SignInLogsRead, Permissions.AuditRead, Permissions.RolesRead, Permissions.PoliciesRead],
         [AppAdmin] = [Permissions.UsersRead],
         [BillingAdmin] = [Permissions.UsersRead],
         [AuditReader] = [Permissions.AuditRead],
         [GuestInviter] = [Permissions.UsersRead],
         [PlatformAdmin] = [Permissions.PlatformTenantsRead, Permissions.PlatformTenantsWrite, Permissions.UsersRead, Permissions.UsersWrite,
-            Permissions.UsersSecurity, Permissions.AuditRead, Permissions.SignInLogsRead, Permissions.RolesRead],
+            Permissions.UsersSecurity, Permissions.AuditRead, Permissions.SignInLogsRead, Permissions.RolesRead, Permissions.PoliciesRead, Permissions.PoliciesWrite],
     };
 
     /// <summary>Makes policy.admin_roles match the built-in table (idempotent, run at start).</summary>

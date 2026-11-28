@@ -18,7 +18,7 @@ namespace BlueID.IntegrationTests;
 public sealed class StackFixture : IAsyncLifetime
 {
     public const string PlatformAdmin = "admin@platform.test";
-    public const string PlatformAdminPassword = "Platform-Admin-2026!";
+    public const string PlatformAdminPassword = "Stack-Fixture-Root-2026!";
     public const string UserPassword = "Sample-User-Pass-2026";
 
     private readonly PostgreSqlContainer _pg = new PostgreSqlBuilder("postgres:16.16-alpine")
@@ -63,6 +63,9 @@ public sealed class StackFixture : IAsyncLifetime
             ["SAMPLE_API"] = SampleApi,
             ["SAMPLE_CLIENT_ID"] = "sample-product",
             ["SAMPLE_KEY_ID"] = "sample-test",
+            ["BID_SMTP_HOST"] = "localhost",
+            ["BID_SMTP_FROM"] = "no-reply@platform.test",
+            ["BID_SMTP_SECURITY"] = "none",
         };
         foreach (var (k, v) in env)
         {
@@ -70,9 +73,14 @@ public sealed class StackFixture : IAsyncLifetime
         }
 
         // BlueID delivers back-channel logout tokens to the sample product's test server.
+        // System mail is recorded instead of sent (the SMTP path itself is exercised against Mailpit in dev).
         Web = new WebApplicationFactory<BlueID.Web.PendingPasswordChange>().WithWebHostBuilder(b => b.UseEnvironment("Testing")
-            .ConfigureServices(s => s.AddHttpClient(BlueID.Application.OAuth.BackchannelLogoutSender.HttpClientName)
-                .ConfigurePrimaryHttpMessageHandler(() => new ForwardingHandler(() => Sample.Server.CreateHandler()))));
+            .ConfigureServices(s =>
+            {
+                s.AddHttpClient(BlueID.Application.OAuth.BackchannelLogoutSender.HttpClientName)
+                    .ConfigurePrimaryHttpMessageHandler(() => new ForwardingHandler(() => Sample.Server.CreateHandler()));
+                s.AddSingleton<BlueID.Infrastructure.Mail.IMailTransport>(Mail);
+            }));
         Api = new WebApplicationFactory<BlueID.Api.UserCultureProvider>().WithWebHostBuilder(b => b.UseEnvironment("Testing"));
         _ = Web.Server; // start: migrate + seed
         _ = Api.Server;
@@ -90,6 +98,15 @@ public sealed class StackFixture : IAsyncLifetime
     }
 
     public AsyncServiceScope WebScope() => Web.Services.CreateAsyncScope();
+
+    public RecordingMailTransport Mail { get; } = new();
+
+    /// <summary>Delivers what is queued now and returns every message recorded for the address, oldest first.</summary>
+    public async Task<IReadOnlyList<BlueID.Infrastructure.Mail.OutgoingMail>> MailToAsync(string address)
+    {
+        await Web.Services.GetRequiredService<BlueID.Application.Mail.MailSender>().RunOnceAsync(default);
+        return Mail.To(address);
+    }
 
     private string WriteSampleKeys()
     {
@@ -169,6 +186,21 @@ public sealed class StackFixture : IAsyncLifetime
 
         return d?.FullName ?? throw new InvalidOperationException("repo root not found");
     }
+}
+
+/// <summary>Test stand-in for SMTP: keeps every message in memory.</summary>
+public sealed class RecordingMailTransport : BlueID.Infrastructure.Mail.IMailTransport
+{
+    private readonly System.Collections.Concurrent.ConcurrentQueue<BlueID.Infrastructure.Mail.OutgoingMail> _sent = new();
+
+    public Task SendAsync(BlueID.Infrastructure.Mail.OutgoingMail mail, CancellationToken ct)
+    {
+        _sent.Enqueue(mail);
+        return Task.CompletedTask;
+    }
+
+    public IReadOnlyList<BlueID.Infrastructure.Mail.OutgoingMail> To(string address) =>
+        _sent.Where(m => string.Equals(m.To, address, StringComparison.OrdinalIgnoreCase)).ToList();
 }
 
 [CollectionDefinition(Name)]

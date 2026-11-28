@@ -66,9 +66,29 @@ public interface IDirectoryWriter
     /// user.credentials_changed (kind = password). Returns the user with the new stamp.
     /// </summary>
     Task<User> ChangePasswordAsync(Guid tenantId, Guid userId, string newPassword, bool mustChange, string reason, Actor actor, CancellationToken ct);
+
+    /// <summary>
+    /// Confirms a second factor (a pending TOTP/e-mail row, or a new WebAuthn row) and raises user.credentials_changed
+    /// (kind = mfa_added). With the person's first factor the given recovery codes become their set; returns whether it did.
+    /// </summary>
+    Task<bool> AddMfaMethodAsync(Guid tenantId, Guid userId, MfaMethod method, IReadOnlyList<byte[]> recoveryCodeHashes, Actor actor, CancellationToken ct);
+
+    /// <summary>Removes a second factor (kind = mfa_removed); the recovery codes go with the last one.</summary>
+    Task RemoveMfaMethodAsync(Guid tenantId, Guid userId, Guid methodId, Actor actor, CancellationToken ct);
+
+    Task SetDefaultMfaMethodAsync(Guid tenantId, Guid userId, Guid methodId, Actor actor, CancellationToken ct);
+
+    /// <summary>Replaces the recovery codes of a person who has a second factor.</summary>
+    Task ReplaceRecoveryCodesAsync(Guid tenantId, Guid userId, IReadOnlyList<byte[]> recoveryCodeHashes, Actor actor, CancellationToken ct);
+
+    Task<PasswordPolicy> SetPasswordPolicyAsync(Guid tenantId, PasswordPolicy values, Actor actor, CancellationToken ct);
+
+    Task<MfaPolicy> SetMfaPolicyAsync(Guid tenantId, MfaPolicy values, Actor actor, CancellationToken ct);
 }
 
-public sealed class DirectoryWriter(BlueIdDbContext db, AuditWriter audit, PasswordService passwords, OAuth.BackchannelLogoutQueue backchannel, TimeProvider clock)
+public sealed class DirectoryWriter(
+    BlueIdDbContext db, AuditWriter audit, PasswordService passwords, PasswordRules rules, PolicyReader policies, Mail.SecurityNotices notices,
+    OAuth.BackchannelLogoutQueue backchannel, TimeProvider clock)
     : IDirectoryWriter
 {
     public async Task<Tenant> CreateTenantAsync(string name, string slug, TenantType type, string defaultLocale, string defaultTimeZone, Actor actor, CancellationToken ct)
@@ -140,9 +160,10 @@ public sealed class DirectoryWriter(BlueIdDbContext db, AuditWriter audit, Passw
             errors.Add(new FieldError("timeZone", "time_zone_invalid"));
         }
 
-        if (input.Password is { } pw && PasswordService.Validate(pw) is { } pwError)
+        if (input.Password is { } pw)
         {
-            errors.Add(new FieldError("password", pwError));
+            var policy = await policies.PasswordAsync(tenantId, ct);
+            errors.AddRange(PasswordRules.Check(pw, policy, new User { UserPrincipalName = input.UserPrincipalName, DisplayName = displayName }));
         }
 
         if (errors.Count > 0)
@@ -328,17 +349,15 @@ public sealed class DirectoryWriter(BlueIdDbContext db, AuditWriter audit, Passw
 
     public async Task<User> ChangePasswordAsync(Guid tenantId, Guid userId, string newPassword, bool mustChange, string reason, Actor actor, CancellationToken ct)
     {
-        if (PasswordService.Validate(newPassword) is { } error)
-        {
-            throw new ValidationFailedException([new FieldError("password", error)]);
-        }
-
         var user = await FindUserAsync(tenantId, userId, ct);
         var current = await passwords.CurrentAsync(userId, ct);
         if (current is not null && await passwords.VerifyAsync(user, current, newPassword, ct))
         {
             throw new ValidationFailedException([new FieldError("password", "password_same_as_current")]);
         }
+
+        // Tenant policy: length, classes, common/breached list, own name, last N passwords (PROMPT 6.1).
+        await rules.ValidateAsync(user, newPassword, ct);
 
         return await InTransactionAsync(async () =>
         {
@@ -348,8 +367,223 @@ public sealed class DirectoryWriter(BlueIdDbContext db, AuditWriter audit, Passw
             await EndSessionsAsync(userId, null, "password_changed", ct);
             await ChangeAsync(tenantId, "user", userId, "credentials_changed", new { kind = "password" }, ct, "user.credentials_changed");
             await audit.WriteAsync(Audit(actor, tenantId, "user.password_changed", "user", userId, null, new { reason, mustChange }), ct);
+            await notices.PasswordChangedAsync(user, ct);
             return user;
         }, ct);
+    }
+
+    public async Task<bool> AddMfaMethodAsync(Guid tenantId, Guid userId, MfaMethod method, IReadOnlyList<byte[]> recoveryCodeHashes, Actor actor, CancellationToken ct)
+    {
+        var user = await FindUserAsync(tenantId, userId, ct);
+        if (method.UserId != userId || method.TenantId != tenantId || method.Type == MfaMethodType.RecoveryCodes)
+        {
+            throw AppException.Unprocessable("mfa_method_invalid");
+        }
+
+        return await InTransactionAsync(async () =>
+        {
+            var now = clock.GetUtcNow();
+            // Serialises the enrolments of one person (first factor and recovery codes, default flag).
+            await LockUserAsync(userId, ct);
+            method.ConfirmedAt = now;
+            method.IsDefault = !await db.MfaMethods.IgnoreQueryFilters().AnyAsync(m => m.UserId == userId && m.IsDefault && m.DeletedAt == null && m.Id != method.Id, ct);
+            if (db.Entry(method).State == EntityState.Detached)
+            {
+                db.MfaMethods.Add(method);
+            }
+
+            var createdCodes = false;
+            if (!await db.MfaMethods.IgnoreQueryFilters().AnyAsync(m => m.UserId == userId && m.Type == MfaMethodType.RecoveryCodes && m.DeletedAt == null, ct))
+            {
+                AddRecoverySet(tenantId, userId, recoveryCodeHashes, now);
+                createdCodes = true;
+            }
+
+            await SaveUniqueAsync(ct, ("ux_mfa_methods_credential_id", "mfa_credential_registered"), ("ux_mfa_methods_one_email", "mfa_email_exists"));
+            await ChangeAsync(tenantId, "user", userId, "credentials_changed", new { kind = "mfa_added" }, ct, "user.credentials_changed");
+            await audit.WriteAsync(Audit(actor, tenantId, "user.mfa_added", "user", userId, null,
+                new { methodId = method.Id, type = EnumConversions.ToUpperName(method.Type), method.Name, method.AttestationFormat }), ct);
+            await notices.MfaAddedAsync(user, method.Type, ct);
+            return createdCodes;
+        }, ct);
+    }
+
+    public async Task RemoveMfaMethodAsync(Guid tenantId, Guid userId, Guid methodId, Actor actor, CancellationToken ct)
+    {
+        var user = await FindUserAsync(tenantId, userId, ct);
+        var method = await FindFactorAsync(tenantId, userId, methodId, ct);
+        await InTransactionAsync(async () =>
+        {
+            var now = clock.GetUtcNow();
+            await LockUserAsync(userId, ct);
+            method.DeletedAt = now;
+            method.IsDefault = false;
+            await db.SaveChangesAsync(ct);
+            var left = await db.MfaMethods.IgnoreQueryFilters()
+                .Where(m => m.UserId == userId && m.DeletedAt == null && m.ConfirmedAt != null && m.Type != MfaMethodType.RecoveryCodes)
+                .OrderBy(m => m.CreatedAt).ThenBy(m => m.Id).ToListAsync(ct);
+            if (left.Count == 0)
+            {
+                await DropRecoverySetAsync(userId, now, ct);
+            }
+            else if (!left.Any(m => m.IsDefault))
+            {
+                left[0].IsDefault = true;
+                await db.SaveChangesAsync(ct);
+            }
+
+            await ChangeAsync(tenantId, "user", userId, "credentials_changed", new { kind = "mfa_removed" }, ct, "user.credentials_changed");
+            await audit.WriteAsync(Audit(actor, tenantId, "user.mfa_removed", "user", userId, null,
+                new { methodId, type = EnumConversions.ToUpperName(method.Type), method.Name }), ct);
+            await notices.MfaRemovedAsync(user, method.Type, ct);
+            return true;
+        }, ct);
+    }
+
+    public async Task SetDefaultMfaMethodAsync(Guid tenantId, Guid userId, Guid methodId, Actor actor, CancellationToken ct)
+    {
+        await FindUserAsync(tenantId, userId, ct);
+        var method = await FindFactorAsync(tenantId, userId, methodId, ct);
+        if (method.IsDefault)
+        {
+            return;
+        }
+
+        await InTransactionAsync(async () =>
+        {
+            await LockUserAsync(userId, ct);
+            await db.MfaMethods.IgnoreQueryFilters().Where(m => m.UserId == userId && m.IsDefault)
+                .ExecuteUpdateAsync(m => m.SetProperty(x => x.IsDefault, false), ct);
+            method.IsDefault = true;
+            await SaveUniqueAsync(ct, ("ux_mfa_methods_one_default", "conflict"));
+            await audit.WriteAsync(Audit(actor, tenantId, "user.mfa_default_changed", "user", userId, null, new { methodId }), ct);
+            return true;
+        }, ct);
+    }
+
+    public async Task ReplaceRecoveryCodesAsync(Guid tenantId, Guid userId, IReadOnlyList<byte[]> recoveryCodeHashes, Actor actor, CancellationToken ct)
+    {
+        await FindUserAsync(tenantId, userId, ct);
+        await InTransactionAsync(async () =>
+        {
+            var now = clock.GetUtcNow();
+            await LockUserAsync(userId, ct);
+            if (!await db.MfaMethods.IgnoreQueryFilters().AnyAsync(m => m.UserId == userId && m.DeletedAt == null && m.ConfirmedAt != null && m.Type != MfaMethodType.RecoveryCodes, ct))
+            {
+                throw AppException.Unprocessable("mfa_none");
+            }
+
+            await DropRecoverySetAsync(userId, now, ct);
+            AddRecoverySet(tenantId, userId, recoveryCodeHashes, now);
+            await SaveUniqueAsync(ct, ("ux_mfa_methods_one_recovery_set", "conflict"));
+            await audit.WriteAsync(Audit(actor, tenantId, "user.recovery_codes_replaced", "user", userId, null, new { count = recoveryCodeHashes.Count }), ct);
+            return true;
+        }, ct);
+    }
+
+    public async Task<PasswordPolicy> SetPasswordPolicyAsync(Guid tenantId, PasswordPolicy values, Actor actor, CancellationToken ct)
+    {
+        var errors = new List<FieldError>();
+        void Range(string field, int? value, int min, int max)
+        {
+            if (value is { } v && (v < min || v > max))
+            {
+                errors.Add(new FieldError(field, "policy_value_out_of_range", new Dictionary<string, object?> { ["min"] = min, ["max"] = max }));
+            }
+        }
+
+        Range("minLength", values.MinLength, PasswordPolicy.FloorMinLength, 128);
+        Range("requireClasses", values.RequireClasses, 0, 4);
+        Range("maxAgeDays", values.MaxAgeDays, 1, 3650);
+        Range("history", values.History, 0, 24);
+        if (errors.Count > 0)
+        {
+            throw new ValidationFailedException(errors);
+        }
+
+        return await InTransactionAsync(async () =>
+        {
+            var row = await db.PasswordPolicies.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.TenantId == tenantId && p.DeletedAt == null, ct);
+            object? before = row is null ? null : new { row.MinLength, row.RequireClasses, row.BlocklistEnabled, row.MaxAgeDays, row.History };
+            if (row is null)
+            {
+                row = new PasswordPolicy { TenantId = tenantId };
+                db.PasswordPolicies.Add(row);
+            }
+
+            row.MinLength = values.MinLength;
+            row.RequireClasses = values.RequireClasses;
+            row.BlocklistEnabled = values.BlocklistEnabled;
+            row.MaxAgeDays = values.MaxAgeDays;
+            row.History = values.History;
+            await SaveUniqueAsync(ct, ("ux_password_policies_tenant", "conflict"));
+            await audit.WriteAsync(Audit(actor, tenantId, "policy.password_changed", "password_policy", row.Id, before,
+                new { row.MinLength, row.RequireClasses, row.BlocklistEnabled, row.MaxAgeDays, row.History }), ct);
+            return row;
+        }, ct);
+    }
+
+    public async Task<MfaPolicy> SetMfaPolicyAsync(Guid tenantId, MfaPolicy values, Actor actor, CancellationToken ct)
+    {
+        if (values.RememberDeviceDays is < 0 or > 90)
+        {
+            throw new ValidationFailedException([new FieldError("rememberDeviceDays", "policy_value_out_of_range",
+                new Dictionary<string, object?> { ["min"] = 0, ["max"] = 90 })]);
+        }
+
+        return await InTransactionAsync(async () =>
+        {
+            var row = await db.MfaPolicies.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.TenantId == tenantId && p.DeletedAt == null, ct);
+            object? before = row is null ? null : new { row.Required, row.EmailOtpAllowed, row.RememberDeviceDays, Attestation = EnumConversions.ToUpperName(row.PasskeyAttestation) };
+            if (row is null)
+            {
+                row = new MfaPolicy { TenantId = tenantId };
+                db.MfaPolicies.Add(row);
+            }
+
+            var rememberWasOn = row.RememberDeviceDays > 0;
+            row.Required = values.Required;
+            row.EmailOtpAllowed = values.EmailOtpAllowed;
+            row.RememberDeviceDays = values.RememberDeviceDays;
+            row.PasskeyAttestation = values.PasskeyAttestation;
+            await SaveUniqueAsync(ct, ("ux_mfa_policies_tenant", "conflict"));
+            if (rememberWasOn && values.RememberDeviceDays == 0)
+            {
+                // Turning "remember this device" off takes effect at once (lesson 5).
+                await db.KnownDevices.IgnoreQueryFilters().Where(d => d.TenantId == tenantId && d.MfaRememberedUntil != null)
+                    .ExecuteUpdateAsync(d => d.SetProperty(x => x.MfaRememberedUntil, (DateTimeOffset?)null), ct);
+            }
+
+            await audit.WriteAsync(Audit(actor, tenantId, "policy.mfa_changed", "mfa_policy", row.Id, before,
+                new { row.Required, row.EmailOtpAllowed, row.RememberDeviceDays, Attestation = EnumConversions.ToUpperName(row.PasskeyAttestation) }), ct);
+            return row;
+        }, ct);
+    }
+
+    private Task LockUserAsync(Guid userId, CancellationToken ct) =>
+        db.Database.SqlQuery<int>($"SELECT 1 AS value FROM directory.users WHERE id = {userId} FOR UPDATE").ToListAsync(ct);
+
+    private async Task<MfaMethod> FindFactorAsync(Guid tenantId, Guid userId, Guid methodId, CancellationToken ct) =>
+        await db.MfaMethods.IgnoreQueryFilters().FirstOrDefaultAsync(m => m.Id == methodId && m.UserId == userId && m.TenantId == tenantId &&
+                                                                         m.DeletedAt == null && m.ConfirmedAt != null && m.Type != MfaMethodType.RecoveryCodes, ct)
+        ?? throw AppException.NotFound("mfa_method_not_found");
+
+    private void AddRecoverySet(Guid tenantId, Guid userId, IReadOnlyList<byte[]> hashes, DateTimeOffset now)
+    {
+        var set = new MfaMethod { TenantId = tenantId, UserId = userId, Type = MfaMethodType.RecoveryCodes, Name = "Recovery codes", ConfirmedAt = now };
+        db.MfaMethods.Add(set);
+        foreach (var h in hashes)
+        {
+            db.RecoveryCodes.Add(new RecoveryCode { TenantId = tenantId, UserId = userId, MethodId = set.Id, CodeHash = h });
+        }
+    }
+
+    private async Task DropRecoverySetAsync(Guid userId, DateTimeOffset now, CancellationToken ct)
+    {
+        await db.MfaMethods.IgnoreQueryFilters().Where(m => m.UserId == userId && m.Type == MfaMethodType.RecoveryCodes && m.DeletedAt == null)
+            .ExecuteUpdateAsync(m => m.SetProperty(x => x.DeletedAt, now), ct);
+        await db.RecoveryCodes.IgnoreQueryFilters().Where(c => c.UserId == userId && c.DeletedAt == null)
+            .ExecuteUpdateAsync(c => c.SetProperty(x => x.DeletedAt, now), ct);
     }
 
     /// <summary>Ends sessions of a user (all, or the given ones) and queues back-channel logout for their applications.</summary>

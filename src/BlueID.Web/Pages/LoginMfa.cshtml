@@ -1,0 +1,99 @@
+@page "/login/mfa"
+@model LoginMfaModel
+@{
+    ViewData["Title"] = T["mfa.title"].Value;
+}
+<h1 id="page-title">@T["mfa.title"]</h1>
+@if (Model.ErrorKey is not null)
+{
+    <p class="alert" role="alert" id="mfa-error">@T[Model.ErrorKey]</p>
+}
+@if (Model.Ticket!.Extra)
+{
+    <p>@T["mfa.extra_intro"]</p>
+}
+else if (Model.PasskeyOnly)
+{
+    <p>@T["mfa.phr_intro"]</p>
+}
+else
+{
+    <p>@T["mfa.intro"]</p>
+}
+
+@if (Model.HasPasskey)
+{
+    <form method="post" asp-page-handler="Passkey" data-webauthn="get" data-options-url="/login/mfa?handler=PasskeyOptions&t=@Uri.EscapeDataString(Model.Token!)"
+          data-requires-webauthn hidden>
+        <input type="hidden" name="t" value="@Model.Token">
+        <input type="hidden" name="State">
+        <input type="hidden" name="Credential">
+        @if (Model.OfferRemember)
+        {
+            <label class="check"><input type="checkbox" name="Remember" value="true"> @(T.F("mfa.remember", ("days", Model.RememberDays)))</label>
+        }
+        <button type="button" id="mfa-passkey" data-webauthn-start>@T["mfa.use_passkey"]</button>
+        <p class="alert" role="alert" data-webauthn-error hidden>@T["login.error_passkey"]</p>
+    </form>
+}
+@if (Model.PasskeyOnly && !Model.HasPasskey)
+{
+    <p class="alert" role="alert">@T["mfa.phr_no_passkey"]</p>
+}
+
+@if (!Model.PasskeyOnly && Model.HasTotp)
+{
+    <form method="post" asp-page-handler="Totp" novalidate>
+        <input type="hidden" name="t" value="@Model.Token">
+        <label for="TotpCode">@T["mfa.totp_label"]</label>
+        <input id="TotpCode" name="Code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]*" maxlength="8" required
+               @(Model.HasPasskey ? "" : "autofocus") aria-describedby="totp-hint">
+        <p class="hint" id="totp-hint">@T["mfa.totp_hint"]</p>
+        @if (Model.OfferRemember)
+        {
+            <label class="check"><input type="checkbox" name="Remember" value="true"> @(T.F("mfa.remember", ("days", Model.RememberDays)))</label>
+        }
+        <button type="submit" id="mfa-totp-submit">@T["mfa.verify"]</button>
+    </form>
+}
+
+@if (!Model.PasskeyOnly && (Model.Ticket.Extra || Model.EmailMethod is not null))
+{
+    if (!Model.EmailSent)
+    {
+        <form method="post" asp-page-handler="SendEmail">
+            <input type="hidden" name="t" value="@Model.Token">
+            <p class="hint">@(Model.Ticket.Extra ? T["mfa.email_extra"].Value : T.F("mfa.email_to", ("address", Model.EmailMethod!.Email)))</p>
+            <button type="submit" class="secondary" id="mfa-email-send">@T["mfa.email_send"]</button>
+        </form>
+    }
+    else
+    {
+        <form method="post" asp-page-handler="Email" novalidate>
+            <input type="hidden" name="t" value="@Model.Token">
+            <p class="notice" role="status">@T["mfa.email_sent"]</p>
+            <label for="EmailCode">@T["mfa.email_label"]</label>
+            <input id="EmailCode" name="Code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" required autofocus>
+            @if (Model.OfferRemember)
+            {
+                <label class="check"><input type="checkbox" name="Remember" value="true"> @(T.F("mfa.remember", ("days", Model.RememberDays)))</label>
+            }
+            <button type="submit" id="mfa-email-submit">@T["mfa.verify"]</button>
+        </form>
+    }
+}
+
+@if (!Model.PasskeyOnly && Model.HasRecovery)
+{
+    <details class="method">
+        <summary>@T["mfa.recovery_summary"]</summary>
+        <form method="post" asp-page-handler="Recovery" novalidate>
+            <input type="hidden" name="t" value="@Model.Token">
+            <label for="RecoveryCode">@T["mfa.recovery_label"]</label>
+            <input id="RecoveryCode" name="Code" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="32" required>
+            <button type="submit" id="mfa-recovery-submit">@T["mfa.verify"]</button>
+        </form>
+    </details>
+}
+<p class="links"><a href="/login">@T["mfa.cancel"]</a></p>
+<script src="~/js/webauthn.js" asp-append-version="true" defer></script>

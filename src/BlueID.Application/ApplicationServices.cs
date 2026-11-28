@@ -19,6 +19,15 @@ public static class ApplicationServices
         services.AddScoped<PasswordService>();
         services.AddScoped<SessionService>();
         services.AddScoped<SignInService>();
+        services.AddScoped<PolicyReader>();
+        services.AddScoped<PasswordRules>();
+        services.AddScoped<FactorLimiter>();
+        services.AddScoped<MfaService>();
+        services.AddScoped<WebAuthnService>();
+        services.AddScoped<PasswordResetService>();
+        services.AddScoped<Mail.MailQueue>();
+        services.AddScoped<Mail.SecurityNotices>();
+        services.AddScoped<Features.Me.RecentSignIn>();
         services.AddScoped<PermissionService>();
         services.AddScoped<SampleDataSeeder>();
         services.AddScoped<OAuthSeeder>();

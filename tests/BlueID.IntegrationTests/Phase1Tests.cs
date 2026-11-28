@@ -96,7 +96,7 @@ public sealed class Phase1Tests(StackFixture stack)
         // Creating a user in a domain of another tenant is refused.
         var (st, body) = await stack.ApiAsync(acme, HttpMethod.Post, "/admin/v1/users", new
         {
-            userPrincipalName = "intruder@bluemail.test", displayName = "Intruder", password = "Intruder-Pass-2026", mustChangePassword = false,
+            userPrincipalName = "intruder@bluemail.test", displayName = "Intruder", password = "Strong-Pass-2026-xyz", mustChangePassword = false,
         });
         st.Should().Be(HttpStatusCode.UnprocessableEntity);
         body.GetProperty("errors")[0].GetProperty("code").GetString().Should().Be("domain_not_verified");
@@ -110,10 +110,10 @@ public sealed class Phase1Tests(StackFixture stack)
             var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
             var tenant = await db.Tenants.IgnoreQueryFilters().SingleAsync(t => t.Slug == "acme");
             await scope.ServiceProvider.GetRequiredService<IDirectoryWriter>()
-                .CreateUserAsync(tenant.Id, new NewUser("plain.user@acme.test", "Plain User", Password: StackFixture.UserPassword), Actor.System, default);
+                .CreateUserAsync(tenant.Id, new NewUser("plain.person@acme.test", "Plain Person", Password: StackFixture.UserPassword), Actor.System, default);
         }
 
-        var plain = await stack.CookieOfAsync("plain.user@acme.test");
+        var plain = await stack.CookieOfAsync("plain.person@acme.test");
         (await stack.ApiAsync(plain, HttpMethod.Get, "/admin/v1/users")).Status.Should().Be(HttpStatusCode.Forbidden);
         (await stack.ApiAsync(plain, HttpMethod.Patch, "/me/v1/settings", new { hourCycle = "h12" }, csrf: false)).Status.Should().Be(HttpStatusCode.Forbidden);
         var (ok, me) = await stack.ApiAsync(plain, HttpMethod.Patch, "/me/v1/settings", new { hourCycle = "h12", timeZone = "Asia/Ho_Chi_Minh" });

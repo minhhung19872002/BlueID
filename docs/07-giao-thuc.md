@@ -17,9 +17,9 @@ Mỗi dòng: chuẩn, phase làm, trạng thái, bằng chứng. Trạng thái: 
 | OIDC RP-Initiated Logout 1.0 | 2 | ✅ | Bộ kiểm thử OpenID (bảng dưới); `Logout_redirects_only_with_a_valid_id_token_hint` |
 | OIDC Back-Channel Logout 1.0 | 2 | ✅ | Bộ kiểm thử OpenID (bảng dưới); `Sign_out_reaches_the_product_over_the_back_channel` |
 | OAuth 2.0 Form Post Response Mode | 2 | ✅ | Bộ kiểm thử OpenID: Form Post OP |
-| AMR values (RFC 8176) | 3 | ⬜ | |
-| TOTP (RFC 6238), HOTP (RFC 4226) | 3 | ⬜ | |
-| WebAuthn Level 2/3, CBOR (RFC 8949), COSE (RFC 9052/9053) | 3 | ⬜ | Trình xác thực ảo của Chrome |
+| AMR values (RFC 8176) | 3 | ✅ | `Amr_and_acr_follow_rfc8176_and_the_contract`; session `amr` trong `Totp_enrolment_…`, `Passkey_registers_…`; `acr_values`: `Acr_values_mfa_steps_up_…` |
+| TOTP (RFC 6238), HOTP (RFC 4226) | 3 | ✅ | Vector phụ lục B RFC 6238 (SHA-1/256/512) và phụ lục D RFC 4226: `TotpTests`; một lần dùng: `Same_code_used_twice_in_parallel_has_exactly_one_winner` |
+| WebAuthn Level 2/3, CBOR (RFC 8949), COSE (RFC 9052/9053) | 3 | ✅ | **Trình xác thực ảo của Chrome**: `scripts/dev-webauthn-check.py` PASS 9/9; `CborTests` (RFC 8949 phụ lục A), `WebAuthnVerifierTests`, `Passkey_registers_and_signs_in_…`. ES256, RS256; EdDSA chưa (D17) |
 | SET (RFC 8417), Push (RFC 8935), Poll (RFC 8936), Subject Identifiers (RFC 9493) | 5 | ⬜ | |
 | Device Authorization (RFC 8628) | 6 | ⬜ | |
 | Token Exchange (RFC 8693) | 6 | ⬜ | |
@@ -64,3 +64,8 @@ không có `id_token_hint` hợp lệ). Đây là cách chứng nhận OpenID v�
 `oidcc-unsigned-request-object-…` (BlueID trả `request_not_supported` — được phép, OIDC Core 6.1).
 
 Lỗi BlueID mà bộ kiểm thử tìm ra và đã sửa: BUG-012 … BUG-017 (docs/08).
+
+**Chạy lại sau Phase 3 (2026-11-28)**, luồng đăng nhập có MFA và `acr_values`: Basic OP 21 PASSED · 5 REVIEW · 5 WARNING ·
+4 SKIPPED · **0 FAILED**; Form Post OP như vậy; Config OP 1 PASSED; RP-Initiated Logout 3 PASSED · 8 REVIEW; Back-Channel
+Logout 2 PASSED — cảnh báo và bài bỏ qua đúng danh sách có chủ ý ở trên. Lượt đầu trượt
+`oidcc-ensure-request-with-acr-values-succeeds` (BUG-019, đã sửa).

@@ -74,7 +74,7 @@ public static class OAuthServer
             {
                 ctx.Metadata["backchannel_logout_supported"] = true;
                 ctx.Metadata["backchannel_logout_session_supported"] = true;
-                ctx.Metadata["acr_values_supported"] = System.Text.Json.JsonSerializer.SerializeToElement(new[] { TokenClaims.AcrSingleFactor, TokenClaims.AcrMultiFactor });
+                ctx.Metadata["acr_values_supported"] = System.Text.Json.JsonSerializer.SerializeToElement(new[] { TokenClaims.AcrSingleFactor, TokenClaims.AcrMultiFactor, TokenClaims.AcrPhishingResistant });
                 // Request objects are not supported: no algorithm at all (request_parameter_supported is false too).
                 ctx.Metadata["request_object_signing_alg_values_supported"] = System.Text.Json.JsonSerializer.SerializeToElement(Array.Empty<string>());
                 return default;

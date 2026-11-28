@@ -1,0 +1,126 @@
+using System.Globalization;
+using System.Text.Json;
+using BlueID.Domain;
+using BlueID.Infrastructure.Localization;
+using BlueID.Infrastructure.Mail;
+using BlueID.Infrastructure.Persistence;
+using BlueID.Infrastructure.Security;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using MailMessage = BlueID.Domain.MailMessage;
+
+namespace BlueID.Application.Mail;
+
+/// <summary>
+/// System mail (PROMPT 0.2: in the recipient's language). A message is written to auth.mail_messages in the caller's
+/// transaction (so a rolled-back change sends nothing) with its text encrypted; <see cref="MailSender"/> delivers it.
+/// Templates are the keys mail.&lt;template&gt;.subject / .body of the server language files.
+/// </summary>
+public sealed class MailQueue(BlueIdDbContext db, MasterKey master, TimeProvider clock)
+{
+    public const string Purpose = "mail-outbox";
+
+    public async Task EnqueueAsync(Guid tenantId, Guid? userId, string template, string to, string language, IReadOnlyDictionary<string, object?> args, CancellationToken ct)
+    {
+        var culture = CultureInfo.GetCultureInfo(language);
+        var subject = JsonStringLocalizerFactory.Format(JsonStringLocalizerFactory.Get($"mail.{template}.subject", culture), culture, args);
+        var body = JsonStringLocalizerFactory.Format(JsonStringLocalizerFactory.Get($"mail.{template}.body", culture), culture, args) +
+                   "\n\n-- \n" + JsonStringLocalizerFactory.Get("mail.footer", culture);
+        var now = clock.GetUtcNow();
+        db.MailMessages.Add(new MailMessage
+        {
+            TenantId = tenantId,
+            UserId = userId,
+            Template = template,
+            ToAddress = to,
+            Content = master.Encrypt(Purpose, JsonSerializer.SerializeToUtf8Bytes(new Content(subject, body))),
+            NextAttemptAt = now,
+            CreatedAt = now,
+        });
+        await db.SaveChangesAsync(ct);
+    }
+
+    internal sealed record Content(string Subject, string Body);
+}
+
+/// <summary>
+/// Delivers queued mail over <see cref="IMailTransport"/>. Several nodes can run it: rows are claimed with
+/// FOR UPDATE SKIP LOCKED. Failures retry with back-off; after the last attempt (or once sent) the text is wiped.
+/// </summary>
+public sealed class MailSender(IServiceScopeFactory scopes, IMailTransport transport, MasterKey master, TimeProvider clock, ILogger<MailSender> log) : BackgroundService
+{
+    public const int MaxAttempts = 8;
+    private static readonly TimeSpan Every = TimeSpan.FromSeconds(2);
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                await RunOnceAsync(stoppingToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                log.LogWarning(ex, "Mail sender pass failed");
+            }
+
+            try
+            {
+                await Task.Delay(Every, clock, stoppingToken);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+        }
+    }
+
+    /// <summary>Sends what is due now; returns how many messages were sent.</summary>
+    public async Task<int> RunOnceAsync(CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var now = clock.GetUtcNow();
+        var due = await db.MailMessages.FromSql($"""
+            SELECT * FROM auth.mail_messages WHERE status = 'PENDING' AND next_attempt_at <= {now}
+            ORDER BY id LIMIT 20 FOR UPDATE SKIP LOCKED
+            """).ToListAsync(ct);
+        var sent = 0;
+        foreach (var m in due)
+        {
+            try
+            {
+                var content = JsonSerializer.Deserialize<MailQueue.Content>(master.Decrypt(MailQueue.Purpose, m.Content!))!;
+                await transport.SendAsync(new OutgoingMail(m.ToAddress, content.Subject, content.Body), ct);
+                m.Status = MailStatus.Sent;
+                m.SentAt = clock.GetUtcNow();
+                m.Content = null;
+                sent++;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                m.Attempts++;
+                m.LastError = ex.GetType().Name + ": " + (ex.Message.Length > 400 ? ex.Message[..400] : ex.Message);
+                if (m.Attempts >= MaxAttempts)
+                {
+                    m.Status = MailStatus.Failed;
+                    m.Content = null;
+                }
+                else
+                {
+                    m.NextAttemptAt = clock.GetUtcNow() + TimeSpan.FromSeconds(10 * Math.Pow(2, m.Attempts));
+                }
+
+                log.LogWarning("Mail {MailId} ({Template}) attempt {Attempt} failed: {Error}", m.Id, m.Template, m.Attempts, ex.GetType().Name);
+            }
+        }
+
+        await db.SaveChangesAsync(ct);
+        await tx.CommitAsync(ct);
+        return sent;
+    }
+}

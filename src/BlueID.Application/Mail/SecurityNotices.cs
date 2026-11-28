@@ -1,0 +1,87 @@
+using System.Globalization;
+using BlueID.Domain;
+using BlueID.Infrastructure.Localization;
+using BlueID.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueID.Application.Mail;
+
+/// <summary>
+/// Mail to a person about their own account (PROMPT 6.1): sign-in from a new device, password changed, second factor
+/// added or removed, recovery code used. Sent to the primary address, in the person's language, times in their zone
+/// and hour cycle (lesson 11). Never contains a secret.
+/// </summary>
+public sealed class SecurityNotices(BlueIdDbContext db, MailQueue queue, TimeProvider clock)
+{
+    public Task NewSignInAsync(User user, string? ip, string? userAgent, CancellationToken ct) =>
+        SendAsync(user, "security_new_sign_in", ct, ("ip", ip ?? "-"), ("device", Device(userAgent)));
+
+    public Task PasswordChangedAsync(User user, CancellationToken ct) => SendAsync(user, "security_password_changed", ct);
+
+    public Task MfaAddedAsync(User user, MfaMethodType type, CancellationToken ct) => SendAsync(user, "security_mfa_added", ct, ("method", type));
+
+    public Task MfaRemovedAsync(User user, MfaMethodType type, CancellationToken ct) => SendAsync(user, "security_mfa_removed", ct, ("method", type));
+
+    public Task RecoveryCodeUsedAsync(User user, int left, CancellationToken ct) => SendAsync(user, "security_recovery_code_used", ct, ("left", left));
+
+    /// <summary>Language of a user's mail: their own setting, then the tenant default (PROMPT 0.2).</summary>
+    public static string LanguageOf(User user, Tenant tenant) =>
+        JsonStringLocalizerFactory.Resolve(CultureInfo.GetCultureInfo(user.Locale ?? tenant.DefaultLocale));
+
+    /// <summary>A moment as the person reads it: their time zone, their language, their 12/24-hour choice.</summary>
+    public static string FormatTime(DateTimeOffset at, User user, Tenant tenant, string language)
+    {
+        var zoneId = user.TimeZone ?? tenant.DefaultTimeZone;
+        var zone = TimeZoneInfo.TryFindSystemTimeZoneById(zoneId, out var z) ? z : TimeZoneInfo.Utc;
+        var local = TimeZoneInfo.ConvertTime(at, zone);
+        var culture = CultureInfo.GetCultureInfo(language);
+        var h12 = user.HourCycle == "h12" || (user.HourCycle is null && culture.DateTimeFormat.ShortTimePattern.Contains('t', StringComparison.Ordinal));
+        return local.ToString(culture.DateTimeFormat.ShortDatePattern + (h12 ? " h:mm tt" : " HH:mm"), culture) + " (" + zoneId + ")";
+    }
+
+    private async Task SendAsync(User user, string template, CancellationToken ct, params (string Key, object? Value)[] extra)
+    {
+        if (string.IsNullOrEmpty(user.Mail))
+        {
+            return;
+        }
+
+        var tenant = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstAsync(t => t.Id == user.TenantId, ct);
+        var language = LanguageOf(user, tenant);
+        var culture = CultureInfo.GetCultureInfo(language);
+        var args = new Dictionary<string, object?>
+        {
+            ["name"] = user.DisplayName,
+            ["account"] = user.UserPrincipalName,
+            ["time"] = FormatTime(clock.GetUtcNow(), user, tenant, language),
+        };
+        foreach (var (k, v) in extra)
+        {
+            args[k] = v is MfaMethodType t ? JsonStringLocalizerFactory.Get("mfa.type." + EnumConversions.ToUpperName(t).ToLowerInvariant(), culture) : v;
+        }
+
+        await queue.EnqueueAsync(user.TenantId, user.Id, template, user.Mail, language, args, ct);
+    }
+
+    /// <summary>A short, readable device label from the user agent (no parsing library: browser and system names only).</summary>
+    public static string Device(string? userAgent)
+    {
+        if (string.IsNullOrEmpty(userAgent))
+        {
+            return "-";
+        }
+
+        string browser = userAgent.Contains("Edg/", StringComparison.Ordinal) ? "Edge"
+            : userAgent.Contains("Firefox/", StringComparison.Ordinal) ? "Firefox"
+            : userAgent.Contains("Chrome/", StringComparison.Ordinal) ? "Chrome"
+            : userAgent.Contains("Safari/", StringComparison.Ordinal) ? "Safari"
+            : "Browser";
+        string os = userAgent.Contains("Windows", StringComparison.Ordinal) ? "Windows"
+            : userAgent.Contains("Android", StringComparison.Ordinal) ? "Android"
+            : userAgent.Contains("iPhone", StringComparison.Ordinal) || userAgent.Contains("iPad", StringComparison.Ordinal) ? "iOS"
+            : userAgent.Contains("Mac OS X", StringComparison.Ordinal) ? "macOS"
+            : userAgent.Contains("Linux", StringComparison.Ordinal) ? "Linux"
+            : "-";
+        return browser + " / " + os;
+    }
+}

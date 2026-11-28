@@ -39,12 +39,19 @@ Mọi gói NuGet/npm và image phải có ở đây trước khi dùng (từ Pha
 | OpenIddict.EntityFrameworkCore | 7.9.0 | Apache-2.0 | Lưu ứng dụng, uỷ quyền, thẻ của OpenIddict (schema `oauth`) |
 | Microsoft.AspNetCore.Authentication.OpenIdConnect | 10.0.15 | MIT | Chỉ ứng dụng mẫu `samples/SampleProduct` (máy khách OIDC) |
 | Microsoft.AspNetCore.Authentication.JwtBearer | 10.0.15 | MIT | Chỉ ứng dụng mẫu: API kiểm access token như một sản phẩm |
+| Net.Codecrete.QrCodeGenerator | 3.2.1 | MIT | Mã QR (SVG) khi đăng ký ứng dụng xác thực TOTP; không phụ thuộc gói nào (Phase 3, docs/00 D17) |
 | Microsoft.NET.Test.Sdk | 18.12.0 | MIT | Tests |
 | xunit | 2.9.3 | Apache-2.0 | Tests |
 | xunit.runner.visualstudio | 3.1.5 | Apache-2.0 | Tests |
 | FluentAssertions | 7.2.0 | Apache-2.0 | Tests (7.2.0 = last Apache-2.0) |
 | Testcontainers.PostgreSql | 4.17.0 | MIT | Integration tests |
 | Microsoft.AspNetCore.Mvc.Testing | 10.0.15 | MIT | Integration tests |
+
+## Dữ liệu đóng gói
+
+| Thành phần | Phiên bản | Giấy phép | Dùng cho |
+|---|---|---|---|
+| SecLists `Passwords/Common-Credentials/100k-most-used-passwords-NCSC.txt` (Daniel Miessler và cộng sự; dữ liệu NCSC) | bản `master` tải ngày 2026-11-28 | MIT | Danh sách mật khẩu phổ biến/đã lộ, lọc ≥ 8 ký tự, chữ thường NFC, thêm vài mật khẩu tiếng Việt phổ biến → `src/BlueID.Infrastructure/Security/Data/common-passwords.txt.gz` (46 505 mục) |
 
 ## npm (`web/package.json`, cổng tài khoản/quản trị)
 

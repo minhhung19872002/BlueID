@@ -1,6 +1,8 @@
 using BlueID.Application.Auth;
+using BlueID.Application.OAuth;
 using BlueID.Application.Web;
 using BlueID.Infrastructure.Text;
+using BlueID.Infrastructure.WebAuthn;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
@@ -10,10 +12,12 @@ namespace BlueID.Web.Pages;
 
 /// <summary>
 /// Two-step sign-in (PROMPT 6.1): the name first (home realm discovery for federated domains comes in Phase 9), then
-/// the password. Whether the account exists is never shown: the second step always appears, failure is one message.
+/// the password — or a passkey without either. Whether the account exists is never shown: the second step always
+/// appears, failure is one message. After the password, the second factor or the enrolment the tenant requires.
 /// </summary>
 [EnableRateLimiting(WebRateLimits.SignIn)]
-public sealed class LoginModel(SignInService signIn, PendingPasswordChange pending) : PageModel
+public sealed class LoginModel(SignInService signIn, WebAuthnService webauthn, PendingPasswordChange pending, PendingSignIn pendingSignIn,
+    SignInFinisher finisher) : PageModel
 {
     [BindProperty]
     public string? UserName { get; set; }
@@ -24,21 +28,46 @@ public sealed class LoginModel(SignInService signIn, PendingPasswordChange pendi
     [BindProperty(SupportsGet = true)]
     public string? ReturnUrl { get; set; }
 
+    /// <summary>Assurance the application asked for (acr_values, passed on by the authorize endpoint): mfa or phr.</summary>
+    [BindProperty(SupportsGet = true, Name = "acr")]
+    public string? Acr { get; set; }
+
+    /// <summary>A signed-in person asked to prove themselves again (sensitive account changes in the portal).</summary>
+    [BindProperty(SupportsGet = true, Name = "fresh")]
+    public bool Fresh { get; set; }
+
+    [BindProperty]
+    public string? State { get; set; }
+
+    [BindProperty]
+    public string? Credential { get; set; }
+
     public bool PasswordStep { get; private set; }
     public string? ErrorKey { get; private set; }
+    public string? NoticeKey { get; private set; }
 
     /// <summary>OIDC login_hint passed on by the authorize endpoint: pre-fills the name (it is only a hint).</summary>
     [BindProperty(SupportsGet = true, Name = "login_hint")]
     public string? LoginHint { get; set; }
 
-    public IActionResult OnGet()
+    public string? RequiredAcr => Acr switch
     {
-        // A signed-in user coming back from /connect/authorize (prompt=login, max_age) must sign in again; others go on.
-        if (User.Identity?.IsAuthenticated == true && !(ReturnUrl?.StartsWith("/connect/authorize", StringComparison.Ordinal) ?? false))
+        "mfa" => TokenClaims.AcrMultiFactor,
+        "phr" => TokenClaims.AcrPhishingResistant,
+        _ => null,
+    };
+
+    public IActionResult OnGet([FromQuery] bool reset = false, [FromQuery] bool failed = false)
+    {
+        // A signed-in user coming back from /connect/authorize (prompt=login, max_age, acr) or asked to sign in again
+        // must sign in again; others go on.
+        if (User.Identity?.IsAuthenticated == true && !Fresh && !(ReturnUrl?.StartsWith("/connect/authorize", StringComparison.Ordinal) ?? false))
         {
             return LocalRedirect(SafeReturnUrl());
         }
 
+        NoticeKey = reset ? "reset.done" : null;
+        ErrorKey = failed ? "login.error_invalid" : null;
         UserName ??= LoginHint is { Length: <= 320 } h && Identifiers.TryNormalizeAddress(h, out var hint) ? hint : null;
         return Page();
     }
@@ -66,7 +95,8 @@ public sealed class LoginModel(SignInService signIn, PendingPasswordChange pendi
         }
 
         var outcome = await signIn.PasswordSignInAsync(new SignInRequest(UserName, Password,
-            HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString()), ct);
+            HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString(),
+            DeviceHash: DeviceCookie.Ensure(HttpContext), RequiredAcr: RequiredAcr), ct);
         Password = null;
         if (outcome.Status != SignInStatus.Success)
         {
@@ -74,20 +104,50 @@ public sealed class LoginModel(SignInService signIn, PendingPasswordChange pendi
             return Page();
         }
 
+        var user = outcome.User!;
+        if (outcome.Next != SignInNext.Done)
+        {
+            var ticket = pendingSignIn.Issue(new PendingSignIn.Ticket(user.Id, user.TenantId, user.SecurityStamp, SafeReturnUrl(), outcome.MustChangePassword,
+                ["pwd"], RequiredAcr, outcome.ExtraChallenge, false));
+            return RedirectToPage(outcome.Next == SignInNext.Enrol ? "/LoginEnrol" : "/LoginMfa", new { t = ticket });
+        }
+
         if (outcome.MustChangePassword)
         {
             // No session cookie until the password is changed.
-            var token = pending.Issue(new PendingPasswordChange.Ticket(outcome.User!.Id, outcome.User.TenantId, outcome.User.SecurityStamp, SafeReturnUrl()));
+            var token = pending.Issue(new PendingPasswordChange.Ticket(user.Id, user.TenantId, user.SecurityStamp, SafeReturnUrl(), ["pwd"]));
             TempData.Clear();
             return RedirectToPage("/ChangePassword", new { t = token });
         }
 
-        await HttpContext.SignInAsync(SessionCookie.Scheme, SessionCookie.Principal(outcome.User!, outcome.Session!),
+        await HttpContext.SignInAsync(SessionCookie.Scheme, SessionCookie.Principal(user, outcome.Session!),
             new AuthenticationProperties { IsPersistent = true, IssuedUtc = DateTimeOffset.UtcNow });
         return LocalRedirect(SafeReturnUrl());
     }
 
-    /// <summary>Only local paths: an open redirect from the sign-in page would be a phishing tool (PROMPT 7).</summary>
-    private string SafeReturnUrl() =>
-        !string.IsNullOrEmpty(ReturnUrl) && Url.IsLocalUrl(ReturnUrl) && !ReturnUrl.StartsWith("/login", StringComparison.OrdinalIgnoreCase) ? ReturnUrl : "/portal/";
+    /// <summary>Options for a passkey sign-in (discoverable credential, user verification required).</summary>
+    public async Task<IActionResult> OnGetPasskeyOptionsAsync(CancellationToken ct)
+    {
+        var c = await webauthn.RequestOptionsAsync(null, ct);
+        Response.Headers.CacheControl = "no-store";
+        return new JsonResult(new { state = c.State, publicKey = c.PublicKey });
+    }
+
+    public async Task<IActionResult> OnPostPasskeyAsync(CancellationToken ct)
+    {
+        try
+        {
+            var (user, result) = await webauthn.AuthenticateAsync(State ?? "", Credential ?? "", null, ct);
+            var amr = SignInFinisher.Combine(result.Amr, []);
+            return await finisher.FinishAsync(new PageContextLike(HttpContext, Url.IsLocalUrl), user, amr, false, ReturnUrl, false, null, ct);
+        }
+        catch (WebAuthnException ex)
+        {
+            await signIn.LogFailureAsync("", null, HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString(), "passkey_" + ex.Code, ct);
+            ErrorKey = "login.error_passkey";
+            return Page();
+        }
+    }
+
+    private string SafeReturnUrl() => SignInFinisher.SafeReturnUrl(new PageContextLike(HttpContext, Url.IsLocalUrl), ReturnUrl);
 }

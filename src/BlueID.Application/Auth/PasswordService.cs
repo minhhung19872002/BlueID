@@ -12,21 +12,6 @@ namespace BlueID.Application.Auth;
 /// </summary>
 public sealed class PasswordService(BlueIdDbContext db, IPasswordHasher<User> hasher, TimeProvider clock)
 {
-    public const int MinLength = 12;
-    public const int MaxLength = 256;
-
-    /// <summary>Error code for a password that may not be set, or null. The common-password list comes in Phase 3.</summary>
-    public static string? Validate(string password)
-    {
-        var length = new System.Globalization.StringInfo(password).LengthInTextElements;
-        if (length < MinLength)
-        {
-            return "password_too_short";
-        }
-
-        return length > MaxLength ? "password_too_long" : null;
-    }
-
     public async Task SetAsync(User user, string password, bool mustChange, CancellationToken ct)
     {
         db.Passwords.Add(new PasswordRecord { TenantId = user.TenantId, UserId = user.Id, Hash = hasher.HashPassword(user, password), MustChange = mustChange });
