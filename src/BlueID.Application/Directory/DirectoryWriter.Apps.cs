@@ -1,0 +1,189 @@
+using BlueID.Application.Common;
+using BlueID.Domain;
+using BlueID.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueID.Application.Directory;
+
+public partial interface IDirectoryWriter
+{
+    /// <summary>Creates (id null) or replaces a SAML application; inputs are validated by Features/Apps.</summary>
+    Task<SamlApplication> SaveSamlApplicationAsync(Guid tenantId, Guid? id, string name, string entityId, string acsUrl, SamlNameIdFormat format, string attributes,
+        bool assignmentRequired, bool enabled, Actor actor, CancellationToken ct);
+
+    Task DeleteSamlApplicationAsync(Guid tenantId, Guid id, Actor actor, CancellationToken ct);
+
+    /// <summary>Only assigned people may sign in to this OIDC application.</summary>
+    Task SetAssignmentRequiredAsync(Guid tenantId, Guid applicationId, bool required, Actor actor, CancellationToken ct);
+
+    Task<AppAssignment> AssignAppAsync(Guid tenantId, Guid appId, Guid? userId, Guid? groupId, Actor actor, CancellationToken ct);
+
+    Task UnassignAppAsync(Guid tenantId, Guid assignmentId, Actor actor, CancellationToken ct);
+
+    /// <summary>Creates or changes the SCIM push of an application; null token = keep the stored one.</summary>
+    Task<OutboundProvisioning> SaveOutboundProvisioningAsync(Guid tenantId, Guid appId, string targetUrl, byte[]? tokenCiphertext, bool enabled, Actor actor,
+        CancellationToken ct);
+
+    Task DeleteOutboundProvisioningAsync(Guid tenantId, Guid appId, Actor actor, CancellationToken ct);
+}
+
+public sealed partial class DirectoryWriter
+{
+    public async Task<SamlApplication> SaveSamlApplicationAsync(Guid tenantId, Guid? id, string name, string entityId, string acsUrl, SamlNameIdFormat format,
+        string attributes, bool assignmentRequired, bool enabled, Actor actor, CancellationToken ct) =>
+        await InTransactionAsync(async () =>
+        {
+            var row = id is { } existing
+                ? await db.SamlApplications.IgnoreQueryFilters().FirstOrDefaultAsync(a => a.Id == existing && a.TenantId == tenantId && a.DeletedAt == null, ct)
+                  ?? throw AppException.NotFound("application_not_found")
+                : null;
+            var before = row is null ? null : new { row.Name, row.EntityId, row.AcsUrl, row.AssignmentRequired, row.Enabled };
+            if (row is null)
+            {
+                row = new SamlApplication { TenantId = tenantId };
+                db.SamlApplications.Add(row);
+            }
+
+            row.Name = name;
+            row.EntityId = entityId;
+            row.AcsUrl = acsUrl;
+            row.NameIdFormat = format;
+            row.Attributes = attributes;
+            row.AssignmentRequired = assignmentRequired;
+            row.Enabled = enabled;
+            await SaveUniqueAsync(ct, ("ux_saml_applications_entity", "saml_entity_taken"));
+            await audit.WriteAsync(Audit(actor, tenantId, before is null ? "app.saml_created" : "app.saml_changed", "application", row.Id, before,
+                new { name, entityId, acsUrl, assignmentRequired, enabled }), ct);
+            return row;
+        }, ct);
+
+    public async Task DeleteSamlApplicationAsync(Guid tenantId, Guid id, Actor actor, CancellationToken ct)
+    {
+        var row = await db.SamlApplications.IgnoreQueryFilters().FirstOrDefaultAsync(a => a.Id == id && a.TenantId == tenantId && a.DeletedAt == null, ct)
+                  ?? throw AppException.NotFound("application_not_found");
+        await InTransactionAsync(async () =>
+        {
+            var now = clock.GetUtcNow();
+            row.DeletedAt = now;
+            await db.AppAssignments.IgnoreQueryFilters().Where(a => a.AppId == id && a.DeletedAt == null).ExecuteUpdateAsync(a => a.SetProperty(x => x.DeletedAt, now), ct);
+            await db.OutboundProvisionings.IgnoreQueryFilters().Where(o => o.AppId == id && o.DeletedAt == null)
+                .ExecuteUpdateAsync(o => o.SetProperty(x => x.DeletedAt, now).SetProperty(x => x.TokenCiphertext, Array.Empty<byte>()), ct);
+            await db.SaveChangesAsync(ct);
+            await audit.WriteAsync(Audit(actor, tenantId, "app.saml_deleted", "application", id, new { row.Name, row.EntityId }, null), ct);
+            return true;
+        }, ct);
+    }
+
+    public async Task SetAssignmentRequiredAsync(Guid tenantId, Guid applicationId, bool required, Actor actor, CancellationToken ct)
+    {
+        var app = await db.ClientApplications.IgnoreQueryFilters().FirstOrDefaultAsync(a => a.Id == applicationId && a.TenantId == tenantId && a.DeletedAt == null, ct)
+                  ?? throw AppException.NotFound("application_not_found");
+        await InTransactionAsync(async () =>
+        {
+            var before = app.AssignmentRequired;
+            app.AssignmentRequired = required;
+            await db.SaveChangesAsync(ct);
+            await audit.WriteAsync(Audit(actor, tenantId, "app.assignment_required_set", "application", applicationId, new { assignmentRequired = before },
+                new { assignmentRequired = required }), ct);
+            return true;
+        }, ct);
+    }
+
+    public async Task<AppAssignment> AssignAppAsync(Guid tenantId, Guid appId, Guid? userId, Guid? groupId, Actor actor, CancellationToken ct)
+    {
+        if ((userId is null) == (groupId is null))
+        {
+            throw new ValidationFailedException([new FieldError("member", "member_invalid")]);
+        }
+
+        await AppOfTenantAsync(tenantId, appId, ct);
+        if (userId is { } u)
+        {
+            await FindUserAsync(tenantId, u, ct);
+        }
+        else
+        {
+            await FindGroupAsync(tenantId, groupId!.Value, ct);
+        }
+
+        return await InTransactionAsync(async () =>
+        {
+            var row = new AppAssignment { TenantId = tenantId, AppId = appId, UserId = userId, GroupId = groupId };
+            db.AppAssignments.Add(row);
+            await SaveUniqueAsync(ct, ("ux_app_assignments_user", "assignment_exists"), ("ux_app_assignments_group", "assignment_exists"));
+            await audit.WriteAsync(Audit(actor, tenantId, "app.assigned", "application", appId, null, new { userId, groupId }), ct);
+            return row;
+        }, ct);
+    }
+
+    public async Task UnassignAppAsync(Guid tenantId, Guid assignmentId, Actor actor, CancellationToken ct)
+    {
+        var row = await db.AppAssignments.IgnoreQueryFilters().FirstOrDefaultAsync(a => a.Id == assignmentId && a.TenantId == tenantId && a.DeletedAt == null, ct)
+                  ?? throw AppException.NotFound("assignment_not_found");
+        await InTransactionAsync(async () =>
+        {
+            row.DeletedAt = clock.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+            await audit.WriteAsync(Audit(actor, tenantId, "app.unassigned", "application", row.AppId, new { row.UserId, row.GroupId }, null), ct);
+            return true;
+        }, ct);
+    }
+
+    public async Task<OutboundProvisioning> SaveOutboundProvisioningAsync(Guid tenantId, Guid appId, string targetUrl, byte[]? tokenCiphertext, bool enabled,
+        Actor actor, CancellationToken ct)
+    {
+        await AppOfTenantAsync(tenantId, appId, ct);
+        return await InTransactionAsync(async () =>
+        {
+            var row = await db.OutboundProvisionings.IgnoreQueryFilters().FirstOrDefaultAsync(o => o.AppId == appId && o.DeletedAt == null, ct);
+            if (row is null)
+            {
+                if (tokenCiphertext is null)
+                {
+                    throw new ValidationFailedException([new FieldError("token", "outbound_token_required")]);
+                }
+
+                row = new OutboundProvisioning { TenantId = tenantId, AppId = appId };
+                db.OutboundProvisionings.Add(row);
+            }
+
+            row.TargetUrl = targetUrl;
+            row.Enabled = enabled;
+            if (tokenCiphertext is not null)
+            {
+                row.TokenCiphertext = tokenCiphertext;
+            }
+
+            await SaveUniqueAsync(ct, ("ux_outbound_provisioning_app", "outbound_exists"));
+            // The token itself never goes into the audit log.
+            await audit.WriteAsync(Audit(actor, tenantId, "app.outbound_provisioning_set", "application", appId, null,
+                new { targetUrl, enabled, newToken = tokenCiphertext is not null }), ct);
+            return row;
+        }, ct);
+    }
+
+    public async Task DeleteOutboundProvisioningAsync(Guid tenantId, Guid appId, Actor actor, CancellationToken ct)
+    {
+        var row = await db.OutboundProvisionings.IgnoreQueryFilters().FirstOrDefaultAsync(o => o.AppId == appId && o.TenantId == tenantId && o.DeletedAt == null, ct)
+                  ?? throw AppException.NotFound("outbound_not_found");
+        await InTransactionAsync(async () =>
+        {
+            row.DeletedAt = clock.GetUtcNow();
+            row.TokenCiphertext = [];
+            await db.SaveChangesAsync(ct);
+            await audit.WriteAsync(Audit(actor, tenantId, "app.outbound_provisioning_deleted", "application", appId, null, null), ct);
+            return true;
+        }, ct);
+    }
+
+    /// <summary>An OIDC application of the tenant (registered by it) or one of its SAML applications.</summary>
+    private async Task AppOfTenantAsync(Guid tenantId, Guid appId, CancellationToken ct)
+    {
+        var known = await db.SamlApplications.IgnoreQueryFilters().AnyAsync(a => a.Id == appId && a.TenantId == tenantId && a.DeletedAt == null, ct) ||
+                    await db.ClientApplications.IgnoreQueryFilters().AnyAsync(a => a.Id == appId && a.TenantId == tenantId && a.DeletedAt == null, ct);
+        if (!known)
+        {
+            throw AppException.NotFound("application_not_found");
+        }
+    }
+}

@@ -22,3 +22,9 @@ sample.blue.test:54443 {
 	tls internal
 	reverse_proxy host.docker.internal:5095
 }
+
+# Test only: the reference Keycloak over https (as a SAML service provider it needs its Secure cookies, BUG-037).
+idp.doitac.test:54443 {
+	tls internal
+	reverse_proxy keycloak:8080
+}

@@ -116,7 +116,9 @@ with sync_playwright() as p:
           "service provider details match the Keycloak clients")
 
     # SAML, just in time.
-    metadata = urllib.request.urlopen(KC_LOCAL + "/realms/doitac/protocol/saml/descriptor", timeout=10).read().decode()
+    # Keycloak takes its host name from the request (BUG-037): ask as idp.doitac.test.
+    metadata = urllib.request.urlopen(urllib.request.Request(KC_LOCAL + "/realms/doitac/protocol/saml/descriptor",
+                                                             headers={"Host": "idp.doitac.test:54080"}), timeout=10).read().decode()
     s, saml = api(admin, "POST", "/admin/v1/federation/providers", {
         "name": "Doitac SAML", "type": "saml", "jitProvisioning": True, "trustMfa": False, "enabled": True, "metadataXml": metadata,
         "mapping": {"givenName": "givenName", "familyName": "surname"}})
@@ -125,8 +127,11 @@ with sync_playwright() as p:
     check(s == 200, "send doitac.test to the SAML provider")
     psql("DELETE FROM federation.identities WHERE user_id IN (SELECT id FROM directory.users WHERE user_principal_name = 'an.nguyen@doitac.test')")
     federated_login(browser, "an.nguyen@doitac.test", "saml")
-    row = psql("SELECT source || '|' || display_name FROM directory.users WHERE user_principal_name = 'an.nguyen@doitac.test' AND deleted_at IS NULL")
-    check(row.startswith("JIT|"), f"an.nguyen created just in time ({row})")
+    row = psql("SELECT source FROM directory.users WHERE user_principal_name = 'an.nguyen@doitac.test' AND deleted_at IS NULL")
+    linked = psql("SELECT count(*) FROM federation.identities f JOIN directory.users u ON u.id = f.user_id "
+                  "WHERE u.user_principal_name = 'an.nguyen@doitac.test' AND f.deleted_at IS NULL")
+    # Created just in time, or linked when someone of that name already existed (e.g. synced by scripts/dev-connect-check.py).
+    check(linked == "1" and row in ("JIT", "LOCAL", "LDAP_SYNC", "SCIM"), f"an.nguyen is in BlueID and linked to the Keycloak subject ({row})")
 
     # OIDC, existing person linked (no JIT).
     s, oidc = api(admin, "POST", "/admin/v1/federation/providers", {

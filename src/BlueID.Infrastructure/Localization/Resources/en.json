@@ -345,5 +345,17 @@
   "error.provisioning_client_has_no_token": "Only token clients have a token.",
   "error.provisioning_key_invalid": "The public key must be an RSA (2048 bits or more) or EC P-256 public JWK.",
   "error.provisioning_key_rsa_required": "Pass-through authentication needs an RSA key (2048 bits or more).",
-  "error.external_id_invalid": "The external id is too long."
+  "error.external_id_invalid": "The external id is too long.",
+  "oauth_error.saml_not_assigned": "You are not assigned to this application. Ask your administrator for access.",
+  "oauth_error.access_denied": "Your organisation does not allow this sign-in (conditional access).",
+  "oauth_error.saml_wrong_organisation": "This application belongs to another organisation than the one you are signed in to.",
+  "oauth_error.saml_application_unknown": "This application is not registered with BlueID, or it is switched off.",
+  "error.saml_entity_taken": "Another SAML application already uses this entity ID.",
+  "error.saml_app_invalid": "The SAML application settings are not complete or not valid.",
+  "error.assignment_exists": "This person or group is already assigned.",
+  "error.assignment_not_found": "This assignment does not exist.",
+  "error.outbound_token_required": "A token for the application's SCIM endpoint is required.",
+  "error.outbound_exists": "The application already has SCIM provisioning.",
+  "error.outbound_not_found": "The application has no SCIM provisioning.",
+  "error.outbound_invalid": "The SCIM address of the application must be an https URL."
 }

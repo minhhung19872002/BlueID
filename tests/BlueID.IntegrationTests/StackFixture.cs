@@ -113,6 +113,9 @@ public sealed class StackFixture : IAsyncLifetime
                 // Customers' identity providers are fakes the tests put here (Phase 9).
                 s.AddHttpClient(BlueID.Application.Federation.OidcFederation.HttpClientName)
                     .ConfigurePrimaryHttpMessageHandler(() => new SwitchHandler(() => FederationTarget ?? throw new InvalidOperationException("no federation target")));
+                // Third-party applications' SCIM endpoints are fakes too (Phase 11).
+                s.AddHttpClient(BlueID.Application.Apps.OutboundScim.HttpClientName)
+                    .ConfigurePrimaryHttpMessageHandler(() => new SwitchHandler(() => OutboundTarget ?? throw new InvalidOperationException("no outbound target")));
                 s.AddSingleton<BlueID.Infrastructure.Mail.IMailTransport>(Mail);
             }));
         Api = new WebApplicationFactory<BlueID.Api.UserCultureProvider>().WithWebHostBuilder(b => b.UseEnvironment("Testing"));
@@ -127,6 +130,9 @@ public sealed class StackFixture : IAsyncLifetime
 
     /// <summary>Tests that need a failing or slow receiver put their handler here (null = the sample product).</summary>
     public HttpMessageHandler? EventTarget { get; set; }
+
+    /// <summary>The fake SCIM application that outbound provisioning reaches (Phase 11 tests).</summary>
+    public HttpMessageHandler? OutboundTarget { get; set; }
 
     /// <summary>The fake IdP that federation HTTP calls reach (Phase 9 tests).</summary>
     public HttpMessageHandler? FederationTarget { get; set; }

@@ -43,6 +43,8 @@ public static class ApplicationServices
         services.AddScoped<Scim.ScimService>();
         services.AddScoped<Provisioning.ProvisioningAuth>();
         services.AddScoped<Provisioning.PassThrough>();
+        services.AddScoped<Apps.SamlCertificates>();
+        services.AddScoped<Apps.AppAccess>();
         services.AddSingleton<Events.SetFactory>();
         services.AddSingleton<Events.EventPoll>();
         services.AddScoped<Events.PlatformNotices>();

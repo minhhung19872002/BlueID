@@ -160,6 +160,11 @@ public static class OAuthServer
         services.AddHttpClient(Federation.OidcFederation.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(10))
             .ConfigurePrimaryHttpMessageHandler(() => WithDevHosts(new SocketsHttpHandler { AllowAutoRedirect = false }, devHosts));
         services.AddSingleton<Federation.OidcFederation>();
+        // Third-party applications (PROMPT 6.11): pushing assigned people into them over SCIM.
+        services.AddHttpClient(Apps.OutboundScim.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30))
+            .ConfigurePrimaryHttpMessageHandler(() => WithDevHosts(new SocketsHttpHandler { AllowAutoRedirect = false }, devHosts));
+        services.AddSingleton<Apps.OutboundScim>();
+        services.AddHostedService(sp => sp.GetRequiredService<Apps.OutboundScim>());
         // Security events (PROMPT 2.4): pushed by the Web nodes, like back-channel logout.
         services.AddSingleton<Events.EventPusher>();
         services.AddHostedService(sp => sp.GetRequiredService<Events.EventPusher>());

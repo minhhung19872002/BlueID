@@ -1,0 +1,282 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { App, Button, Card, Checkbox, Descriptions, Drawer, Form, Input, List, Popconfirm, Select, Space, Switch, Table, Tag, Typography } from "antd";
+import { useTranslation } from "react-i18next";
+import { api, ApiFailure, type DirectoryUser, type Group, type Me, type Page } from "../api/client";
+import { formatDateTime, type DisplayPrefs } from "../format";
+
+interface Outbound {
+  targetUrl: string;
+  enabled: boolean;
+  lastRunAt: string | null;
+  lastReport: { created: number; adopted: number; updated: number; deactivated: number; failed: number } | null;
+}
+
+interface SamlApp {
+  id: string;
+  name: string;
+  entityId: string;
+  acsUrl: string;
+  nameIdFormat: "email" | "persistent";
+  assignmentRequired: boolean;
+  enabled: boolean;
+  assignments: number;
+  provisioning: Outbound | null;
+  launchUrl: string;
+}
+
+interface OidcApp {
+  id: string;
+  name: string;
+  clientId: string;
+  assignmentRequired: boolean;
+  assignments: number;
+  provisioning: Outbound | null;
+}
+
+interface Setup {
+  idp: { entityId: string; ssoUrl: string; metadataUrl: string; certificates: { thumbprint: string; notAfter: string; active: boolean }[] };
+  saml: SamlApp[];
+  oidc: OidcApp[];
+}
+
+interface Assignment {
+  id: string;
+  userId: string | null;
+  userPrincipalName: string | null;
+  groupId: string | null;
+  groupName: string | null;
+}
+
+interface Draft {
+  id: string | null;
+  name: string;
+  entityId: string;
+  acsUrl: string;
+  nameIdFormat: "email" | "persistent";
+  assignmentRequired: boolean;
+  enabled: boolean;
+}
+
+const blank: Draft = { id: null, name: "", entityId: "", acsUrl: "", nameIdFormat: "email", assignmentRequired: true, enabled: true };
+
+/** Third-party applications signing in with BlueID (SAML IdP, OIDC): who may use them, and SCIM push (PROMPT 6.11). */
+export function EnterpriseAppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
+  const { t } = useTranslation();
+  const { message } = App.useApp();
+  const qc = useQueryClient();
+  const canWrite = me.permissions.includes("apps.write");
+  const onError = (e: unknown) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed"));
+  const setup = useQuery({ queryKey: ["enterprise-apps"], queryFn: () => api<Setup>("/admin/v1/enterprise-apps") });
+  const refresh = () => qc.invalidateQueries({ queryKey: ["enterprise-apps"] });
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [open, setOpen] = useState<{ id: string; name: string; provisioning: Outbound | null } | null>(null);
+
+  const save = useMutation({
+    mutationFn: (d: Draft) => d.id
+      ? api(`/admin/v1/enterprise-apps/saml/${d.id}`, { method: "PUT", body: d })
+      : api("/admin/v1/enterprise-apps/saml", { method: "POST", body: d }),
+    onSuccess: async () => {
+      void message.success(t("common.saved"));
+      setDraft(null);
+      await refresh();
+    },
+    onError,
+  });
+  const remove = useMutation({ mutationFn: (id: string) => api(`/admin/v1/enterprise-apps/saml/${id}`, { method: "DELETE" }), onSuccess: refresh, onError });
+  const required = useMutation({
+    mutationFn: (x: { id: string; required: boolean }) => api(`/admin/v1/enterprise-apps/oidc/${x.id}/assignment-required`, { method: "PUT", body: { required: x.required } }),
+    onSuccess: refresh,
+    onError,
+  });
+  const rotate = useMutation({ mutationFn: () => api("/admin/v1/enterprise-apps/saml-certificate/rotate", { method: "POST" }), onSuccess: refresh, onError });
+
+  const idp = setup.data?.idp;
+  const provisioningTag = (p: Outbound | null) => p
+    ? <Tag color={p.enabled ? "blue" : "default"}>{t("eapps.scim_push")}{p.lastRunAt ? ` · ${formatDateTime(p.lastRunAt, prefs)}` : ""}</Tag>
+    : null;
+
+  return (
+    <Space direction="vertical" size="large" style={{ width: "100%" }}>
+      <Typography.Title level={2}>{t("eapps.title")}</Typography.Title>
+      <Typography.Paragraph type="secondary">{t("eapps.intro")}</Typography.Paragraph>
+      {idp && (
+        <Card title={t("eapps.idp")} extra={canWrite && (
+          <Popconfirm title={t("eapps.rotate_confirm")} onConfirm={() => rotate.mutate()}><Button>{t("eapps.rotate")}</Button></Popconfirm>
+        )}>
+          <Descriptions column={1} size="small" layout="vertical">
+            <Descriptions.Item label={t("eapps.entity_id")}><Typography.Text copyable style={{ wordBreak: "break-all" }}>{idp.entityId}</Typography.Text></Descriptions.Item>
+            <Descriptions.Item label={t("eapps.sso_url")}><Typography.Text copyable style={{ wordBreak: "break-all" }}>{idp.ssoUrl}</Typography.Text></Descriptions.Item>
+            <Descriptions.Item label={t("eapps.metadata_url")}><Typography.Text copyable style={{ wordBreak: "break-all" }}>{idp.metadataUrl}</Typography.Text></Descriptions.Item>
+            <Descriptions.Item label={t("eapps.certificates")}>
+              <Space direction="vertical" size={0}>
+                {idp.certificates.map((c) => (
+                  <Typography.Text key={c.thumbprint} type={c.active ? undefined : "secondary"} style={{ wordBreak: "break-all" }}>
+                    {c.thumbprint} · {t("eapps.until", { date: formatDateTime(c.notAfter, prefs) })} {c.active ? <Tag color="green">{t("eapps.active")}</Tag> : <Tag>{t("eapps.previous")}</Tag>}
+                  </Typography.Text>
+                ))}
+              </Space>
+            </Descriptions.Item>
+          </Descriptions>
+        </Card>
+      )}
+      <Card title={t("eapps.saml_apps")}>
+        {canWrite && !draft && <Button id="eapps-add" style={{ marginBottom: 16 }} onClick={() => setDraft({ ...blank })}>{t("eapps.add_saml")}</Button>}
+        <Table<SamlApp>
+          rowKey="id" dataSource={setup.data?.saml ?? []} loading={setup.isPending} pagination={false} scroll={{ x: 900 }}
+          columns={[
+            { title: t("eapps.name"), dataIndex: "name", render: (v: string) => <bdi>{v}</bdi> },
+            { title: t("eapps.sp_entity"), dataIndex: "entityId", render: (v: string) => <Typography.Text style={{ wordBreak: "break-all" }}>{v}</Typography.Text> },
+            {
+              title: t("eapps.state"),
+              render: (_, a) => (
+                <Space wrap size={4}>
+                  {!a.enabled && <Tag color="red">{t("eapps.disabled")}</Tag>}
+                  {a.assignmentRequired ? <Tag>{t("eapps.assigned_only", { n: a.assignments })}</Tag> : <Tag color="green">{t("eapps.everyone")}</Tag>}
+                  {provisioningTag(a.provisioning)}
+                </Space>
+              ),
+            },
+            {
+              title: t("common.actions"),
+              render: (_, a) => (
+                <Space wrap>
+                  <Button size="small" onClick={() => setOpen({ id: a.id, name: a.name, provisioning: a.provisioning })}>{t("eapps.access")}</Button>
+                  {canWrite && <Button size="small" onClick={() => setDraft({ id: a.id, name: a.name, entityId: a.entityId, acsUrl: a.acsUrl, nameIdFormat: a.nameIdFormat, assignmentRequired: a.assignmentRequired, enabled: a.enabled })}>{t("common.edit")}</Button>}
+                  {canWrite && (
+                    <Popconfirm title={t("eapps.delete_confirm")} onConfirm={() => remove.mutate(a.id)}>
+                      <Button size="small" danger>{t("common.delete")}</Button>
+                    </Popconfirm>
+                  )}
+                </Space>
+              ),
+            },
+          ]}
+        />
+      </Card>
+      {draft && (
+        <Card title={draft.id ? t("eapps.edit_saml") : t("eapps.add_saml")}>
+          <Form layout="vertical" onFinish={() => save.mutate(draft)}>
+            <Form.Item label={t("eapps.name")} htmlFor="eapp-name" required>
+              <Input id="eapp-name" value={draft.name} maxLength={200} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+            </Form.Item>
+            <Form.Item label={t("eapps.sp_entity")} htmlFor="eapp-entity" required>
+              <Input id="eapp-entity" value={draft.entityId} onChange={(e) => setDraft({ ...draft, entityId: e.target.value })} />
+            </Form.Item>
+            <Form.Item label={t("eapps.acs")} htmlFor="eapp-acs" required extra={t("eapps.acs_hint")}>
+              <Input id="eapp-acs" value={draft.acsUrl} inputMode="url" onChange={(e) => setDraft({ ...draft, acsUrl: e.target.value })} />
+            </Form.Item>
+            <Form.Item label={t("eapps.name_id")}>
+              <Select<"email" | "persistent"> value={draft.nameIdFormat} onChange={(v) => setDraft({ ...draft, nameIdFormat: v })} style={{ maxWidth: 320 }}
+                options={[{ value: "email", label: t("eapps.name_id_email") }, { value: "persistent", label: t("eapps.name_id_persistent") }]} />
+            </Form.Item>
+            <Space direction="vertical">
+              <Checkbox checked={draft.assignmentRequired} onChange={(e) => setDraft({ ...draft, assignmentRequired: e.target.checked })}>{t("eapps.assignment_required")}</Checkbox>
+              <Checkbox checked={draft.enabled} onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })}>{t("eapps.enabled")}</Checkbox>
+            </Space>
+            <Space wrap style={{ marginTop: 16, display: "flex" }}>
+              <Button type="primary" htmlType="submit" loading={save.isPending} disabled={!draft.name.trim() || !draft.entityId.trim() || !draft.acsUrl.trim()}>{t("common.save")}</Button>
+              <Button onClick={() => setDraft(null)}>{t("common.cancel")}</Button>
+            </Space>
+          </Form>
+        </Card>
+      )}
+      <Card title={t("eapps.oidc_apps")}>
+        <Table<OidcApp>
+          rowKey="id" dataSource={setup.data?.oidc ?? []} loading={setup.isPending} pagination={false} scroll={{ x: 700 }}
+          columns={[
+            { title: t("eapps.name"), dataIndex: "name", render: (v: string) => <bdi>{v}</bdi> },
+            { title: "client_id", dataIndex: "clientId", render: (v: string) => <code>{v}</code> },
+            {
+              title: t("eapps.assignment_required"),
+              render: (_, a) => <Switch checked={a.assignmentRequired} disabled={!canWrite} onChange={(v) => required.mutate({ id: a.id, required: v })}
+                aria-label={t("eapps.assignment_required")} />,
+            },
+            {
+              title: t("common.actions"),
+              render: (_, a) => <Button size="small" onClick={() => setOpen({ id: a.id, name: a.name, provisioning: a.provisioning })}>{t("eapps.access")}</Button>,
+            },
+          ]}
+        />
+      </Card>
+      {open && <AccessDrawer app={open} canWrite={canWrite} prefs={prefs} onClose={() => setOpen(null)} onChanged={refresh} />}
+    </Space>
+  );
+}
+
+function AccessDrawer({ app, canWrite, prefs, onClose, onChanged }: {
+  app: { id: string; name: string; provisioning: Outbound | null }; canWrite: boolean; prefs: DisplayPrefs; onClose: () => void; onChanged: () => void;
+}) {
+  const { t } = useTranslation();
+  const { message } = App.useApp();
+  const qc = useQueryClient();
+  const onError = (e: unknown) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed"));
+  const assignments = useQuery({ queryKey: ["app-assignments", app.id], queryFn: () => api<Assignment[]>(`/admin/v1/enterprise-apps/${app.id}/assignments`) });
+  const [q, setQ] = useState("");
+  const users = useQuery({ queryKey: ["users", "pick", q], queryFn: () => api<Page<DirectoryUser>>(`/admin/v1/users?top=20&search=${encodeURIComponent(q)}`), enabled: q.length > 0 });
+  const groups = useQuery({ queryKey: ["groups", "pick", q], queryFn: () => api<Page<Group>>(`/admin/v1/groups?top=20&search=${encodeURIComponent(q)}`), enabled: q.length > 0 });
+  const [url, setUrl] = useState(app.provisioning?.targetUrl ?? "");
+  const [token, setToken] = useState("");
+  const [enabled, setEnabled] = useState(app.provisioning?.enabled ?? true);
+  const done = async () => {
+    await qc.invalidateQueries({ queryKey: ["app-assignments", app.id] });
+    onChanged();
+  };
+  const assign = useMutation({
+    mutationFn: (v: string) => {
+      const [kind, id] = v.split(":");
+      return api(`/admin/v1/enterprise-apps/${app.id}/assignments`, { method: "POST", body: kind === "user" ? { userId: id } : { groupId: id } });
+    },
+    onSuccess: done,
+    onError,
+  });
+  const unassign = useMutation({ mutationFn: (id: string) => api(`/admin/v1/enterprise-apps/assignments/${id}`, { method: "DELETE" }), onSuccess: done, onError });
+  const saveProvisioning = useMutation({
+    mutationFn: () => api(`/admin/v1/enterprise-apps/${app.id}/provisioning`, { method: "PUT", body: { targetUrl: url, token: token || null, enabled } }),
+    onSuccess: async () => {
+      void message.success(t("common.saved"));
+      setToken("");
+      onChanged();
+    },
+    onError,
+  });
+  const report = app.provisioning?.lastReport;
+  return (
+    <Drawer open width={560} onClose={onClose} title={app.name}>
+      <Typography.Title level={5}>{t("eapps.assignments")}</Typography.Title>
+      {canWrite && (
+        <Select showSearch filterOption={false} onSearch={setQ} value={null} style={{ width: "100%", marginBottom: 12 }} placeholder={t("eapps.assign")}
+          options={[
+            ...(users.data?.items ?? []).map((u) => ({ value: `user:${u.id}`, label: `${u.displayName} (${u.userPrincipalName})` })),
+            ...(groups.data?.items ?? []).map((g) => ({ value: `group:${g.id}`, label: `${t("groups.group")}: ${g.displayName}` })),
+          ]}
+          onChange={(v: string | null) => v && assign.mutate(v)} />
+      )}
+      <List
+        dataSource={assignments.data ?? []} loading={assignments.isPending} locale={{ emptyText: t("eapps.nobody") }}
+        renderItem={(a) => (
+          <List.Item actions={canWrite ? [<Button key="x" size="small" onClick={() => unassign.mutate(a.id)}>{t("common.remove")}</Button>] : []}>
+            <bdi>{a.userPrincipalName ?? `${t("groups.group")}: ${a.groupName}`}</bdi>
+          </List.Item>
+        )}
+      />
+      <Typography.Title level={5} style={{ marginTop: 24 }}>{t("eapps.scim_push")}</Typography.Title>
+      <Typography.Paragraph type="secondary">{t("eapps.scim_push_intro")}</Typography.Paragraph>
+      {report && app.provisioning?.lastRunAt && (
+        <Typography.Paragraph>{t("eapps.scim_report", { ...report, when: formatDateTime(app.provisioning.lastRunAt, prefs) })}</Typography.Paragraph>
+      )}
+      <Form layout="vertical" onFinish={() => saveProvisioning.mutate()} disabled={!canWrite}>
+        <Form.Item label={t("eapps.scim_url")} htmlFor="eapp-scim-url" required>
+          <Input id="eapp-scim-url" value={url} inputMode="url" onChange={(e) => setUrl(e.target.value)} />
+        </Form.Item>
+        <Form.Item label={t("eapps.scim_token")} htmlFor="eapp-scim-token" required={!app.provisioning} extra={app.provisioning ? t("eapps.token_keep") : undefined}>
+          <Input.Password id="eapp-scim-token" value={token} autoComplete="new-password" onChange={(e) => setToken(e.target.value)} />
+        </Form.Item>
+        <Checkbox checked={enabled} onChange={(e) => setEnabled(e.target.checked)}>{t("eapps.enabled")}</Checkbox>
+        <div style={{ marginTop: 12 }}>
+          <Button type="primary" htmlType="submit" loading={saveProvisioning.isPending} disabled={!url.trim() || (!app.provisioning && !token)}>{t("common.save")}</Button>
+        </div>
+      </Form>
+    </Drawer>
+  );
+}

@@ -61,7 +61,9 @@ services:
   # --- test-only: reference SAML 2.0 and OIDC identity provider of a "customer" (realm doitac) ---
   keycloak:
     image: quay.io/keycloak/keycloak:26.4.7
-    command: ["start-dev", "--import-realm", "--http-port=8080", "--hostname=http://idp.doitac.test:${BID_DEV_KEYCLOAK_PORT:-54080}", "--hostname-backchannel-dynamic=true"]
+    # Host name from each request: http://idp.doitac.test:54080 directly, https://idp.doitac.test:54443 through Caddy (a SAML SP with
+    # the POST binding needs https: Keycloak's session cookies are Secure, BUG-037). Forwarded headers are trusted: test only.
+    command: ["start-dev", "--import-realm", "--http-port=8080", "--hostname-strict=false", "--proxy-headers=xforwarded"]
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${BID_KEYCLOAK_ADMIN:-admin}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${BID_KEYCLOAK_ADMIN_PASSWORD:?BID_KEYCLOAK_ADMIN_PASSWORD is required}

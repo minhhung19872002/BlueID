@@ -345,5 +345,17 @@
   "error.provisioning_client_has_no_token": "Chỉ client kiểu token mới có token.",
   "error.provisioning_key_invalid": "Khoá công khai phải là JWK công khai RSA (từ 2048 bit) hoặc EC P-256.",
   "error.provisioning_key_rsa_required": "Xác thực chuyển tiếp cần khoá RSA (từ 2048 bit).",
-  "error.external_id_invalid": "External id quá dài."
+  "error.external_id_invalid": "External id quá dài.",
+  "oauth_error.saml_not_assigned": "Bạn chưa được gán vào ứng dụng này. Hãy xin quyền từ quản trị viên.",
+  "oauth_error.access_denied": "Tổ chức của bạn không cho phép lần đăng nhập này (truy cập có điều kiện).",
+  "oauth_error.saml_wrong_organisation": "Ứng dụng này thuộc một tổ chức khác với tổ chức bạn đang đăng nhập.",
+  "oauth_error.saml_application_unknown": "Ứng dụng này chưa được đăng ký với BlueID hoặc đang bị tắt.",
+  "error.saml_entity_taken": "Đã có ứng dụng SAML khác dùng entity ID này.",
+  "error.saml_app_invalid": "Cài đặt ứng dụng SAML chưa đủ hoặc không hợp lệ.",
+  "error.assignment_exists": "Người hoặc nhóm này đã được gán.",
+  "error.assignment_not_found": "Không có phép gán này.",
+  "error.outbound_token_required": "Cần token cho endpoint SCIM của ứng dụng.",
+  "error.outbound_exists": "Ứng dụng đã có cấp phát SCIM.",
+  "error.outbound_not_found": "Ứng dụng chưa có cấp phát SCIM.",
+  "error.outbound_invalid": "Địa chỉ SCIM của ứng dụng phải là URL https."
 }

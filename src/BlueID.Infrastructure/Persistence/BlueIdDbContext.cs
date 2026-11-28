@@ -62,6 +62,11 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<FederatedIdentity> FederatedIdentities => Set<FederatedIdentity>();
     public DbSet<ProvisioningClient> ProvisioningClients => Set<ProvisioningClient>();
     public DbSet<PassThroughRequest> PassThroughRequests => Set<PassThroughRequest>();
+    public DbSet<SamlApplication> SamlApplications => Set<SamlApplication>();
+    public DbSet<AppAssignment> AppAssignments => Set<AppAssignment>();
+    public DbSet<SamlCertificate> SamlCertificates => Set<SamlCertificate>();
+    public DbSet<OutboundProvisioning> OutboundProvisionings => Set<OutboundProvisioning>();
+    public DbSet<ProvisionedObject> ProvisionedObjects => Set<ProvisionedObject>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -432,6 +437,37 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
         {
             e.Property(x => x.State).UpperEnum().HasMaxLength(8);
             e.HasIndex(x => new { x.TenantId, x.State, x.ExpiresAt }).HasDatabaseName("ix_pass_through_pending");
+        });
+        Owned<SamlApplication>(b, "apps", "saml_applications", e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.EntityId).HasMaxLength(1024);
+            e.Property(x => x.AcsUrl).HasMaxLength(2048);
+            e.Property(x => x.NameIdFormat).UpperEnum().HasMaxLength(16);
+            e.Property(x => x.Attributes).HasColumnType("jsonb");
+            e.HasIndex(x => new { x.TenantId, x.EntityId }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_saml_applications_entity");
+        });
+        Owned<AppAssignment>(b, "apps", "assignments", e =>
+        {
+            e.HasIndex(x => new { x.AppId, x.UserId }).IsUnique().HasFilter("user_id IS NOT NULL AND deleted_at IS NULL").HasDatabaseName("ux_app_assignments_user");
+            e.HasIndex(x => new { x.AppId, x.GroupId }).IsUnique().HasFilter("group_id IS NOT NULL AND deleted_at IS NULL").HasDatabaseName("ux_app_assignments_group");
+        });
+        Owned<SamlCertificate>(b, "apps", "saml_certificates", e =>
+        {
+            e.Property(x => x.Thumbprint).HasMaxLength(64);
+            e.HasIndex(x => x.TenantId, "ux_saml_certificates_active").IsUnique().HasFilter("active AND deleted_at IS NULL").HasDatabaseName("ux_saml_certificates_active");
+        });
+        Owned<OutboundProvisioning>(b, "apps", "outbound_provisioning", e =>
+        {
+            e.Property(x => x.TargetUrl).HasMaxLength(2048);
+            e.Property(x => x.LastReport).HasColumnType("jsonb");
+            e.HasIndex(x => x.AppId).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_outbound_provisioning_app");
+        });
+        Owned<ProvisionedObject>(b, "apps", "provisioned_objects", e =>
+        {
+            e.Property(x => x.RemoteId).HasMaxLength(256);
+            e.Property(x => x.Hash).HasMaxLength(64);
+            e.HasIndex(x => new { x.ProvisioningId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_provisioned_objects_user");
         });
         Owned<AccessPolicy>(b, "policy", "access_policies", e =>
         {

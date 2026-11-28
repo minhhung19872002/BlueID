@@ -4,5 +4,6 @@
     ViewData["Title"] = T["oauth_error.title"].Value;
 }
 <h1 id="page-title">@T["oauth_error.title"]</h1>
-<p>@T["oauth_error.text"]</p>
+@{ var explain = T["oauth_error." + Model.Code]; }
+<p>@(explain.ResourceNotFound ? T["oauth_error.text"] : explain)</p>
 <p class="hint">@T["oauth_error.code"] <code id="oauth-error-code">@Model.Code</code></p>

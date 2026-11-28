@@ -233,3 +233,16 @@ Chạy: `dotnet test BlueID.slnx`; nghiệm thu: `python scripts/dev-connect-che
 | P10-09 | Máy khách SCIM độc lập | scim2-tester 0.6.6: 161 PASSED, 0 WARNING; 20 FAILED chỉ thuộc khác biệt có chủ đích (D25) | `scripts/dev-scim-conformance.py`; `What_the_independent_scim_client_found_stays_fixed` | ✅ |
 | P10-10 | Bộ lọc/PATCH, fuzz | Bộ lọc theo RFC, sai → `invalidFilter`; 5 000 bộ lọc ngẫu nhiên chỉ ra `invalidFilter`; PATCH kiểu Entra/Okta | `ScimTests` (27) | ✅ |
 | P10-11 | Giao diện | Trang Cấp phát 1366/375 không cuộn ngang, không lỗi console/CSP | `scripts/dev-portal-check.py` 36 PASS | ✅ |
+
+## Phase 11 — Ứng dụng bên thứ ba (SAML IdP, gán, đẩy SCIM)
+
+Chạy: `dotnet test BlueID.slnx`; SP thật: `python scripts/dev-saml-idp-check.py` (Keycloak qua https).
+
+| Mã | Kịch bản | Mong đợi | Bằng chứng | |
+|---|---|---|---|---|
+| P11-01 | SP-initiated | Chưa đăng nhập → trang đăng nhập rồi quay lại; chưa gán → `saml_not_assigned`; gán qua nhóm → trang tự-POST tới ACS (CSP `form-action` gồm origin ACS), RelayState giữ nguyên; phản hồi qua bộ kiểm SP chịu XSW: NameID, `email`, `groups`, `givenName` | `An_sp_initiated_sign_in_gives_a_response_the_hardened_sp_validator_accepts_only_when_assigned` | ✅ |
+| P11-02 | Từ chối, IdP-initiated, xoay | ACS lạ, SP lạ, request hỏng → trang lỗi; IdP-initiated không có InResponseTo; xoay chứng chỉ: metadata 2 chứng chỉ, phản hồi chỉ khớp chứng chỉ mới | `Requests_naming_another_acs_or_an_unknown_sp_are_refused_and_idp_initiated_works` | ✅ |
+| P11-03 | OIDC chỉ người được gán | Trước khi bật: vào được; bật: `access_denied`; gán nhóm: vào, có refresh token; bỏ gán: làm mới → `invalid_grant` | `An_oidc_application_can_require_assignment_at_authorize_and_refresh` | ✅ |
+| P11-04 | Đẩy SCIM | Token mã hoá; lần 1: tạo 1 + nhận tài khoản sẵn có 1 (không trùng); lần 2: không đổi; đổi chức danh → PUT; bỏ gán → `active=false`, không xoá | `Assigned_people_are_pushed_to_the_application_kept_up_to_date_and_switched_off_when_unassigned` | ✅ |
+| P11-05 | SP thật | Keycloak môi giới SAML về BlueID: người được gán vào Keycloak với tên/họ/email từ thuộc tính; người chưa gán bị từ chối | `scripts/dev-saml-idp-check.py` 5 PASS (BUG-037) | ✅ |
+| P11-06 | Giao diện | Trang Ứng dụng doanh nghiệp 1366/375 không cuộn ngang, không lỗi console/CSP | `scripts/dev-portal-check.py` 38 PASS | ✅ |

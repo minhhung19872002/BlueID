@@ -18,7 +18,8 @@
     "operations": "Operations",
     "access": "Conditional access",
     "federation": "Federated sign-in",
-    "provisioning": "Provisioning"
+    "provisioning": "Provisioning",
+    "enterprise_apps": "Enterprise applications"
   },
   "common": {
     "loading": "Loading…",
@@ -51,7 +52,10 @@
     "direct_reports": "Direct reports",
     "org": "My organisation",
     "photo": "Your photo",
-    "photo_change": "Change photo"
+    "photo_change": "Change photo",
+    "my_apps": "My applications",
+    "my_apps_empty": "No applications to open yet.",
+    "open": "Open"
   },
   "session": {
     "device": "Browser",
@@ -564,5 +568,47 @@
     "jwk_not_json": "The public key is not valid JSON.",
     "pass_through_long": "Check passwords of synchronised people at your directory (pass-through authentication)",
     "create": "Add"
+  },
+  "eapps": {
+    "title": "Enterprise applications",
+    "intro": "Other software your people sign in to with their BlueID account: by SAML 2.0 (BlueID is the identity provider) or OpenID Connect. Choose who may use each one, and optionally create their accounts there over SCIM.",
+    "idp": "BlueID as SAML identity provider",
+    "entity_id": "IdP entity ID",
+    "sso_url": "Single sign-on address",
+    "metadata_url": "Metadata address",
+    "certificates": "Signing certificates",
+    "until": "valid until {{date}}",
+    "active": "Active",
+    "previous": "Previous (still published)",
+    "rotate": "New certificate",
+    "rotate_confirm": "Sign with a new certificate from now on? Applications must load the new metadata.",
+    "saml_apps": "SAML applications",
+    "add_saml": "Add SAML application",
+    "edit_saml": "Edit SAML application",
+    "name": "Name",
+    "sp_entity": "Application entity ID",
+    "state": "State",
+    "disabled": "Disabled",
+    "assigned_only": "Assigned only ({{n}})",
+    "everyone": "Everyone",
+    "access": "Access and provisioning",
+    "delete_confirm": "Delete this application? People can no longer sign in to it with BlueID.",
+    "acs": "Assertion consumer service (ACS) URL",
+    "acs_hint": "Responses go only to this address; a request naming another one is refused.",
+    "name_id": "Name ID",
+    "name_id_email": "Sign-in name (email format)",
+    "name_id_persistent": "BlueID id (persistent)",
+    "assignment_required": "Only assigned people and groups",
+    "enabled": "Enabled",
+    "oidc_apps": "OpenID Connect applications",
+    "assignments": "Who may use it",
+    "assign": "Assign a person or group",
+    "nobody": "Nobody assigned yet",
+    "scim_push": "SCIM push",
+    "scim_push_intro": "BlueID creates the assigned people in the application, keeps them up to date and switches them off when they lose access (every 5 minutes).",
+    "scim_report": "{{created}} created, {{adopted}} matched, {{updated}} updated, {{deactivated}} switched off, {{failed}} failed ({{when}})",
+    "scim_url": "Application's SCIM base URL",
+    "scim_token": "Application's bearer token",
+    "token_keep": "Leave empty to keep the stored token."
   }
 }

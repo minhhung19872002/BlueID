@@ -18,7 +18,8 @@
     "operations": "Vận hành",
     "access": "Truy cập có điều kiện",
     "federation": "Đăng nhập liên kết",
-    "provisioning": "Cấp phát"
+    "provisioning": "Cấp phát",
+    "enterprise_apps": "Ứng dụng doanh nghiệp"
   },
   "common": {
     "loading": "Đang tải…",
@@ -51,7 +52,10 @@
     "direct_reports": "Cấp dưới trực tiếp",
     "org": "Tổ chức của tôi",
     "photo": "Ảnh của bạn",
-    "photo_change": "Đổi ảnh"
+    "photo_change": "Đổi ảnh",
+    "my_apps": "Ứng dụng của tôi",
+    "my_apps_empty": "Chưa có ứng dụng nào để mở.",
+    "open": "Mở"
   },
   "session": {
     "device": "Trình duyệt",
@@ -564,5 +568,47 @@
     "jwk_not_json": "Khoá công khai không phải JSON hợp lệ.",
     "pass_through_long": "Kiểm mật khẩu của người được đồng bộ tại danh bạ của bạn (xác thực chuyển tiếp)",
     "create": "Thêm"
+  },
+  "eapps": {
+    "title": "Ứng dụng doanh nghiệp",
+    "intro": "Phần mềm khác mà người dùng đăng nhập bằng tài khoản BlueID: qua SAML 2.0 (BlueID là nhà cung cấp định danh) hoặc OpenID Connect. Chọn ai được dùng từng ứng dụng, và tuỳ chọn tạo tài khoản cho họ ở đó qua SCIM.",
+    "idp": "BlueID làm nhà cung cấp định danh SAML",
+    "entity_id": "Entity ID của IdP",
+    "sso_url": "Địa chỉ đăng nhập một lần",
+    "metadata_url": "Địa chỉ metadata",
+    "certificates": "Chứng chỉ ký",
+    "until": "hiệu lực đến {{date}}",
+    "active": "Đang dùng",
+    "previous": "Cũ (vẫn công bố)",
+    "rotate": "Chứng chỉ mới",
+    "rotate_confirm": "Ký bằng chứng chỉ mới từ bây giờ? Các ứng dụng phải nạp metadata mới.",
+    "saml_apps": "Ứng dụng SAML",
+    "add_saml": "Thêm ứng dụng SAML",
+    "edit_saml": "Sửa ứng dụng SAML",
+    "name": "Tên",
+    "sp_entity": "Entity ID của ứng dụng",
+    "state": "Trạng thái",
+    "disabled": "Đã tắt",
+    "assigned_only": "Chỉ người được gán ({{n}})",
+    "everyone": "Mọi người",
+    "access": "Quyền dùng và cấp phát",
+    "delete_confirm": "Xoá ứng dụng này? Mọi người sẽ không đăng nhập vào nó bằng BlueID được nữa.",
+    "acs": "Địa chỉ nhận assertion (ACS)",
+    "acs_hint": "Phản hồi chỉ gửi tới địa chỉ này; yêu cầu nêu địa chỉ khác sẽ bị từ chối.",
+    "name_id": "Name ID",
+    "name_id_email": "Tên đăng nhập (dạng email)",
+    "name_id_persistent": "Mã BlueID (bền vững)",
+    "assignment_required": "Chỉ người và nhóm được gán",
+    "enabled": "Bật",
+    "oidc_apps": "Ứng dụng OpenID Connect",
+    "assignments": "Ai được dùng",
+    "assign": "Gán người hoặc nhóm",
+    "nobody": "Chưa gán ai",
+    "scim_push": "Đẩy SCIM",
+    "scim_push_intro": "BlueID tạo tài khoản cho người được gán trong ứng dụng, cập nhật và tắt khi họ mất quyền (mỗi 5 phút).",
+    "scim_report": "Tạo {{created}}, khớp {{adopted}}, sửa {{updated}}, tắt {{deactivated}}, lỗi {{failed}} ({{when}})",
+    "scim_url": "Địa chỉ gốc SCIM của ứng dụng",
+    "scim_token": "Bearer token của ứng dụng",
+    "token_keep": "Để trống để giữ token đã lưu."
   }
 }

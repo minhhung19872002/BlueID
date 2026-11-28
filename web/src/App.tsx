@@ -22,6 +22,7 @@ import { PlatformOpsPage } from "./pages/PlatformOpsPage";
 import { AccessPage } from "./pages/AccessPage";
 import { FederationPage } from "./pages/FederationPage";
 import { ProvisioningPage } from "./pages/ProvisioningPage";
+import { EnterpriseAppsPage } from "./pages/EnterpriseAppsPage";
 import type { DisplayPrefs } from "./format";
 
 const { Header, Sider, Content } = Layout;
@@ -54,6 +55,7 @@ function Shell({ me }: { me: Me }) {
     ...(canUsers ? [{ key: "/admin/guests", label: <Link to="/admin/guests">{t("nav.guests")}</Link> }] : []),
     ...(canUsers ? [{ key: "/admin/organisation", label: <Link to="/admin/organisation">{t("nav.organisation")}</Link> }] : []),
     ...(canApps ? [{ key: "/admin/apps", label: <Link to="/admin/apps">{t("nav.apps")}</Link> }] : []),
+    ...(canApps ? [{ key: "/admin/enterprise-apps", label: <Link to="/admin/enterprise-apps">{t("nav.enterprise_apps")}</Link> }] : []),
     ...(canPolicies ? [{ key: "/admin/access", label: <Link to="/admin/access">{t("nav.access")}</Link> }] : []),
     ...(canPolicies ? [{ key: "/admin/federation", label: <Link to="/admin/federation">{t("nav.federation")}</Link> }] : []),
     ...(canPolicies ? [{ key: "/admin/provisioning", label: <Link to="/admin/provisioning">{t("nav.provisioning")}</Link> }] : []),
@@ -107,6 +109,7 @@ function Shell({ me }: { me: Me }) {
               {canPolicies && <Route path="/admin/access" element={<AccessPage me={me} />} />}
               {canPolicies && <Route path="/admin/federation" element={<FederationPage me={me} prefs={prefs} />} />}
               {canPolicies && <Route path="/admin/provisioning" element={<ProvisioningPage me={me} prefs={prefs} />} />}
+              {canApps && <Route path="/admin/enterprise-apps" element={<EnterpriseAppsPage me={me} prefs={prefs} />} />}
               {canLogs && <Route path="/admin/sign-ins" element={<SignInLogsPage prefs={prefs} />} />}
               {canAudit && <Route path="/admin/audit" element={<AuditPage prefs={prefs} />} />}
               {canLogs && <Route path="/admin/reports" element={<ReportsPage me={me} prefs={prefs} />} />}

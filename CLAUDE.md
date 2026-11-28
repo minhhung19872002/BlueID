@@ -130,6 +130,15 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Real IdP check: `python scripts/dev-federation-check.py [shot-dir]` (dev web+api, Keycloak realm doitac; hosts line includes
   idp.doitac.test; it marks doitac.test verified directly in the dev DB).
 
+## Third-party applications (Phase 11)
+- SAML IdP: `Application/Apps/SamlIdp.cs` (per-tenant `SamlCertificates`, `SamlIdpMessages`, `AppAccess`), `Web/Controllers/SamlIdpController.cs`
+  (`/saml/{tenantId}/metadata|sso|continue|apps/{id}/start`). Tests read its responses with the Phase 9 `SamlResponseValidator`.
+- Assignment: `apps.assignments`; OIDC apps check `AssignmentRequired` in `OidcController` at authorize and refresh.
+- Outbound SCIM: `Apps/OutboundScim` (Web background service; tests call `RunAsync` with `stack.OutboundTarget` as the fake application).
+- Writes: `DirectoryWriter.Apps.cs`; admin API `AdminEnterpriseAppsController` (`/admin/v1/enterprise-apps`); portal `EnterpriseAppsPage.tsx`.
+- Keycloak dev also answers on https://idp.doitac.test:54443 through Caddy (host name taken from the request, BUG-037); scripts that fetch it
+  over 127.0.0.1:54080 must send `Host: idp.doitac.test:54080`. Real SP check: `python scripts/dev-saml-idp-check.py`.
+
 ## Provisioning (Phase 10)
 - SCIM: `Application/Scim` (`ScimFilter` → expression tree, `ScimPatch` on the JSON form then saved like PUT, `ScimService` scoped by
   source: token clients own SCIM objects, agents own LDAP_SYNC). Api: `ScimController` `/scim/v2/{tenantId}`, `AgentController`

@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.9** · Ngày: 2026-11-29 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.10** · Ngày: 2026-11-29 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -58,6 +58,7 @@ Mọi thay đổi hợp đồng đi kèm phép thử hợp đồng (trong `tests
 | API nội bộ | `/internal/v1` |
 | SCIM 2.0 (nhận người dùng từ hệ thống khách) | `/scim/v2/{tenantId}` (mục 4.4) |
 | Kênh của tác tử BlueID Connect | `/agent/v1/{tenantId}` (mục 4.4) |
+| SAML 2.0 IdP cho ứng dụng bên thứ ba của tenant | `/saml/{tenantId}/metadata`, `/saml/{tenantId}/sso` (mục 4.5) |
 
 ---
 
@@ -168,6 +169,21 @@ kiểm mật khẩu ứng dụng. Sản phẩm không cấu hình gì, chỉ g�
 
 Thẻ đã cấp vẫn có hiệu lực tới hạn (≤ 15 phút); chính sách mới có tác dụng ở lần làm mới kế tiếp. Lý do mới `blocked_by_policy`
 của API mật khẩu ứng dụng là **thêm** giá trị: sản phẩm phải coi giá trị `reason` lạ như `invalid` (mục 1).
+
+### 4.5. Ứng dụng bên thứ ba: gán, SAML IdP, đẩy SCIM (1.10)
+
+Quản trị viên tenant thêm phần mềm khác đăng nhập bằng BlueID. Với **sản phẩm** (ứng dụng OIDC) chỉ một điều mới:
+
+| Điểm | Quy định |
+|---|---|
+| Ứng dụng OIDC "chỉ người được gán" (`assignmentRequired`) | Người không được gán (trực tiếp hoặc qua nhóm, bắc cầu) → authorize trả `access_denied` về client; làm mới thẻ của người đã bị bỏ gán → `invalid_grant`. Mặc định tắt: ứng dụng có sẵn không đổi hành vi |
+| SAML 2.0 IdP | Metadata `/saml/{tenantId}/metadata` (entityID = `{issuer}/saml/{tenantId}`), SSO `/saml/{tenantId}/sso` (AuthnRequest HTTP-Redirect hoặc HTTP-POST, không cần ký), phản hồi HTTP-POST tới **đúng ACS đã đăng ký** (AuthnRequest nêu ACS khác → từ chối). Response và Assertion đều ký (RSA-SHA256, exc-c14n, enveloped); NameID = tên đăng nhập (emailAddress) hoặc mã BlueID (persistent); `AuthnContextClassRef` = PasswordProtectedTransport hoặc `…/multipleauthn` khi phiên có MFA; thuộc tính theo cấu hình ứng dụng. IdP-initiated: `/saml/{tenantId}/apps/{appId}/start`. Cùng cổng như OIDC: phiên hợp lệ của tenant, truy cập có điều kiện (ứng dụng = entity ID của SP), quy tắc gán |
+| Chứng chỉ ký SAML | Riêng từng tenant, RSA 3072, 3 năm; xoay → chứng chỉ mới ký ngay, chứng chỉ cũ vẫn trong metadata 30 ngày |
+| Đẩy SCIM | BlueID là máy khách SCIM 2.0 của ứng dụng (bearer token của ứng dụng): mỗi 5 phút người được gán được tạo (hoặc nhận lại theo `userName`), cập nhật (PUT), mất quyền → `active=false` (không xoá). `externalId` = mã BlueID |
+
+API: `GET /me/v1/launch` (ứng dụng SAML người đang đăng nhập mở được: `{ id, name, launchUrl }`); quản trị (quyền `apps.read`/`apps.write`):
+`GET /admin/v1/enterprise-apps`, `POST|PUT|DELETE …/saml[/{id}]`, `PUT …/oidc/{id}/assignment-required`, `GET|POST …/{appId}/assignments`,
+`DELETE …/assignments/{id}`, `PUT|DELETE …/{appId}/provisioning` (token chỉ ghi), `POST …/saml-certificate/rotate`.
 
 ### 4.4. Nhận người dùng: SCIM 2.0 và BlueID Connect (1.9)
 
@@ -702,6 +718,9 @@ nút); sản phẩm nhiều nút đăng ký `IBlueIdRevocations` / `IBlueIdEvent
 | `identity_provider_in_use`, `federated_identity_taken` | 409 | (1.8) IdP còn tên miền dùng; danh tính IdP đã gắn người khác |
 | `identity_provider_invalid`, `identity_provider_type_fixed`, `saml_metadata_invalid` | 400 | (1.8) Trong `errors[].code` của `validation_failed` |
 | `provisioning_client_not_found` | 404 | (1.9) |
+| `assignment_not_found`, `outbound_not_found` | 404 | (1.10) |
+| `saml_entity_taken`, `assignment_exists`, `outbound_exists` | 409 | (1.10) |
+| `saml_app_invalid`, `outbound_invalid`, `outbound_token_required` | 400 | (1.10) Trong `errors[].code` của `validation_failed` |
 | `provisioning_client_name_taken`, `provisioning_client_has_no_token`, `external_id_taken` | 409 | (1.9) |
 | `provisioning_client_invalid`, `provisioning_key_invalid`, `provisioning_key_rsa_required`, `external_id_invalid` | 400 | (1.9) Trong `errors[].code` của `validation_failed` |
 
@@ -740,6 +759,7 @@ Băm mật khẩu Argon2id hiện có của BlueMail: xem `docs/00` D1 (kiểm �
 | 1.4 | 2026-11-29 | Thêm/ghi rõ (Phase 5, trước khi có sản phẩm nào tích hợp): cách xác thực `/events/v1/poll` (thẻ có `events.poll` của ứng dụng gắn tài nguyên), sự kiện `FAILED` vẫn kéo được; hành vi `claims`/`xms_cc` ở BlueID; `PUT /internal/v1/users/{sub}/legal-hold` (phạm vi mới `internal.users.legal_hold`), người gọi `/internal/v1` phải gắn tài nguyên, giới hạn tốc độ, khuôn trả lời nhóm ở `by-address`; quy tắc mật khẩu ứng dụng; trường `appPasswordsAllowed` của chính sách MFA; mã lỗi mới. Gói `BlueID.AspNetCore` và `@blueid/client` 1.4. Không đổi gì sẵn có |
 | 1.5 | 2026-11-29 | Thêm (Phase 6, trước khi có sản phẩm nào tích hợp): Device Authorization và Token Exchange chạy thật (đã có trong 1.0, nay ghi chi tiết: trang `/device`, luật đổi thẻ và API quản trị của nó, claim `act`, trả lời không có refresh token), `grant_types_supported` thêm hai grant đó; PAR bắt buộc theo ứng dụng có phép thử; ES256 theo ứng dụng, JWKS có khoá EC; cổng loopback tuỳ ý (đã có trong 1.0) chạy thật; `IBlueIdTokenExchange` trong gói. Khách mời và nhiều tổ chức (mục 4.1): tham số `bid_tenant`, phiên khách gắn phiên gốc, giới hạn danh bạ của khách, API khách mời và cài đặt liên tenant, mã lỗi mới. Không đổi gì sẵn có |
 | 1.6 | 2026-11-29 | Ghi rõ (Phase 7): `app.consent_revoked` bắt đầu được phát (đã có từ 1.0) và việc rút đồng ý dừng refresh token ngay; bí mật của ứng dụng có hạn dùng — bí mật hết hạn bị từ chối như bí mật sai (`invalid_client`); mã lỗi mới của API quản trị. Không đổi gì sẵn có |
+| 1.10 | 2026-11-29 | Thêm (Phase 11): mục 4.5 — ứng dụng OIDC có thể bật "chỉ người được gán" (authorize `access_denied`, làm mới `invalid_grant`; mặc định tắt); BlueID làm SAML 2.0 IdP cho ứng dụng bên thứ ba của tenant; đẩy SCIM tới ứng dụng; `GET /me/v1/launch`; API quản trị `/admin/v1/enterprise-apps`; mã lỗi mới. Không đổi gì sẵn có |
 | 1.9 | 2026-11-29 | Thêm (Phase 10): mục 4.4 — chi tiết SCIM 2.0 (đã có đường dẫn từ 1.0), yêu cầu ký của tác tử, kênh `/agent/v1`, xác thực chuyển tiếp, API quản trị `/admin/v1/provisioning`; người dùng `SCIM`/`LDAP_SYNC` bắt đầu xuất hiện (đã có trong enum từ 1.0); mã lỗi mới. Không đổi gì sẵn có |
 | 1.8 | 2026-11-29 | Thêm (Phase 9): mục 4.3 — đăng nhập liên kết qua IdP của tổ chức (SAML 2.0, OpenID Connect): `amr` `fed` bắt đầu được phát (đã có từ 1.0) cùng `acr` tương ứng, người dùng `JIT`, mật khẩu BlueID của tên miền liên kết bị tắt; API quản trị `/admin/v1/federation`; mã lỗi mới. Không đổi gì sẵn có |
 | 1.7 | 2026-11-29 | Thêm (Phase 7–8): mục 4.2 — truy cập có điều kiện thấy từ sản phẩm (authorize `access_denied`, làm mới `invalid_grant`, `reason: "blocked_by_policy"` mới ở kiểm mật khẩu ứng dụng); API quản trị chính sách, vị trí mạng, tài khoản khẩn cấp, what-if; mã lỗi mới. Không đổi gì sẵn có |

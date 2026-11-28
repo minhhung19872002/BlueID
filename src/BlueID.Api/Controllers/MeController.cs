@@ -99,6 +99,11 @@ public sealed class MeController(ISender mediator) : ControllerBase
     [HttpGet("apps")]
     public async Task<ApiResponse<IReadOnlyList<MyAppDto>>> Apps(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListMyApps(), ct));
 
+    /// <summary>Applications the person can open with BlueID (SAML, IdP-initiated), PROMPT 6.11.</summary>
+    [HttpGet("launch")]
+    public async Task<ApiResponse<IReadOnlyList<Application.Features.Apps.LaunchableAppDto>>> Launch(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Apps.ListLaunchableApps(), ct));
+
     [HttpDelete("apps/{consentId:guid}")]
     public async Task<ApiResponse<object?>> RevokeApp(Guid consentId, CancellationToken ct)
     {

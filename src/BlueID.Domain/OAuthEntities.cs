@@ -69,6 +69,8 @@ public sealed class ClientApplication : Entity
     /// <summary>docs/00 D16: client_secret_post accepted only when the application was registered for it (default off).</summary>
     public bool AllowClientSecretPost { get; set; }
     public bool Enabled { get; set; } = true;
+    /// <summary>Only people assigned to the application (directly or through a group) may sign in to it (PROMPT 6.11).</summary>
+    public bool AssignmentRequired { get; set; }
     /// <summary>The product resource this client belongs to: its events to poll, its app passwords to verify (docs/05 7.4, 10).</summary>
     public Guid? ResourceId { get; set; }
     /// <summary>"RS256" (default) or "ES256": the algorithm of this application's id tokens and access tokens (docs/00 D20).</summary>

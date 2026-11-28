@@ -35,7 +35,7 @@ EOF
 # Keycloak reference IdP: OIDC discovery and SAML metadata of realm doitac (wait for start-up).
 kc=""
 for i in $(seq 1 60); do
-  kc=$(curl -s "http://127.0.0.1:$BID_DEV_KEYCLOAK_PORT/realms/doitac/.well-known/openid-configuration" | python -c "import sys,json;print(json.load(sys.stdin)['issuer'])" 2>/dev/null) && break
+  kc=$(curl -s -H "Host: idp.doitac.test:$BID_DEV_KEYCLOAK_PORT" "http://127.0.0.1:$BID_DEV_KEYCLOAK_PORT/realms/doitac/.well-known/openid-configuration" | python -c "import sys,json;print(json.load(sys.stdin)['issuer'])" 2>/dev/null) && break
   sleep 3
 done
 [ "$kc" = "http://idp.doitac.test:$BID_DEV_KEYCLOAK_PORT/realms/doitac" ] && ok "keycloak oidc issuer $kc" || bad "keycloak oidc ($kc)"

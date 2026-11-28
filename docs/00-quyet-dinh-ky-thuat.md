@@ -632,6 +632,36 @@ GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
 - Gói mới (docs/09): `System.DirectoryServices.Protocols` 10.0.15, `Microsoft.Extensions.Hosting` 10.0.15,
   `Microsoft.IdentityModel.JsonWebTokens` 8.19.2 (trước đã có gián tiếp).
 
+## D26. Ứng dụng bên thứ ba: SAML IdP, gán, đẩy SCIM (Phase 11)
+
+- **SAML 2.0 IdP** (`Application/Apps/SamlIdp.cs`, `Web/Controllers/SamlIdpController.cs`): AuthnRequest đọc như mọi XML từ ngoài
+  (cấm DTD/resolver, giới hạn kích thước, inflate có trần); không đòi AuthnRequest ký (đa số SP không ký; đích phản hồi đã khoá bằng ACS
+  đăng ký nên request giả không lấy được assertion cho ai). Phản hồi chỉ tới **ACS đã đăng ký**; request nêu ACS khác bị từ chối chứ
+  không theo. Response và Assertion đều ký, chữ ký đặt ngay sau Issuer, tham chiếu đúng ID — đúng những gì bộ kiểm SP của chính BlueID
+  (D24, chịu XSW) đòi: phép thử dùng bộ kiểm đó để đọc phản hồi của IdP. Trang tự-POST dùng cơ chế nới `form-action` một lần (BUG-024).
+- **Chứng chỉ ký riêng mỗi tenant** (không dùng khoá `KeyRing`: khoá đó xoay mỗi 90 ngày, còn SP thường ghim chứng chỉ): RSA 3072, tự
+  ký, 3 năm, PKCS#12 mã hoá bằng khoá chủ (mục đích `saml-signing`), tạo khi dùng lần đầu (ràng buộc duy nhất "một chứng chỉ đang dùng"
+  chặn hai lần tạo song song). Xoay → ký bằng chứng chỉ mới ngay, chứng chỉ cũ còn trong metadata 30 ngày.
+- **Cùng cổng với OIDC**: phiên hợp lệ (kiểm lại như authorize), cùng tenant, truy cập có điều kiện (ứng dụng = entity ID SP), `ForceAuthn`
+  như `prompt=login` (chỉ phiên tạo sau yêu cầu mới tính, BUG-009). Trạng thái chờ đăng nhập trong tham số được bảo vệ 10 phút.
+- **Gán ứng dụng** (`apps.assignments`): người hoặc nhóm (bắc cầu). Ứng dụng SAML mặc định "chỉ người được gán"; ứng dụng OIDC có cờ
+  `AssignmentRequired` mặc định tắt (không đổi hành vi sản phẩm sẵn có) — bật thì kiểm ở authorize **và** ở làm mới thẻ.
+- **Đẩy SCIM** (`OutboundScim`, dịch vụ nền của Web mỗi 5 phút): tập người được gán (đang hoạt động) so với `apps.provisioned_objects`.
+  Người mới: tìm theo `userName` ở ứng dụng trước (nhận tài khoản sẵn có, không tạo trùng), không có thì POST; khác băm → PUT; mất quyền
+  / bị tắt / bị xoá → `active=false` một lần, **không xoá** ở ứng dụng. Token của ứng dụng mã hoá bằng khoá chủ (`outbound-scim`), không
+  bao giờ đọc lại qua API, không vào nhật ký kiểm toán.
+- Danh sách "Ứng dụng của tôi" (`/me/v1/launch`) chỉ gồm ứng dụng SAML người đó được dùng, mở bằng IdP-initiated.
+- Keycloak dev có thêm lối https qua Caddy để làm SP (BUG-037); lối http cũ vẫn dùng cho Phase 9.
+
+## Bằng chứng Phase 11 (2026-11-29)
+
+- `scripts/dev-saml-idp-check.py` với Keycloak 26.4 thật làm SP (môi giới SAML về BlueID): 5 PASS — Keycloak nhận metadata của BlueID,
+  người được gán đăng nhập vào Keycloak qua BlueID (tên, họ, email từ thuộc tính SAML), người chưa gán bị BlueID từ chối.
+- `dotnet test BlueID.slnx`: 168 unit + 136 tích hợp xanh; bộ kiểm thử tuân thủ OpenID chạy lại (authorize/làm mới có kiểm gán): 5 hồ sơ,
+  0 FAILED; `scripts/dev-portal-check.py` (16 trang × 1366/375): 38 PASS; `scripts/dev-federation-check.py` vẫn 13 PASS sau khi đổi Keycloak dev.
+- Phép thử: phản hồi SP-initiated và IdP-initiated qua bộ kiểm SP chịu XSW của BlueID; ACS lạ, SP lạ, request hỏng bị từ chối; xoay chứng
+  chỉ; OIDC "chỉ người được gán" ở authorize và làm mới; đẩy SCIM tới ứng dụng giả (tạo, nhận tài khoản sẵn có, không đổi, cập nhật, tắt).
+
 ## Bằng chứng Phase 10 (2026-11-29)
 
 - **Nghiệm thu** (`scripts/dev-connect-check.py`, OpenLDAP dev 10 000 người / 8 nhóm, BlueID Connect qua Caddy, 13 PASS): lượt đầu

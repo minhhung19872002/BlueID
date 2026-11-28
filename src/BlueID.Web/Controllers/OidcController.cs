@@ -33,6 +33,7 @@ public sealed class OidcController(
     OAuthTargets targets,
     Application.Access.ConditionalAccess access,
     Application.Auth.SignInService signIn,
+    Application.Apps.AppAccess appAccess,
     Microsoft.AspNetCore.DataProtection.IDataProtectionProvider protection,
     TimeProvider clock) : Controller
 {
@@ -145,6 +146,12 @@ public sealed class OidcController(
             return Fail(Errors.AccessDenied, "The application is not available to this organisation.");
         }
 
+        // Assignment (PROMPT 6.11): an application that requires it only lets in people assigned to it, directly or by group.
+        if (app.AssignmentRequired && !await appAccess.AllowedAsync(app.Id, true, user.Id, ct))
+        {
+            return Fail(Errors.AccessDenied, "The person is not assigned to this application.");
+        }
+
         var scopes = request.GetScopes().ToList();
         if (!app.FirstParty)
         {
@@ -247,6 +254,12 @@ public sealed class OidcController(
                         Request.Headers.UserAgent.ToString(), decision, ct);
                     return Fail(Errors.InvalidGrant, "A conditional access policy of the organisation requires signing in again.");
                 }
+            }
+
+            // Unassigned since the tokens were issued (PROMPT 6.11): no new tokens.
+            if (app.AssignmentRequired && !await appAccess.AllowedAsync(app.Id, true, user.Id, ct))
+            {
+                return Fail(Errors.InvalidGrant, "The person is no longer assigned to this application.");
             }
 
             // Roles, licences and groups are read again at every refresh: a change reaches the next access token.

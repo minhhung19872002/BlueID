@@ -30,7 +30,8 @@ Mỗi dòng: chuẩn, phase làm, trạng thái, bằng chứng. Trạng thái: 
 | OpenID Connect RP (BlueID là máy khách của IdP khách) | 9 | ✅ | Discovery, mã + PKCE S256, kiểm id token (OIDC Core 3.1.3.7): Keycloak thật; P9-05 |
 | SCIM 2.0 (RFC 7643, 7644) | 10 | ✅ | Máy khách độc lập scim2-tester 0.6.6: 161 PASSED, 0 WARNING, 20 FAILED thuộc khác biệt có chủ đích (D25); kiểu Entra/Okta: P10-02…04; BlueID Connect với OpenLDAP 10 000 người: P10-08 |
 | LDAP v3 (RFC 4511), Simple Paged Results (RFC 2696), lọc (RFC 4515) | 10 | ✅ | BlueID Connect đọc OpenLDAP dev 10 000 người, bind kiểm mật khẩu: P10-08 |
-| SAML 2.0 IdP | 11 | ⬜ | |
+| SAML 2.0 IdP (Web Browser SSO: AuthnRequest Redirect/POST, Response POST, metadata) | 11 | ✅ | Keycloak 26.4 thật làm SP: `scripts/dev-saml-idp-check.py`; phản hồi qua bộ kiểm SP chịu XSW: P11-01, P11-02 |
+| SCIM 2.0 phía máy khách (đẩy tới ứng dụng) | 11 | ✅ | P11-04 (tạo, nhận lại theo `userName`, PUT, `active=false`) |
 | IDNA2008 / UTS #46 (A-label, `IdnMapping` trên ICU), địa chỉ UTF-8 (RFC 6531), Unicode NFC | 1 | ✅ | `IdentifierTests` (đối chứng Punycode với bộ mã hoá của Python) |
 | UTS #39 (đồng hình), cảnh báo tên miền trộn hệ chữ | 4 | ✅ | `ConfusableTests`, `Look_alike_names_and_mixed_script_domains_are_refused` (ghi sót ở Phase 4) |
 | Deprecation (RFC 9745), Sunset (RFC 8594) | khi cần | ⬜ | |

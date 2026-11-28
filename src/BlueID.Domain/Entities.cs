@@ -367,3 +367,58 @@ public sealed class PassThroughRequest : Entity
     public PassThroughState State { get; set; } = PassThroughState.Pending;
     public DateTimeOffset ExpiresAt { get; set; }
 }
+
+public enum SamlNameIdFormat { Email, Persistent }
+
+/// <summary>
+/// A third-party application that signs people in with BlueID as its SAML 2.0 IdP (PROMPT 6.11, docs/00 D26).
+/// Attributes: jsonb [{ "name": "…", "value": "email|userPrincipalName|givenName|familyName|displayName|department|jobTitle|employeeId|userId|groups" }].
+/// </summary>
+public sealed class SamlApplication : Entity
+{
+    public string Name { get; set; } = "";
+    public string EntityId { get; set; } = "";
+    public string AcsUrl { get; set; } = "";
+    public SamlNameIdFormat NameIdFormat { get; set; } = SamlNameIdFormat.Email;
+    public string Attributes { get; set; } = "[]";
+    public bool AssignmentRequired { get; set; } = true;
+    public bool Enabled { get; set; } = true;
+}
+
+/// <summary>Who may use an application (OIDC or SAML, by its id): a person, or the members of a group (transitively).</summary>
+public sealed class AppAssignment : Entity
+{
+    public Guid AppId { get; set; }
+    public Guid? UserId { get; set; }
+    public Guid? GroupId { get; set; }
+}
+
+/// <summary>The tenant's SAML IdP signing certificate (PKCS#12, encrypted with the master key). One active; old ones stay published a while.</summary>
+public sealed class SamlCertificate : Entity
+{
+    public byte[] Pfx { get; set; } = [];
+    public string Thumbprint { get; set; } = "";
+    public DateTimeOffset NotAfter { get; set; }
+    public bool Active { get; set; }
+}
+
+/// <summary>BlueID pushing the people assigned to an application into it over SCIM (PROMPT 6.11).</summary>
+public sealed class OutboundProvisioning : Entity
+{
+    public Guid AppId { get; set; }
+    public string TargetUrl { get; set; } = "";
+    public byte[] TokenCiphertext { get; set; } = [];
+    public bool Enabled { get; set; } = true;
+    public DateTimeOffset? LastRunAt { get; set; }
+    public string? LastReport { get; set; }
+}
+
+/// <summary>A person BlueID created in an application: the id the application gave them and what was last sent.</summary>
+public sealed class ProvisionedObject : Entity
+{
+    public Guid ProvisioningId { get; set; }
+    public Guid UserId { get; set; }
+    public string RemoteId { get; set; } = "";
+    public string Hash { get; set; } = "";
+    public bool Active { get; set; } = true;
+}
