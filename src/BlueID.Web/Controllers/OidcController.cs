@@ -34,6 +34,7 @@ public sealed class OidcController(
     Application.Access.ConditionalAccess access,
     Application.Auth.SignInService signIn,
     Application.Apps.AppAccess appAccess,
+    ClientLookup clientLookup,
     Microsoft.AspNetCore.DataProtection.IDataProtectionProvider protection,
     TimeProvider clock) : Controller
 {
@@ -180,7 +181,7 @@ public sealed class OidcController(
     public async Task<IActionResult> Token(CancellationToken ct)
     {
         var request = HttpContext.GetOpenIddictServerRequest() ?? throw new InvalidOperationException("Not an OpenID Connect request.");
-        var app = await db.ClientApplications.IgnoreQueryFilters().FirstOrDefaultAsync(a => a.ClientId == request.ClientId && a.DeletedAt == null, ct);
+        var app = await clientLookup.ByClientIdAsync(request.ClientId, ct);
         if (app is null || !app.Enabled)
         {
             return Fail(Errors.UnauthorizedClient, "The application is disabled.");

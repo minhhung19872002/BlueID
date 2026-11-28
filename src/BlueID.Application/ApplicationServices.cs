@@ -45,6 +45,7 @@ public static class ApplicationServices
         services.AddScoped<Provisioning.PassThrough>();
         services.AddScoped<Apps.SamlCertificates>();
         services.AddScoped<Apps.AppAccess>();
+        services.AddScoped<OAuth.ClientLookup>();
         services.AddSingleton<Events.SetFactory>();
         services.AddSingleton<Events.EventPoll>();
         services.AddScoped<Events.PlatformNotices>();

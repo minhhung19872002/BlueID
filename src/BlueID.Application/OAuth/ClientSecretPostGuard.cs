@@ -12,7 +12,7 @@ namespace BlueID.Application.OAuth;
 /// accepts it only from applications registered with it (AllowClientSecretPost); every other application keeps
 /// client_secret_basic or private_key_jwt. Applies to every endpoint that authenticates clients.
 /// </summary>
-public sealed class ClientSecretPostGuard(BlueIdDbContext db) : IOpenIddictServerHandler<ProcessAuthenticationContext>
+public sealed class ClientSecretPostGuard(ClientLookup clients) : IOpenIddictServerHandler<ProcessAuthenticationContext>
 {
     public async ValueTask HandleAsync(ProcessAuthenticationContext context)
     {
@@ -29,8 +29,7 @@ public sealed class ClientSecretPostGuard(BlueIdDbContext db) : IOpenIddictServe
             return;
         }
 
-        var allowed = await db.ClientApplications.IgnoreQueryFilters()
-            .AnyAsync(a => a.ClientId == request.ClientId && a.DeletedAt == null && a.AllowClientSecretPost);
+        var allowed = (await clients.ByClientIdAsync(request.ClientId, context.CancellationToken))?.AllowClientSecretPost == true;
         if (!allowed)
         {
             context.Reject(Errors.InvalidClient, "This application must authenticate with client_secret_basic or private_key_jwt.");
@@ -42,7 +41,7 @@ public sealed class ClientSecretPostGuard(BlueIdDbContext db) : IOpenIddictServe
 /// PROMPT 6.5: client secrets have an end date. A secret presented after it (any endpoint, any method) is refused like a
 /// wrong one; the administrator sees it coming in the reports and rotates it.
 /// </summary>
-public sealed class ClientSecretExpiry(BlueIdDbContext db, TimeProvider clock) : IOpenIddictServerHandler<ProcessAuthenticationContext>
+public sealed class ClientSecretExpiry(ClientLookup clients, TimeProvider clock) : IOpenIddictServerHandler<ProcessAuthenticationContext>
 {
     public async ValueTask HandleAsync(ProcessAuthenticationContext context)
     {
@@ -52,8 +51,7 @@ public sealed class ClientSecretExpiry(BlueIdDbContext db, TimeProvider clock) :
         }
 
         var now = clock.GetUtcNow();
-        if (await db.ClientApplications.IgnoreQueryFilters().AnyAsync(a => a.ClientId == request.ClientId && a.DeletedAt == null && a.SecretExpiresAt != null &&
-                                                                              a.SecretExpiresAt <= now))
+        if ((await clients.ByClientIdAsync(request.ClientId, context.CancellationToken))?.SecretExpiresAt is { } expires && expires <= now)
         {
             context.Reject(Errors.InvalidClient, "The client secret has expired.");
         }

@@ -73,7 +73,7 @@ public sealed class KeyRingRefresher(KeyRing ring, Microsoft.Extensions.Dependen
 /// docs/00 D20: an application registered with ES256 gets its id tokens and access tokens signed by the active ES256
 /// key; everything else stays RS256 (the first credential). Both keys are in JWKS.
 /// </summary>
-public sealed class PerClientSigning(KeyRing ring, BlueID.Infrastructure.Persistence.BlueIdDbContext db) : OpenIddict.Server.IOpenIddictServerHandler<OpenIddict.Server.OpenIddictServerEvents.GenerateTokenContext>
+public sealed class PerClientSigning(KeyRing ring, ClientLookup clients) : OpenIddict.Server.IOpenIddictServerHandler<OpenIddict.Server.OpenIddictServerEvents.GenerateTokenContext>
 {
     public static OpenIddict.Server.OpenIddictServerHandlerDescriptor Descriptor { get; } =
         OpenIddict.Server.OpenIddictServerHandlerDescriptor.CreateBuilder<OpenIddict.Server.OpenIddictServerEvents.GenerateTokenContext>()
@@ -90,8 +90,7 @@ public sealed class PerClientSigning(KeyRing ring, BlueID.Infrastructure.Persist
             return;
         }
 
-        var alg = await db.ClientApplications.IgnoreQueryFilters().Where(a => a.ClientId == context.ClientId && a.DeletedAt == null)
-            .Select(a => a.TokenSigningAlgorithm).FirstOrDefaultAsync(context.CancellationToken);
+        var alg = (await clients.ByClientIdAsync(context.ClientId, context.CancellationToken))?.TokenSigningAlgorithm;
         if (alg == "ES256")
         {
             context.SigningCredentials = new SigningCredentials(ring.ActiveOf("ES256").Key, SecurityAlgorithms.EcdsaSha256);

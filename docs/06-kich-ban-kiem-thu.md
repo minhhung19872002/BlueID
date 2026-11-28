@@ -258,7 +258,7 @@ Chạy: `dotnet test BlueID.slnx`; SP thật: `python scripts/dev-saml-idp-check
 | P12-05 | API danh bạ, tenant 100 000 người | p95 < 200 ms | k6 `tests/perf/directory.js`: 100 yêu cầu/giây trong 60 giây, p95 **71 ms**, 6 000/6 000 đúng | ✅ |
 | P12-06 | Trang đăng nhập | p95 < 300 ms | k6 `tests/perf/login.js`: 200 yêu cầu/giây từ nhiều địa chỉ, p95 **2,8 ms**, 12 001/12 001 đúng | ✅ |
 | P12-07 | Chống dò | Một địa chỉ phun mật khẩu vào nhiều tên bị chặn; người thật ở địa chỉ khác vẫn đăng nhập trong lúc đó | k6 `tests/perf/guessing.js`: kẻ dò bị chặn 1 101/1 201 lượt; người thật 81/81 đăng nhập được | ✅ |
-| P12-08 | Cấp thẻ qua refresh | ≥ 500 lượt/giây | k6 `tests/perf/refresh.js`: **219–277 lượt/giây**, 100 % đúng — **chưa đạt** trên máy đo (mục "Còn lại") | ◐ |
+| P12-08 | Cấp thẻ qua refresh | ≥ 500 lượt/giây | k6 `tests/perf/refresh.js`: 219–277 lượt/giây, sau khi gộp lượt đọc ứng dụng trong một yêu cầu (`ClientLookup`) **311 lượt/giây**, 100 % đúng — **chưa đạt** trên máy đo | ◐ |
 | P12-09 | Sẵn sàng cao (2 web + 2 api) | Dừng một bản web rồi một bản api giữa lúc có tải: không yêu cầu nào lỗi | `scripts/ha-check.py` — **chưa chạy**: build image production bị dừng vì máy thiếu bộ nhớ (mục "Còn lại") | ⬜ |
 
 Chạy đo: `python tests/perf/prepare.py` (CSDL đo từ bản sao lưu dev, acme 100 055 người, web/api Release 5190/5191), rồi

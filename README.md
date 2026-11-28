@@ -26,7 +26,7 @@ directory API.
 | 11 | Third-party applications: BlueID as SAML 2.0 IdP (checked with Keycloak as SP), assignment for SAML and OIDC applications, outbound SCIM push, "My applications"; contract 1.10 | ✅ done |
 | 12 | Completion: erasure without trace (whole-database scan test), export, real backup/restore (6/6), k6 (directory p95 71 ms, sign-in page p95 2.8 ms, anti-guessing), ASVS L2 table, handover docs 01–04, multi-node safety and graceful shutdown; contract 1.11 | in progress |
 
-Phase 12 in progress (2026-11-29). Open: token refresh measured at 219–277/s against the 500/s target (CPU-bound, docs/00
+Phase 12 in progress (2026-11-29). Open: token refresh measured at 311/s against the 500/s target (CPU-bound, docs/00
 "Bằng chứng Phase 12"); the 2 web + 2 api high-availability trial (`scripts/ha-check.py`) waits for the production image build, which was
 stopped for lack of memory on the build machine. Open items carried forward:
 - Tenant suspension (`tenant_suspended`, the package already honours `tenant.suspended`); "new location" notices and a richer
