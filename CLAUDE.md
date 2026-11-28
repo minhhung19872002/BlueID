@@ -83,6 +83,4 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - /directory/v1 uses bearer tokens (`DirectoryBearer`, `[RequireScope]`); admin user endpoints check `AdminReach` (org units).
 - Tests: `DirectoryWorld` (tenant dir.test + clients), CoreDNS container for TXT (`StackFixture.DnsToken`).
 - After `npm run build` restart `dev-run.sh web`: it reads portal index.html at start (else blank pages, BUG-020 probe).
-- Python heredocs turn `
-` / `
-` in C# strings into real newlines: write such edits with the Edit tool.
+- Python heredocs turn backslash-r / backslash-n escapes in C# strings into real newlines: use the Edit tool for those.
