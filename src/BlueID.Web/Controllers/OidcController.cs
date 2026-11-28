@@ -29,6 +29,7 @@ public sealed class OidcController(
     IOpenIddictAuthorizationManager authorizationManager,
     SessionService sessions,
     BackchannelLogoutQueue backchannel,
+    DirectoryClaims directoryClaims,
     Microsoft.AspNetCore.DataProtection.IDataProtectionProvider protection,
     TimeProvider clock) : Controller
 {
@@ -121,7 +122,8 @@ public sealed class OidcController(
         }
 
         await backchannel.RecordClientAsync(session.Id, user.TenantId, user.Id, app.ClientId, ct);
-        var principal = TokenClaims.ForUser(user, new TokenClaims.SessionFacts(session.Id, session.CreatedAt, TokenClaims.AmrOf(session)), scopes, resource);
+        var principal = TokenClaims.ForUser(user, new TokenClaims.SessionFacts(session.Id, session.CreatedAt, TokenClaims.AmrOf(session)), scopes, resource,
+            await directoryClaims.ForUserAsync(user, resource, ct));
         return SignIn(principal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     }
 
@@ -187,7 +189,9 @@ public sealed class OidcController(
             }
 
             var resource = stored.GetResources().FirstOrDefault();
-            var principal = TokenClaims.ForUser(user, new TokenClaims.SessionFacts(session.Id, session.CreatedAt, TokenClaims.AmrOf(session)), stored.GetScopes(), resource);
+            // Roles, licences and groups are read again at every refresh: a change reaches the next access token.
+            var principal = TokenClaims.ForUser(user, new TokenClaims.SessionFacts(session.Id, session.CreatedAt, TokenClaims.AmrOf(session)), stored.GetScopes(), resource,
+                await directoryClaims.ForUserAsync(user, resource, ct));
             return SignIn(principal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
         }
 
@@ -210,7 +214,8 @@ public sealed class OidcController(
                 return Fail(Errors.InvalidTarget, "Client credentials need a resource and only that resource's scopes.");
             }
 
-            return SignIn(TokenClaims.ForApplication(app, scopes, resource), OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+            return SignIn(TokenClaims.ForApplication(app, scopes, resource, await directoryClaims.RolesForApplicationAsync(app, resource, ct)),
+                OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
         }
 
         return Fail(Errors.UnsupportedGrantType, "The grant type is not supported.");

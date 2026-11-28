@@ -157,7 +157,10 @@ public sealed class RequirePermissionAttribute(string permission) : Attribute, I
             return;
         }
 
-        var perms = await http.RequestServices.GetRequiredService<PermissionService>().GetAsync(uid, http.RequestAborted);
+        // User administration may come from an org-unit-scoped role (the handler then checks the target); everything else
+        // needs the permission tenant-wide.
+        var service = http.RequestServices.GetRequiredService<PermissionService>();
+        var perms = Permissions.OrgUnitScoped.Contains(Permission) ? await service.GetAsync(uid, http.RequestAborted) : await service.TenantWideAsync(uid, http.RequestAborted);
         if (!perms.Contains(Permission))
         {
             context.Result = new ObjectResult(ApiResponses.Error(http, "forbidden")) { StatusCode = StatusCodes.Status403Forbidden };

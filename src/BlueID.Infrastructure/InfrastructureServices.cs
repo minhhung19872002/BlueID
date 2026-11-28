@@ -34,6 +34,7 @@ public static class InfrastructureServices
         services.AddScoped<AuditWriter>();
         services.AddScoped<AuditChainVerifier>();
         services.AddSingleton<IPasswordHasher<User>, Pbkdf2PasswordHasher>();
+        services.AddSingleton<Net.IDnsTxtLookup, Net.DnsTxtLookup>();
         return services;
     }
 

@@ -1,0 +1,476 @@
+using System.Text.Json;
+using BlueID.Application.Common;
+using BlueID.Application.Directory;
+using BlueID.Application.Security;
+using BlueID.Application.Web;
+using BlueID.Domain;
+using BlueID.Infrastructure.Persistence;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueID.Application.Features.Directory;
+
+// ---------------- People (PROMPT 6.3) ----------------
+
+public sealed record RenameUser(Guid Id, string UserPrincipalName) : IRequest<DirectoryUserDto>;
+public sealed record AddAlias(Guid Id, string Address) : IRequest<DirectoryUserDto>;
+public sealed record RemoveAlias(Guid Id, string Address) : IRequest<DirectoryUserDto>;
+public sealed record SetManager(Guid Id, Guid? ManagerId) : IRequest<DirectoryUserDto>;
+public sealed record SetUserOrgUnit(Guid Id, Guid? OrgUnitId) : IRequest<DirectoryUserDto>;
+public sealed record DeleteUser(Guid Id) : IRequest<Unit>;
+public sealed record ListDeletedUsers : IRequest<IReadOnlyList<DirectoryUserDto>>;
+public sealed record RestoreUser(Guid Id) : IRequest<DirectoryUserDto>;
+public sealed record PurgeUser(Guid Id) : IRequest<Unit>;
+public sealed record ResetUserMfa(Guid Id) : IRequest<Unit>;
+public sealed record ResetUserPassword(Guid Id, string Password, bool MustChange) : IRequest<Unit>;
+public sealed record UserMemberOf(Guid Id) : IRequest<IReadOnlyList<DirectoryGroupDto>>;
+public sealed record UserLicenses(Guid Id) : IRequest<IReadOnlyList<LicenseDto>>;
+public sealed record AssignUserLicense(Guid Id, string Sku) : IRequest<IReadOnlyList<LicenseDto>>;
+public sealed record RemoveUserLicense(Guid Id, string Sku) : IRequest<IReadOnlyList<LicenseDto>>;
+
+public sealed class PeopleHandlers(IDirectoryWriter writer, ICurrentUser me, AdminReach reach, DirectoryQueries queries, BlueIdDbContext db) :
+    IRequestHandler<RenameUser, DirectoryUserDto>, IRequestHandler<AddAlias, DirectoryUserDto>, IRequestHandler<RemoveAlias, DirectoryUserDto>,
+    IRequestHandler<SetManager, DirectoryUserDto>, IRequestHandler<SetUserOrgUnit, DirectoryUserDto>, IRequestHandler<DeleteUser, Unit>,
+    IRequestHandler<ListDeletedUsers, IReadOnlyList<DirectoryUserDto>>, IRequestHandler<RestoreUser, DirectoryUserDto>, IRequestHandler<PurgeUser, Unit>,
+    IRequestHandler<ResetUserMfa, Unit>, IRequestHandler<ResetUserPassword, Unit>, IRequestHandler<UserMemberOf, IReadOnlyList<DirectoryGroupDto>>,
+    IRequestHandler<UserLicenses, IReadOnlyList<LicenseDto>>, IRequestHandler<AssignUserLicense, IReadOnlyList<LicenseDto>>,
+    IRequestHandler<RemoveUserLicense, IReadOnlyList<LicenseDto>>
+{
+    public async Task<DirectoryUserDto> Handle(RenameUser r, CancellationToken ct)
+    {
+        await reach.UserAsync(Permissions.UsersWrite, r.Id, ct);
+        await writer.RenameUserAsync(me.TenantId, r.Id, r.UserPrincipalName ?? "", me.Actor, ct);
+        return await Fresh(r.Id, ct);
+    }
+
+    public async Task<DirectoryUserDto> Handle(AddAlias r, CancellationToken ct)
+    {
+        await reach.UserAsync(Permissions.UsersWrite, r.Id, ct);
+        await writer.AddAliasAsync(me.TenantId, r.Id, r.Address ?? "", me.Actor, ct);
+        return await Fresh(r.Id, ct);
+    }
+
+    public async Task<DirectoryUserDto> Handle(RemoveAlias r, CancellationToken ct)
+    {
+        await reach.UserAsync(Permissions.UsersWrite, r.Id, ct);
+        await writer.RemoveAliasAsync(me.TenantId, r.Id, r.Address ?? "", me.Actor, ct);
+        return await Fresh(r.Id, ct);
+    }
+
+    public async Task<DirectoryUserDto> Handle(SetManager r, CancellationToken ct)
+    {
+        await reach.UserAsync(Permissions.UsersWrite, r.Id, ct);
+        await writer.SetManagerAsync(me.TenantId, r.Id, r.ManagerId, me.Actor, ct);
+        return await Fresh(r.Id, ct);
+    }
+
+    public async Task<DirectoryUserDto> Handle(SetUserOrgUnit r, CancellationToken ct)
+    {
+        await reach.UserAsync(Permissions.UsersWrite, r.Id, ct);
+        // An org-unit administrator can move people only between their own units.
+        if (!await reach.TenantWideAsync(Permissions.UsersWrite, ct) && (r.OrgUnitId is not { } ou || !(await reach.UnitsAsync(Permissions.UsersWrite, ct)).Contains(ou)))
+        {
+            throw AppException.Forbidden("org_unit_outside_scope");
+        }
+
+        await writer.SetOrgUnitAsync(me.TenantId, r.Id, r.OrgUnitId, me.Actor, ct);
+        return await Fresh(r.Id, ct);
+    }
+
+    public async Task<Unit> Handle(DeleteUser r, CancellationToken ct)
+    {
+        if (r.Id == me.UserId)
+        {
+            throw AppException.Unprocessable("cannot_disable_self");
+        }
+
+        await reach.UserAsync(Permissions.UsersWrite, r.Id, ct);
+        await writer.DeleteUserAsync(me.TenantId, r.Id, me.Actor, ct);
+        return Unit.Value;
+    }
+
+    public async Task<IReadOnlyList<DirectoryUserDto>> Handle(ListDeletedUsers r, CancellationToken ct)
+    {
+        var all = await queries.DeletedUsersAsync(me.TenantId, ct);
+        if (await reach.TenantWideAsync(Permissions.UsersWrite, ct))
+        {
+            return all;
+        }
+
+        var units = await reach.UnitsAsync(Permissions.UsersWrite, ct);
+        return all.Where(u => u.OrgUnitId is { } ou && units.Contains(ou)).ToList();
+    }
+
+    public async Task<DirectoryUserDto> Handle(RestoreUser r, CancellationToken ct)
+    {
+        await EnsureDeletedInReachAsync(r.Id, ct);
+        await writer.RestoreUserAsync(me.TenantId, r.Id, me.Actor, ct);
+        return await Fresh(r.Id, ct);
+    }
+
+    public async Task<Unit> Handle(PurgeUser r, CancellationToken ct)
+    {
+        await EnsureDeletedInReachAsync(r.Id, ct);
+        await writer.PurgeUserAsync(me.TenantId, r.Id, me.Actor, ct);
+        return Unit.Value;
+    }
+
+    public async Task<Unit> Handle(ResetUserMfa r, CancellationToken ct)
+    {
+        await reach.UserAsync(Permissions.UsersSecurity, r.Id, ct);
+        await writer.ResetMfaAsync(me.TenantId, r.Id, me.Actor, ct);
+        return Unit.Value;
+    }
+
+    public async Task<Unit> Handle(ResetUserPassword r, CancellationToken ct)
+    {
+        await reach.UserAsync(Permissions.UsersSecurity, r.Id, ct);
+        await writer.ChangePasswordAsync(me.TenantId, r.Id, r.Password ?? "", r.MustChange, "admin_reset", me.Actor, ct);
+        return Unit.Value;
+    }
+
+    public async Task<IReadOnlyList<DirectoryGroupDto>> Handle(UserMemberOf r, CancellationToken ct) =>
+        await queries.MemberOfAsync(await reach.UserAsync(Permissions.UsersRead, r.Id, ct), false, ct);
+
+    public async Task<IReadOnlyList<LicenseDto>> Handle(UserLicenses r, CancellationToken ct) =>
+        await queries.LicensesAsync(await reach.UserAsync(Permissions.UsersRead, r.Id, ct), ct);
+
+    public async Task<IReadOnlyList<LicenseDto>> Handle(AssignUserLicense r, CancellationToken ct)
+    {
+        var u = await reach.UserAsync(Permissions.UsersRead, r.Id, ct);
+        await writer.AssignLicenseAsync(me.TenantId, r.Id, null, r.Sku ?? "", me.Actor, ct);
+        return await queries.LicensesAsync(u, ct);
+    }
+
+    public async Task<IReadOnlyList<LicenseDto>> Handle(RemoveUserLicense r, CancellationToken ct)
+    {
+        var u = await reach.UserAsync(Permissions.UsersRead, r.Id, ct);
+        await writer.RemoveLicenseAsync(me.TenantId, r.Id, null, r.Sku ?? "", me.Actor, ct);
+        return await queries.LicensesAsync(u, ct);
+    }
+
+    private async Task<DirectoryUserDto> Fresh(Guid id, CancellationToken ct) =>
+        await queries.UserDtoAsync(await queries.FindUserAsync(me.TenantId, id.ToString(), ct) ?? throw AppException.NotFound("user_not_found"), ct);
+
+    private async Task EnsureDeletedInReachAsync(Guid id, CancellationToken ct)
+    {
+        var u = await db.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.TenantId == me.TenantId && x.DeletedAt != null, ct)
+                ?? throw AppException.NotFound("user_not_found");
+        if (!await reach.TenantWideAsync(Permissions.UsersWrite, ct) && (u.OrgUnitId is not { } ou || !(await reach.UnitsAsync(Permissions.UsersWrite, ct)).Contains(ou)))
+        {
+            throw AppException.NotFound("user_not_found");
+        }
+    }
+}
+
+// ---------------- Groups ----------------
+
+public sealed record ListGroups(string? Search, string? Filter, int Top, string? Cursor, bool Count) : IRequest<Page<DirectoryGroupDto>>;
+public sealed record GetGroup(Guid Id) : IRequest<DirectoryGroupDto>;
+public sealed record CreateGroup(string DisplayName, GroupType Type, string? Description, string? Mail, GroupMembership Membership, string? DynamicRule,
+    GroupVisibility Visibility) : IRequest<DirectoryGroupDto>;
+public sealed record UpdateGroup(Guid Id, GroupPatch Patch) : IRequest<DirectoryGroupDto>;
+public sealed record DeleteGroup(Guid Id) : IRequest<Unit>;
+public sealed record GroupMembers(Guid Id, bool Transitive) : IRequest<IReadOnlyList<MemberDto>>;
+public sealed record AddGroupMember(Guid Id, Guid? UserId, Guid? GroupId) : IRequest<Unit>;
+public sealed record RemoveGroupMember(Guid Id, Guid MemberId) : IRequest<Unit>;
+public sealed record GroupOwners(Guid Id) : IRequest<IReadOnlyList<MemberDto>>;
+public sealed record AddGroupOwner(Guid Id, Guid UserId) : IRequest<Unit>;
+public sealed record RemoveGroupOwner(Guid Id, Guid UserId) : IRequest<Unit>;
+public sealed record GroupLicenses(Guid Id) : IRequest<IReadOnlyList<string>>;
+public sealed record AssignGroupLicense(Guid Id, string Sku) : IRequest<Unit>;
+public sealed record RemoveGroupLicense(Guid Id, string Sku) : IRequest<Unit>;
+
+public sealed class GroupHandlers(IDirectoryWriter writer, ICurrentUser me, DirectoryQueries queries, BlueIdDbContext db) :
+    IRequestHandler<ListGroups, Page<DirectoryGroupDto>>, IRequestHandler<GetGroup, DirectoryGroupDto>, IRequestHandler<CreateGroup, DirectoryGroupDto>,
+    IRequestHandler<UpdateGroup, DirectoryGroupDto>, IRequestHandler<DeleteGroup, Unit>, IRequestHandler<GroupMembers, IReadOnlyList<MemberDto>>,
+    IRequestHandler<AddGroupMember, Unit>, IRequestHandler<RemoveGroupMember, Unit>, IRequestHandler<GroupOwners, IReadOnlyList<MemberDto>>,
+    IRequestHandler<AddGroupOwner, Unit>, IRequestHandler<RemoveGroupOwner, Unit>, IRequestHandler<GroupLicenses, IReadOnlyList<string>>,
+    IRequestHandler<AssignGroupLicense, Unit>, IRequestHandler<RemoveGroupLicense, Unit>
+{
+    public Task<Page<DirectoryGroupDto>> Handle(ListGroups r, CancellationToken ct) =>
+        queries.GroupsAsync(me.TenantId, r.Filter, r.Search, r.Top, r.Cursor, r.Count, null, ct);
+
+    public async Task<DirectoryGroupDto> Handle(GetGroup r, CancellationToken ct) => DirectoryQueries.GroupDto(await Find(r.Id, ct));
+
+    public async Task<DirectoryGroupDto> Handle(CreateGroup r, CancellationToken ct) =>
+        DirectoryQueries.GroupDto(await writer.CreateGroupAsync(me.TenantId,
+            new NewGroup(r.DisplayName ?? "", r.Type, r.Description, r.Mail, r.Membership, r.DynamicRule, r.Visibility), me.Actor, ct));
+
+    public async Task<DirectoryGroupDto> Handle(UpdateGroup r, CancellationToken ct) =>
+        DirectoryQueries.GroupDto(await writer.UpdateGroupAsync(me.TenantId, r.Id, r.Patch, me.Actor, ct));
+
+    public async Task<Unit> Handle(DeleteGroup r, CancellationToken ct)
+    {
+        await writer.DeleteGroupAsync(me.TenantId, r.Id, me.Actor, ct);
+        return Unit.Value;
+    }
+
+    public async Task<IReadOnlyList<MemberDto>> Handle(GroupMembers r, CancellationToken ct) => await queries.MembersAsync(await Find(r.Id, ct), r.Transitive, ct);
+
+    public async Task<Unit> Handle(AddGroupMember r, CancellationToken ct)
+    {
+        await writer.AddMemberAsync(me.TenantId, r.Id, r.UserId, r.GroupId, me.Actor, ct);
+        return Unit.Value;
+    }
+
+    public async Task<Unit> Handle(RemoveGroupMember r, CancellationToken ct)
+    {
+        await writer.RemoveMemberAsync(me.TenantId, r.Id, r.MemberId, me.Actor, ct);
+        return Unit.Value;
+    }
+
+    public async Task<IReadOnlyList<MemberDto>> Handle(GroupOwners r, CancellationToken ct) => await queries.OwnersAsync(await Find(r.Id, ct), ct);
+
+    public async Task<Unit> Handle(AddGroupOwner r, CancellationToken ct)
+    {
+        await writer.AddOwnerAsync(me.TenantId, r.Id, r.UserId, me.Actor, ct);
+        return Unit.Value;
+    }
+
+    public async Task<Unit> Handle(RemoveGroupOwner r, CancellationToken ct)
+    {
+        await writer.RemoveOwnerAsync(me.TenantId, r.Id, r.UserId, me.Actor, ct);
+        return Unit.Value;
+    }
+
+    public async Task<IReadOnlyList<string>> Handle(GroupLicenses r, CancellationToken ct)
+    {
+        await Find(r.Id, ct);
+        return await db.LicenseAssignments.Where(a => a.GroupId == r.Id).Select(a => a.ProductSku).OrderBy(s => s).ToListAsync(ct);
+    }
+
+    public async Task<Unit> Handle(AssignGroupLicense r, CancellationToken ct)
+    {
+        await writer.AssignLicenseAsync(me.TenantId, null, r.Id, r.Sku ?? "", me.Actor, ct);
+        return Unit.Value;
+    }
+
+    public async Task<Unit> Handle(RemoveGroupLicense r, CancellationToken ct)
+    {
+        await writer.RemoveLicenseAsync(me.TenantId, null, r.Id, r.Sku ?? "", me.Actor, ct);
+        return Unit.Value;
+    }
+
+    private async Task<Group> Find(Guid id, CancellationToken ct) => await queries.FindGroupAsync(me.TenantId, id, ct) ?? throw AppException.NotFound("group_not_found");
+}
+
+// ---------------- Org units, domains ----------------
+
+public sealed record ListOrgUnits : IRequest<IReadOnlyList<OrgUnitDto>>;
+public sealed record CreateOrgUnit(string Name, Guid? ParentId) : IRequest<OrgUnitDto>;
+public sealed record UpdateOrgUnit(Guid Id, string? Name, Guid? ParentId, bool MoveToRoot) : IRequest<OrgUnitDto>;
+public sealed record DeleteOrgUnit(Guid Id) : IRequest<Unit>;
+public sealed record ListDomains : IRequest<IReadOnlyList<DomainDto>>;
+public sealed record AddDomain(string Domain) : IRequest<DomainDto>;
+public sealed record VerifyDomain(Guid Id) : IRequest<DomainDto>;
+public sealed record SetDefaultDomain(Guid Id) : IRequest<Unit>;
+public sealed record RemoveDomain(Guid Id) : IRequest<Unit>;
+
+public sealed class TenantStructureHandlers(IDirectoryWriter writer, ICurrentUser me, DirectoryQueries queries) :
+    IRequestHandler<ListOrgUnits, IReadOnlyList<OrgUnitDto>>, IRequestHandler<CreateOrgUnit, OrgUnitDto>, IRequestHandler<UpdateOrgUnit, OrgUnitDto>,
+    IRequestHandler<DeleteOrgUnit, Unit>, IRequestHandler<ListDomains, IReadOnlyList<DomainDto>>, IRequestHandler<AddDomain, DomainDto>,
+    IRequestHandler<VerifyDomain, DomainDto>, IRequestHandler<SetDefaultDomain, Unit>, IRequestHandler<RemoveDomain, Unit>
+{
+    public Task<IReadOnlyList<OrgUnitDto>> Handle(ListOrgUnits r, CancellationToken ct) => queries.OrgUnitsAsync(me.TenantId, ct);
+
+    public async Task<OrgUnitDto> Handle(CreateOrgUnit r, CancellationToken ct)
+    {
+        var o = await writer.CreateOrgUnitAsync(me.TenantId, r.Name ?? "", r.ParentId, me.Actor, ct);
+        return new OrgUnitDto(o.Id, o.ParentId, o.Name);
+    }
+
+    public async Task<OrgUnitDto> Handle(UpdateOrgUnit r, CancellationToken ct)
+    {
+        var o = await writer.UpdateOrgUnitAsync(me.TenantId, r.Id, r.Name, r.ParentId, r.MoveToRoot, me.Actor, ct);
+        return new OrgUnitDto(o.Id, o.ParentId, o.Name);
+    }
+
+    public async Task<Unit> Handle(DeleteOrgUnit r, CancellationToken ct)
+    {
+        await writer.DeleteOrgUnitAsync(me.TenantId, r.Id, me.Actor, ct);
+        return Unit.Value;
+    }
+
+    public Task<IReadOnlyList<DomainDto>> Handle(ListDomains r, CancellationToken ct) => queries.DomainsAsync(me.TenantId, false, ct);
+
+    public async Task<DomainDto> Handle(AddDomain r, CancellationToken ct)
+    {
+        var d = await writer.AddDomainAsync(me.TenantId, r.Domain ?? "", false, false, me.Actor, ct);
+        return (await queries.DomainsAsync(me.TenantId, false, ct)).First(x => x.Id == d.Id);
+    }
+
+    public async Task<DomainDto> Handle(VerifyDomain r, CancellationToken ct)
+    {
+        await writer.VerifyDomainAsync(me.TenantId, r.Id, me.Actor, ct);
+        return (await queries.DomainsAsync(me.TenantId, false, ct)).First(x => x.Id == r.Id);
+    }
+
+    public async Task<Unit> Handle(SetDefaultDomain r, CancellationToken ct)
+    {
+        await writer.SetDefaultDomainAsync(me.TenantId, r.Id, me.Actor, ct);
+        return Unit.Value;
+    }
+
+    public async Task<Unit> Handle(RemoveDomain r, CancellationToken ct)
+    {
+        await writer.RemoveDomainAsync(me.TenantId, r.Id, me.Actor, ct);
+        return Unit.Value;
+    }
+}
+
+// ---------------- Licences, roles ----------------
+
+public sealed record SubscriptionDto(string Sku, string? Resource, int Seats, int Used, DateTimeOffset? ValidTo, SubscriptionStatus Status);
+public sealed record ListSubscriptions : IRequest<IReadOnlyList<SubscriptionDto>>;
+public sealed record SetTenantSubscription(Guid TenantId, string Sku, int Seats, DateTimeOffset? ValidTo) : IRequest<SubscriptionDto>;
+
+public sealed record AppRoleDto(string Value, string DisplayName);
+public sealed record ResourceDto(Guid Id, string Identifier, string Name, IReadOnlyList<AppRoleDto> AppRoles, IReadOnlyList<string> LicenseSkus);
+public sealed record ListResources : IRequest<IReadOnlyList<ResourceDto>>;
+public sealed record AppRoleAssignmentDto(Guid Id, Guid ResourceId, string Role, Guid? UserId, Guid? GroupId, Guid? ApplicationId, string? PrincipalName);
+public sealed record ListAppRoleAssignments(Guid? ResourceId) : IRequest<IReadOnlyList<AppRoleAssignmentDto>>;
+public sealed record AssignAppRole(Guid ResourceId, string Role, Guid? UserId, Guid? GroupId, Guid? ApplicationId) : IRequest<Unit>;
+public sealed record RemoveAppRole(Guid ResourceId, string Role, Guid? UserId, Guid? GroupId, Guid? ApplicationId) : IRequest<Unit>;
+
+public sealed record AdminRoleAssignmentDto(Guid Id, string Role, Guid? UserId, string? UserPrincipalName, AdminScope Scope, Guid? OrgUnitId);
+public sealed record ListAdminRoleAssignments : IRequest<IReadOnlyList<AdminRoleAssignmentDto>>;
+public sealed record AssignAdminRole(Guid UserId, string Role, AdminScope Scope, Guid? OrgUnitId) : IRequest<Unit>;
+public sealed record RemoveAdminRole(Guid Id) : IRequest<Unit>;
+
+public sealed class EntitlementHandlers(IDirectoryWriter writer, ICurrentUser me, BlueIdDbContext db, Licensing licensing, TimeProvider clock) :
+    IRequestHandler<ListSubscriptions, IReadOnlyList<SubscriptionDto>>, IRequestHandler<SetTenantSubscription, SubscriptionDto>,
+    IRequestHandler<ListResources, IReadOnlyList<ResourceDto>>, IRequestHandler<ListAppRoleAssignments, IReadOnlyList<AppRoleAssignmentDto>>,
+    IRequestHandler<AssignAppRole, Unit>, IRequestHandler<RemoveAppRole, Unit>, IRequestHandler<ListAdminRoleAssignments, IReadOnlyList<AdminRoleAssignmentDto>>,
+    IRequestHandler<AssignAdminRole, Unit>, IRequestHandler<RemoveAdminRole, Unit>
+{
+    public async Task<IReadOnlyList<SubscriptionDto>> Handle(ListSubscriptions r, CancellationToken ct) => await SubscriptionsAsync(me.TenantId, ct);
+
+    public async Task<SubscriptionDto> Handle(SetTenantSubscription r, CancellationToken ct)
+    {
+        if (!await db.Tenants.IgnoreQueryFilters().AnyAsync(t => t.Id == r.TenantId && t.DeletedAt == null, ct))
+        {
+            throw AppException.NotFound("tenant_not_found");
+        }
+
+        await writer.SetSubscriptionAsync(r.TenantId, r.Sku ?? "", r.Seats, r.ValidTo, me.Actor, ct);
+        return (await SubscriptionsAsync(r.TenantId, ct)).First(s => s.Sku == r.Sku);
+    }
+
+    private async Task<List<SubscriptionDto>> SubscriptionsAsync(Guid tenantId, CancellationToken ct)
+    {
+        var owners = await licensing.SkuOwnersAsync(ct);
+        var resources = await db.ApiResources.IgnoreQueryFilters().AsNoTracking().ToDictionaryAsync(x => x.Id, x => x.Identifier, ct);
+        var rows = await db.Subscriptions.IgnoreQueryFilters().AsNoTracking().Where(s => s.TenantId == tenantId && s.DeletedAt == null)
+            .OrderBy(s => s.ProductSku).ToListAsync(ct);
+        var result = new List<SubscriptionDto>();
+        foreach (var s in rows)
+        {
+            result.Add(new SubscriptionDto(s.ProductSku, owners.TryGetValue(s.ProductSku, out var rid) ? resources.GetValueOrDefault(rid) : null, s.Seats,
+                await licensing.SeatsUsedAsync(tenantId, s.ProductSku, ct), s.ValidTo,
+                s.ValidTo is { } to && to <= clock.GetUtcNow() ? SubscriptionStatus.Expired : s.Status));
+        }
+
+        return result;
+    }
+
+    public async Task<IReadOnlyList<ResourceDto>> Handle(ListResources r, CancellationToken ct) =>
+        (await db.ApiResources.IgnoreQueryFilters().AsNoTracking().Where(x => x.DeletedAt == null).OrderBy(x => x.Name).ToListAsync(ct))
+        .Select(x => new ResourceDto(x.Id, x.Identifier, x.Name,
+            (JsonSerializer.Deserialize<JsonElement[]>(x.AppRoles) ?? []).Select(e => new AppRoleDto(e.GetProperty("value").GetString()!, e.GetProperty("displayName").GetString()!)).ToList(),
+            JsonSerializer.Deserialize<string[]>(x.LicenseSkus) ?? [])).ToList();
+
+    public async Task<IReadOnlyList<AppRoleAssignmentDto>> Handle(ListAppRoleAssignments r, CancellationToken ct) =>
+        await (from a in db.AppRoleAssignments
+               join u in db.Users on a.UserId equals u.Id into us
+               from u in us.DefaultIfEmpty()
+               join g in db.Groups on a.GroupId equals g.Id into gs
+               from g in gs.DefaultIfEmpty()
+               where r.ResourceId == null || a.ResourceId == r.ResourceId
+               orderby a.Role, a.Id
+               select new AppRoleAssignmentDto(a.Id, a.ResourceId, a.Role, a.UserId, a.GroupId, a.ApplicationId, u != null ? u.UserPrincipalName : g != null ? g.DisplayName : null))
+            .ToListAsync(ct);
+
+    public async Task<Unit> Handle(AssignAppRole r, CancellationToken ct)
+    {
+        await writer.AssignAppRoleAsync(me.TenantId, r.ResourceId, r.Role ?? "", new RoleHolder(r.UserId, r.GroupId, r.ApplicationId), me.Actor, ct);
+        return Unit.Value;
+    }
+
+    public async Task<Unit> Handle(RemoveAppRole r, CancellationToken ct)
+    {
+        await writer.RemoveAppRoleAsync(me.TenantId, r.ResourceId, r.Role ?? "", new RoleHolder(r.UserId, r.GroupId, r.ApplicationId), me.Actor, ct);
+        return Unit.Value;
+    }
+
+    public async Task<IReadOnlyList<AdminRoleAssignmentDto>> Handle(ListAdminRoleAssignments r, CancellationToken ct) =>
+        await (from a in db.AdminRoleAssignments
+               join u in db.Users on a.UserId equals u.Id into us
+               from u in us.DefaultIfEmpty()
+               orderby a.RoleCode, a.Id
+               select new AdminRoleAssignmentDto(a.Id, a.RoleCode, a.UserId, u != null ? u.UserPrincipalName : null, a.Scope, a.ScopeId)).ToListAsync(ct);
+
+    public async Task<Unit> Handle(AssignAdminRole r, CancellationToken ct)
+    {
+        await writer.AssignAdminRoleAsync(me.TenantId, r.UserId, r.Role ?? "", r.Scope, r.OrgUnitId, me.Actor, ct);
+        return Unit.Value;
+    }
+
+    public async Task<Unit> Handle(RemoveAdminRole r, CancellationToken ct)
+    {
+        await writer.RemoveAdminRoleAsync(me.TenantId, r.Id, me.Actor, ct);
+        return Unit.Value;
+    }
+}
+
+// ---------------- Photos ----------------
+
+/// <summary>Sizes "48", "96", "240" as base64 PNG/JPEG (the portal scales the picture); null removes the photo.</summary>
+public sealed record SetUserPhoto(Guid? Id, Dictionary<string, string>? Sizes) : IRequest<Unit>;
+
+/// <summary>A photo for the portal (admin: anyone in reach; Id null: the caller's own).</summary>
+public sealed record GetUserPhoto(Guid? Id, int Size) : IRequest<UserPhoto?>;
+
+public sealed class PhotoHandlers(IDirectoryWriter writer, ICurrentUser me, AdminReach reach, BlueIdDbContext db) :
+    IRequestHandler<SetUserPhoto, Unit>, IRequestHandler<GetUserPhoto, UserPhoto?>
+{
+    public async Task<Unit> Handle(SetUserPhoto r, CancellationToken ct)
+    {
+        var id = r.Id ?? me.UserId;
+        if (r.Id is { } other)
+        {
+            await reach.UserAsync(Permissions.UsersWrite, other, ct);
+        }
+
+        Dictionary<int, byte[]>? sizes = null;
+        if (r.Sizes is not null)
+        {
+            sizes = [];
+            foreach (var (k, v) in r.Sizes)
+            {
+                try
+                {
+                    sizes[int.Parse(k, System.Globalization.CultureInfo.InvariantCulture)] = Convert.FromBase64String(v ?? "");
+                }
+                catch (FormatException)
+                {
+                    throw new ValidationFailedException([new FieldError("sizes." + k, "photo_invalid", new Dictionary<string, object?> { ["size"] = k })]);
+                }
+            }
+        }
+
+        await writer.SetPhotoAsync(me.TenantId, id, sizes, me.Actor, ct);
+        return Unit.Value;
+    }
+
+    public async Task<UserPhoto?> Handle(GetUserPhoto r, CancellationToken ct)
+    {
+        var id = r.Id ?? me.UserId;
+        if (r.Id is { } other)
+        {
+            await reach.UserAsync(Permissions.UsersRead, other, ct);
+        }
+
+        return await db.UserPhotos.AsNoTracking().FirstOrDefaultAsync(p => p.UserId == id && p.Size == r.Size, ct);
+    }
+}

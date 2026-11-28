@@ -68,5 +68,24 @@ public sealed class MeController(ISender mediator) : ControllerBase
         return ApiResponses.Ok<object?>(null);
     }
 
+    [HttpPut("photo")]
+    public async Task<ApiResponse<object?>> SetPhoto([FromBody] AdminUsersController.PhotoBody body, CancellationToken ct)
+    {
+        await mediator.Send(new Application.Features.Directory.SetUserPhoto(null, body.Sizes), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
+    [HttpDelete("photo")]
+    public async Task<ApiResponse<object?>> RemovePhoto(CancellationToken ct)
+    {
+        await mediator.Send(new Application.Features.Directory.SetUserPhoto(null, null), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
+    [HttpGet("photo")]
+    public async Task<IActionResult> Photo([FromQuery] int size = 96, CancellationToken ct = default) =>
+        await mediator.Send(new Application.Features.Directory.GetUserPhoto(null, size), ct) is { } p ? File(p.Content, p.ContentType)
+            : NotFound(ApiResponses.Error(HttpContext, "photo_not_found"));
+
     public sealed record CodeBody(string Code);
 }

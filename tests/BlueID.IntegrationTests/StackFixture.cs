@@ -34,8 +34,34 @@ public sealed class StackFixture : IAsyncLifetime
     public System.Security.Cryptography.RSA SampleKey { get; } = System.Security.Cryptography.RSA.Create(2048);
     public string ConnectionString { get; private set; } = "";
 
+    /// <summary>TXT records the dev DNS server answers for (zone dns.test), for domain verification tests.</summary>
+    public const string DnsToken = "blueid-verify=0123456789abcdef0123456789abcdef";
+
+    private DotNet.Testcontainers.Containers.IContainer? _dns;
+
     public async Task InitializeAsync()
     {
+        // A real DNS server (CoreDNS) for domain ownership checks: BlueID asks it over the network like any resolver.
+        var dnsDir = Path.Combine(Path.GetTempPath(), "blueid-dns-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dnsDir);
+        await File.WriteAllLinesAsync(Path.Combine(dnsDir, "Corefile"), ["dns.test:53 {", "    file /etc/coredns/db.dns.test", "}"]);
+        await File.WriteAllLinesAsync(Path.Combine(dnsDir, "db.dns.test"),
+        [
+            "$ORIGIN dns.test.",
+            "@ 3600 IN SOA ns.dns.test. admin.dns.test. 1 7200 3600 1209600 60",
+            "@ 3600 IN NS ns.dns.test.",
+            "ns 60 IN A 127.0.0.1",
+            "ok 60 IN TXT \"v=spf1 -all\"",
+            $"ok 60 IN TXT \"{DnsToken}\"",
+            "other 60 IN TXT \"blueid-verify=ffffffffffffffffffffffffffffffff\"",
+        ]);
+        _dns = new DotNet.Testcontainers.Builders.ContainerBuilder("coredns/coredns:1.12.1")
+            .WithBindMount(dnsDir, "/etc/coredns")
+            .WithCommand("-conf", "/etc/coredns/Corefile")
+            .WithPortBinding("53/udp", true)
+            .Build();
+        await _dns.StartAsync();
+        Environment.SetEnvironmentVariable("BID_DNS_SERVERS", "127.0.0.1:" + _dns.GetMappedPublicPort("53/udp"));
         await _pg.StartAsync();
         ConnectionString = _pg.GetConnectionString() + ";Include Error Detail=true";
         await using (var conn = new NpgsqlConnection(ConnectionString))
@@ -95,6 +121,10 @@ public sealed class StackFixture : IAsyncLifetime
         await Api.DisposeAsync();
         await Web.DisposeAsync();
         await _pg.DisposeAsync();
+        if (_dns is not null)
+        {
+            await _dns.DisposeAsync();
+        }
     }
 
     public AsyncServiceScope WebScope() => Web.Services.CreateAsyncScope();

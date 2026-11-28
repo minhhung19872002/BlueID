@@ -1,0 +1,1225 @@
+using System.Collections.Concurrent;
+using System.Text.Json;
+using BlueID.Application.Common;
+using BlueID.Domain;
+using BlueID.Infrastructure.Persistence;
+using BlueID.Infrastructure.Text;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueID.Application.Directory;
+
+public sealed record NewGroup(
+    string DisplayName,
+    GroupType Type = GroupType.Security,
+    string? Description = null,
+    string? Mail = null,
+    GroupMembership Membership = GroupMembership.Assigned,
+    string? DynamicRule = null,
+    GroupVisibility Visibility = GroupVisibility.Private,
+    string? ExternalId = null,
+    UserSource Source = UserSource.Local);
+
+/// <summary>Null = unchanged; "" clears an optional text.</summary>
+public sealed record GroupPatch(string? DisplayName = null, string? Description = null, GroupVisibility? Visibility = null, string? DynamicRule = null,
+    string? Mail = null);
+
+/// <summary>Who holds an app role: exactly one of user, group, application.</summary>
+public sealed record RoleHolder(Guid? UserId = null, Guid? GroupId = null, Guid? ApplicationId = null)
+{
+    public (string Type, Guid Id) Subject => UserId is { } u ? ("user", u) : GroupId is { } g ? ("group", g) : ("app", ApplicationId!.Value);
+}
+
+public partial interface IDirectoryWriter
+{
+    // Domains (PROMPT 2.1, 6.3)
+    Task<TenantDomain> VerifyDomainAsync(Guid tenantId, Guid domainId, Actor actor, CancellationToken ct);
+    Task RemoveDomainAsync(Guid tenantId, Guid domainId, Actor actor, CancellationToken ct);
+    Task SetDefaultDomainAsync(Guid tenantId, Guid domainId, Actor actor, CancellationToken ct);
+
+    // Users
+    Task SetManagerAsync(Guid tenantId, Guid userId, Guid? managerId, Actor actor, CancellationToken ct);
+    Task SetOrgUnitAsync(Guid tenantId, Guid userId, Guid? orgUnitId, Actor actor, CancellationToken ct);
+    Task<User> RenameUserAsync(Guid tenantId, Guid userId, string newUserPrincipalName, Actor actor, CancellationToken ct);
+    Task AddAliasAsync(Guid tenantId, Guid userId, string address, Actor actor, CancellationToken ct);
+    Task RemoveAliasAsync(Guid tenantId, Guid userId, string address, Actor actor, CancellationToken ct);
+    Task DeleteUserAsync(Guid tenantId, Guid userId, Actor actor, CancellationToken ct);
+    Task<User> RestoreUserAsync(Guid tenantId, Guid userId, Actor actor, CancellationToken ct);
+    Task PurgeUserAsync(Guid tenantId, Guid userId, Actor actor, CancellationToken ct);
+    Task ResetMfaAsync(Guid tenantId, Guid userId, Actor actor, CancellationToken ct);
+
+    /// <summary>Sets the person's photo: one image per size 48, 96, 240 (square PNG/JPEG); null removes it.</summary>
+    Task SetPhotoAsync(Guid tenantId, Guid userId, IReadOnlyDictionary<int, byte[]>? sizes, Actor actor, CancellationToken ct);
+
+    // Groups
+    Task<Group> CreateGroupAsync(Guid tenantId, NewGroup input, Actor actor, CancellationToken ct);
+    Task<Group> UpdateGroupAsync(Guid tenantId, Guid groupId, GroupPatch patch, Actor actor, CancellationToken ct);
+    Task DeleteGroupAsync(Guid tenantId, Guid groupId, Actor actor, CancellationToken ct);
+    Task AddMemberAsync(Guid tenantId, Guid groupId, Guid? userId, Guid? memberGroupId, Actor actor, CancellationToken ct);
+    Task RemoveMemberAsync(Guid tenantId, Guid groupId, Guid memberId, Actor actor, CancellationToken ct);
+    Task AddOwnerAsync(Guid tenantId, Guid groupId, Guid userId, Actor actor, CancellationToken ct);
+    Task RemoveOwnerAsync(Guid tenantId, Guid groupId, Guid userId, Actor actor, CancellationToken ct);
+
+    // Organisational units
+    Task<OrgUnit> CreateOrgUnitAsync(Guid tenantId, string name, Guid? parentId, Actor actor, CancellationToken ct);
+    Task<OrgUnit> UpdateOrgUnitAsync(Guid tenantId, Guid id, string? name, Guid? parentId, bool moveToRoot, Actor actor, CancellationToken ct);
+    Task DeleteOrgUnitAsync(Guid tenantId, Guid id, Actor actor, CancellationToken ct);
+
+    // Licences and roles
+    Task<Subscription> SetSubscriptionAsync(Guid tenantId, string sku, int seats, DateTimeOffset? validTo, Actor actor, CancellationToken ct);
+    Task AssignLicenseAsync(Guid tenantId, Guid? userId, Guid? groupId, string sku, Actor actor, CancellationToken ct);
+    Task RemoveLicenseAsync(Guid tenantId, Guid? userId, Guid? groupId, string sku, Actor actor, CancellationToken ct);
+    Task AssignAppRoleAsync(Guid tenantId, Guid resourceId, string role, RoleHolder holder, Actor actor, CancellationToken ct);
+    Task RemoveAppRoleAsync(Guid tenantId, Guid resourceId, string role, RoleHolder holder, Actor actor, CancellationToken ct);
+    Task AssignAdminRoleAsync(Guid tenantId, Guid userId, string roleCode, AdminScope scope, Guid? orgUnitId, Actor actor, CancellationToken ct);
+    Task RemoveAdminRoleAsync(Guid tenantId, Guid assignmentId, Actor actor, CancellationToken ct);
+}
+
+public sealed partial class DirectoryWriter
+{
+    public static readonly TimeSpan RestoreWindow = TimeSpan.FromDays(30);
+    public const int MaxOrgUnitDepth = 10;
+    private static readonly ConcurrentDictionary<string, Func<User, bool>> CompiledRules = new(StringComparer.Ordinal);
+    private static readonly string[] ChangedManager = ["managerId"];
+    private static readonly string[] ChangedOrgUnit = ["orgUnitId"];
+    private static readonly string[] ChangedName = ["userPrincipalName", "mail", "addresses"];
+    private static readonly string[] ChangedAddresses = ["addresses"];
+    private static readonly string[] ChangedOwners = ["owners"];
+
+    // ---------------- Domains ----------------
+
+    public async Task<TenantDomain> VerifyDomainAsync(Guid tenantId, Guid domainId, Actor actor, CancellationToken ct)
+    {
+        var d = await FindDomainAsync(tenantId, domainId, ct);
+        if (d.VerifiedAt is not null)
+        {
+            return d;
+        }
+
+        var records = await dns.TxtAsync(d.Domain, ct);
+        if (!records.Any(r => string.Equals(r.Trim(), d.VerificationToken, StringComparison.Ordinal)))
+        {
+            await audit.WriteAsync(new Infrastructure.Audit.AuditEntry("tenant.domain_verify_failed", AuditResult.Failure, tenantId, actor.UserId, actor.Name, actor.Ip,
+                actor.UserAgent, "domain", d.Id.ToString("D"), null, new { domain = d.Domain }), ct);
+            throw AppException.Unprocessable("domain_txt_not_found");
+        }
+
+        return await InTransactionAsync(async () =>
+        {
+            d.VerifiedAt = clock.GetUtcNow();
+            await SaveUniqueAsync(ct, ("ux_domains_domain", "domain_taken"));
+            await ChangeAsync(tenantId, "tenant", tenantId, "domain_verified", new { domain = d.Domain }, ct, "tenant.domain_verified");
+            await audit.WriteAsync(Audit(actor, tenantId, "tenant.domain_verified", "domain", d.Id, null, new { domain = d.Domain }), ct);
+            return d;
+        }, ct);
+    }
+
+    public async Task RemoveDomainAsync(Guid tenantId, Guid domainId, Actor actor, CancellationToken ct)
+    {
+        var d = await FindDomainAsync(tenantId, domainId, ct);
+        var suffix = "@" + d.Domain;
+        // Addresses of deleted (restorable) users still hold the domain.
+        if (await db.UserAddresses.IgnoreQueryFilters().AnyAsync(a => a.TenantId == tenantId && a.DeletedAt == null && a.Address.EndsWith(suffix), ct) ||
+            await db.Users.IgnoreQueryFilters().AnyAsync(u => u.TenantId == tenantId && u.UserPrincipalName.EndsWith(suffix) &&
+                                                              (u.DeletedAt == null || u.DeletedRestoreUntil > clock.GetUtcNow()), ct))
+        {
+            throw AppException.Conflict("domain_in_use");
+        }
+
+        if (d.IsDefault)
+        {
+            throw AppException.Conflict("domain_is_default");
+        }
+
+        await InTransactionAsync(async () =>
+        {
+            d.DeletedAt = clock.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+            if (d.VerifiedAt is not null)
+            {
+                await ChangeAsync(tenantId, "tenant", tenantId, "domain_removed", new { domain = d.Domain }, ct, "tenant.domain_removed");
+            }
+
+            await audit.WriteAsync(Audit(actor, tenantId, "tenant.domain_removed", "domain", d.Id, null, new { domain = d.Domain }), ct);
+            return true;
+        }, ct);
+    }
+
+    public async Task SetDefaultDomainAsync(Guid tenantId, Guid domainId, Actor actor, CancellationToken ct)
+    {
+        var d = await FindDomainAsync(tenantId, domainId, ct);
+        if (d.VerifiedAt is null)
+        {
+            throw AppException.Unprocessable("domain_not_verified");
+        }
+
+        await InTransactionAsync(async () =>
+        {
+            await db.Domains.IgnoreQueryFilters().Where(x => x.TenantId == tenantId && x.IsDefault && x.Id != domainId)
+                .ExecuteUpdateAsync(x => x.SetProperty(v => v.IsDefault, false), ct);
+            d.IsDefault = true;
+            await SaveUniqueAsync(ct, ("ux_domains_one_default", "domain_default_exists"));
+            await audit.WriteAsync(Audit(actor, tenantId, "tenant.domain_default", "domain", d.Id, null, new { domain = d.Domain }), ct);
+            return true;
+        }, ct);
+    }
+
+    private async Task<TenantDomain> FindDomainAsync(Guid tenantId, Guid domainId, CancellationToken ct) =>
+        await db.Domains.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == domainId && x.TenantId == tenantId && x.DeletedAt == null, ct)
+        ?? throw AppException.NotFound("domain_not_found");
+
+    /// <summary>An address in a verified domain of the tenant, normalised; otherwise a field error.</summary>
+    private async Task<string> AddressInTenantAsync(Guid tenantId, string address, string field, CancellationToken ct)
+    {
+        if (!Identifiers.TryNormalizeAddress(address, out var a))
+        {
+            throw new ValidationFailedException([new FieldError(field, "address_invalid")]);
+        }
+
+        var domain = Identifiers.DomainOf(a);
+        if (!await db.Domains.IgnoreQueryFilters().AnyAsync(x => x.TenantId == tenantId && x.Domain == domain && x.VerifiedAt != null && x.DeletedAt == null, ct))
+        {
+            throw AppException.Unprocessable("domain_not_verified");
+        }
+
+        return a;
+    }
+
+    // ---------------- Users ----------------
+
+    public async Task SetManagerAsync(Guid tenantId, Guid userId, Guid? managerId, Actor actor, CancellationToken ct)
+    {
+        var user = await FindUserAsync(tenantId, userId, ct);
+        if (user.ManagerId == managerId)
+        {
+            return;
+        }
+
+        if (managerId is { } m)
+        {
+            await FindUserAsync(tenantId, m, ct);
+            // No one manages themselves, directly or up the chain.
+            var seen = new HashSet<Guid> { userId };
+            for (Guid? cur = m; cur is { } c; )
+            {
+                if (!seen.Add(c))
+                {
+                    throw AppException.Unprocessable("manager_cycle");
+                }
+
+                cur = await db.Users.IgnoreQueryFilters().Where(u => u.Id == c).Select(u => u.ManagerId).FirstOrDefaultAsync(ct);
+            }
+        }
+
+        await InTransactionAsync(async () =>
+        {
+            user.ManagerId = managerId;
+            await db.SaveChangesAsync(ct);
+            await ChangeAsync(tenantId, "user", userId, "updated", new { changed = ChangedManager }, ct, "user.updated");
+            await audit.WriteAsync(Audit(actor, tenantId, "user.manager_set", "user", userId, null, new { managerId }), ct);
+            await RecomputeDynamicForUserAsync(user, actor, ct);
+            return true;
+        }, ct);
+    }
+
+    public async Task SetOrgUnitAsync(Guid tenantId, Guid userId, Guid? orgUnitId, Actor actor, CancellationToken ct)
+    {
+        var user = await FindUserAsync(tenantId, userId, ct);
+        if (orgUnitId is { } ou)
+        {
+            await FindOrgUnitAsync(tenantId, ou, ct);
+        }
+
+        if (user.OrgUnitId == orgUnitId)
+        {
+            return;
+        }
+
+        await InTransactionAsync(async () =>
+        {
+            user.OrgUnitId = orgUnitId;
+            await db.SaveChangesAsync(ct);
+            await ChangeAsync(tenantId, "user", userId, "updated", new { changed = ChangedOrgUnit }, ct, "user.updated");
+            await audit.WriteAsync(Audit(actor, tenantId, "user.org_unit_set", "user", userId, null, new { orgUnitId }), ct);
+            await RecomputeDynamicForUserAsync(user, actor, ct);
+            return true;
+        }, ct);
+    }
+
+    public async Task<User> RenameUserAsync(Guid tenantId, Guid userId, string newUserPrincipalName, Actor actor, CancellationToken ct)
+    {
+        var user = await FindUserAsync(tenantId, userId, ct);
+        var upn = await AddressInTenantAsync(tenantId, newUserPrincipalName, "userPrincipalName", ct);
+        if (string.Equals(upn, user.UserPrincipalName, StringComparison.OrdinalIgnoreCase))
+        {
+            return user;
+        }
+
+        return await InTransactionAsync(async () =>
+        {
+            var old = user.UserPrincipalName;
+            var addresses = await db.UserAddresses.IgnoreQueryFilters().Where(a => a.UserId == userId && a.DeletedAt == null).ToListAsync(ct);
+            // The old name stays as an alias: mail to it keeps arriving (PROMPT 6.3).
+            foreach (var a in addresses.Where(a => a.Type == AddressType.Primary))
+            {
+                a.Type = AddressType.Alias;
+            }
+
+            await db.SaveChangesAsync(ct);
+            var existing = addresses.FirstOrDefault(a => string.Equals(a.Address, upn, StringComparison.OrdinalIgnoreCase));
+            if (existing is not null)
+            {
+                existing.Type = AddressType.Primary;
+            }
+            else
+            {
+                db.UserAddresses.Add(new UserAddress { TenantId = tenantId, UserId = userId, Address = upn, Type = AddressType.Primary });
+            }
+
+            user.UserPrincipalName = upn;
+            user.Mail = upn;
+            await SaveUniqueAsync(ct, ("ux_users_upn", "upn_taken"), ("ux_user_addresses_address", "address_taken"));
+            await ChangeAsync(tenantId, "user", userId, "updated", new { changed = ChangedName }, ct, "user.updated");
+            await audit.WriteAsync(Audit(actor, tenantId, "user.renamed", "user", userId, new { upn = old }, new { upn }), ct);
+            return user;
+        }, ct);
+    }
+
+    public async Task AddAliasAsync(Guid tenantId, Guid userId, string address, Actor actor, CancellationToken ct)
+    {
+        await FindUserAsync(tenantId, userId, ct);
+        var a = await AddressInTenantAsync(tenantId, address, "address", ct);
+        await InTransactionAsync(async () =>
+        {
+            db.UserAddresses.Add(new UserAddress { TenantId = tenantId, UserId = userId, Address = a, Type = AddressType.Alias });
+            await SaveUniqueAsync(ct, ("ux_user_addresses_address", "address_taken"));
+            await ChangeAsync(tenantId, "user", userId, "updated", new { changed = ChangedAddresses }, ct, "user.updated");
+            await audit.WriteAsync(Audit(actor, tenantId, "user.alias_added", "user", userId, null, new { address = a }), ct);
+            return true;
+        }, ct);
+    }
+
+    public async Task RemoveAliasAsync(Guid tenantId, Guid userId, string address, Actor actor, CancellationToken ct)
+    {
+        await FindUserAsync(tenantId, userId, ct);
+        _ = Identifiers.TryNormalizeAddress(address, out var a);
+        var row = await db.UserAddresses.IgnoreQueryFilters()
+                      .FirstOrDefaultAsync(x => x.UserId == userId && x.Address == a && x.DeletedAt == null, ct)
+                  ?? throw AppException.NotFound("address_not_found");
+        if (row.Type == AddressType.Primary)
+        {
+            throw AppException.Unprocessable("address_is_primary");
+        }
+
+        await InTransactionAsync(async () =>
+        {
+            row.DeletedAt = clock.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+            await ChangeAsync(tenantId, "user", userId, "updated", new { changed = ChangedAddresses }, ct, "user.updated");
+            await audit.WriteAsync(Audit(actor, tenantId, "user.alias_removed", "user", userId, null, new { address = a }), ct);
+            return true;
+        }, ct);
+    }
+
+    public async Task DeleteUserAsync(Guid tenantId, Guid userId, Actor actor, CancellationToken ct)
+    {
+        var user = await FindUserAsync(tenantId, userId, ct);
+        await InTransactionAsync(async () =>
+        {
+            var now = clock.GetUtcNow();
+            await LockTenantAsync(tenantId, ct);
+            var before = await licensing.EffectiveAsync([userId], ct);
+            // Soft delete: hidden everywhere, sessions end at once, addresses stay reserved until the person is purged.
+            user.Status = UserStatus.Deleted;
+            user.DeletedAt = now;
+            user.DeletedRestoreUntil = now + RestoreWindow;
+            user.SecurityStamp = Guid.NewGuid().ToString("N");
+            await db.SaveChangesAsync(ct);
+            await EndSessionsAsync(userId, null, "user_deleted", ct);
+            await ChangeAsync(tenantId, "user", userId, "deleted", new { restoreUntil = user.DeletedRestoreUntil, permanent = false }, ct, "user.deleted");
+            await LicenseEventsAsync(tenantId, before, new Dictionary<Guid, HashSet<string>> { [userId] = [] }, ct);
+            await audit.WriteAsync(Audit(actor, tenantId, "user.deleted", "user", userId, null, new { restoreUntil = user.DeletedRestoreUntil }), ct);
+            return true;
+        }, ct);
+    }
+
+    public async Task<User> RestoreUserAsync(Guid tenantId, Guid userId, Actor actor, CancellationToken ct)
+    {
+        var user = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == userId && u.TenantId == tenantId && u.DeletedAt != null, ct)
+                   ?? throw AppException.NotFound("user_not_found");
+        if (user.DeletedRestoreUntil is not { } until || until <= clock.GetUtcNow())
+        {
+            throw AppException.Conflict("user_restore_window_passed");
+        }
+
+        return await InTransactionAsync(async () =>
+        {
+            await LockTenantAsync(tenantId, ct);
+            user.DeletedAt = null;
+            user.DeletedRestoreUntil = null;
+            user.Status = UserStatus.Active;
+            await SaveUniqueAsync(ct, ("ux_users_upn", "upn_taken"), ("ux_users_external_id", "external_id_taken"));
+            var after = await licensing.EffectiveAsync([userId], ct);
+            await EnsureSeatsAsync(tenantId, after[userId], ct);
+            await ChangeAsync(tenantId, "user", userId, "restored", new { }, ct, "user.restored");
+            await LicenseEventsAsync(tenantId, new Dictionary<Guid, HashSet<string>> { [userId] = [] }, after, ct);
+            await audit.WriteAsync(Audit(actor, tenantId, "user.restored", "user", userId, null, null), ct);
+            return user;
+        }, ct);
+    }
+
+    public async Task PurgeUserAsync(Guid tenantId, Guid userId, Actor actor, CancellationToken ct)
+    {
+        var user = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == userId && u.TenantId == tenantId && u.DeletedAt != null, ct)
+                   ?? throw AppException.NotFound("user_not_found");
+        await InTransactionAsync(async () =>
+        {
+            await LockTenantAsync(tenantId, ct);
+            // Everything that names the person goes; the audit chain keeps only the id (PROMPT 7: audit is append-only).
+            await db.UserAddresses.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            await db.Passwords.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            await db.RecoveryCodes.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            await db.MfaMethods.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            await db.EmailTokens.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            await db.KnownDevices.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            await db.UserPhotos.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            await db.MailMessages.Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            await db.GroupMembers.IgnoreQueryFilters().Where(x => x.MemberUserId == userId).ExecuteDeleteAsync(ct);
+            await db.GroupOwners.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            await db.LicenseAssignments.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            await db.AppRoleAssignments.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            await db.AdminRoleAssignments.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            await db.Consents.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            await db.Sessions.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            await db.Users.IgnoreQueryFilters().Where(x => x.ManagerId == userId).ExecuteUpdateAsync(x => x.SetProperty(v => v.ManagerId, (Guid?)null), ct);
+            await db.Users.IgnoreQueryFilters().Where(x => x.Id == userId).ExecuteDeleteAsync(ct);
+            await ChangeAsync(tenantId, "user", userId, "hard_deleted", new { restoreUntil = (DateTimeOffset?)null, permanent = true }, ct, "user.deleted");
+            await audit.WriteAsync(Audit(actor, tenantId, "user.purged", "user", userId, null, null), ct);
+            return true;
+        }, ct);
+    }
+
+    public async Task ResetMfaAsync(Guid tenantId, Guid userId, Actor actor, CancellationToken ct)
+    {
+        var user = await FindUserAsync(tenantId, userId, ct);
+        await InTransactionAsync(async () =>
+        {
+            var now = clock.GetUtcNow();
+            var removed = await db.MfaMethods.IgnoreQueryFilters().Where(m => m.UserId == userId && m.DeletedAt == null)
+                .ExecuteUpdateAsync(m => m.SetProperty(x => x.DeletedAt, now).SetProperty(x => x.IsDefault, false), ct);
+            await db.RecoveryCodes.IgnoreQueryFilters().Where(c => c.UserId == userId && c.DeletedAt == null)
+                .ExecuteUpdateAsync(c => c.SetProperty(x => x.DeletedAt, now), ct);
+            await db.KnownDevices.IgnoreQueryFilters().Where(d => d.UserId == userId)
+                .ExecuteUpdateAsync(d => d.SetProperty(x => x.MfaRememberedUntil, (DateTimeOffset?)null), ct);
+            // Whoever held the old factors must sign in again and register anew.
+            user.SecurityStamp = Guid.NewGuid().ToString("N");
+            await db.SaveChangesAsync(ct);
+            await EndSessionsAsync(userId, null, "mfa_reset", ct);
+            if (removed > 0)
+            {
+                await ChangeAsync(tenantId, "user", userId, "credentials_changed", new { kind = "mfa_removed" }, ct, "user.credentials_changed");
+            }
+
+            await audit.WriteAsync(Audit(actor, tenantId, "user.mfa_reset", "user", userId, null, new { removed }), ct);
+            return true;
+        }, ct);
+    }
+
+    public static readonly int[] PhotoSizes = [48, 96, 240];
+    public const int MaxPhotoBytes = 256 * 1024;
+    private static readonly string[] ChangedPhoto = ["photo"];
+
+    public async Task SetPhotoAsync(Guid tenantId, Guid userId, IReadOnlyDictionary<int, byte[]>? sizes, Actor actor, CancellationToken ct)
+    {
+        var user = await FindUserAsync(tenantId, userId, ct);
+        var rows = new List<UserPhoto>();
+        if (sizes is not null)
+        {
+            if (!PhotoSizes.All(sizes.ContainsKey) || sizes.Count != PhotoSizes.Length)
+            {
+                throw new ValidationFailedException([new FieldError("sizes", "photo_sizes_required")]);
+            }
+
+            foreach (var (size, bytes) in sizes)
+            {
+                var probe = bytes.Length is > 0 and <= MaxPhotoBytes ? Infrastructure.Text.ImageProbe.Probe(bytes) : null;
+                if (probe is not { } p || p.Width != size || p.Height != size)
+                {
+                    throw new ValidationFailedException([new FieldError("sizes." + size, "photo_invalid", new Dictionary<string, object?> { ["size"] = size })]);
+                }
+
+                rows.Add(new UserPhoto { TenantId = tenantId, UserId = userId, Size = size, ContentType = p.ContentType, Content = bytes });
+            }
+        }
+
+        await InTransactionAsync(async () =>
+        {
+            await db.UserPhotos.IgnoreQueryFilters().Where(x => x.UserId == userId && x.DeletedAt == null)
+                .ExecuteUpdateAsync(x => x.SetProperty(v => v.DeletedAt, clock.GetUtcNow()), ct);
+            db.UserPhotos.AddRange(rows);
+            user.PhotoKey = rows.Count == 0 ? null : Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(8));
+            await db.SaveChangesAsync(ct);
+            await ChangeAsync(tenantId, "user", userId, "updated", new { changed = ChangedPhoto }, ct, "user.updated");
+            await audit.WriteAsync(Audit(actor, tenantId, rows.Count == 0 ? "user.photo_removed" : "user.photo_set", "user", userId, null, null), ct);
+            return true;
+        }, ct);
+    }
+
+    // ---------------- Groups ----------------
+
+    public async Task<Group> CreateGroupAsync(Guid tenantId, NewGroup input, Actor actor, CancellationToken ct)
+    {
+        var name = Identifiers.CleanText(input.DisplayName);
+        if (name.Length is 0 or > 256)
+        {
+            throw new ValidationFailedException([new FieldError("displayName", "display_name_invalid")]);
+        }
+
+        var mail = await GroupMailAsync(tenantId, input.Type, input.Mail, ct);
+        var rule = input.Membership == GroupMembership.Dynamic ? ValidateRule(input.DynamicRule) : input.DynamicRule is null ? null
+            : throw new ValidationFailedException([new FieldError("dynamicRule", "group_rule_only_dynamic")]);
+        var group = new Group
+        {
+            TenantId = tenantId,
+            DisplayName = name,
+            Description = Clean(input.Description),
+            Mail = mail,
+            Type = input.Type,
+            Membership = input.Membership,
+            DynamicRule = rule,
+            Visibility = input.Visibility,
+            Source = input.Source,
+            ExternalId = Clean(input.ExternalId),
+        };
+        return await InTransactionAsync(async () =>
+        {
+            db.Groups.Add(group);
+            if (mail is not null)
+            {
+                db.UserAddresses.Add(new UserAddress { TenantId = tenantId, GroupId = group.Id, Address = mail, Type = AddressType.Primary });
+            }
+
+            await SaveUniqueAsync(ct, ("ux_user_addresses_address", "address_taken"), ("ux_groups_external_id", "external_id_taken"));
+            await ChangeAsync(tenantId, "group", group.Id, "created",
+                new { name, type = EnumConversions.ToUpperName(group.Type), mail }, ct, "group.created");
+            await audit.WriteAsync(Audit(actor, tenantId, "group.created", "group", group.Id, null, new { name, type = group.Type.ToString(), mail, rule }), ct);
+            if (rule is not null)
+            {
+                await RecomputeDynamicGroupAsync(group, actor, ct);
+            }
+
+            return group;
+        }, ct);
+    }
+
+    public async Task<Group> UpdateGroupAsync(Guid tenantId, Guid groupId, GroupPatch patch, Actor actor, CancellationToken ct)
+    {
+        var group = await FindGroupAsync(tenantId, groupId, ct);
+        var changed = new List<string>();
+        if (patch.DisplayName is { } dn)
+        {
+            var n = Identifiers.CleanText(dn);
+            if (n.Length is 0 or > 256)
+            {
+                throw new ValidationFailedException([new FieldError("displayName", "display_name_invalid")]);
+            }
+
+            if (n != group.DisplayName)
+            {
+                group.DisplayName = n;
+                changed.Add("displayName");
+            }
+        }
+
+        if (patch.Description is { } desc && Clean(desc) != group.Description)
+        {
+            group.Description = Clean(desc);
+            changed.Add("description");
+        }
+
+        if (patch.Visibility is { } vis && vis != group.Visibility)
+        {
+            group.Visibility = vis;
+            changed.Add("visibility");
+        }
+
+        var ruleChanged = false;
+        if (patch.DynamicRule is { } r)
+        {
+            if (group.Membership != GroupMembership.Dynamic)
+            {
+                throw new ValidationFailedException([new FieldError("dynamicRule", "group_rule_only_dynamic")]);
+            }
+
+            var rule = ValidateRule(r);
+            if (rule != group.DynamicRule)
+            {
+                group.DynamicRule = rule;
+                changed.Add("dynamicRule");
+                ruleChanged = true;
+            }
+        }
+
+        string? newMail = null;
+        if (patch.Mail is { } m && !string.Equals(m, group.Mail ?? "", StringComparison.OrdinalIgnoreCase))
+        {
+            newMail = await GroupMailAsync(tenantId, group.Type, m.Length == 0 ? null : m, ct);
+            changed.Add("mail");
+        }
+
+        if (changed.Count == 0)
+        {
+            return group;
+        }
+
+        return await InTransactionAsync(async () =>
+        {
+            if (changed.Contains("mail"))
+            {
+                await db.UserAddresses.IgnoreQueryFilters().Where(a => a.GroupId == groupId && a.DeletedAt == null)
+                    .ExecuteUpdateAsync(a => a.SetProperty(x => x.DeletedAt, clock.GetUtcNow()), ct);
+                group.Mail = newMail;
+                if (newMail is not null)
+                {
+                    db.UserAddresses.Add(new UserAddress { TenantId = tenantId, GroupId = groupId, Address = newMail, Type = AddressType.Primary });
+                }
+            }
+
+            await SaveUniqueAsync(ct, ("ux_user_addresses_address", "address_taken"));
+            await ChangeAsync(tenantId, "group", groupId, "updated", new { changed }, ct, "group.updated");
+            await audit.WriteAsync(Audit(actor, tenantId, "group.updated", "group", groupId, null, new { changed }), ct);
+            if (ruleChanged)
+            {
+                await RecomputeDynamicGroupAsync(group, actor, ct);
+            }
+
+            return group;
+        }, ct);
+    }
+
+    public async Task DeleteGroupAsync(Guid tenantId, Guid groupId, Actor actor, CancellationToken ct)
+    {
+        var group = await FindGroupAsync(tenantId, groupId, ct);
+        await InTransactionAsync(async () =>
+        {
+            var now = clock.GetUtcNow();
+            await LockTenantAsync(tenantId, ct);
+            var users = await DirectUsersAsync(groupId, ct);
+            var before = await licensing.EffectiveAsync(users, ct);
+            group.DeletedAt = now;
+            await db.SaveChangesAsync(ct);
+            await db.GroupMembers.IgnoreQueryFilters().Where(m => (m.GroupId == groupId || m.MemberGroupId == groupId) && m.DeletedAt == null)
+                .ExecuteUpdateAsync(m => m.SetProperty(x => x.DeletedAt, now), ct);
+            await db.GroupOwners.IgnoreQueryFilters().Where(o => o.GroupId == groupId && o.DeletedAt == null).ExecuteUpdateAsync(o => o.SetProperty(x => x.DeletedAt, now), ct);
+            await db.UserAddresses.IgnoreQueryFilters().Where(a => a.GroupId == groupId && a.DeletedAt == null).ExecuteUpdateAsync(a => a.SetProperty(x => x.DeletedAt, now), ct);
+            await db.LicenseAssignments.IgnoreQueryFilters().Where(a => a.GroupId == groupId && a.DeletedAt == null).ExecuteUpdateAsync(a => a.SetProperty(x => x.DeletedAt, now), ct);
+            await db.AppRoleAssignments.IgnoreQueryFilters().Where(a => a.GroupId == groupId && a.DeletedAt == null).ExecuteUpdateAsync(a => a.SetProperty(x => x.DeletedAt, now), ct);
+            await ChangeAsync(tenantId, "group", groupId, "deleted", new { }, ct, "group.deleted");
+            await LicenseEventsAsync(tenantId, before, await licensing.EffectiveAsync(users, ct), ct);
+            await audit.WriteAsync(Audit(actor, tenantId, "group.deleted", "group", groupId, null, new { group.DisplayName }), ct);
+            return true;
+        }, ct);
+    }
+
+    public async Task AddMemberAsync(Guid tenantId, Guid groupId, Guid? userId, Guid? memberGroupId, Actor actor, CancellationToken ct)
+    {
+        var group = await FindGroupAsync(tenantId, groupId, ct);
+        if (group.Membership == GroupMembership.Dynamic)
+        {
+            throw AppException.Unprocessable("group_is_dynamic");
+        }
+
+        if ((userId is null) == (memberGroupId is null))
+        {
+            throw new ValidationFailedException([new FieldError("member", "member_invalid")]);
+        }
+
+        if (userId is { } u)
+        {
+            await FindUserAsync(tenantId, u, ct);
+        }
+        else
+        {
+            await FindGroupAsync(tenantId, memberGroupId!.Value, ct);
+        }
+
+        await InTransactionAsync(async () =>
+        {
+            // One lock per tenant for membership changes: two parallel nestings cannot together close a cycle.
+            await LockTenantAsync(tenantId, ct);
+            if (memberGroupId is { } child)
+            {
+                if (child == groupId || (await graph.DescendantGroupsAsync(child, ct)).Contains(groupId))
+                {
+                    throw AppException.Unprocessable("group_nesting_cycle");
+                }
+
+                if (await graph.DepthAboveAsync(groupId, ct) + 1 + await graph.DepthBelowAsync(child, ct) > GroupGraph.MaxDepth)
+                {
+                    throw AppException.Unprocessable("group_nesting_too_deep");
+                }
+            }
+
+            var users = userId is { } one ? [one] : new List<Guid>();
+            var before = await licensing.EffectiveAsync(users, ct);
+            db.GroupMembers.Add(new GroupMember { TenantId = tenantId, GroupId = groupId, MemberUserId = userId, MemberGroupId = memberGroupId });
+            await SaveUniqueAsync(ct, ("ux_group_members_user", "member_exists"), ("ux_group_members_group", "member_exists"));
+            var after = await licensing.EffectiveAsync(users, ct);
+            await EnsureSeatsAsync(tenantId, after.Values.SelectMany(x => x).ToHashSet(StringComparer.Ordinal), ct);
+            await MembershipChangedAsync(tenantId, groupId, [(userId is null ? "group" : "user", userId ?? memberGroupId!.Value)], [], ct);
+            await LicenseEventsAsync(tenantId, before, after, ct);
+            await audit.WriteAsync(Audit(actor, tenantId, "group.member_added", "group", groupId, null, new { userId, groupId = memberGroupId }), ct);
+            return true;
+        }, ct);
+    }
+
+    public async Task RemoveMemberAsync(Guid tenantId, Guid groupId, Guid memberId, Actor actor, CancellationToken ct)
+    {
+        var group = await FindGroupAsync(tenantId, groupId, ct);
+        if (group.Membership == GroupMembership.Dynamic)
+        {
+            throw AppException.Unprocessable("group_is_dynamic");
+        }
+
+        var row = await db.GroupMembers.IgnoreQueryFilters()
+                      .FirstOrDefaultAsync(m => m.GroupId == groupId && (m.MemberUserId == memberId || m.MemberGroupId == memberId) && m.DeletedAt == null, ct)
+                  ?? throw AppException.NotFound("member_not_found");
+        await InTransactionAsync(async () =>
+        {
+            await LockTenantAsync(tenantId, ct);
+            var users = row.MemberUserId is { } u ? [u] : new List<Guid>();
+            var before = await licensing.EffectiveAsync(users, ct);
+            row.DeletedAt = clock.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+            await MembershipChangedAsync(tenantId, groupId, [], [(row.MemberUserId is null ? "group" : "user", memberId)], ct);
+            await LicenseEventsAsync(tenantId, before, await licensing.EffectiveAsync(users, ct), ct);
+            await audit.WriteAsync(Audit(actor, tenantId, "group.member_removed", "group", groupId, null, new { memberId }), ct);
+            return true;
+        }, ct);
+    }
+
+    public async Task AddOwnerAsync(Guid tenantId, Guid groupId, Guid userId, Actor actor, CancellationToken ct)
+    {
+        await FindGroupAsync(tenantId, groupId, ct);
+        await FindUserAsync(tenantId, userId, ct);
+        await InTransactionAsync(async () =>
+        {
+            db.GroupOwners.Add(new GroupOwner { TenantId = tenantId, GroupId = groupId, UserId = userId });
+            await SaveUniqueAsync(ct, ("ux_group_owners", "owner_exists"));
+            await ChangeAsync(tenantId, "group", groupId, "updated", new { changed = ChangedOwners }, ct, "group.updated");
+            await audit.WriteAsync(Audit(actor, tenantId, "group.owner_added", "group", groupId, null, new { userId }), ct);
+            return true;
+        }, ct);
+    }
+
+    public async Task RemoveOwnerAsync(Guid tenantId, Guid groupId, Guid userId, Actor actor, CancellationToken ct)
+    {
+        await FindGroupAsync(tenantId, groupId, ct);
+        var row = await db.GroupOwners.IgnoreQueryFilters().FirstOrDefaultAsync(o => o.GroupId == groupId && o.UserId == userId && o.DeletedAt == null, ct)
+                  ?? throw AppException.NotFound("owner_not_found");
+        await InTransactionAsync(async () =>
+        {
+            row.DeletedAt = clock.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+            await ChangeAsync(tenantId, "group", groupId, "updated", new { changed = ChangedOwners }, ct, "group.updated");
+            await audit.WriteAsync(Audit(actor, tenantId, "group.owner_removed", "group", groupId, null, new { userId }), ct);
+            return true;
+        }, ct);
+    }
+
+    private async Task<Group> FindGroupAsync(Guid tenantId, Guid groupId, CancellationToken ct) =>
+        await db.Groups.IgnoreQueryFilters().FirstOrDefaultAsync(g => g.Id == groupId && g.TenantId == tenantId && g.DeletedAt == null, ct)
+        ?? throw AppException.NotFound("group_not_found");
+
+    private async Task<string?> GroupMailAsync(Guid tenantId, GroupType type, string? mail, CancellationToken ct)
+    {
+        // Distribution and mail-enabled security groups have an address; plain security groups have none.
+        if (type == GroupType.Security)
+        {
+            return string.IsNullOrEmpty(mail) ? null : throw new ValidationFailedException([new FieldError("mail", "group_mail_not_allowed")]);
+        }
+
+        return string.IsNullOrEmpty(mail)
+            ? throw new ValidationFailedException([new FieldError("mail", "group_mail_required")])
+            : await AddressInTenantAsync(tenantId, mail, "mail", ct);
+    }
+
+    private static string ValidateRule(string? rule)
+    {
+        if (string.IsNullOrWhiteSpace(rule))
+        {
+            throw new ValidationFailedException([new FieldError("dynamicRule", "group_rule_required")]);
+        }
+
+        try
+        {
+            Filter.Parse(rule, FilterAttributes.DynamicRule);
+        }
+        catch (AppException ex)
+        {
+            throw new ValidationFailedException([new FieldError("dynamicRule", "group_rule_invalid", ex.Args)]);
+        }
+
+        return rule.Trim();
+    }
+
+    private Task<List<Guid>> DirectUsersAsync(Guid groupId, CancellationToken ct) =>
+        db.GroupMembers.IgnoreQueryFilters().Where(m => m.GroupId == groupId && m.MemberUserId != null && m.DeletedAt == null)
+            .Select(m => m.MemberUserId!.Value).ToListAsync(ct);
+
+    /// <summary>change_log (payload for groups/delta) and the group.membership_changed event.</summary>
+    private async Task MembershipChangedAsync(Guid tenantId, Guid groupId, IReadOnlyList<(string Type, Guid Id)> added, IReadOnlyList<(string Type, Guid Id)> removed,
+        CancellationToken ct)
+    {
+        if (added.Count == 0 && removed.Count == 0)
+        {
+            return;
+        }
+
+        var payload = new
+        {
+            added = added.Select(a => new { type = a.Type, id = a.Id }).ToList(),
+            removed = removed.Select(a => new { type = a.Type, id = a.Id }).ToList(),
+        };
+        await ChangeAsync(tenantId, "group", groupId, "members", payload, ct, "group.membership_changed", logPayload: payload);
+    }
+
+    /// <summary>Re-evaluates every dynamic group of the tenant for one person (after a change of their attributes).</summary>
+    private async Task RecomputeDynamicForUserAsync(User user, Actor actor, CancellationToken ct)
+    {
+        var groups = await db.Groups.IgnoreQueryFilters()
+            .Where(g => g.TenantId == user.TenantId && g.Membership == GroupMembership.Dynamic && g.DeletedAt == null && g.DynamicRule != null)
+            .Select(g => new { g.Id, g.DynamicRule }).ToListAsync(ct);
+        if (groups.Count == 0)
+        {
+            return;
+        }
+
+        await LockTenantAsync(user.TenantId, ct);
+        var current = (await db.GroupMembers.IgnoreQueryFilters().Where(m => m.MemberUserId == user.Id && m.DeletedAt == null)
+            .Select(m => m.GroupId).ToListAsync(ct)).ToHashSet();
+        var before = await licensing.EffectiveAsync([user.Id], ct);
+        var changes = new List<(Guid Group, bool Added)>();
+        foreach (var g in groups)
+        {
+            var match = user.DeletedAt is null && CompiledRules.GetOrAdd(g.DynamicRule!, r => Filter.Parse(r, FilterAttributes.DynamicRule).Compile())(user);
+            if (match && !current.Contains(g.Id))
+            {
+                db.GroupMembers.Add(new GroupMember { TenantId = user.TenantId, GroupId = g.Id, MemberUserId = user.Id });
+                changes.Add((g.Id, true));
+            }
+            else if (!match && current.Contains(g.Id))
+            {
+                await db.GroupMembers.IgnoreQueryFilters().Where(m => m.GroupId == g.Id && m.MemberUserId == user.Id && m.DeletedAt == null)
+                    .ExecuteUpdateAsync(m => m.SetProperty(x => x.DeletedAt, clock.GetUtcNow()), ct);
+                changes.Add((g.Id, false));
+            }
+        }
+
+        if (changes.Count == 0)
+        {
+            return;
+        }
+
+        await SaveUniqueAsync(ct, ("ux_group_members_user", "member_exists"));
+        var after = await licensing.EffectiveAsync([user.Id], ct);
+        await EnsureSeatsAsync(user.TenantId, after[user.Id], ct);
+        foreach (var (g, added) in changes)
+        {
+            await MembershipChangedAsync(user.TenantId, g, added ? [("user", user.Id)] : [], added ? [] : [("user", user.Id)], ct);
+        }
+
+        await LicenseEventsAsync(user.TenantId, before, after, ct);
+        await audit.WriteAsync(Audit(actor, user.TenantId, "group.dynamic_recomputed", "user", user.Id, null,
+            new { added = changes.Where(c => c.Added).Select(c => c.Group), removed = changes.Where(c => !c.Added).Select(c => c.Group) }), ct);
+    }
+
+    /// <summary>Re-evaluates a dynamic group for every person of the tenant (after its rule changed), in SQL.</summary>
+    private async Task RecomputeDynamicGroupAsync(Group group, Actor actor, CancellationToken ct)
+    {
+        await LockTenantAsync(group.TenantId, ct);
+        var rule = Filter.Parse(group.DynamicRule!, FilterAttributes.DynamicRule);
+        var matching = (await db.Users.IgnoreQueryFilters().Where(u => u.TenantId == group.TenantId && u.DeletedAt == null).Where(rule)
+            .Select(u => u.Id).ToListAsync(ct)).ToHashSet();
+        var current = (await DirectUsersAsync(group.Id, ct)).ToHashSet();
+        var add = matching.Except(current).ToList();
+        var remove = current.Except(matching).ToList();
+        if (add.Count == 0 && remove.Count == 0)
+        {
+            return;
+        }
+
+        var touched = add.Concat(remove).ToList();
+        var before = await licensing.EffectiveAsync(touched, ct);
+        foreach (var u in add)
+        {
+            db.GroupMembers.Add(new GroupMember { TenantId = group.TenantId, GroupId = group.Id, MemberUserId = u });
+        }
+
+        if (remove.Count > 0)
+        {
+            await db.GroupMembers.IgnoreQueryFilters().Where(m => m.GroupId == group.Id && m.MemberUserId != null && remove.Contains(m.MemberUserId.Value) && m.DeletedAt == null)
+                .ExecuteUpdateAsync(m => m.SetProperty(x => x.DeletedAt, clock.GetUtcNow()), ct);
+        }
+
+        await SaveUniqueAsync(ct, ("ux_group_members_user", "member_exists"));
+        var after = await licensing.EffectiveAsync(touched, ct);
+        await EnsureSeatsAsync(group.TenantId, after.Values.SelectMany(x => x).ToHashSet(StringComparer.Ordinal), ct);
+        await MembershipChangedAsync(group.TenantId, group.Id, add.Select(u => ("user", u)).ToList(), remove.Select(u => ("user", u)).ToList(), ct);
+        await LicenseEventsAsync(group.TenantId, before, after, ct);
+        await audit.WriteAsync(Audit(actor, group.TenantId, "group.dynamic_recomputed", "group", group.Id, null, new { added = add.Count, removed = remove.Count }), ct);
+    }
+
+    // ---------------- Organisational units ----------------
+
+    public async Task<OrgUnit> CreateOrgUnitAsync(Guid tenantId, string name, Guid? parentId, Actor actor, CancellationToken ct)
+    {
+        var n = Identifiers.CleanText(name);
+        if (n.Length is 0 or > 256)
+        {
+            throw new ValidationFailedException([new FieldError("name", "org_unit_name_invalid")]);
+        }
+
+        if (parentId is { } p)
+        {
+            await FindOrgUnitAsync(tenantId, p, ct);
+            if (await OrgUnitDepthAsync(p, ct) >= MaxOrgUnitDepth)
+            {
+                throw AppException.Unprocessable("org_unit_too_deep");
+            }
+        }
+
+        var ou = new OrgUnit { TenantId = tenantId, Name = n, ParentId = parentId };
+        return await InTransactionAsync(async () =>
+        {
+            db.OrgUnits.Add(ou);
+            await SaveUniqueAsync(ct, ("ux_org_units_name", "org_unit_name_taken"));
+            await audit.WriteAsync(Audit(actor, tenantId, "org_unit.created", "org_unit", ou.Id, null, new { name = n, parentId }), ct);
+            return ou;
+        }, ct);
+    }
+
+    public async Task<OrgUnit> UpdateOrgUnitAsync(Guid tenantId, Guid id, string? name, Guid? parentId, bool moveToRoot, Actor actor, CancellationToken ct)
+    {
+        var ou = await FindOrgUnitAsync(tenantId, id, ct);
+        var before = new { ou.Name, ou.ParentId };
+        if (name is not null)
+        {
+            var n = Identifiers.CleanText(name);
+            if (n.Length is 0 or > 256)
+            {
+                throw new ValidationFailedException([new FieldError("name", "org_unit_name_invalid")]);
+            }
+
+            ou.Name = n;
+        }
+
+        if (moveToRoot)
+        {
+            ou.ParentId = null;
+        }
+        else if (parentId is { } p && p != ou.ParentId)
+        {
+            await FindOrgUnitAsync(tenantId, p, ct);
+            // Not under itself or one of its own children.
+            for (Guid? cur = p; cur is { } c; cur = await db.OrgUnits.IgnoreQueryFilters().Where(o => o.Id == c).Select(o => o.ParentId).FirstOrDefaultAsync(ct))
+            {
+                if (c == id)
+                {
+                    throw AppException.Unprocessable("org_unit_cycle");
+                }
+            }
+
+            ou.ParentId = p;
+        }
+
+        return await InTransactionAsync(async () =>
+        {
+            await SaveUniqueAsync(ct, ("ux_org_units_name", "org_unit_name_taken"));
+            await audit.WriteAsync(Audit(actor, tenantId, "org_unit.updated", "org_unit", id, before, new { ou.Name, ou.ParentId }), ct);
+            return ou;
+        }, ct);
+    }
+
+    public async Task DeleteOrgUnitAsync(Guid tenantId, Guid id, Actor actor, CancellationToken ct)
+    {
+        var ou = await FindOrgUnitAsync(tenantId, id, ct);
+        if (await db.OrgUnits.IgnoreQueryFilters().AnyAsync(o => o.ParentId == id && o.DeletedAt == null, ct) ||
+            await db.Users.IgnoreQueryFilters().AnyAsync(u => u.OrgUnitId == id && u.DeletedAt == null, ct) ||
+            await db.AdminRoleAssignments.IgnoreQueryFilters().AnyAsync(a => a.ScopeId == id && a.DeletedAt == null, ct))
+        {
+            throw AppException.Conflict("org_unit_not_empty");
+        }
+
+        await InTransactionAsync(async () =>
+        {
+            ou.DeletedAt = clock.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+            await audit.WriteAsync(Audit(actor, tenantId, "org_unit.deleted", "org_unit", id, new { ou.Name }, null), ct);
+            return true;
+        }, ct);
+    }
+
+    private async Task<OrgUnit> FindOrgUnitAsync(Guid tenantId, Guid id, CancellationToken ct) =>
+        await db.OrgUnits.IgnoreQueryFilters().FirstOrDefaultAsync(o => o.Id == id && o.TenantId == tenantId && o.DeletedAt == null, ct)
+        ?? throw AppException.NotFound("org_unit_not_found");
+
+    private async Task<int> OrgUnitDepthAsync(Guid id, CancellationToken ct)
+    {
+        var depth = 0;
+        for (Guid? cur = id; cur is { } c && depth <= MaxOrgUnitDepth; depth++)
+        {
+            cur = await db.OrgUnits.IgnoreQueryFilters().Where(o => o.Id == c).Select(o => o.ParentId).FirstOrDefaultAsync(ct);
+        }
+
+        return depth;
+    }
+
+    // ---------------- Licences ----------------
+
+    public async Task<Subscription> SetSubscriptionAsync(Guid tenantId, string sku, int seats, DateTimeOffset? validTo, Actor actor, CancellationToken ct)
+    {
+        if (!(await licensing.SkuOwnersAsync(ct)).ContainsKey(sku))
+        {
+            throw new ValidationFailedException([new FieldError("sku", "license_sku_unknown")]);
+        }
+
+        if (seats is < 0 or > 1_000_000)
+        {
+            throw new ValidationFailedException([new FieldError("seats", "policy_value_out_of_range", new Dictionary<string, object?> { ["min"] = 0, ["max"] = 1_000_000 })]);
+        }
+
+        return await InTransactionAsync(async () =>
+        {
+            await LockTenantAsync(tenantId, ct);
+            var row = await db.Subscriptions.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.TenantId == tenantId && s.ProductSku == sku && s.DeletedAt == null, ct);
+            if (row is null)
+            {
+                row = new Subscription { TenantId = tenantId, ProductSku = sku, ValidFrom = clock.GetUtcNow() };
+                db.Subscriptions.Add(row);
+            }
+
+            var before = new { row.Seats, row.ValidTo };
+            // Fewer seats than in use is refused: the administrator frees seats first (no one loses a product silently).
+            row.Seats = seats;
+            row.ValidTo = validTo;
+            row.Status = SubscriptionStatus.Active;
+            await db.SaveChangesAsync(ct);
+            if (await licensing.SeatsUsedAsync(tenantId, sku, ct) > await licensing.SeatsBoughtAsync(tenantId, sku, clock.GetUtcNow(), ct))
+            {
+                throw AppException.Conflict("license_seats_in_use");
+            }
+
+            await audit.WriteAsync(Audit(actor, tenantId, "license.subscription_set", "subscription", row.Id, before, new { sku, seats, validTo }), ct);
+            return row;
+        }, ct);
+    }
+
+    public async Task AssignLicenseAsync(Guid tenantId, Guid? userId, Guid? groupId, string sku, Actor actor, CancellationToken ct)
+    {
+        var users = await LicenseHoldersAsync(tenantId, userId, groupId, ct);
+        if (!(await licensing.SkuOwnersAsync(ct)).ContainsKey(sku))
+        {
+            throw new ValidationFailedException([new FieldError("sku", "license_sku_unknown")]);
+        }
+
+        await InTransactionAsync(async () =>
+        {
+            await LockTenantAsync(tenantId, ct);
+            var before = await licensing.EffectiveAsync(users, ct);
+            db.LicenseAssignments.Add(new LicenseAssignment { TenantId = tenantId, UserId = userId, GroupId = groupId, ProductSku = sku });
+            await SaveUniqueAsync(ct, ("ux_license_assignments_user", "license_already_assigned"), ("ux_license_assignments_group", "license_already_assigned"));
+            await EnsureSeatsAsync(tenantId, new HashSet<string>(StringComparer.Ordinal) { sku }, ct);
+            await LicenseEventsAsync(tenantId, before, await licensing.EffectiveAsync(users, ct), ct);
+            await audit.WriteAsync(Audit(actor, tenantId, "license.assigned", userId is null ? "group" : "user", userId ?? groupId!.Value, null, new { sku }), ct);
+            return true;
+        }, ct);
+    }
+
+    public async Task RemoveLicenseAsync(Guid tenantId, Guid? userId, Guid? groupId, string sku, Actor actor, CancellationToken ct)
+    {
+        var users = await LicenseHoldersAsync(tenantId, userId, groupId, ct);
+        var row = await db.LicenseAssignments.IgnoreQueryFilters()
+                      .FirstOrDefaultAsync(a => a.TenantId == tenantId && a.UserId == userId && a.GroupId == groupId && a.ProductSku == sku && a.DeletedAt == null, ct)
+                  ?? throw AppException.NotFound("license_not_assigned");
+        await InTransactionAsync(async () =>
+        {
+            await LockTenantAsync(tenantId, ct);
+            var before = await licensing.EffectiveAsync(users, ct);
+            row.DeletedAt = clock.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+            await LicenseEventsAsync(tenantId, before, await licensing.EffectiveAsync(users, ct), ct);
+            await audit.WriteAsync(Audit(actor, tenantId, "license.removed", userId is null ? "group" : "user", userId ?? groupId!.Value, null, new { sku }), ct);
+            return true;
+        }, ct);
+    }
+
+    private async Task<List<Guid>> LicenseHoldersAsync(Guid tenantId, Guid? userId, Guid? groupId, CancellationToken ct)
+    {
+        if ((userId is null) == (groupId is null))
+        {
+            throw new ValidationFailedException([new FieldError("principal", "member_invalid")]);
+        }
+
+        if (userId is { } u)
+        {
+            await FindUserAsync(tenantId, u, ct);
+            return [u];
+        }
+
+        await FindGroupAsync(tenantId, groupId!.Value, ct);
+        return await DirectUsersAsync(groupId.Value, ct);
+    }
+
+    /// <summary>Within the tenant lock: refuse when any SKU is used by more people than seats bought.</summary>
+    private async Task EnsureSeatsAsync(Guid tenantId, IReadOnlySet<string> skus, CancellationToken ct)
+    {
+        foreach (var sku in skus)
+        {
+            if (await licensing.SeatsUsedAsync(tenantId, sku, ct) > await licensing.SeatsBoughtAsync(tenantId, sku, clock.GetUtcNow(), ct))
+            {
+                throw new AppException(System.Net.HttpStatusCode.Conflict, "license_seats_exhausted", new Dictionary<string, object?> { ["sku"] = sku });
+            }
+        }
+    }
+
+    /// <summary>user.license_changed per user and per product (only the SKUs of the receiving resource, docs/05 7.2).</summary>
+    private async Task LicenseEventsAsync(Guid tenantId, Dictionary<Guid, HashSet<string>> before, Dictionary<Guid, HashSet<string>> after, CancellationToken ct)
+    {
+        Dictionary<string, Guid>? owners = null;
+        foreach (var (user, now) in after)
+        {
+            var was = before.TryGetValue(user, out var b) ? b : [];
+            var added = now.Except(was).ToList();
+            var removed = was.Except(now).ToList();
+            if (added.Count == 0 && removed.Count == 0)
+            {
+                continue;
+            }
+
+            owners ??= await licensing.SkuOwnersAsync(ct);
+            await ChangeAsync(tenantId, "user", user, "updated", null, ct);
+            foreach (var resource in added.Concat(removed).Where(owners.ContainsKey).Select(s => owners[s]).Distinct())
+            {
+                await ChangeAsync(tenantId, "user", user, "licenses",
+                    new { added = added.Where(s => owners.GetValueOrDefault(s) == resource).Order(StringComparer.Ordinal), removed = removed.Where(s => owners.GetValueOrDefault(s) == resource).Order(StringComparer.Ordinal) },
+                    ct, "user.license_changed", resource);
+            }
+        }
+    }
+
+    // ---------------- Roles ----------------
+
+    public async Task AssignAppRoleAsync(Guid tenantId, Guid resourceId, string role, RoleHolder holder, Actor actor, CancellationToken ct)
+    {
+        await CheckRoleAsync(tenantId, resourceId, role, holder, ct);
+        await InTransactionAsync(async () =>
+        {
+            db.AppRoleAssignments.Add(new AppRoleAssignment
+            {
+                TenantId = tenantId, ResourceId = resourceId, Role = role, UserId = holder.UserId, GroupId = holder.GroupId, ApplicationId = holder.ApplicationId,
+            });
+            await SaveUniqueAsync(ct, ("ux_app_role_assignments", "role_already_assigned"));
+            var (type, id) = holder.Subject;
+            await ChangeAsync(tenantId, type, id, "roles", new { added = new[] { role }, removed = Array.Empty<string>() }, ct, "role.assignment_changed", resourceId);
+            await audit.WriteAsync(Audit(actor, tenantId, "app_role.assigned", type, id, null, new { resourceId, role }), ct);
+            return true;
+        }, ct);
+    }
+
+    public async Task RemoveAppRoleAsync(Guid tenantId, Guid resourceId, string role, RoleHolder holder, Actor actor, CancellationToken ct)
+    {
+        var row = await db.AppRoleAssignments.IgnoreQueryFilters().FirstOrDefaultAsync(a => a.TenantId == tenantId && a.ResourceId == resourceId && a.Role == role &&
+            a.UserId == holder.UserId && a.GroupId == holder.GroupId && a.ApplicationId == holder.ApplicationId && a.DeletedAt == null, ct)
+            ?? throw AppException.NotFound("role_not_assigned");
+        await InTransactionAsync(async () =>
+        {
+            row.DeletedAt = clock.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+            var (type, id) = holder.Subject;
+            await ChangeAsync(tenantId, type, id, "roles", new { added = Array.Empty<string>(), removed = new[] { role } }, ct, "role.assignment_changed", resourceId);
+            await audit.WriteAsync(Audit(actor, tenantId, "app_role.removed", type, id, null, new { resourceId, role }), ct);
+            return true;
+        }, ct);
+    }
+
+    private async Task CheckRoleAsync(Guid tenantId, Guid resourceId, string role, RoleHolder holder, CancellationToken ct)
+    {
+        var resource = await db.ApiResources.IgnoreQueryFilters().FirstOrDefaultAsync(r => r.Id == resourceId && r.DeletedAt == null, ct)
+                       ?? throw AppException.NotFound("resource_not_found");
+        var roles = JsonSerializer.Deserialize<JsonElement[]>(resource.AppRoles) ?? [];
+        if (!roles.Any(r => r.TryGetProperty("value", out var v) && v.GetString() == role))
+        {
+            throw new ValidationFailedException([new FieldError("role", "app_role_unknown")]);
+        }
+
+        var count = (holder.UserId is null ? 0 : 1) + (holder.GroupId is null ? 0 : 1) + (holder.ApplicationId is null ? 0 : 1);
+        if (count != 1)
+        {
+            throw new ValidationFailedException([new FieldError("principal", "member_invalid")]);
+        }
+
+        if (holder.UserId is { } u)
+        {
+            await FindUserAsync(tenantId, u, ct);
+        }
+        else if (holder.GroupId is { } g)
+        {
+            await FindGroupAsync(tenantId, g, ct);
+        }
+        else if (!await db.ClientApplications.IgnoreQueryFilters().AnyAsync(a => a.Id == holder.ApplicationId && a.DeletedAt == null &&
+                                                                                   (a.TenantId == tenantId || a.MultiTenant), ct))
+        {
+            throw AppException.NotFound("application_not_found");
+        }
+    }
+
+    public async Task AssignAdminRoleAsync(Guid tenantId, Guid userId, string roleCode, AdminScope scope, Guid? orgUnitId, Actor actor, CancellationToken ct)
+    {
+        await FindUserAsync(tenantId, userId, ct);
+        if (!Security.AdminRoles.BuiltIn.ContainsKey(roleCode) || roleCode == Security.AdminRoles.PlatformAdmin)
+        {
+            throw new ValidationFailedException([new FieldError("role", "admin_role_unknown")]);
+        }
+
+        if (scope == AdminScope.OrgUnit)
+        {
+            await FindOrgUnitAsync(tenantId, orgUnitId ?? throw new ValidationFailedException([new FieldError("orgUnitId", "org_unit_not_found")]), ct);
+        }
+
+        await InTransactionAsync(async () =>
+        {
+            db.AdminRoleAssignments.Add(new AdminRoleAssignment
+            {
+                TenantId = tenantId, UserId = userId, RoleCode = roleCode, Scope = scope, ScopeId = scope == AdminScope.OrgUnit ? orgUnitId : null,
+            });
+            await SaveUniqueAsync(ct, ("ux_admin_role_assignments", "role_already_assigned"));
+            await audit.WriteAsync(Audit(actor, tenantId, "admin_role.assigned", "user", userId, null, new { role = roleCode, scope = scope.ToString(), orgUnitId }), ct);
+            return true;
+        }, ct);
+    }
+
+    public async Task RemoveAdminRoleAsync(Guid tenantId, Guid assignmentId, Actor actor, CancellationToken ct)
+    {
+        var row = await db.AdminRoleAssignments.IgnoreQueryFilters().FirstOrDefaultAsync(a => a.Id == assignmentId && a.TenantId == tenantId && a.DeletedAt == null, ct)
+                  ?? throw AppException.NotFound("role_not_assigned");
+        if (row.RoleCode == Security.AdminRoles.GlobalAdmin && row.Scope == AdminScope.Tenant &&
+            await db.AdminRoleAssignments.IgnoreQueryFilters().CountAsync(a => a.TenantId == tenantId && a.RoleCode == Security.AdminRoles.GlobalAdmin &&
+                                                                               a.Scope == AdminScope.Tenant && a.DeletedAt == null, ct) <= 1)
+        {
+            // A tenant never loses its last global administrator.
+            throw AppException.Conflict("last_global_admin");
+        }
+
+        await InTransactionAsync(async () =>
+        {
+            row.DeletedAt = clock.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+            await audit.WriteAsync(Audit(actor, tenantId, "admin_role.removed", "user", row.UserId ?? Guid.Empty, null, new { role = row.RoleCode, scope = row.Scope.ToString(), row.ScopeId }), ct);
+            return true;
+        }, ct);
+    }
+
+    /// <summary>Serialises membership, licence and dynamic-group changes of one tenant (transaction-scoped advisory lock).</summary>
+    private Task LockTenantAsync(Guid tenantId, CancellationToken ct) =>
+        db.Database.SqlQuery<int>($"SELECT 1 AS value FROM (SELECT pg_advisory_xact_lock(hashtextextended({"dir:" + tenantId.ToString("N")}, 0))) x").ToListAsync(ct);
+}

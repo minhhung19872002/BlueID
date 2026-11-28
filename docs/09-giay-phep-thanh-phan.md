@@ -19,6 +19,7 @@ Mọi gói NuGet/npm và image phải có ở đây trước khi dùng (từ Pha
 | Keycloak | 26.4.7 | Apache-2.0 | IdP SAML/OIDC đối chứng |
 | osixia/openldap (OpenLDAP) | 1.5.0 | MIT (image) / OpenLDAP Public License | Thư mục khách cho Connect |
 | Mailpit | 1.30.0 | MIT | Máy nhận thư dev |
+| CoreDNS (image `coredns/coredns:1.12.1`) | 1.12.1 | Apache-2.0 | Máy chủ DNS thật trong phép thử tích hợp (xác minh tên miền bằng TXT) |
 
 ## NuGet (`Directory.Packages.props`)
 
@@ -39,6 +40,7 @@ Mọi gói NuGet/npm và image phải có ở đây trước khi dùng (từ Pha
 | OpenIddict.EntityFrameworkCore | 7.9.0 | Apache-2.0 | Lưu ứng dụng, uỷ quyền, thẻ của OpenIddict (schema `oauth`) |
 | Microsoft.AspNetCore.Authentication.OpenIdConnect | 10.0.15 | MIT | Chỉ ứng dụng mẫu `samples/SampleProduct` (máy khách OIDC) |
 | Microsoft.AspNetCore.Authentication.JwtBearer | 10.0.15 | MIT | Chỉ ứng dụng mẫu: API kiểm access token như một sản phẩm |
+| DnsClient | 1.8.0 | Apache-2.0 | Tra bản ghi TXT khi xác minh tên miền (.NET không có API TXT); không phụ thuộc gói nào trên net8+ (Phase 4, docs/00 D18) |
 | Net.Codecrete.QrCodeGenerator | 3.2.1 | MIT | Mã QR (SVG) khi đăng ký ứng dụng xác thực TOTP; không phụ thuộc gói nào (Phase 3, docs/00 D17) |
 | Microsoft.NET.Test.Sdk | 18.12.0 | MIT | Tests |
 | xunit | 2.9.3 | Apache-2.0 | Tests |

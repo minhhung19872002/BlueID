@@ -69,6 +69,7 @@ public sealed class User : Entity
     public string? MobilePhone { get; set; }
     public string? BusinessPhone { get; set; }
     public Guid? ManagerId { get; set; }
+    public Guid? OrgUnitId { get; set; }
     public string? EmployeeId { get; set; }
     public string? PhotoKey { get; set; }
     public AccountType AccountType { get; set; } = AccountType.Member;
@@ -91,10 +92,11 @@ public sealed class User : Entity
 
 public enum AddressType { Primary, Alias }
 
-/// <summary>Mail address of a user; unique system-wide, only in verified domains of the tenant.</summary>
+/// <summary>Mail address of a user or a group; unique system-wide, only in verified domains of the tenant.</summary>
 public sealed class UserAddress : Entity
 {
-    public Guid UserId { get; set; }
+    public Guid? UserId { get; set; }
+    public Guid? GroupId { get; set; }
     public string Address { get; set; } = "";
     public AddressType Type { get; set; }
 }
@@ -107,6 +109,8 @@ public sealed class ChangeLogEntry
     public string ObjectType { get; set; } = "";
     public Guid ObjectId { get; set; }
     public string Change { get; set; } = "";
+    /// <summary>jsonb, optional: what changed (membership changes of a group, for groups/delta).</summary>
+    public string? Payload { get; set; }
     public long ChangeSeq { get; set; }
     public DateTimeOffset OccurredAt { get; set; }
 }

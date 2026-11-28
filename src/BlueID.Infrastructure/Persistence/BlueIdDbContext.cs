@@ -42,6 +42,14 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<PasswordPolicy> PasswordPolicies => Set<PasswordPolicy>();
     public DbSet<MfaPolicy> MfaPolicies => Set<MfaPolicy>();
     public DbSet<MailMessage> MailMessages => Set<MailMessage>();
+    public DbSet<Group> Groups => Set<Group>();
+    public DbSet<GroupMember> GroupMembers => Set<GroupMember>();
+    public DbSet<GroupOwner> GroupOwners => Set<GroupOwner>();
+    public DbSet<OrgUnit> OrgUnits => Set<OrgUnit>();
+    public DbSet<Subscription> Subscriptions => Set<Subscription>();
+    public DbSet<LicenseAssignment> LicenseAssignments => Set<LicenseAssignment>();
+    public DbSet<AppRoleAssignment> AppRoleAssignments => Set<AppRoleAssignment>();
+    public DbSet<UserPhoto> UserPhotos => Set<UserPhoto>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -62,7 +70,10 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
         Owned<TenantDomain>(b, "tenant", "domains", e =>
         {
             e.Property(x => x.Domain).HasMaxLength(253);
-            e.HasIndex(x => x.Domain).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_domains_domain");
+            // A verified domain belongs to one tenant in the whole system; an unverified claim blocks nobody (no squatting, D18).
+            e.HasIndex(x => x.Domain).IsUnique().HasFilter("verified_at IS NOT NULL AND deleted_at IS NULL").HasDatabaseName("ux_domains_domain");
+            e.HasIndex(x => new { x.TenantId, x.Domain }, "ux_domains_tenant_domain").IsUnique().HasFilter("deleted_at IS NULL")
+                .HasDatabaseName("ux_domains_tenant_domain");
             e.HasIndex(x => x.TenantId).IsUnique().HasFilter("is_default AND deleted_at IS NULL").HasDatabaseName("ux_domains_one_default");
         });
 
@@ -78,12 +89,19 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.SecurityStamp).HasMaxLength(64);
             e.HasIndex(x => new { x.TenantId, x.DisplayName, x.Id });
             e.HasIndex(x => new { x.TenantId, x.ExternalId }).IsUnique().HasFilter("external_id IS NOT NULL AND deleted_at IS NULL").HasDatabaseName("ux_users_external_id");
+            e.HasIndex(x => x.ManagerId);
+            e.HasIndex(x => x.OrgUnitId);
+            e.Property(x => x.EmployeeId).HasMaxLength(64);
+            e.Property(x => x.UsageLocation).HasMaxLength(2);
         });
         Owned<UserAddress>(b, "directory", "user_addresses", e =>
         {
             e.Property(x => x.Address).HasColumnType("citext").HasMaxLength(320);
             e.HasIndex(x => x.Address).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_user_addresses_address");
             e.HasIndex(x => x.UserId).IsUnique().HasFilter("type = 'PRIMARY' AND deleted_at IS NULL").HasDatabaseName("ux_user_addresses_one_primary");
+            e.HasIndex(x => x.GroupId);
+            // An address belongs to exactly one user or one group.
+            e.ToTable(t => t.HasCheckConstraint("ck_user_addresses_owner", "(user_id IS NULL) <> (group_id IS NULL)"));
             e.Property(x => x.Type).UpperEnum().HasMaxLength(16);
         });
         b.Entity<ChangeLogEntry>(e =>
@@ -92,6 +110,8 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.HasIndex(x => new { x.TenantId, x.ChangeSeq }).IsUnique();
             e.Property(x => x.ObjectType).HasMaxLength(32);
             e.Property(x => x.Change).HasMaxLength(32);
+            e.Property(x => x.Payload).HasColumnType("jsonb");
+            e.HasIndex(x => new { x.TenantId, x.ObjectType, x.ChangeSeq });
             e.HasQueryFilter(x => x.TenantId == CurrentTenantId);
         });
         b.Entity<TenantSequence>(e =>
@@ -206,6 +226,72 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.HasIndex(x => new { x.RoleCode, x.UserId, x.GroupId, x.Scope, x.ScopeId }).IsUnique()
                 .HasFilter("deleted_at IS NULL").AreNullsDistinct(false).HasDatabaseName("ux_admin_role_assignments");
             e.HasOne<AdminRole>().WithMany().HasForeignKey(x => x.RoleCode).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        Owned<Group>(b, "directory", "groups", e =>
+        {
+            e.Property(x => x.DisplayName).HasMaxLength(256);
+            e.Property(x => x.Description).HasMaxLength(1024);
+            e.Property(x => x.Mail).HasColumnType("citext").HasMaxLength(320);
+            e.Property(x => x.Type).UpperEnum().HasMaxLength(16);
+            e.Property(x => x.Membership).UpperEnum().HasMaxLength(16);
+            e.Property(x => x.Visibility).UpperEnum().HasMaxLength(16);
+            e.Property(x => x.Source).UpperEnum().HasMaxLength(16);
+            e.Property(x => x.DynamicRule).HasMaxLength(2048);
+            e.HasIndex(x => new { x.TenantId, x.DisplayName, x.Id });
+            e.HasIndex(x => new { x.TenantId, x.ExternalId }, "ux_groups_external_id").IsUnique()
+                .HasFilter("external_id IS NOT NULL AND deleted_at IS NULL").HasDatabaseName("ux_groups_external_id");
+        });
+        Owned<GroupMember>(b, "directory", "group_members", e =>
+        {
+            e.HasIndex(x => new { x.GroupId, x.MemberUserId }, "ux_group_members_user").IsUnique()
+                .HasFilter("member_user_id IS NOT NULL AND deleted_at IS NULL").HasDatabaseName("ux_group_members_user");
+            e.HasIndex(x => new { x.GroupId, x.MemberGroupId }, "ux_group_members_group").IsUnique()
+                .HasFilter("member_group_id IS NOT NULL AND deleted_at IS NULL").HasDatabaseName("ux_group_members_group");
+            e.HasIndex(x => x.MemberUserId);
+            e.HasIndex(x => x.MemberGroupId);
+            e.ToTable(t => t.HasCheckConstraint("ck_group_members_one", "(member_user_id IS NULL) <> (member_group_id IS NULL)"));
+        });
+        Owned<GroupOwner>(b, "directory", "group_owners", e =>
+        {
+            e.HasIndex(x => new { x.GroupId, x.UserId }, "ux_group_owners").IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_group_owners");
+        });
+        Owned<UserPhoto>(b, "directory", "user_photos", e =>
+        {
+            e.Property(x => x.ContentType).HasMaxLength(32);
+            e.HasIndex(x => new { x.UserId, x.Size }, "ux_user_photos_size").IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_user_photos_size");
+        });
+        Owned<OrgUnit>(b, "directory", "org_units", e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(256);
+            e.HasIndex(x => new { x.TenantId, x.ParentId, x.Name }, "ux_org_units_name").IsUnique()
+                .HasFilter("deleted_at IS NULL").AreNullsDistinct(false).HasDatabaseName("ux_org_units_name");
+        });
+        Owned<Subscription>(b, "tenant", "subscriptions", e =>
+        {
+            e.Property(x => x.ProductSku).HasMaxLength(64);
+            e.Property(x => x.Status).UpperEnum().HasMaxLength(16);
+            e.HasIndex(x => new { x.TenantId, x.ProductSku });
+        });
+        Owned<LicenseAssignment>(b, "tenant", "license_assignments", e =>
+        {
+            e.Property(x => x.ProductSku).HasMaxLength(64);
+            e.HasIndex(x => new { x.UserId, x.ProductSku }, "ux_license_assignments_user").IsUnique()
+                .HasFilter("user_id IS NOT NULL AND deleted_at IS NULL").HasDatabaseName("ux_license_assignments_user");
+            e.HasIndex(x => new { x.GroupId, x.ProductSku }, "ux_license_assignments_group").IsUnique()
+                .HasFilter("group_id IS NOT NULL AND deleted_at IS NULL").HasDatabaseName("ux_license_assignments_group");
+            e.HasIndex(x => new { x.TenantId, x.ProductSku });
+            e.ToTable(t => t.HasCheckConstraint("ck_license_assignments_one", "(user_id IS NULL) <> (group_id IS NULL)"));
+        });
+        Owned<AppRoleAssignment>(b, "apps", "app_role_assignments", e =>
+        {
+            e.Property(x => x.Role).HasMaxLength(128);
+            e.HasIndex(x => new { x.ResourceId, x.Role, x.UserId, x.GroupId, x.ApplicationId }, "ux_app_role_assignments").IsUnique()
+                .HasFilter("deleted_at IS NULL").AreNullsDistinct(false).HasDatabaseName("ux_app_role_assignments");
+            e.HasIndex(x => x.UserId);
+            e.HasIndex(x => x.GroupId);
+            e.ToTable(t => t.HasCheckConstraint("ck_app_role_assignments_one",
+                "(CASE WHEN user_id IS NULL THEN 0 ELSE 1 END + CASE WHEN group_id IS NULL THEN 0 ELSE 1 END + CASE WHEN application_id IS NULL THEN 0 ELSE 1 END) = 1"));
         });
 
         Owned<PasswordPolicy>(b, "policy", "password_policies", e =>

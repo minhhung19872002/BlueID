@@ -1,0 +1,78 @@
+using BlueID.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueID.Application.Directory;
+
+/// <summary>
+/// Nested group membership (PROMPT 6.3) with recursive SQL over live rows of directory.group_members. Nesting is at
+/// most <see cref="MaxDepth"/> group-in-group levels and never cyclic (checked under a per-tenant lock by the writer).
+/// </summary>
+public sealed class GroupGraph(BlueIdDbContext db)
+{
+    public const int MaxDepth = 5;
+
+    /// <summary>Every group a user belongs to, directly or through nested groups.</summary>
+    public async Task<List<Guid>> GroupsOfUserAsync(Guid userId, CancellationToken ct) =>
+        await db.Database.SqlQuery<Guid>($"""
+            WITH RECURSIVE up(id, depth) AS (
+                SELECT group_id, 1 FROM directory.group_members WHERE member_user_id = {userId} AND deleted_at IS NULL
+                UNION
+                SELECT m.group_id, up.depth + 1 FROM directory.group_members m JOIN up ON m.member_group_id = up.id
+                WHERE m.deleted_at IS NULL AND up.depth < {MaxDepth + 1})
+            SELECT DISTINCT up.id AS value FROM up JOIN directory.groups g ON g.id = up.id WHERE g.deleted_at IS NULL
+            """).ToListAsync(ct);
+
+    /// <summary>Groups containing a group (not itself), transitively.</summary>
+    public async Task<List<Guid>> AncestorsAsync(Guid groupId, CancellationToken ct) =>
+        await db.Database.SqlQuery<Guid>($"""
+            WITH RECURSIVE up(id, depth) AS (
+                SELECT group_id, 1 FROM directory.group_members WHERE member_group_id = {groupId} AND deleted_at IS NULL
+                UNION
+                SELECT m.group_id, up.depth + 1 FROM directory.group_members m JOIN up ON m.member_group_id = up.id
+                WHERE m.deleted_at IS NULL AND up.depth < {MaxDepth + 1})
+            SELECT DISTINCT id AS value FROM up
+            """).ToListAsync(ct);
+
+    /// <summary>Groups nested in a group (not itself), transitively.</summary>
+    public async Task<List<Guid>> DescendantGroupsAsync(Guid groupId, CancellationToken ct) =>
+        await db.Database.SqlQuery<Guid>($"""
+            WITH RECURSIVE down(id, depth) AS (
+                SELECT member_group_id, 1 FROM directory.group_members WHERE group_id = {groupId} AND member_group_id IS NOT NULL AND deleted_at IS NULL
+                UNION
+                SELECT m.member_group_id, down.depth + 1 FROM directory.group_members m JOIN down ON m.group_id = down.id
+                WHERE m.member_group_id IS NOT NULL AND m.deleted_at IS NULL AND down.depth < {MaxDepth + 1})
+            SELECT DISTINCT id AS value FROM down
+            """).ToListAsync(ct);
+
+    /// <summary>Users in a group directly or through nested groups.</summary>
+    public async Task<List<Guid>> TransitiveUsersAsync(Guid groupId, CancellationToken ct)
+    {
+        var groups = await DescendantGroupsAsync(groupId, ct);
+        groups.Add(groupId);
+        return await db.GroupMembers.IgnoreQueryFilters()
+            .Where(m => groups.Contains(m.GroupId) && m.MemberUserId != null && m.DeletedAt == null)
+            .Select(m => m.MemberUserId!.Value).Distinct().ToListAsync(ct);
+    }
+
+    /// <summary>Levels of group nesting below a group (0 = no nested groups).</summary>
+    public async Task<int> DepthBelowAsync(Guid groupId, CancellationToken ct) =>
+        (await db.Database.SqlQuery<int>($"""
+            WITH RECURSIVE down(id, depth) AS (
+                SELECT member_group_id, 1 FROM directory.group_members WHERE group_id = {groupId} AND member_group_id IS NOT NULL AND deleted_at IS NULL
+                UNION
+                SELECT m.member_group_id, down.depth + 1 FROM directory.group_members m JOIN down ON m.group_id = down.id
+                WHERE m.member_group_id IS NOT NULL AND m.deleted_at IS NULL AND down.depth < {MaxDepth + 1})
+            SELECT COALESCE(MAX(depth), 0) AS value FROM down
+            """).ToListAsync(ct))[0];
+
+    /// <summary>Levels of group nesting above a group (0 = no group contains it).</summary>
+    public async Task<int> DepthAboveAsync(Guid groupId, CancellationToken ct) =>
+        (await db.Database.SqlQuery<int>($"""
+            WITH RECURSIVE up(id, depth) AS (
+                SELECT group_id, 1 FROM directory.group_members WHERE member_group_id = {groupId} AND deleted_at IS NULL
+                UNION
+                SELECT m.group_id, up.depth + 1 FROM directory.group_members m JOIN up ON m.member_group_id = up.id
+                WHERE m.deleted_at IS NULL AND up.depth < {MaxDepth + 1})
+            SELECT COALESCE(MAX(depth), 0) AS value FROM up
+            """).ToListAsync(ct))[0];
+}

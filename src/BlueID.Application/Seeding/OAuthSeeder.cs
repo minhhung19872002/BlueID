@@ -47,20 +47,23 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
         {
             await registry.EnsureResourceAsync(platform.Id, new ResourceDefinition(mail, "BlueMail",
                 [new("mail.read", "Read your mail"), new("mail.send", "Send mail as you"), new("mail.settings", "Change your mail settings")],
-                ["mail.standard", "mail.premium"]), ct);
+                ["mail.standard", "mail.premium"], AppRoles: [new("Mail.Admin", "Mail administrator"), new("Mail.ComplianceReader", "Mail compliance reader")],
+                GroupClaims: GroupClaims.Security), ct);
         }
 
         if (config["BID_RESOURCE_CHAT"] is { Length: > 0 } chat)
         {
             await registry.EnsureResourceAsync(platform.Id, new ResourceDefinition(chat, "BlueChat",
-                [new("chat.read", "Read your conversations"), new("chat.write", "Send messages as you")], ["chat.standard"]), ct);
+                [new("chat.read", "Read your conversations"), new("chat.write", "Send messages as you")], ["chat.standard"],
+                AppRoles: [new("Chat.Admin", "Chat administrator"), new("Chat.ComplianceReader", "Chat compliance reader")], GroupClaims: GroupClaims.Security), ct);
         }
 
         if (config["BID_SAMPLE_URL"] is { Length: > 0 } sampleUrl && config["BID_SAMPLE_JWKS_FILE"] is { Length: > 0 } jwksFile)
         {
             var sample = sampleUrl.TrimEnd('/');
             var api = sample + "/api";
-            await registry.EnsureResourceAsync(platform.Id, new ResourceDefinition(api, "Sample product", [new("sample.read", "Read sample data")]), ct);
+            await registry.EnsureResourceAsync(platform.Id, new ResourceDefinition(api, "Sample product", [new("sample.read", "Read sample data")], ["sample.standard"],
+                AppRoles: [new("Sample.Admin", "Sample administrator")], GroupClaims: GroupClaims.Security), ct);
             await registry.EnsureClientAsync(platform.Id, new ClientDefinition(
                 "sample-product", "Sample product", ApplicationKind.Confidential,
                 [sample + "/signin-oidc"], [sample + "/signout-callback-oidc"],

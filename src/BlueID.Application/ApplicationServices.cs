@@ -16,6 +16,10 @@ public static class ApplicationServices
         services.AddMediatR(c => c.RegisterServicesFromAssembly(typeof(ApplicationServices).Assembly));
         services.AddValidatorsFromAssembly(typeof(ApplicationServices).Assembly, includeInternalTypes: true);
         services.AddScoped<IDirectoryWriter, DirectoryWriter>();
+        services.AddScoped<GroupGraph>();
+        services.AddScoped<Licensing>();
+        services.AddScoped<DirectoryQueries>();
+        services.AddScoped<OAuth.DirectoryClaims>();
         services.AddScoped<PasswordService>();
         services.AddScoped<SessionService>();
         services.AddScoped<SignInService>();
@@ -29,6 +33,7 @@ public static class ApplicationServices
         services.AddScoped<Mail.SecurityNotices>();
         services.AddScoped<Features.Me.RecentSignIn>();
         services.AddScoped<PermissionService>();
+        services.AddScoped<AdminReach>();
         services.AddScoped<SampleDataSeeder>();
         services.AddScoped<OAuthSeeder>();
         return services;

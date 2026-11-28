@@ -1,0 +1,86 @@
+namespace BlueID.Domain;
+
+public enum GroupType { Security, Distribution, MailSecurity }
+
+public enum GroupMembership { Assigned, Dynamic }
+
+public enum GroupVisibility { Public, Private }
+
+/// <summary>
+/// A group of the directory (PROMPT 4 directory.groups). Its mail address, when it has one, lives in
+/// directory.user_addresses like every address (unique system-wide, verified domain of the tenant).
+/// </summary>
+public sealed class Group : Entity
+{
+    public string DisplayName { get; set; } = "";
+    public string? Description { get; set; }
+    public string? Mail { get; set; }
+    public GroupType Type { get; set; } = GroupType.Security;
+    public GroupMembership Membership { get; set; } = GroupMembership.Assigned;
+    /// <summary>Filter expression (docs/05 8.2 syntax) over user attributes; only for DYNAMIC groups.</summary>
+    public string? DynamicRule { get; set; }
+    public GroupVisibility Visibility { get; set; } = GroupVisibility.Private;
+    public UserSource Source { get; set; } = UserSource.Local;
+    public string? ExternalId { get; set; }
+}
+
+/// <summary>A direct member of a group: a user or a group (nesting is limited and acyclic, docs/00 D18).</summary>
+public sealed class GroupMember : Entity
+{
+    public Guid GroupId { get; set; }
+    public Guid? MemberUserId { get; set; }
+    public Guid? MemberGroupId { get; set; }
+}
+
+public sealed class GroupOwner : Entity
+{
+    public Guid GroupId { get; set; }
+    public Guid UserId { get; set; }
+}
+
+/// <summary>Organisational unit: a tree for scoping administration and policies.</summary>
+public sealed class OrgUnit : Entity
+{
+    public Guid? ParentId { get; set; }
+    public string Name { get; set; } = "";
+}
+
+public enum SubscriptionStatus { Active, Suspended, Expired }
+
+/// <summary>Seats of a product SKU bought by a tenant (PROMPT 4 tenant.subscriptions).</summary>
+public sealed class Subscription : Entity
+{
+    public string ProductSku { get; set; } = "";
+    public int Seats { get; set; }
+    public DateTimeOffset ValidFrom { get; set; }
+    public DateTimeOffset? ValidTo { get; set; }
+    public SubscriptionStatus Status { get; set; } = SubscriptionStatus.Active;
+}
+
+/// <summary>A licence given to a user directly or to a group (its direct user members), docs/00 D18.</summary>
+public sealed class LicenseAssignment : Entity
+{
+    public Guid? UserId { get; set; }
+    public Guid? GroupId { get; set; }
+    public string ProductSku { get; set; } = "";
+}
+
+/// <summary>An app role of a resource given to a user, a group or an application (PROMPT 4 apps.app_role_assignments).</summary>
+public sealed class AppRoleAssignment : Entity
+{
+    public Guid ResourceId { get; set; }
+    public string Role { get; set; } = "";
+    public Guid? UserId { get; set; }
+    public Guid? GroupId { get; set; }
+    /// <summary>A client application acting as itself (client credentials).</summary>
+    public Guid? ApplicationId { get; set; }
+}
+
+/// <summary>A person's photo in one of the served sizes (48, 96, 240 px square), PNG or JPEG.</summary>
+public sealed class UserPhoto : Entity
+{
+    public Guid UserId { get; set; }
+    public int Size { get; set; }
+    public string ContentType { get; set; } = "";
+    public byte[] Content { get; set; } = [];
+}

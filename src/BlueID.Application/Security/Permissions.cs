@@ -18,9 +18,22 @@ public static class Permissions
     public const string PlatformTenantsWrite = "platform.tenants.write";
     public const string PoliciesRead = "policies.read";
     public const string PoliciesWrite = "policies.write";
+    public const string GroupsRead = "directory.groups.read";
+    public const string GroupsWrite = "directory.groups.write";
+    public const string DomainsWrite = "tenant.domains.write";
+    public const string LicensesRead = "licenses.read";
+    public const string LicensesWrite = "licenses.write";
+    public const string RolesWrite = "roles.write";
+    public const string AppRolesWrite = "apps.roles.write";
+    public const string OrgUnitsWrite = "directory.org_units.write";
+    public const string PlatformSubscriptionsWrite = "platform.subscriptions.write";
+
+    /// <summary>Permissions an org-unit-scoped role can use (user administration of the unit's people).</summary>
+    public static readonly IReadOnlySet<string> OrgUnitScoped = new HashSet<string>(StringComparer.Ordinal) { UsersRead, UsersWrite, UsersSecurity };
 
     public static readonly IReadOnlyList<string> All =
-        [UsersRead, UsersWrite, UsersSecurity, AuditRead, SignInLogsRead, RolesRead, PlatformTenantsRead, PlatformTenantsWrite, PoliciesRead, PoliciesWrite];
+        [UsersRead, UsersWrite, UsersSecurity, AuditRead, SignInLogsRead, RolesRead, PlatformTenantsRead, PlatformTenantsWrite, PoliciesRead, PoliciesWrite,
+         GroupsRead, GroupsWrite, DomainsWrite, LicensesRead, LicensesWrite, RolesWrite, AppRolesWrite, OrgUnitsWrite, PlatformSubscriptionsWrite];
 }
 
 public static class AdminRoles
@@ -42,19 +55,22 @@ public static class AdminRoles
     public static readonly IReadOnlyDictionary<string, string[]> BuiltIn = new Dictionary<string, string[]>
     {
         [GlobalAdmin] = [Permissions.UsersRead, Permissions.UsersWrite, Permissions.UsersSecurity, Permissions.AuditRead, Permissions.SignInLogsRead, Permissions.RolesRead,
-            Permissions.PoliciesRead, Permissions.PoliciesWrite],
-        [UserAdmin] = [Permissions.UsersRead, Permissions.UsersWrite],
-        [GroupsAdmin] = [Permissions.UsersRead],
+            Permissions.PoliciesRead, Permissions.PoliciesWrite, Permissions.GroupsRead, Permissions.GroupsWrite, Permissions.DomainsWrite, Permissions.LicensesRead,
+            Permissions.LicensesWrite, Permissions.RolesWrite, Permissions.AppRolesWrite, Permissions.OrgUnitsWrite],
+        [UserAdmin] = [Permissions.UsersRead, Permissions.UsersWrite, Permissions.GroupsRead, Permissions.GroupsWrite, Permissions.LicensesRead, Permissions.LicensesWrite],
+        [GroupsAdmin] = [Permissions.UsersRead, Permissions.GroupsRead, Permissions.GroupsWrite],
         [HelpdeskAdmin] = [Permissions.UsersRead, Permissions.UsersSecurity],
         [SecurityAdmin] = [Permissions.UsersRead, Permissions.UsersSecurity, Permissions.SignInLogsRead, Permissions.AuditRead, Permissions.RolesRead,
-            Permissions.PoliciesRead, Permissions.PoliciesWrite],
-        [SecurityReader] = [Permissions.UsersRead, Permissions.SignInLogsRead, Permissions.AuditRead, Permissions.RolesRead, Permissions.PoliciesRead],
-        [AppAdmin] = [Permissions.UsersRead],
-        [BillingAdmin] = [Permissions.UsersRead],
+            Permissions.PoliciesRead, Permissions.PoliciesWrite, Permissions.GroupsRead],
+        [SecurityReader] = [Permissions.UsersRead, Permissions.SignInLogsRead, Permissions.AuditRead, Permissions.RolesRead, Permissions.PoliciesRead, Permissions.GroupsRead],
+        [AppAdmin] = [Permissions.UsersRead, Permissions.GroupsRead, Permissions.AppRolesWrite],
+        [BillingAdmin] = [Permissions.UsersRead, Permissions.LicensesRead],
         [AuditReader] = [Permissions.AuditRead],
         [GuestInviter] = [Permissions.UsersRead],
-        [PlatformAdmin] = [Permissions.PlatformTenantsRead, Permissions.PlatformTenantsWrite, Permissions.UsersRead, Permissions.UsersWrite,
-            Permissions.UsersSecurity, Permissions.AuditRead, Permissions.SignInLogsRead, Permissions.RolesRead, Permissions.PoliciesRead, Permissions.PoliciesWrite],
+        [PlatformAdmin] = [Permissions.PlatformTenantsRead, Permissions.PlatformTenantsWrite, Permissions.PlatformSubscriptionsWrite, Permissions.UsersRead,
+            Permissions.UsersWrite, Permissions.UsersSecurity, Permissions.AuditRead, Permissions.SignInLogsRead, Permissions.RolesRead, Permissions.PoliciesRead,
+            Permissions.PoliciesWrite, Permissions.GroupsRead, Permissions.GroupsWrite, Permissions.DomainsWrite, Permissions.LicensesRead, Permissions.LicensesWrite,
+            Permissions.RolesWrite, Permissions.AppRolesWrite, Permissions.OrgUnitsWrite],
     };
 
     /// <summary>Makes policy.admin_roles match the built-in table (idempotent, run at start).</summary>
@@ -79,13 +95,36 @@ public static class AdminRoles
     }
 }
 
-/// <summary>Permissions of a user in their tenant (tenant-scoped assignments only in Phase 1; org units come in Phase 4).</summary>
+/// <summary>
+/// Permissions of a user in their tenant. A role assigned at tenant scope reaches everyone; at org-unit scope only the
+/// people of that unit and the units below it (PROMPT 6.5), and only for user administration.
+/// </summary>
 public sealed class PermissionService(BlueIdDbContext db)
 {
+    /// <summary>Every permission the user holds at any scope (what the portal may show).</summary>
     public async Task<IReadOnlySet<string>> GetAsync(Guid userId, CancellationToken ct)
     {
-        var codes = await db.AdminRoleAssignments.Where(a => a.UserId == userId && a.Scope == AdminScope.Tenant)
-            .Select(a => a.RoleCode).Distinct().ToListAsync(ct);
+        var codes = await db.AdminRoleAssignments.Where(a => a.UserId == userId).Select(a => a.RoleCode).Distinct().ToListAsync(ct);
+        return Expand(codes);
+    }
+
+    /// <summary>Permissions held tenant-wide.</summary>
+    public async Task<IReadOnlySet<string>> TenantWideAsync(Guid userId, CancellationToken ct)
+    {
+        var codes = await db.AdminRoleAssignments.Where(a => a.UserId == userId && a.Scope == AdminScope.Tenant).Select(a => a.RoleCode).Distinct().ToListAsync(ct);
+        return Expand(codes);
+    }
+
+    /// <summary>Org units (roots of subtrees) where the user holds the permission through an org-unit-scoped role.</summary>
+    public async Task<IReadOnlyList<Guid>> OrgUnitRootsAsync(Guid userId, string permission, CancellationToken ct)
+    {
+        var rows = await db.AdminRoleAssignments.Where(a => a.UserId == userId && a.Scope == AdminScope.OrgUnit && a.ScopeId != null)
+            .Select(a => new { a.RoleCode, a.ScopeId }).ToListAsync(ct);
+        return rows.Where(r => AdminRoles.BuiltIn.TryGetValue(r.RoleCode, out var p) && p.Contains(permission)).Select(r => r.ScopeId!.Value).Distinct().ToList();
+    }
+
+    private static HashSet<string> Expand(IEnumerable<string> codes)
+    {
         var set = new HashSet<string>(StringComparer.Ordinal);
         foreach (var c in codes)
         {

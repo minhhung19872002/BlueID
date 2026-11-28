@@ -13,8 +13,10 @@ namespace BlueID.Application.OAuth;
 
 public sealed record ResourceScope(string Value, string Description, bool AdminConsentRequired = false);
 
+public sealed record AppRoleDefinition(string Value, string DisplayName);
+
 public sealed record ResourceDefinition(string Identifier, string Name, IReadOnlyList<ResourceScope> Scopes, IReadOnlyList<string>? LicenseSkus = null,
-    string? EventEndpoint = null);
+    string? EventEndpoint = null, IReadOnlyList<AppRoleDefinition>? AppRoles = null, GroupClaims GroupClaims = GroupClaims.None);
 
 public sealed record ClientDefinition(
     string ClientId,
@@ -67,6 +69,8 @@ public sealed class ApplicationRegistry(
         row.Name = d.Name;
         row.Scopes = JsonSerializer.Serialize(d.Scopes.Select(s => new { value = s.Value, description = s.Description, adminConsentRequired = s.AdminConsentRequired }));
         row.LicenseSkus = JsonSerializer.Serialize(d.LicenseSkus ?? []);
+        row.AppRoles = JsonSerializer.Serialize((d.AppRoles ?? []).Select(r => new { value = r.Value, displayName = r.DisplayName }));
+        row.GroupClaims = d.GroupClaims;
         row.EventEndpoint = d.EventEndpoint;
         foreach (var s in d.Scopes)
         {

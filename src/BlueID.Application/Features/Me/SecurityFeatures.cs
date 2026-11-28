@@ -163,7 +163,7 @@ public sealed class RemoveMyMfaMethodHandler(BlueIdDbContext db, ICurrentUser me
 
 public sealed record SetMyDefaultMfaMethod(Guid Id) : IRequest<Unit>;
 
-public sealed class SetMyDefaultMfaMethodHandler(Directory.IDirectoryWriter writer, ICurrentUser me) : IRequestHandler<SetMyDefaultMfaMethod, Unit>
+public sealed class SetMyDefaultMfaMethodHandler(BlueID.Application.Directory.IDirectoryWriter writer, ICurrentUser me) : IRequestHandler<SetMyDefaultMfaMethod, Unit>
 {
     public async Task<Unit> Handle(SetMyDefaultMfaMethod r, CancellationToken ct)
     {

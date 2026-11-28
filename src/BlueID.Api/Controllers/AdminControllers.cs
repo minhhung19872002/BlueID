@@ -1,33 +1,42 @@
 using BlueID.Application.Common;
 using BlueID.Application.Directory;
+using BlueID.Application.Features.Directory;
 using BlueID.Application.Features.Policies;
 using BlueID.Application.Features.Tenants;
 using BlueID.Application.Features.Users;
 using BlueID.Application.Security;
 using BlueID.Application.Web;
+using BlueID.Domain;
 using MediatR;
 using Microsoft.AspNetCore.Mvc;
 
 namespace BlueID.Api.Controllers;
 
-/// <summary>Users of the administrator's tenant (/admin/v1, PROMPT 5). No logic here: MediatR features.</summary>
+/// <summary>
+/// People of the administrator's tenant (/admin/v1, PROMPT 5, 6.3). No logic here: MediatR features. User
+/// administration also works for org-unit-scoped roles; the features check each target (AdminReach).
+/// </summary>
 [ApiController]
 [Route("admin/v1/users")]
 public sealed class AdminUsersController(ISender mediator) : ControllerBase
 {
     [HttpGet]
     [RequirePermission(Permissions.UsersRead)]
-    public async Task<ApiResponse<Page<UserDto>>> List([FromQuery] string? search, [FromQuery] int top = 100, [FromQuery] string? cursor = null,
-        [FromQuery] bool count = false, CancellationToken ct = default) =>
-        ApiResponses.Ok(await mediator.Send(new ListUsers(search, top, cursor, count), ct));
+    public async Task<ApiResponse<Page<DirectoryUserDto>>> List([FromQuery] string? search, [FromQuery] string? filter, [FromQuery] int top = 100,
+        [FromQuery] string? cursor = null, [FromQuery] bool count = false, CancellationToken ct = default) =>
+        ApiResponses.Ok(await mediator.Send(new ListUsers(search, top, cursor, count, filter), ct));
+
+    [HttpGet("deleted")]
+    [RequirePermission(Permissions.UsersWrite)]
+    public async Task<ApiResponse<IReadOnlyList<DirectoryUserDto>>> Deleted(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListDeletedUsers(), ct));
 
     [HttpGet("{id:guid}")]
     [RequirePermission(Permissions.UsersRead)]
-    public async Task<ApiResponse<UserDto>> Get(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetUser(id), ct));
+    public async Task<ApiResponse<DirectoryUserDto>> Get(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetUser(id), ct));
 
     [HttpPost]
     [RequirePermission(Permissions.UsersWrite)]
-    public async Task<ActionResult<ApiResponse<UserDto>>> Create([FromBody] CreateUser body, CancellationToken ct)
+    public async Task<ActionResult<ApiResponse<DirectoryUserDto>>> Create([FromBody] CreateUser body, CancellationToken ct)
     {
         var user = await mediator.Send(body, ct);
         return Created($"/admin/v1/users/{user.Id}", ApiResponses.Ok(user));
@@ -35,31 +44,269 @@ public sealed class AdminUsersController(ISender mediator) : ControllerBase
 
     [HttpPatch("{id:guid}")]
     [RequirePermission(Permissions.UsersWrite)]
-    public async Task<ApiResponse<UserDto>> Update(Guid id, [FromBody] UserPatch body, CancellationToken ct) =>
+    public async Task<ApiResponse<DirectoryUserDto>> Update(Guid id, [FromBody] UserPatch body, CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(new UpdateUser(id, body), ct));
 
     [HttpPost("{id:guid}/disable")]
     [RequirePermission(Permissions.UsersWrite)]
-    public async Task<ApiResponse<object?>> Disable(Guid id, CancellationToken ct)
-    {
-        await mediator.Send(new SetUserEnabled(id, false), ct);
-        return ApiResponses.Ok<object?>(null);
-    }
+    public async Task<ApiResponse<object?>> Disable(Guid id, CancellationToken ct) => Done(await mediator.Send(new SetUserEnabled(id, false), ct));
 
     [HttpPost("{id:guid}/enable")]
     [RequirePermission(Permissions.UsersWrite)]
-    public async Task<ApiResponse<object?>> Enable(Guid id, CancellationToken ct)
-    {
-        await mediator.Send(new SetUserEnabled(id, true), ct);
-        return ApiResponses.Ok<object?>(null);
-    }
+    public async Task<ApiResponse<object?>> Enable(Guid id, CancellationToken ct) => Done(await mediator.Send(new SetUserEnabled(id, true), ct));
 
     [HttpPost("{id:guid}/revoke-sessions")]
     [RequirePermission(Permissions.UsersSecurity)]
     public async Task<ApiResponse<int>> RevokeSessions(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new RevokeUserSessions(id), ct));
+
+    [HttpPost("{id:guid}/rename")]
+    [RequirePermission(Permissions.UsersWrite)]
+    public async Task<ApiResponse<DirectoryUserDto>> Rename(Guid id, [FromBody] RenameBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new RenameUser(id, body.UserPrincipalName), ct));
+
+    [HttpPost("{id:guid}/aliases")]
+    [RequirePermission(Permissions.UsersWrite)]
+    public async Task<ApiResponse<DirectoryUserDto>> AddAlias(Guid id, [FromBody] AddressBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new AddAlias(id, body.Address), ct));
+
+    [HttpDelete("{id:guid}/aliases/{address}")]
+    [RequirePermission(Permissions.UsersWrite)]
+    public async Task<ApiResponse<DirectoryUserDto>> RemoveAlias(Guid id, string address, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new RemoveAlias(id, address), ct));
+
+    [HttpPut("{id:guid}/manager")]
+    [RequirePermission(Permissions.UsersWrite)]
+    public async Task<ApiResponse<DirectoryUserDto>> SetManager(Guid id, [FromBody] ManagerBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new SetManager(id, body.ManagerId), ct));
+
+    [HttpPut("{id:guid}/org-unit")]
+    [RequirePermission(Permissions.UsersWrite)]
+    public async Task<ApiResponse<DirectoryUserDto>> SetOrgUnit(Guid id, [FromBody] OrgUnitBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new SetUserOrgUnit(id, body.OrgUnitId), ct));
+
+    [HttpDelete("{id:guid}")]
+    [RequirePermission(Permissions.UsersWrite)]
+    public async Task<ApiResponse<object?>> Delete(Guid id, CancellationToken ct) => Done(await mediator.Send(new DeleteUser(id), ct));
+
+    [HttpPost("{id:guid}/restore")]
+    [RequirePermission(Permissions.UsersWrite)]
+    public async Task<ApiResponse<DirectoryUserDto>> Restore(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new RestoreUser(id), ct));
+
+    [HttpDelete("{id:guid}/permanent")]
+    [RequirePermission(Permissions.UsersWrite)]
+    public async Task<ApiResponse<object?>> Purge(Guid id, CancellationToken ct) => Done(await mediator.Send(new PurgeUser(id), ct));
+
+    [HttpPost("{id:guid}/reset-mfa")]
+    [RequirePermission(Permissions.UsersSecurity)]
+    public async Task<ApiResponse<object?>> ResetMfa(Guid id, CancellationToken ct) => Done(await mediator.Send(new ResetUserMfa(id), ct));
+
+    [HttpPost("{id:guid}/reset-password")]
+    [RequirePermission(Permissions.UsersSecurity)]
+    public async Task<ApiResponse<object?>> ResetPassword(Guid id, [FromBody] PasswordBody body, CancellationToken ct) =>
+        Done(await mediator.Send(new ResetUserPassword(id, body.Password, body.MustChange), ct));
+
+    [HttpGet("{id:guid}/member-of")]
+    [RequirePermission(Permissions.UsersRead)]
+    public async Task<ApiResponse<IReadOnlyList<DirectoryGroupDto>>> MemberOf(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new UserMemberOf(id), ct));
+
+    [HttpGet("{id:guid}/licenses")]
+    [RequirePermission(Permissions.UsersRead)]
+    public async Task<ApiResponse<IReadOnlyList<LicenseDto>>> Licenses(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new UserLicenses(id), ct));
+
+    [HttpPost("{id:guid}/licenses")]
+    [RequirePermission(Permissions.LicensesWrite)]
+    public async Task<ApiResponse<IReadOnlyList<LicenseDto>>> AssignLicense(Guid id, [FromBody] SkuBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new AssignUserLicense(id, body.Sku), ct));
+
+    [HttpDelete("{id:guid}/licenses/{sku}")]
+    [RequirePermission(Permissions.LicensesWrite)]
+    public async Task<ApiResponse<IReadOnlyList<LicenseDto>>> RemoveLicense(Guid id, string sku, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new RemoveUserLicense(id, sku), ct));
+
+    [HttpPut("{id:guid}/photo")]
+    [RequirePermission(Permissions.UsersWrite)]
+    public async Task<ApiResponse<object?>> SetPhoto(Guid id, [FromBody] PhotoBody body, CancellationToken ct) =>
+        Done(await mediator.Send(new SetUserPhoto(id, body.Sizes), ct));
+
+    [HttpDelete("{id:guid}/photo")]
+    [RequirePermission(Permissions.UsersWrite)]
+    public async Task<ApiResponse<object?>> RemovePhoto(Guid id, CancellationToken ct) => Done(await mediator.Send(new SetUserPhoto(id, null), ct));
+
+    [HttpGet("{id:guid}/photo")]
+    [RequirePermission(Permissions.UsersRead)]
+    public async Task<IActionResult> Photo(Guid id, [FromQuery] int size = 96, CancellationToken ct = default) =>
+        await mediator.Send(new GetUserPhoto(id, size), ct) is { } p ? File(p.Content, p.ContentType)
+            : NotFound(ApiResponses.Error(HttpContext, "photo_not_found"));
+
+    private static ApiResponse<object?> Done(Unit _) => ApiResponses.Ok<object?>(null);
+
+    public sealed record PhotoBody(Dictionary<string, string>? Sizes);
+    public sealed record RenameBody(string UserPrincipalName);
+    public sealed record AddressBody(string Address);
+    public sealed record ManagerBody(Guid? ManagerId);
+    public sealed record OrgUnitBody(Guid? OrgUnitId);
+    public sealed record PasswordBody(string Password, bool MustChange = true);
+    public sealed record SkuBody(string Sku);
 }
 
-/// <summary>Platform operators: tenants of the whole service.</summary>
+[ApiController]
+[Route("admin/v1/groups")]
+public sealed class AdminGroupsController(ISender mediator) : ControllerBase
+{
+    [HttpGet]
+    [RequirePermission(Permissions.GroupsRead)]
+    public async Task<ApiResponse<Page<DirectoryGroupDto>>> List([FromQuery] string? search, [FromQuery] string? filter, [FromQuery] int top = 100,
+        [FromQuery] string? cursor = null, [FromQuery] bool count = false, CancellationToken ct = default) =>
+        ApiResponses.Ok(await mediator.Send(new ListGroups(search, filter, top, cursor, count), ct));
+
+    [HttpGet("{id:guid}")]
+    [RequirePermission(Permissions.GroupsRead)]
+    public async Task<ApiResponse<DirectoryGroupDto>> Get(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetGroup(id), ct));
+
+    [HttpPost]
+    [RequirePermission(Permissions.GroupsWrite)]
+    public async Task<ActionResult<ApiResponse<DirectoryGroupDto>>> Create([FromBody] CreateGroup body, CancellationToken ct)
+    {
+        var g = await mediator.Send(body, ct);
+        return Created($"/admin/v1/groups/{g.Id}", ApiResponses.Ok(g));
+    }
+
+    [HttpPatch("{id:guid}")]
+    [RequirePermission(Permissions.GroupsWrite)]
+    public async Task<ApiResponse<DirectoryGroupDto>> Update(Guid id, [FromBody] GroupPatch body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new UpdateGroup(id, body), ct));
+
+    [HttpDelete("{id:guid}")]
+    [RequirePermission(Permissions.GroupsWrite)]
+    public async Task<ApiResponse<object?>> Delete(Guid id, CancellationToken ct) => Done(await mediator.Send(new DeleteGroup(id), ct));
+
+    [HttpGet("{id:guid}/members")]
+    [RequirePermission(Permissions.GroupsRead)]
+    public async Task<ApiResponse<IReadOnlyList<MemberDto>>> Members(Guid id, [FromQuery] bool transitive = false, CancellationToken ct = default) =>
+        ApiResponses.Ok(await mediator.Send(new GroupMembers(id, transitive), ct));
+
+    [HttpPost("{id:guid}/members")]
+    [RequirePermission(Permissions.GroupsWrite)]
+    public async Task<ApiResponse<object?>> AddMember(Guid id, [FromBody] MemberBody body, CancellationToken ct) =>
+        Done(await mediator.Send(new AddGroupMember(id, body.UserId, body.GroupId), ct));
+
+    [HttpDelete("{id:guid}/members/{memberId:guid}")]
+    [RequirePermission(Permissions.GroupsWrite)]
+    public async Task<ApiResponse<object?>> RemoveMember(Guid id, Guid memberId, CancellationToken ct) => Done(await mediator.Send(new RemoveGroupMember(id, memberId), ct));
+
+    [HttpGet("{id:guid}/owners")]
+    [RequirePermission(Permissions.GroupsRead)]
+    public async Task<ApiResponse<IReadOnlyList<MemberDto>>> Owners(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GroupOwners(id), ct));
+
+    [HttpPost("{id:guid}/owners")]
+    [RequirePermission(Permissions.GroupsWrite)]
+    public async Task<ApiResponse<object?>> AddOwner(Guid id, [FromBody] OwnerBody body, CancellationToken ct) => Done(await mediator.Send(new AddGroupOwner(id, body.UserId), ct));
+
+    [HttpDelete("{id:guid}/owners/{userId:guid}")]
+    [RequirePermission(Permissions.GroupsWrite)]
+    public async Task<ApiResponse<object?>> RemoveOwner(Guid id, Guid userId, CancellationToken ct) => Done(await mediator.Send(new RemoveGroupOwner(id, userId), ct));
+
+    [HttpGet("{id:guid}/licenses")]
+    [RequirePermission(Permissions.GroupsRead)]
+    public async Task<ApiResponse<IReadOnlyList<string>>> Licenses(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GroupLicenses(id), ct));
+
+    [HttpPost("{id:guid}/licenses")]
+    [RequirePermission(Permissions.LicensesWrite)]
+    public async Task<ApiResponse<object?>> AssignLicense(Guid id, [FromBody] AdminUsersController.SkuBody body, CancellationToken ct) =>
+        Done(await mediator.Send(new AssignGroupLicense(id, body.Sku), ct));
+
+    [HttpDelete("{id:guid}/licenses/{sku}")]
+    [RequirePermission(Permissions.LicensesWrite)]
+    public async Task<ApiResponse<object?>> RemoveLicense(Guid id, string sku, CancellationToken ct) => Done(await mediator.Send(new RemoveGroupLicense(id, sku), ct));
+
+    private static ApiResponse<object?> Done(Unit _) => ApiResponses.Ok<object?>(null);
+
+    public sealed record MemberBody(Guid? UserId, Guid? GroupId);
+    public sealed record OwnerBody(Guid UserId);
+}
+
+/// <summary>Org units, domains, licences, roles of the administrator's tenant.</summary>
+[ApiController]
+[Route("admin/v1")]
+public sealed class AdminTenantController(ISender mediator) : ControllerBase
+{
+    [HttpGet("org-units")]
+    [RequirePermission(Permissions.UsersRead)]
+    public async Task<ApiResponse<IReadOnlyList<OrgUnitDto>>> OrgUnits(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListOrgUnits(), ct));
+
+    [HttpPost("org-units")]
+    [RequirePermission(Permissions.OrgUnitsWrite)]
+    public async Task<ApiResponse<OrgUnitDto>> CreateOrgUnit([FromBody] CreateOrgUnit body, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(body, ct));
+
+    [HttpPatch("org-units/{id:guid}")]
+    [RequirePermission(Permissions.OrgUnitsWrite)]
+    public async Task<ApiResponse<OrgUnitDto>> UpdateOrgUnit(Guid id, [FromBody] OrgUnitPatch body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new UpdateOrgUnit(id, body.Name, body.ParentId, body.MoveToRoot), ct));
+
+    [HttpDelete("org-units/{id:guid}")]
+    [RequirePermission(Permissions.OrgUnitsWrite)]
+    public async Task<ApiResponse<object?>> DeleteOrgUnit(Guid id, CancellationToken ct) => Done(await mediator.Send(new DeleteOrgUnit(id), ct));
+
+    [HttpGet("domains")]
+    [RequirePermission(Permissions.UsersRead)]
+    public async Task<ApiResponse<IReadOnlyList<DomainDto>>> Domains(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListDomains(), ct));
+
+    [HttpPost("domains")]
+    [RequirePermission(Permissions.DomainsWrite)]
+    public async Task<ApiResponse<DomainDto>> AddDomain([FromBody] AddDomain body, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(body, ct));
+
+    [HttpPost("domains/{id:guid}/verify")]
+    [RequirePermission(Permissions.DomainsWrite)]
+    public async Task<ApiResponse<DomainDto>> VerifyDomain(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new VerifyDomain(id), ct));
+
+    [HttpPost("domains/{id:guid}/default")]
+    [RequirePermission(Permissions.DomainsWrite)]
+    public async Task<ApiResponse<object?>> DefaultDomain(Guid id, CancellationToken ct) => Done(await mediator.Send(new SetDefaultDomain(id), ct));
+
+    [HttpDelete("domains/{id:guid}")]
+    [RequirePermission(Permissions.DomainsWrite)]
+    public async Task<ApiResponse<object?>> RemoveDomain(Guid id, CancellationToken ct) => Done(await mediator.Send(new RemoveDomain(id), ct));
+
+    [HttpGet("subscriptions")]
+    [RequirePermission(Permissions.LicensesRead)]
+    public async Task<ApiResponse<IReadOnlyList<SubscriptionDto>>> Subscriptions(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListSubscriptions(), ct));
+
+    [HttpGet("resources")]
+    [RequirePermission(Permissions.GroupsRead)]
+    public async Task<ApiResponse<IReadOnlyList<ResourceDto>>> Resources(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListResources(), ct));
+
+    [HttpGet("app-role-assignments")]
+    [RequirePermission(Permissions.GroupsRead)]
+    public async Task<ApiResponse<IReadOnlyList<AppRoleAssignmentDto>>> AppRoleAssignments([FromQuery] Guid? resourceId, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new ListAppRoleAssignments(resourceId), ct));
+
+    [HttpPost("app-role-assignments")]
+    [RequirePermission(Permissions.AppRolesWrite)]
+    public async Task<ApiResponse<object?>> AssignAppRole([FromBody] AssignAppRole body, CancellationToken ct) => Done(await mediator.Send(body, ct));
+
+    [HttpPost("app-role-assignments/remove")]
+    [RequirePermission(Permissions.AppRolesWrite)]
+    public async Task<ApiResponse<object?>> RemoveAppRole([FromBody] RemoveAppRole body, CancellationToken ct) => Done(await mediator.Send(body, ct));
+
+    [HttpGet("admin-role-assignments")]
+    [RequirePermission(Permissions.RolesRead)]
+    public async Task<ApiResponse<IReadOnlyList<AdminRoleAssignmentDto>>> AdminRoles(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new ListAdminRoleAssignments(), ct));
+
+    [HttpPost("admin-role-assignments")]
+    [RequirePermission(Permissions.RolesWrite)]
+    public async Task<ApiResponse<object?>> AssignAdminRole([FromBody] AssignAdminRole body, CancellationToken ct) => Done(await mediator.Send(body, ct));
+
+    [HttpDelete("admin-role-assignments/{id:guid}")]
+    [RequirePermission(Permissions.RolesWrite)]
+    public async Task<ApiResponse<object?>> RemoveAdminRole(Guid id, CancellationToken ct) => Done(await mediator.Send(new RemoveAdminRole(id), ct));
+
+    private static ApiResponse<object?> Done(Unit _) => ApiResponses.Ok<object?>(null);
+
+    public sealed record OrgUnitPatch(string? Name, Guid? ParentId, bool MoveToRoot = false);
+}
+
+/// <summary>Platform operators: tenants of the whole service and their subscriptions.</summary>
 [ApiController]
 [Route("admin/v1/platform/tenants")]
 public sealed class PlatformTenantsController(ISender mediator) : ControllerBase
@@ -75,6 +322,13 @@ public sealed class PlatformTenantsController(ISender mediator) : ControllerBase
         var t = await mediator.Send(body, ct);
         return Created($"/admin/v1/platform/tenants/{t.Id}", ApiResponses.Ok(t));
     }
+
+    [HttpPut("{id:guid}/subscriptions/{sku}")]
+    [RequirePermission(Permissions.PlatformSubscriptionsWrite)]
+    public async Task<ApiResponse<SubscriptionDto>> SetSubscription(Guid id, string sku, [FromBody] SubscriptionBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new SetTenantSubscription(id, sku, body.Seats, body.ValidTo), ct));
+
+    public sealed record SubscriptionBody(int Seats, DateTimeOffset? ValidTo);
 }
 
 /// <summary>Password and second-factor policy of the administrator's tenant (read at every sign-in: lesson 5).</summary>

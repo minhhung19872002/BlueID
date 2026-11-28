@@ -15,6 +15,7 @@
     <PackageReference Include="Serilog.AspNetCore" />
     <PackageReference Include="OpenIddict.EntityFrameworkCore" />
     <PackageReference Include="Net.Codecrete.QrCodeGenerator" />
+    <PackageReference Include="DnsClient" />
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Localization\Resources\*.json" />

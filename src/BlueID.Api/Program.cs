@@ -23,6 +23,8 @@ builder.Services.AddBlueIdInfrastructure(settings);
 builder.Services.AddBlueIdApplication();
 builder.Services.AddBlueIdOAuthCore(builder.Configuration);
 builder.Services.AddBlueIdSessionCookie(plainHttpAllowed, isApi: true);
+// Bearer tokens for the directory API (docs/05 8), checked against the key ring in the database.
+builder.Services.AddBlueIdDirectoryBearer();
 builder.Services.AddControllers()
     .AddJsonOptions(o => WebJson.Configure(o.JsonSerializerOptions))
     .ConfigureApiBehaviorOptions(o =>
@@ -45,6 +47,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
 });
 
 var app = builder.Build();
+await app.Services.GetRequiredService<BlueID.Infrastructure.Security.KeyRing>().ReloadAsync(CancellationToken.None);
 
 app.UseForwardedHeaders();
 app.UseSerilogRequestLogging();

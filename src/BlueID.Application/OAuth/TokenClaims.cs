@@ -23,6 +23,9 @@ public static class TokenClaims
     public const string Version = "ver";
     public const string Licenses = "lic";
     public const string ResourceScopes = "scp";
+    public const string Roles = "roles";
+    public const string Groups = "groups";
+    public const string HasGroups = "hasgroups";
     public const string AcrSingleFactor = "urn:blueid:acr:1fa";
     public const string AcrMultiFactor = "urn:blueid:acr:mfa";
     /// <summary>Phishing-resistant: a passkey or security key was part of the sign-in (docs/05 5.3).</summary>
@@ -43,7 +46,7 @@ public static class TokenClaims
     public sealed record SessionFacts(Guid SessionId, DateTimeOffset AuthTime, IReadOnlyList<string> Amr);
 
     /// <summary>Principal for a person (authorization code / refresh token grants).</summary>
-    public static ClaimsPrincipal ForUser(User user, SessionFacts session, IEnumerable<string> scopes, string? resource)
+    public static ClaimsPrincipal ForUser(User user, SessionFacts session, IEnumerable<string> scopes, string? resource, ResourceFacts? facts = null)
     {
         var id = new ClaimsIdentity(TokenValidationParameters.DefaultAuthenticationType, Claims.Name, Claims.Role);
         id.SetClaim(Claims.Subject, user.Id.ToString("D"))
@@ -99,6 +102,29 @@ public static class TokenClaims
             id.SetClaim(Claims.Email, mail).SetClaim(Claims.EmailVerified, true);
         }
 
+        // roles, lic, groups / hasgroups of the audience resource only (docs/05 5.3).
+        if (facts is not null)
+        {
+            if (facts.Roles.Count > 0)
+            {
+                id.SetClaims(Roles, [.. facts.Roles]);
+            }
+
+            if (facts.Licenses.Count > 0)
+            {
+                id.SetClaims(Licenses, [.. facts.Licenses]);
+            }
+
+            if (facts.Groups is { Count: > 0 } groups)
+            {
+                id.SetClaims(Groups, [.. groups]);
+            }
+            else if (facts.HasGroups)
+            {
+                id.AddClaim(new Claim(HasGroups, "true", ClaimValueTypes.Boolean));
+            }
+        }
+
         // docs/05 5.3: scp = the granted scopes of the audience resource only (OpenIddict adds RFC 9068 "scope" itself).
         var resourceScopes = scopeSet.Where(s => !ApplicationRegistry.OidcScopes.Contains(s, StringComparer.Ordinal)).Order(StringComparer.Ordinal).ToList();
         if (resourceScopes.Count > 0)
@@ -118,13 +144,18 @@ public static class TokenClaims
     }
 
     /// <summary>Principal for an application acting as itself (client credentials): idtyp = app.</summary>
-    public static ClaimsPrincipal ForApplication(ClientApplication app, IEnumerable<string> scopes, string resource)
+    public static ClaimsPrincipal ForApplication(ClientApplication app, IEnumerable<string> scopes, string resource, IReadOnlyList<string>? roles = null)
     {
         var id = new ClaimsIdentity(TokenValidationParameters.DefaultAuthenticationType, Claims.Name, Claims.Role);
         id.SetClaim(Claims.Subject, app.Id.ToString("D"))
             .SetClaim(Tenant, app.TenantId.ToString("D"))
             .SetClaim(IdentityType, "app")
             .SetClaim(Version, ContractVersion);
+        if (roles is { Count: > 0 })
+        {
+            id.SetClaims(Roles, [.. roles]);
+        }
+
         var principal = new ClaimsPrincipal(id);
         principal.SetScopes(scopes);
         principal.SetResources(resource);
@@ -142,8 +173,12 @@ public static class TokenClaims
                 yield return Destinations.AccessToken;
                 yield return Destinations.IdentityToken;
                 break;
-            case IdentityType or ResourceScopes:
+            case IdentityType or ResourceScopes or Licenses:
                 yield return Destinations.AccessToken;
+                break;
+            case Roles or Groups or HasGroups:
+                yield return Destinations.AccessToken;
+                yield return Destinations.IdentityToken;
                 break;
             case Claims.Name or Claims.PreferredUsername or Claims.GivenName or Claims.FamilyName:
                 yield return Destinations.AccessToken;

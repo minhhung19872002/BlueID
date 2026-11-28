@@ -208,6 +208,84 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.ToTable("resources", "apps");
                 });
 
+            modelBuilder.Entity("BlueID.Domain.AppRoleAssignment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("ApplicationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("application_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<Guid?>("GroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("group_id");
+
+                    b.Property<Guid>("ResourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("resource_id");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("role");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_app_role_assignments");
+
+                    b.HasIndex("GroupId")
+                        .HasDatabaseName("ix_app_role_assignments_group_id");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_app_role_assignments_tenant_id");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_app_role_assignments_user_id");
+
+                    b.HasIndex(new[] { "ResourceId", "Role", "UserId", "GroupId", "ApplicationId" }, "ux_app_role_assignments")
+                        .IsUnique()
+                        .HasDatabaseName("ux_app_role_assignments")
+                        .HasFilter("deleted_at IS NULL");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex(new[] { "ResourceId", "Role", "UserId", "GroupId", "ApplicationId" }, "ux_app_role_assignments"), false);
+
+                    b.ToTable("app_role_assignments", "apps", t =>
+                        {
+                            t.HasCheckConstraint("ck_app_role_assignments_one", "(CASE WHEN user_id IS NULL THEN 0 ELSE 1 END + CASE WHEN group_id IS NULL THEN 0 ELSE 1 END + CASE WHEN application_id IS NULL THEN 0 ELSE 1 END) = 1");
+                        });
+                });
+
             modelBuilder.Entity("BlueID.Domain.AuditLog", b =>
                 {
                     b.Property<long>("Id")
@@ -321,6 +399,10 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("occurred_at");
 
+                    b.Property<string>("Payload")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("payload");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
@@ -331,6 +413,9 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "ChangeSeq")
                         .IsUnique()
                         .HasDatabaseName("ix_change_log_tenant_id_change_seq");
+
+                    b.HasIndex("TenantId", "ObjectType", "ChangeSeq")
+                        .HasDatabaseName("ix_change_log_tenant_id_object_type_change_seq");
 
                     b.ToTable("change_log", "directory");
                 });
@@ -581,6 +666,227 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.ToTable("email_tokens", "auth");
                 });
 
+            modelBuilder.Entity("BlueID.Domain.Group", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("display_name");
+
+                    b.Property<string>("DynamicRule")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("dynamic_rule");
+
+                    b.Property<string>("ExternalId")
+                        .HasColumnType("text")
+                        .HasColumnName("external_id");
+
+                    b.Property<string>("Mail")
+                        .HasMaxLength(320)
+                        .HasColumnType("citext")
+                        .HasColumnName("mail");
+
+                    b.Property<string>("Membership")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("membership");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("source");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("type");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<string>("Visibility")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("visibility");
+
+                    b.HasKey("Id")
+                        .HasName("pk_groups");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_groups_tenant_id");
+
+                    b.HasIndex("TenantId", "DisplayName", "Id")
+                        .HasDatabaseName("ix_groups_tenant_id_display_name_id");
+
+                    b.HasIndex(new[] { "TenantId", "ExternalId" }, "ux_groups_external_id")
+                        .IsUnique()
+                        .HasDatabaseName("ux_groups_external_id")
+                        .HasFilter("external_id IS NOT NULL AND deleted_at IS NULL");
+
+                    b.ToTable("groups", "directory");
+                });
+
+            modelBuilder.Entity("BlueID.Domain.GroupMember", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("group_id");
+
+                    b.Property<Guid?>("MemberGroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("member_group_id");
+
+                    b.Property<Guid?>("MemberUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("member_user_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_group_members");
+
+                    b.HasIndex("MemberGroupId")
+                        .HasDatabaseName("ix_group_members_member_group_id");
+
+                    b.HasIndex("MemberUserId")
+                        .HasDatabaseName("ix_group_members_member_user_id");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_group_members_tenant_id");
+
+                    b.HasIndex(new[] { "GroupId", "MemberGroupId" }, "ux_group_members_group")
+                        .IsUnique()
+                        .HasDatabaseName("ux_group_members_group")
+                        .HasFilter("member_group_id IS NOT NULL AND deleted_at IS NULL");
+
+                    b.HasIndex(new[] { "GroupId", "MemberUserId" }, "ux_group_members_user")
+                        .IsUnique()
+                        .HasDatabaseName("ux_group_members_user")
+                        .HasFilter("member_user_id IS NOT NULL AND deleted_at IS NULL");
+
+                    b.ToTable("group_members", "directory", t =>
+                        {
+                            t.HasCheckConstraint("ck_group_members_one", "(member_user_id IS NULL) <> (member_group_id IS NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("BlueID.Domain.GroupOwner", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<Guid>("GroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("group_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_group_owners");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_group_owners_tenant_id");
+
+                    b.HasIndex(new[] { "GroupId", "UserId" }, "ux_group_owners")
+                        .IsUnique()
+                        .HasDatabaseName("ux_group_owners")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("group_owners", "directory");
+                });
+
             modelBuilder.Entity("BlueID.Domain.KnownDevice", b =>
                 {
                     b.Property<Guid>("Id")
@@ -651,6 +957,76 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasFilter("deleted_at IS NULL");
 
                     b.ToTable("known_devices", "auth");
+                });
+
+            modelBuilder.Entity("BlueID.Domain.LicenseAssignment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<Guid?>("GroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("group_id");
+
+                    b.Property<string>("ProductSku")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("product_sku");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_license_assignments");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_license_assignments_tenant_id");
+
+                    b.HasIndex("TenantId", "ProductSku")
+                        .HasDatabaseName("ix_license_assignments_tenant_id_product_sku");
+
+                    b.HasIndex(new[] { "GroupId", "ProductSku" }, "ux_license_assignments_group")
+                        .IsUnique()
+                        .HasDatabaseName("ux_license_assignments_group")
+                        .HasFilter("group_id IS NOT NULL AND deleted_at IS NULL");
+
+                    b.HasIndex(new[] { "UserId", "ProductSku" }, "ux_license_assignments_user")
+                        .IsUnique()
+                        .HasDatabaseName("ux_license_assignments_user")
+                        .HasFilter("user_id IS NOT NULL AND deleted_at IS NULL");
+
+                    b.ToTable("license_assignments", "tenant", t =>
+                        {
+                            t.HasCheckConstraint("ck_license_assignments_one", "(user_id IS NULL) <> (group_id IS NULL)");
+                        });
                 });
 
             modelBuilder.Entity("BlueID.Domain.Lockout", b =>
@@ -1021,6 +1397,63 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasFilter("deleted_at IS NULL");
 
                     b.ToTable("mfa_policies", "policy");
+                });
+
+            modelBuilder.Entity("BlueID.Domain.OrgUnit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid?>("ParentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("parent_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_org_units");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_org_units_tenant_id");
+
+                    b.HasIndex(new[] { "TenantId", "ParentId", "Name" }, "ux_org_units_name")
+                        .IsUnique()
+                        .HasDatabaseName("ux_org_units_name")
+                        .HasFilter("deleted_at IS NULL");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex(new[] { "TenantId", "ParentId", "Name" }, "ux_org_units_name"), false);
+
+                    b.ToTable("org_units", "directory");
                 });
 
             modelBuilder.Entity("BlueID.Domain.OutboxEvent", b =>
@@ -1556,6 +1989,73 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.ToTable("subject_sequences", "events");
                 });
 
+            modelBuilder.Entity("BlueID.Domain.Subscription", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("ProductSku")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("product_sku");
+
+                    b.Property<int>("Seats")
+                        .HasColumnType("integer")
+                        .HasColumnName("seats");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<DateTimeOffset>("ValidFrom")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("valid_from");
+
+                    b.Property<DateTimeOffset?>("ValidTo")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("valid_to");
+
+                    b.HasKey("Id")
+                        .HasName("pk_subscriptions");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_subscriptions_tenant_id");
+
+                    b.HasIndex("TenantId", "ProductSku")
+                        .HasDatabaseName("ix_subscriptions_tenant_id_product_sku");
+
+                    b.ToTable("subscriptions", "tenant");
+                });
+
             modelBuilder.Entity("BlueID.Domain.Tenant", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1715,12 +2215,17 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.HasIndex("Domain")
                         .IsUnique()
                         .HasDatabaseName("ux_domains_domain")
-                        .HasFilter("deleted_at IS NULL");
+                        .HasFilter("verified_at IS NOT NULL AND deleted_at IS NULL");
 
                     b.HasIndex("TenantId")
                         .IsUnique()
                         .HasDatabaseName("ux_domains_one_default")
                         .HasFilter("is_default AND deleted_at IS NULL");
+
+                    b.HasIndex(new[] { "TenantId", "Domain" }, "ux_domains_tenant_domain")
+                        .IsUnique()
+                        .HasDatabaseName("ux_domains_tenant_domain")
+                        .HasFilter("deleted_at IS NULL");
 
                     b.ToTable("domains", "tenant");
                 });
@@ -1811,7 +2316,8 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnName("display_name");
 
                     b.Property<string>("EmployeeId")
-                        .HasColumnType("text")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
                         .HasColumnName("employee_id");
 
                     b.Property<string>("ExternalId")
@@ -1867,6 +2373,10 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("office");
 
+                    b.Property<Guid?>("OrgUnitId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("org_unit_id");
+
                     b.Property<DateTimeOffset?>("PasswordLastChangedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("password_last_changed_at");
@@ -1910,7 +2420,8 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnName("updated_by");
 
                     b.Property<string>("UsageLocation")
-                        .HasColumnType("text")
+                        .HasMaxLength(2)
+                        .HasColumnType("character varying(2)")
                         .HasColumnName("usage_location");
 
                     b.Property<string>("UserPrincipalName")
@@ -1921,6 +2432,12 @@ namespace BlueID.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_users");
+
+                    b.HasIndex("ManagerId")
+                        .HasDatabaseName("ix_users_manager_id");
+
+                    b.HasIndex("OrgUnitId")
+                        .HasDatabaseName("ix_users_org_unit_id");
 
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_users_tenant_id");
@@ -1966,6 +2483,10 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deleted_at");
 
+                    b.Property<Guid?>("GroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("group_id");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
@@ -1984,7 +2505,7 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("updated_by");
 
-                    b.Property<Guid>("UserId")
+                    b.Property<Guid?>("UserId")
                         .HasColumnType("uuid")
                         .HasColumnName("user_id");
 
@@ -1996,6 +2517,9 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ux_user_addresses_address")
                         .HasFilter("deleted_at IS NULL");
 
+                    b.HasIndex("GroupId")
+                        .HasDatabaseName("ix_user_addresses_group_id");
+
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_user_addresses_tenant_id");
 
@@ -2004,7 +2528,74 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ux_user_addresses_one_primary")
                         .HasFilter("type = 'PRIMARY' AND deleted_at IS NULL");
 
-                    b.ToTable("user_addresses", "directory");
+                    b.ToTable("user_addresses", "directory", t =>
+                        {
+                            t.HasCheckConstraint("ck_user_addresses_owner", "(user_id IS NULL) <> (group_id IS NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("BlueID.Domain.UserPhoto", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<byte[]>("Content")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("content");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("content_type");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<int>("Size")
+                        .HasColumnType("integer")
+                        .HasColumnName("size");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_user_photos");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_user_photos_tenant_id");
+
+                    b.HasIndex(new[] { "UserId", "Size" }, "ux_user_photos_size")
+                        .IsUnique()
+                        .HasDatabaseName("ux_user_photos_size")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("user_photos", "directory");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.DataProtection.EntityFrameworkCore.DataProtectionKey", b =>

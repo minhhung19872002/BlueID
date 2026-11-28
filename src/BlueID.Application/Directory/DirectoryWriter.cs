@@ -43,13 +43,15 @@ public sealed record UserPatch(
     string? BusinessPhone = null,
     string? Locale = null,
     string? TimeZone = null,
-    string? HourCycle = null);
+    string? HourCycle = null,
+    string? EmployeeId = null,
+    string? UsageLocation = null);
 
 /// <summary>
 /// The only path that writes the directory (PROMPT 11). Every change writes directory.change_log and events.outbox in
 /// the same transaction as the change, plus the audit row; nothing is published outside the transaction.
 /// </summary>
-public interface IDirectoryWriter
+public partial interface IDirectoryWriter
 {
     Task<Tenant> CreateTenantAsync(string name, string slug, TenantType type, string defaultLocale, string defaultTimeZone, Actor actor, CancellationToken ct);
     Task<TenantDomain> AddDomainAsync(Guid tenantId, string domain, bool verified, bool isDefault, Actor actor, CancellationToken ct);
@@ -86,9 +88,9 @@ public interface IDirectoryWriter
     Task<MfaPolicy> SetMfaPolicyAsync(Guid tenantId, MfaPolicy values, Actor actor, CancellationToken ct);
 }
 
-public sealed class DirectoryWriter(
+public sealed partial class DirectoryWriter(
     BlueIdDbContext db, AuditWriter audit, PasswordService passwords, PasswordRules rules, PolicyReader policies, Mail.SecurityNotices notices,
-    OAuth.BackchannelLogoutQueue backchannel, TimeProvider clock)
+    OAuth.BackchannelLogoutQueue backchannel, GroupGraph graph, Licensing licensing, Infrastructure.Net.IDnsTxtLookup dns, TimeProvider clock)
     : IDirectoryWriter
 {
     public async Task<Tenant> CreateTenantAsync(string name, string slug, TenantType type, string defaultLocale, string defaultTimeZone, Actor actor, CancellationToken ct)
@@ -130,7 +132,8 @@ public sealed class DirectoryWriter(
         return await InTransactionAsync(async () =>
         {
             db.Domains.Add(row);
-            await SaveUniqueAsync(ct, ("ux_domains_domain", "domain_taken"), ("ux_domains_one_default", "domain_default_exists"));
+            await SaveUniqueAsync(ct, ("ux_domains_domain", "domain_taken"), ("ux_domains_tenant_domain", "domain_exists"),
+                ("ux_domains_one_default", "domain_default_exists"));
             if (verified)
             {
                 await ChangeAsync(tenantId, "tenant", tenantId, "domain_verified", new { domain = d }, ct, "tenant.domain_verified");
@@ -214,6 +217,7 @@ public sealed class DirectoryWriter(
             await ChangeAsync(tenantId, "user", user.Id, "created",
                 new { upn, mail = upn, displayName, accountType = "member", source = EnumConversions.ToUpperName(user.Source).ToLowerInvariant() }, ct, "user.created");
             await audit.WriteAsync(Audit(actor, tenantId, "user.created", "user", user.Id, null, new { upn, displayName }), ct);
+            await RecomputeDynamicForUserAsync(user, actor, ct);
             return user;
         }, ct);
     }
@@ -269,6 +273,13 @@ public sealed class DirectoryWriter(
         Set("locale", patch.Locale, () => user.Locale, v => user.Locale = v);
         Set("timeZone", patch.TimeZone, () => user.TimeZone, v => user.TimeZone = v);
         Set("hourCycle", patch.HourCycle, () => user.HourCycle, v => user.HourCycle = v);
+        Set("employeeId", patch.EmployeeId, () => user.EmployeeId, v => user.EmployeeId = v);
+        if (patch.UsageLocation is { Length: > 0 } ul && !(ul.Length == 2 && ul.All(char.IsAsciiLetterUpper)))
+        {
+            throw new ValidationFailedException([new FieldError("usageLocation", "usage_location_invalid")]);
+        }
+
+        Set("usageLocation", patch.UsageLocation, () => user.UsageLocation, v => user.UsageLocation = v);
         if (changed.Count == 0)
         {
             return user;
@@ -279,6 +290,7 @@ public sealed class DirectoryWriter(
             await db.SaveChangesAsync(ct);
             await ChangeAsync(tenantId, "user", user.Id, "updated", new { changed }, ct, "user.updated");
             await audit.WriteAsync(Audit(actor, tenantId, "user.updated", "user", user.Id, before, Snapshot(user)), ct);
+            await RecomputeDynamicForUserAsync(user, actor, ct);
             return user;
         }, ct);
     }
@@ -306,6 +318,7 @@ public sealed class DirectoryWriter(
             await ChangeAsync(tenantId, "user", userId, enabled ? "enabled" : "disabled",
                 enabled ? new { } : new { reason }, ct, enabled ? "user.enabled" : "user.disabled");
             await audit.WriteAsync(Audit(actor, tenantId, enabled ? "user.enabled" : "user.disabled", "user", userId, null, new { reason }), ct);
+            await RecomputeDynamicForUserAsync(user, actor, ct);
             return true;
         }, ct);
     }
@@ -611,7 +624,8 @@ public sealed class DirectoryWriter(
         ?? throw AppException.NotFound("user_not_found");
 
     /// <summary>change_log row (per-tenant sequence) and, when given, the outbox event (per-subject sequence).</summary>
-    private async Task ChangeAsync(Guid tenantId, string objectType, Guid objectId, string change, object? payload, CancellationToken ct, string? eventType = null)
+    private async Task ChangeAsync(Guid tenantId, string objectType, Guid objectId, string change, object? payload, CancellationToken ct, string? eventType = null,
+        Guid? resourceId = null, object? logPayload = null)
     {
         var now = clock.GetUtcNow();
         var seq = await db.Database.SqlQuery<long>($"""
@@ -619,7 +633,11 @@ public sealed class DirectoryWriter(
             ON CONFLICT (tenant_id) DO UPDATE SET last_seq = directory.tenant_sequences.last_seq + 1
             RETURNING last_seq AS value
             """).ToListAsync(ct);
-        db.ChangeLog.Add(new ChangeLogEntry { TenantId = tenantId, ObjectType = objectType, ObjectId = objectId, Change = change, ChangeSeq = seq[0], OccurredAt = now });
+        db.ChangeLog.Add(new ChangeLogEntry
+        {
+            TenantId = tenantId, ObjectType = objectType, ObjectId = objectId, Change = change, ChangeSeq = seq[0], OccurredAt = now,
+            Payload = logPayload is null ? null : JsonSerializer.Serialize(logPayload),
+        });
         if (eventType is not null)
         {
             var subjectSeq = await db.Database.SqlQuery<long>($"""
@@ -630,6 +648,7 @@ public sealed class DirectoryWriter(
             db.Outbox.Add(new OutboxEvent
             {
                 TenantId = tenantId,
+                ResourceId = resourceId,
                 SubjectType = objectType,
                 SubjectId = objectId,
                 EventType = eventType,
@@ -698,6 +717,7 @@ public sealed class DirectoryWriter(
     private static object Snapshot(User u) => new
     {
         u.DisplayName, u.GivenName, u.FamilyName, u.JobTitle, u.Department, u.Office, u.MobilePhone, u.BusinessPhone, u.Locale, u.TimeZone, u.HourCycle,
+        u.EmployeeId, u.UsageLocation,
     };
 
     private static AuditEntry Audit(Actor a, Guid tenantId, string action, string entity, Guid id, object? oldValue, object? newValue) =>

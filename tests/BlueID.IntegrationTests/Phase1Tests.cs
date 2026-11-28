@@ -204,7 +204,9 @@ public sealed class Phase1Tests(StackFixture stack)
         var db = sp.GetRequiredService<BlueIdDbContext>();
         var users = await db.Users.IgnoreQueryFilters().CountAsync();
         var created = await db.ChangeLog.IgnoreQueryFilters().CountAsync(c => c.ObjectType == "user" && c.Change == "created");
-        created.Should().Be(users);
+        // Purged people (Phase 4) keep their history: created and hard_deleted rows, no user row.
+        var purged = await db.ChangeLog.IgnoreQueryFilters().CountAsync(c => c.ObjectType == "user" && c.Change == "hard_deleted");
+        created.Should().Be(users + purged);
         // change_seq has no duplicates within a tenant (unique index) and starts at 1.
         var firsts = await db.ChangeLog.IgnoreQueryFilters().GroupBy(c => c.TenantId).Select(g => g.Min(c => c.ChangeSeq)).ToListAsync();
         firsts.Should().OnlyContain(s => s == 1);
@@ -255,7 +257,7 @@ public sealed class Phase1Tests(StackFixture stack)
         var unguarded = actions.Where(x =>
             x.m.GetCustomAttribute<RequirePermissionAttribute>() is null && x.t.GetCustomAttribute<RequirePermissionAttribute>() is null &&
             x.m.GetCustomAttribute<SelfGuardedAttribute>() is null && x.t.GetCustomAttribute<SelfGuardedAttribute>() is null &&
-            x.m.GetCustomAttribute<AllowAnonymousAttribute>() is null)
+            x.m.GetCustomAttribute<RequireScopeAttribute>() is null && x.m.GetCustomAttribute<AllowAnonymousAttribute>() is null)
             .Select(x => $"{x.t.Name}.{x.m.Name}").ToList();
         unguarded.Should().BeEmpty();
     }
