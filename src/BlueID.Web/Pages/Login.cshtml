@@ -13,7 +13,12 @@
 {
     <p class="alert" role="alert" id="login-error">@T[Model.ErrorKey]</p>
 }
-@if (!Model.PasswordStep)
+@if (Model.FederationUrl is not null)
+{
+    <p class="notice" role="status" id="login-federation">@T["login.federation_continue", Model.FederationName ?? ""]</p>
+    <p><a class="button" href="@Model.FederationUrl" id="login-federation-link">@T["login.next"]</a></p>
+}
+else if (!Model.PasswordStep)
 {
     <form method="post" asp-page-handler="Name" novalidate>
         <input type="hidden" asp-for="ReturnUrl">

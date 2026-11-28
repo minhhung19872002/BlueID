@@ -200,3 +200,18 @@ Chạy: `dotnet test BlueID.slnx`; giao diện: `python scripts/dev-portal-check
 | P8-05 | Vị trí mạng, what-if | Dải sai → 400; trong vị trí tin cậy (IPv4, IPv6) không chặn, ngoài thì chặn; what-if nêu chính sách và kết quả; vị trí đang dùng không xoá được | `Named_locations_and_what_if_explain_which_policy_applies` | ✅ |
 | P8-06 | Giao thức cũ | Mật khẩu ứng dụng hợp lệ → bị chặn khi chính sách đòi MFA cho loại "legacy" (`blocked_by_policy`) | `Legacy_protocols_cannot_satisfy_mfa_and_are_blocked` | ✅ |
 | P8-07 | Giao diện | Trang Truy cập có điều kiện 1366/375 không cuộn ngang, không lỗi | `scripts/dev-portal-check.py` 32 PASS | ✅ |
+
+## Phase 9 — Đăng nhập liên kết (SAML SP, OIDC RP, tìm nơi đăng nhập, JIT)
+
+Chạy: `dotnet test BlueID.slnx`; IdP thật: `python scripts/dev-federation-check.py` (Keycloak realm `doitac`).
+
+| Mã | Kịch bản | Mong đợi | Bằng chứng | |
+|---|---|---|---|---|
+| P9-01 | Bộ mẫu XSW | XSW1–8, ID trùng, không ký, sửa sau khi ký, khoá khác, SHA-1, DTD/XXE, sai Audience/Recipient/hạn/InResponseTo/Issuer → từ chối hết; phản hồi đúng (ký assertion hoặc ký response) → qua | `SamlTests` (10) | ✅ |
+| P9-02 | SAML JIT, chống phát lại, hợp đồng | Người mới được tạo `JIT`, liên kết subject; cùng phản hồi gửi lần hai → từ chối; thẻ có `amr ["fed"]`, `acr 1fa`; IdP được tin báo MFA → `["fed","mfa"]`, `acr mfa` | `Saml_sign_in_creates_the_person_just_in_time_and_a_response_counts_once` | ✅ |
+| P9-03 | Liên kết người có sẵn, tìm nơi đăng nhập | Người có sẵn được liên kết (vẫn `LOCAL`); bước nhập tên chuyển tới IdP kèm `login_hint`; mật khẩu BlueID cũ bị từ chối | `An_existing_person_is_linked_and_no_longer_signs_in_with_a_blueid_password` | ✅ |
+| P9-04 | Phạm vi của IdP | Tên ngoài tên miền của IdP, chữ ký khoá khác, phản hồi không có cookie trạng thái của trình duyệt → từ chối, không tạo ai | `The_idp_speaks_only_for_its_domains_with_its_key_and_in_this_browser` | ✅ |
+| P9-05 | OIDC RP | PKCE S256 (IdP giả kiểm verifier), `login_hint`; sai nonce/aud/khoá → từ chối; không JIT → người lạ bị từ chối; `state` giả → từ chối | `Oidc_sign_in_uses_pkce_checks_the_id_token_and_needs_an_existing_person_without_jit` | ✅ |
+| P9-06 | API quản trị | Thông tin SP đúng; chứng chỉ theo thumbprint; bí mật không bao giờ trả lại; IdP đang dùng không xoá được; metadata có DTD → 400; metadata SP phục vụ đúng | `Admin_sees_the_service_provider_details_and_cannot_delete_a_provider_in_use` | ✅ |
+| P9-07 | Keycloak thật (trình duyệt) | SAML: an.nguyen gõ tên ở BlueID → Keycloak → portal, tạo `JIT`; OIDC: maria.garcia (có sẵn) → Keycloak → portal, được liên kết | `scripts/dev-federation-check.py` toàn PASS (13–15 mục tuỳ dữ liệu có sẵn; BUG-032) | ✅ |
+| P9-08 | Giao diện | Trang Đăng nhập liên kết 1366/375 không cuộn ngang, không lỗi console/CSP | `scripts/dev-portal-check.py` 34 PASS | ✅ |

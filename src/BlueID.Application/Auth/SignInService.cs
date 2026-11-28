@@ -102,6 +102,11 @@ public sealed class SignInService(
             : locked ? "locked"
             : !passwordOk ? "bad_password"
             : AccountGate(user, tenant);
+        // A domain sent to the organisation's IdP (PROMPT 6.9) no longer signs in with BlueID passwords, even old ones.
+        if (failure is null && await FederatedDomainAsync(user!, ct))
+        {
+            failure = "federated_domain";
+        }
         if (failure is not null)
         {
             if (failure is "bad_password")
@@ -166,6 +171,23 @@ public sealed class SignInService(
 
         // No factor of their own: the extra challenge after mass guessing is a code to their primary address.
         return suspicious && !policy.Required && requiredAcr is null ? (SignInNext.SecondFactor, true) : (SignInNext.Enrol, false);
+    }
+
+    /// <summary>
+    /// After a federated sign-in (docs/00 D24): a trusted IdP's MFA counts as the second step; otherwise the same decision as
+    /// after a password (tenant policy, conditional access, the person's own factors).
+    /// </summary>
+    public async Task<(SignInNext Next, bool Extra)> SecondStepAfterFederationAsync(User user, IReadOnlyList<string> amr, byte[]? deviceHash, string? ip,
+        CancellationToken ct) =>
+        amr.Contains("mfa") ? (SignInNext.Done, false) : await DecideAsync(user, deviceHash, ip, null, ct);
+
+    private async Task<bool> FederatedDomainAsync(User user, CancellationToken ct)
+    {
+        var domain = Identifiers.DomainOf(user.UserPrincipalName);
+        return await (from d in db.Domains.IgnoreQueryFilters()
+                      join p in db.IdentityProviders.IgnoreQueryFilters() on d.FederationId equals p.Id
+                      where d.Domain == domain && d.TenantId == user.TenantId && d.DeletedAt == null && p.DeletedAt == null && p.Enabled
+                      select d.Id).AnyAsync(ct);
     }
 
     /// <summary>The stronger of two acr_values requests: "phr" over "mfa" over nothing.</summary>

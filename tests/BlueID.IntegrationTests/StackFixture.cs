@@ -110,6 +110,9 @@ public sealed class StackFixture : IAsyncLifetime
                 // Security events are pushed to the sample's test server; anything else is unreachable.
                 s.AddHttpClient(BlueID.Application.Events.EventPusher.HttpClientName)
                     .ConfigurePrimaryHttpMessageHandler(() => new SwitchHandler(() => EventTarget ?? (_sampleHandler ??= Sample.Server.CreateHandler())));
+                // Customers' identity providers are fakes the tests put here (Phase 9).
+                s.AddHttpClient(BlueID.Application.Federation.OidcFederation.HttpClientName)
+                    .ConfigurePrimaryHttpMessageHandler(() => new SwitchHandler(() => FederationTarget ?? throw new InvalidOperationException("no federation target")));
                 s.AddSingleton<BlueID.Infrastructure.Mail.IMailTransport>(Mail);
             }));
         Api = new WebApplicationFactory<BlueID.Api.UserCultureProvider>().WithWebHostBuilder(b => b.UseEnvironment("Testing"));
@@ -124,6 +127,9 @@ public sealed class StackFixture : IAsyncLifetime
 
     /// <summary>Tests that need a failing or slow receiver put their handler here (null = the sample product).</summary>
     public HttpMessageHandler? EventTarget { get; set; }
+
+    /// <summary>The fake IdP that federation HTTP calls reach (Phase 9 tests).</summary>
+    public HttpMessageHandler? FederationTarget { get; set; }
 
     private HttpMessageHandler? _sampleHandler;
 

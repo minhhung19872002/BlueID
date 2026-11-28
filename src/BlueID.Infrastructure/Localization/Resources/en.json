@@ -329,5 +329,14 @@
   "error.emergency_accounts_count": "Name 1 to 5 emergency accounts.",
   "error.emergency_account_not_admin": "Emergency accounts must be active global administrators of the organisation.",
   "error.blocked_by_policy": "A conditional access policy of your organisation blocks this sign-in.",
-  "login.error_blocked_by_policy": "Your organisation does not allow this sign-in (conditional access)."
+  "login.error_blocked_by_policy": "Your organisation does not allow this sign-in (conditional access).",
+  "login.error_federation": "Signing in through your organisation did not work. Try again, or ask your administrator.",
+  "error.identity_provider_not_found": "This identity provider does not exist.",
+  "error.identity_provider_in_use": "A domain still signs in through this identity provider.",
+  "error.identity_provider_type_fixed": "The type of an identity provider cannot change.",
+  "error.federated_identity_taken": "This identity is already linked to someone.",
+  "error.identity_provider_invalid": "The identity provider settings are not complete or not valid.",
+  "error.saml_metadata_invalid": "The SAML metadata has no entity ID, single sign-on address or signing certificate.",
+  "error.federated_domain_password": "This organisation signs in through its own identity provider.",
+  "login.federation_continue": "Your organisation signs in with {0}. Taking you there…"
 }

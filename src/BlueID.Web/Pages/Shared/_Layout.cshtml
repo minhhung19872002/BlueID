@@ -19,6 +19,11 @@
     <meta name="referrer" content="no-referrer">
     <title>@ViewData["Title"] · BlueID</title>
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true">
+    @if (ViewData["Refresh"] is string refresh)
+    {
+        @* A new navigation, not a form redirect: the sign-in page's form-action 'self' would block the IdP (BUG-032). *@
+        <meta http-equiv="refresh" content="0;url=@refresh">
+    }
     @if (brand?.Branding.AccentColor is not null)
     {
         <link rel="stylesheet" href="/branding/@brand.TenantId/theme.css?v=@Uri.EscapeDataString(brand.Branding.AccentColor)">

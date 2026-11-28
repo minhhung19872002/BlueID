@@ -16,7 +16,8 @@
     "reports": "Reports",
     "settings": "Settings",
     "operations": "Operations",
-    "access": "Conditional access"
+    "access": "Conditional access",
+    "federation": "Federated sign-in"
   },
   "common": {
     "loading": "Loading…",
@@ -30,7 +31,9 @@
     "remove": "Remove",
     "saved": "Saved.",
     "cancel": "Cancel",
-    "empty": "Nothing here yet"
+    "empty": "Nothing here yet",
+    "edit": "Edit",
+    "delete": "Delete"
   },
   "account": {
     "title": "My account",
@@ -482,5 +485,49 @@
     "emergency_intro": "Global administrators that no policy ever applies to: the way back in if a policy goes wrong. Keep their credentials offline.",
     "emergency_count": "{{count}} emergency account(s)",
     "pick_admins": "Choose global administrators"
+  },
+  "federation": {
+    "title": "Federated sign-in",
+    "intro": "People of a domain you send to your organisation's identity provider sign in there instead of with a BlueID password.",
+    "sp": "Details for your identity provider",
+    "oidc_redirect": "OpenID Connect redirect URI",
+    "saml_entity": "SAML entity ID (metadata URL)",
+    "saml_acs": "SAML assertion consumer service (HTTP-POST)",
+    "providers": "Identity providers",
+    "add": "Add identity provider",
+    "edit": "Edit identity provider",
+    "name": "Name",
+    "type": "Type",
+    "domains": "Domains",
+    "options": "Options",
+    "disabled": "Disabled",
+    "jit": "Creates accounts",
+    "trust_mfa": "Trusted MFA",
+    "certificates": "Signing certificates",
+    "cert_until": "valid until {{date}}",
+    "delete_confirm": "Delete this identity provider?",
+    "saved": "Saved.",
+    "domain_routing": "Domains",
+    "domain_routing_intro": "Choose how the people of each verified domain sign in. A domain sent to an identity provider no longer accepts BlueID passwords.",
+    "domain": "Domain",
+    "signs_in_with": "Signs in with",
+    "passwords": "BlueID passwords",
+    "authority": "Issuer (authority)",
+    "authority_hint": "The address whose /.well-known/openid-configuration describes the provider.",
+    "client_id": "Client ID",
+    "client_secret": "Client secret",
+    "secret_keep": "Leave empty to keep the stored secret.",
+    "scopes": "Scopes",
+    "metadata": "SAML metadata (XML)",
+    "metadata_hint": "Paste the identity provider's metadata: entity ID, single sign-on address and signing certificates are read from it.",
+    "metadata_keep": "Leave empty to keep the stored metadata; paste new metadata when the certificate changes.",
+    "mapping_intro": "Claim or attribute names (empty: the usual ones). The sign-in name must be in a domain sent to this provider.",
+    "map_upn": "Sign-in name",
+    "map_display": "Display name",
+    "map_given": "Given name",
+    "map_family": "Family name",
+    "jit_long": "Create the account on first sign-in (just in time)",
+    "trust_mfa_long": "Accept the provider's multi-factor sign-in as BlueID MFA",
+    "enabled": "Enabled"
   }
 }

@@ -560,8 +560,45 @@ GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
 - **Báo lỗi trên trang đăng nhập**: bị chính sách chặn (mật khẩu đúng) thì nói rõ là do tổ chức; mọi lỗi khác vẫn chung chung.
 - Token Exchange không đánh giá lại (thẻ gốc đã qua chính sách của sản phẩm A; phiên vẫn được kiểm). Thẻ đã cấp sống tới hạn.
 
+## D24. Đăng nhập liên kết: SAML 2.0 SP, OIDC RP, tìm nơi đăng nhập theo tên miền, JIT (Phase 9)
+
+- **Không thêm gói**: SAML trên `System.Security.Cryptography.Xml.SignedXml` (có sẵn trong shared framework của .NET 10 — tham
+  chiếu gói riêng bị NU1510 từ chối); OIDC RP tự viết trên `JsonWebTokenHandler` (đã có qua OpenIddict).
+- **Rào XML Signature Wrapping** (Somorovsky và cộng sự, 2012) — `SamlResponseValidator`: cấm DTD và resolver (XXE, bom thực thể);
+  ID trong tài liệu phải duy nhất; đúng **một** `Assertion` và là con trực tiếp của `Response`; `Signature` chỉ được là con trực
+  tiếp của `Response` hoặc `Assertion`, có **một** `Reference` với URI đúng bằng `#ID` của chính phần tử cha; biến đổi chỉ enveloped +
+  exc-c14n; chỉ RSA-SHA256/512 (SHA-1 bị từ chối); khoá chỉ từ chứng chỉ đã cấu hình (bỏ qua `KeyInfo` trong thông điệp); dữ liệu
+  chỉ đọc từ phần tử đã kiểm. Kiểm thêm: `Destination`, `Issuer`, `Status`, `InResponseTo` (cả ở `SubjectConfirmationData`),
+  `Recipient`, `NotBefore`/`NotOnOrAfter` (lệch 2 phút), `Audience` = entity ID của BlueID. `EncryptedAssertion` bị từ chối (chưa
+  cần; IdP gửi qua TLS). Chống phát lại: `auth.used_tokens` loại `saml`, khoá = IdP + ID assertion.
+- **Trạng thái yêu cầu** (IdP, ReturnUrl, PKCE verifier, nonce, ID AuthnRequest) nằm trong cookie `bid_fed` được bảo vệ
+  (Data Protection, 10 phút, `Path=/federation`); IdP chỉ mang về một mã ngẫu nhiên (OIDC `state`, SAML `RelayState`) phải khớp
+  cookie (so bằng `FixedTimeEquals`): phản hồi khởi đầu ở trình duyệt khác hoặc phản hồi không được yêu cầu (login CSRF) bị từ chối.
+  Cookie là `SameSite=None; Secure` vì SAML quay về bằng POST liên site.
+- **OIDC RP**: mã uỷ quyền + PKCE S256, `client_secret_basic`, issuer của discovery phải trùng authority; id token kiểm chữ ký theo
+  JWKS (RS256/PS256/ES256), `iss`, `aud`, `exp`, `nonce`. Bí mật máy khách mã hoá bằng khoá chủ, mục đích `federation`; API không
+  bao giờ trả lại.
+- **Danh tính**: (IdP, subject) đã liên kết → người đó. Chưa liên kết → tên đăng nhập do IdP nói (claim/thuộc tính `email`, `upn`,
+  `preferred_username` hoặc theo ánh xạ) **phải** thuộc tên miền đã chuyển sang chính IdP đó trong cùng tenant (IdP không nói thay
+  được cho tên miền khác); người đã có → liên kết một lần; chưa có → tạo `JIT` nếu IdP bật, không thì từ chối. Mọi ghi qua
+  `IDirectoryWriter` (bảng `federation.identity_providers`, `federation.identities`, ràng buộc duy nhất (IdP, subject) và (IdP, người)).
+- **Mức đảm bảo**: phiên có `amr` `fed`; thêm `mfa` chỉ khi tổ chức bật "tin MFA của IdP" **và** IdP báo nhiều yếu tố (OIDC `amr`
+  có `mfa/otp/hwk/swk/sms`; SAML `AuthnContextClassRef` loại MultiFactor/TimeSyncToken). Còn lại đi qua đúng quyết định bước hai sau
+  mật khẩu (chính sách tenant, truy cập có điều kiện, `acr`), rồi `SignInService.CompleteAsync` (cổng tài khoản, chính sách, nhật ký).
+- **Tìm nơi đăng nhập** (home realm discovery) ở bước nhập tên: tên miền đã chuyển → trang "đang chuyển tới tổ chức của bạn" dùng
+  meta refresh và liên kết (BUG-032), mang `login_hint`. Tên miền đã chuyển **không nhận mật khẩu BlueID** nữa (mã `federated_domain`
+  trong nhật ký), kể cả khi gửi thẳng tới bước mật khẩu.
+- URL của IdP phải là https; http chỉ cho môi trường không phải Production (Keycloak đối chứng chạy http trong dev).
+
 ## Bằng chứng Phase 8 (2026-11-29)
 
 - `dotnet test BlueID.slnx`: 131 unit + 118 tích hợp xanh.
 - `scripts/dev-portal-check.py` (Chromium qua Caddy, 13 trang × 1366/375): 32 PASS, không cuộn ngang, 0 lỗi console/CSP.
 - Bộ kiểm thử tuân thủ OpenID chạy lại (authorize và làm mới thẻ có thêm đánh giá chính sách): 5 hồ sơ, 0 FAILED.
+
+## Bằng chứng Phase 9 (2026-11-29)
+
+- `dotnet test BlueID.slnx`: 141 unit (có `SamlTests`: XSW1–8 và các lỗi cổ điển) + 123 tích hợp xanh.
+- `scripts/dev-federation-check.py` với Keycloak 26.4 thật (Chromium qua Caddy): SAML (JIT) và OIDC (liên kết người có sẵn) toàn PASS.
+- `scripts/dev-portal-check.py` (14 trang × 1366/375): 34 PASS.
+- Bộ kiểm thử tuân thủ OpenID chạy lại (trang đăng nhập có bước tìm nơi đăng nhập): 5 hồ sơ, 0 FAILED.

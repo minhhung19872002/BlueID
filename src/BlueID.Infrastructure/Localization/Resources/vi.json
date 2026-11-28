@@ -329,5 +329,14 @@
   "error.emergency_accounts_count": "Hãy chọn từ 1 tới 5 tài khoản khẩn cấp.",
   "error.emergency_account_not_admin": "Tài khoản khẩn cấp phải là quản trị viên toàn cục đang hoạt động của tổ chức.",
   "error.blocked_by_policy": "Chính sách truy cập có điều kiện của tổ chức chặn lần đăng nhập này.",
-  "login.error_blocked_by_policy": "Tổ chức của bạn không cho phép lần đăng nhập này (truy cập có điều kiện)."
+  "login.error_blocked_by_policy": "Tổ chức của bạn không cho phép lần đăng nhập này (truy cập có điều kiện).",
+  "login.error_federation": "Đăng nhập qua tổ chức của bạn không thành công. Hãy thử lại hoặc hỏi quản trị viên.",
+  "error.identity_provider_not_found": "Nhà cung cấp định danh này không tồn tại.",
+  "error.identity_provider_in_use": "Vẫn còn tên miền đăng nhập qua nhà cung cấp định danh này.",
+  "error.identity_provider_type_fixed": "Không đổi được loại của nhà cung cấp định danh.",
+  "error.federated_identity_taken": "Danh tính này đã liên kết với người khác.",
+  "error.identity_provider_invalid": "Cài đặt nhà cung cấp định danh chưa đủ hoặc không hợp lệ.",
+  "error.saml_metadata_invalid": "Metadata SAML thiếu entity ID, địa chỉ đăng nhập một lần hoặc chứng chỉ ký.",
+  "error.federated_domain_password": "Tổ chức này đăng nhập qua nhà cung cấp định danh riêng.",
+  "login.federation_continue": "Tổ chức của bạn đăng nhập qua {0}. Đang chuyển bạn tới đó…"
 }

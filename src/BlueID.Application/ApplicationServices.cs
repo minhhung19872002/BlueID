@@ -39,6 +39,7 @@ public static class ApplicationServices
         services.AddScoped<Guests.Invitations>();
         services.AddScoped<OAuth.ConsentTokens>();
         services.AddScoped<Access.ConditionalAccess>();
+        services.AddScoped<Federation.FederatedSignIn>();
         services.AddSingleton<Events.SetFactory>();
         services.AddSingleton<Events.EventPoll>();
         services.AddScoped<Events.PlatformNotices>();

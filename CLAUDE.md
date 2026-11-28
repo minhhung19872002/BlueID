@@ -119,3 +119,14 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Policies are per tenant: tests that change them use their own tenant (`Phase8Tests`, ca.test) and clear them afterwards.
 - jsonb columns normalise spacing: compare parsed JSON in tests, never text.
 
+## Federation (Phase 9)
+- `Application/Federation`: `Saml.cs` (SamlResponseValidator = the XSW rules of docs/00 D24; never read data outside the verified
+  element), `OidcFederation` (RP, named HttpClient `blueid-federation`; tests swap it with `stack.FederationTarget`), `FederatedSignIn`
+  (provider per domain, identity resolution/JIT, amr). Writes: `DirectoryWriter.Federation.cs`; admin API `AdminFederationController`.
+- Web: `FederationController` (`/federation/{id}/start`, `/federation/oidc/callback`, `/federation/saml/acs|metadata`); request state in
+  the protected `bid_fed` cookie. Home realm discovery in `Login` name step renders a meta-refresh page, never a redirect of the form
+  post (BUG-032: form-action 'self'). A federated domain refuses BlueID passwords (`SignInService`).
+- `System.Security.Cryptography.Xml` is in the .NET 10 shared framework: no PackageReference (NU1510).
+- Real IdP check: `python scripts/dev-federation-check.py [shot-dir]` (dev web+api, Keycloak realm doitac; hosts line includes
+  idp.doitac.test; it marks doitac.test verified directly in the dev DB).
+

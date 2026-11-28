@@ -58,6 +58,8 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<AccessPolicy> AccessPolicies => Set<AccessPolicy>();
     public DbSet<NamedLocation> NamedLocations => Set<NamedLocation>();
     public DbSet<EmergencyAccount> EmergencyAccounts => Set<EmergencyAccount>();
+    public DbSet<IdentityProvider> IdentityProviders => Set<IdentityProvider>();
+    public DbSet<FederatedIdentity> FederatedIdentities => Set<FederatedIdentity>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -401,6 +403,20 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.HasIndex(x => new { x.Status, x.NextAttemptAt });
             e.HasIndex(x => new { x.ResourceId, x.SubjectType, x.SubjectId, x.SubjectSeq });
             e.HasIndex(x => x.Jti).IsUnique().HasDatabaseName("ux_deliveries_jti");
+        });
+        Owned<IdentityProvider>(b, "federation", "identity_providers", e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.Type).UpperEnum().HasMaxLength(8);
+            e.Property(x => x.Settings).HasColumnType("jsonb");
+            e.Property(x => x.AttributeMapping).HasColumnType("jsonb");
+        });
+        Owned<FederatedIdentity>(b, "federation", "identities", e =>
+        {
+            e.Property(x => x.Subject).HasMaxLength(512);
+            // One BlueID person per identity at a provider; one identity per person at a provider.
+            e.HasIndex(x => new { x.ProviderId, x.Subject }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_federated_subject");
+            e.HasIndex(x => new { x.ProviderId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_federated_user");
         });
         Owned<AccessPolicy>(b, "policy", "access_policies", e =>
         {

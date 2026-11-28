@@ -21,17 +21,20 @@ directory API.
 | 6 | Guests (B2B: account and e-mail code guests, guest sessions tied to the home session, expiry/review), cross-tenant access settings, Token Exchange, Device Authorization, PAR, ES256 per application, any loopback port; contract 1.5 | ✅ done |
 | 7 | "My account" (activity, apps with access, groups, devices, download my data), admin portal (overview, sign-in and audit logs, reports, applications with expiring secrets and consents, settings, password/MFA policies), branding of sign-in pages, platform operations (event health, key rotation); contract 1.6 | ✅ done |
 | 8 | Conditional access (one evaluator for sign-in, authorize, refresh, device, app passwords), named locations, report-only mode, "what if", emergency accounts and anti-lockout; contract 1.7 | ✅ done |
-| 9 | Federation with customers' IdPs: SAML SP, OIDC RP, home-realm discovery by domain, JIT | next |
+| 9 | Federation with customers' IdPs: SAML 2.0 SP (XSW-hardened `SignedXml`), OIDC RP (PKCE), home-realm discovery by domain, JIT and linking; contract 1.8 | ✅ done |
+| 10 | SCIM 2.0 server; BlueID Connect (AD/LDAP sync, pass-through authentication) | next |
 
-Phase 8 finished on 2026-11-29. Open items carried forward:
+Phase 9 finished on 2026-11-29. Open items carried forward:
 - Tenant suspension (`tenant_suspended`, the package already honours `tenant.suspended`); "new location" notices and a richer
   sign-in risk need an offline GeoIP / reputation source (D17, D23); allowed AAGUID list (D17); Hangfire vs. the in-process
   mail/event senders when BlueID.Worker arrives (D17).
 - Per-partner cross-tenant settings in the portal (API exists); a guest directory policy wider than "own profile" (D21).
-- OBS-001 (docs/08): one unexplained mass failure of integration tests, not reproduced since.
+- OBS-001, OBS-002 (docs/08): unexplained one-off integration test failures, not reproduced since.
+- SAML: encrypted assertions, signed AuthnRequests and SAML single logout are not supported yet (D24).
 - Conformance REVIEW screenshots need a human review before an official OpenID certification (docs/07).
-- Tests: 131 unit, 118 integration, 4 portal vitest, 7 `@blueid/client` vitest — all green; real browser:
-  `scripts/dev-portal-check.py` 32 PASS, `scripts/dev-guests-check.py`, `scripts/dev-events-check.py`, `scripts/dev-webauthn-check.py`.
+- Tests: 141 unit, 123 integration, 4 portal vitest, 7 `@blueid/client` vitest — all green; real browser:
+  `scripts/dev-portal-check.py` 34 PASS, `scripts/dev-federation-check.py` (Keycloak) all PASS, `scripts/dev-guests-check.py`,
+  `scripts/dev-events-check.py`, `scripts/dev-webauthn-check.py`.
 
 ## Integration packages (Phase 5)
 

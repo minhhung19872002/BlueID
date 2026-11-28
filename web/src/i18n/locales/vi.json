@@ -16,7 +16,8 @@
     "reports": "Báo cáo",
     "settings": "Cài đặt",
     "operations": "Vận hành",
-    "access": "Truy cập có điều kiện"
+    "access": "Truy cập có điều kiện",
+    "federation": "Đăng nhập liên kết"
   },
   "common": {
     "loading": "Đang tải…",
@@ -30,7 +31,9 @@
     "remove": "Xoá",
     "saved": "Đã lưu.",
     "cancel": "Huỷ",
-    "empty": "Chưa có gì"
+    "empty": "Chưa có gì",
+    "edit": "Sửa",
+    "delete": "Xoá"
   },
   "account": {
     "title": "Tài khoản của tôi",
@@ -482,5 +485,49 @@
     "emergency_intro": "Quản trị viên toàn cục mà không chính sách nào áp dụng: lối vào lại khi chính sách sai. Hãy cất thông tin đăng nhập của họ ngoại tuyến.",
     "emergency_count": "{{count}} tài khoản khẩn cấp",
     "pick_admins": "Chọn quản trị viên toàn cục"
+  },
+  "federation": {
+    "title": "Đăng nhập liên kết",
+    "intro": "Người dùng thuộc tên miền được chuyển sang nhà cung cấp định danh của tổ chức sẽ đăng nhập ở đó thay vì bằng mật khẩu BlueID.",
+    "sp": "Thông tin khai báo ở nhà cung cấp định danh",
+    "oidc_redirect": "Địa chỉ chuyển hướng OpenID Connect",
+    "saml_entity": "Entity ID SAML (địa chỉ metadata)",
+    "saml_acs": "Địa chỉ nhận assertion SAML (HTTP-POST)",
+    "providers": "Nhà cung cấp định danh",
+    "add": "Thêm nhà cung cấp định danh",
+    "edit": "Sửa nhà cung cấp định danh",
+    "name": "Tên",
+    "type": "Loại",
+    "domains": "Tên miền",
+    "options": "Tuỳ chọn",
+    "disabled": "Đã tắt",
+    "jit": "Tự tạo tài khoản",
+    "trust_mfa": "Tin MFA",
+    "certificates": "Chứng chỉ ký",
+    "cert_until": "hiệu lực đến {{date}}",
+    "delete_confirm": "Xoá nhà cung cấp định danh này?",
+    "saved": "Đã lưu.",
+    "domain_routing": "Tên miền",
+    "domain_routing_intro": "Chọn cách người dùng của từng tên miền đã xác minh đăng nhập. Tên miền đã chuyển sang nhà cung cấp định danh sẽ không nhận mật khẩu BlueID nữa.",
+    "domain": "Tên miền",
+    "signs_in_with": "Đăng nhập bằng",
+    "passwords": "Mật khẩu BlueID",
+    "authority": "Issuer (authority)",
+    "authority_hint": "Địa chỉ có /.well-known/openid-configuration mô tả nhà cung cấp.",
+    "client_id": "Client ID",
+    "client_secret": "Client secret",
+    "secret_keep": "Để trống để giữ secret đã lưu.",
+    "scopes": "Scope",
+    "metadata": "Metadata SAML (XML)",
+    "metadata_hint": "Dán metadata của nhà cung cấp định danh: entity ID, địa chỉ đăng nhập một lần và chứng chỉ ký được đọc từ đó.",
+    "metadata_keep": "Để trống để giữ metadata đã lưu; dán metadata mới khi đổi chứng chỉ.",
+    "mapping_intro": "Tên claim hoặc thuộc tính (để trống: tên thông dụng). Tên đăng nhập phải thuộc tên miền đã chuyển sang nhà cung cấp này.",
+    "map_upn": "Tên đăng nhập",
+    "map_display": "Tên hiển thị",
+    "map_given": "Tên",
+    "map_family": "Họ",
+    "jit_long": "Tạo tài khoản ở lần đăng nhập đầu tiên (just in time)",
+    "trust_mfa_long": "Chấp nhận đăng nhập nhiều yếu tố của nhà cung cấp như MFA của BlueID",
+    "enabled": "Bật"
   }
 }

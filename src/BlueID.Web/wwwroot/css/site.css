@@ -95,8 +95,11 @@ input:focus-visible, button:focus-visible, a:focus-visible {
   outline-offset: 2px;
 }
 
-button {
+button, a.button {
   display: block;
+  box-sizing: border-box;
+  text-align: center;
+  text-decoration: none;
   inline-size: 100%;
   margin-block-start: 1.5rem;
   padding: 0.7rem 1rem;

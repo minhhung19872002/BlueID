@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.7** · Ngày: 2026-11-29 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.8** · Ngày: 2026-11-29 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -167,6 +167,24 @@ kiểm mật khẩu ứng dụng. Sản phẩm không cấu hình gì, chỉ g�
 
 Thẻ đã cấp vẫn có hiệu lực tới hạn (≤ 15 phút); chính sách mới có tác dụng ở lần làm mới kế tiếp. Lý do mới `blocked_by_policy`
 của API mật khẩu ứng dụng là **thêm** giá trị: sản phẩm phải coi giá trị `reason` lạ như `invalid` (mục 1).
+
+### 4.3. Đăng nhập liên kết — IdP của tổ chức khách (1.8)
+
+Tổ chức có thể chuyển một tên miền đã xác minh sang nhà cung cấp định danh (IdP) riêng, SAML 2.0 hoặc OpenID Connect. Người
+dùng của tên miền đó đăng nhập ở IdP ấy rồi quay về BlueID; sản phẩm **không làm gì khác**: vẫn chỉ nói chuyện với BlueID, nhận
+thẻ BlueID, `sub` là người dùng BlueID (không phải định danh ở IdP).
+
+| Điều sản phẩm thấy | Giá trị |
+|---|---|
+| `amr` của phiên liên kết | `["fed"]`; `["fed", "mfa"]` khi tổ chức tin MFA của IdP và IdP báo đã dùng nhiều yếu tố; IdP không đủ mà chính sách/`acr_values` đòi MFA → người dùng làm thêm bước hai của BlueID, `amr` gộp (ví dụ `["fed", "otp", "mfa"]`) |
+| `acr` | Như mục 5.3.1: `fed` một mình là `urn:blueid:acr:1fa`; có `mfa` là `urn:blueid:acr:mfa` |
+| Người dùng tạo lúc đăng nhập lần đầu (JIT) | `source` = `JIT` (đã có trong enum từ 1.0); sự kiện `user.created` như mọi người dùng mới |
+| Mật khẩu BlueID của tên miền đã liên kết | Không dùng được nữa (kể cả mật khẩu cũ) |
+
+API quản trị mới (quyền `policies.read` để đọc, `tenant.domains.write` để sửa): `GET /admin/v1/federation` (các IdP và địa chỉ cần
+khai ở IdP: `oidcRedirectUri`, `samlEntityId`, `samlAcsUrl`), `POST /admin/v1/federation/providers`, `PUT|DELETE
+/admin/v1/federation/providers/{id}`, `PUT /admin/v1/federation/domains/{domainId}` với `{ "providerId": … | null }`. Bí mật
+của máy khách OIDC chỉ ghi, không bao giờ đọc lại (`hasClientSecret`).
 
 | **Bị từ chối** (có phép thử âm) | Mã lỗi |
 |---|---|
@@ -646,6 +664,9 @@ nút); sản phẩm nhiều nút đăng ký `IBlueIdRevocations` / `IBlueIdEvent
 | `session_not_found`, `app_password_not_found`, `resource_not_found` | 404 | (1.4) |
 | `app_passwords_disabled` | 403 | (1.4) Chính sách tenant tắt mật khẩu ứng dụng |
 | `app_passwords_too_many` | 409 | (1.4) Đã có 20 mật khẩu ứng dụng |
+| `identity_provider_not_found` | 404 | (1.8) |
+| `identity_provider_in_use`, `federated_identity_taken` | 409 | (1.8) IdP còn tên miền dùng; danh tính IdP đã gắn người khác |
+| `identity_provider_invalid`, `identity_provider_type_fixed`, `saml_metadata_invalid` | 400 | (1.8) Trong `errors[].code` của `validation_failed` |
 
 Lỗi OAuth/OIDC dùng đúng mã của RFC 6749/OIDC; SCIM dùng `scimType` của RFC 7644.
 
@@ -682,4 +703,5 @@ Băm mật khẩu Argon2id hiện có của BlueMail: xem `docs/00` D1 (kiểm �
 | 1.4 | 2026-11-29 | Thêm/ghi rõ (Phase 5, trước khi có sản phẩm nào tích hợp): cách xác thực `/events/v1/poll` (thẻ có `events.poll` của ứng dụng gắn tài nguyên), sự kiện `FAILED` vẫn kéo được; hành vi `claims`/`xms_cc` ở BlueID; `PUT /internal/v1/users/{sub}/legal-hold` (phạm vi mới `internal.users.legal_hold`), người gọi `/internal/v1` phải gắn tài nguyên, giới hạn tốc độ, khuôn trả lời nhóm ở `by-address`; quy tắc mật khẩu ứng dụng; trường `appPasswordsAllowed` của chính sách MFA; mã lỗi mới. Gói `BlueID.AspNetCore` và `@blueid/client` 1.4. Không đổi gì sẵn có |
 | 1.5 | 2026-11-29 | Thêm (Phase 6, trước khi có sản phẩm nào tích hợp): Device Authorization và Token Exchange chạy thật (đã có trong 1.0, nay ghi chi tiết: trang `/device`, luật đổi thẻ và API quản trị của nó, claim `act`, trả lời không có refresh token), `grant_types_supported` thêm hai grant đó; PAR bắt buộc theo ứng dụng có phép thử; ES256 theo ứng dụng, JWKS có khoá EC; cổng loopback tuỳ ý (đã có trong 1.0) chạy thật; `IBlueIdTokenExchange` trong gói. Khách mời và nhiều tổ chức (mục 4.1): tham số `bid_tenant`, phiên khách gắn phiên gốc, giới hạn danh bạ của khách, API khách mời và cài đặt liên tenant, mã lỗi mới. Không đổi gì sẵn có |
 | 1.6 | 2026-11-29 | Ghi rõ (Phase 7): `app.consent_revoked` bắt đầu được phát (đã có từ 1.0) và việc rút đồng ý dừng refresh token ngay; bí mật của ứng dụng có hạn dùng — bí mật hết hạn bị từ chối như bí mật sai (`invalid_client`); mã lỗi mới của API quản trị. Không đổi gì sẵn có |
+| 1.8 | 2026-11-29 | Thêm (Phase 9): mục 4.3 — đăng nhập liên kết qua IdP của tổ chức (SAML 2.0, OpenID Connect): `amr` `fed` bắt đầu được phát (đã có từ 1.0) cùng `acr` tương ứng, người dùng `JIT`, mật khẩu BlueID của tên miền liên kết bị tắt; API quản trị `/admin/v1/federation`; mã lỗi mới. Không đổi gì sẵn có |
 | 1.7 | 2026-11-29 | Thêm (Phase 7–8): mục 4.2 — truy cập có điều kiện thấy từ sản phẩm (authorize `access_denied`, làm mới `invalid_grant`, `reason: "blocked_by_policy"` mới ở kiểm mật khẩu ứng dụng); API quản trị chính sách, vị trí mạng, tài khoản khẩn cấp, what-if; mã lỗi mới. Không đổi gì sẵn có |

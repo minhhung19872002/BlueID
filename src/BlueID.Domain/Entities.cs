@@ -299,3 +299,35 @@ public sealed class EmergencyAccount : Entity
 {
     public Guid UserId { get; set; }
 }
+
+public enum IdentityProviderType { Saml, Oidc }
+
+/// <summary>
+/// A customer's identity provider (PROMPT 6.9, federation.identity_providers): people of its domains sign in there
+/// instead of with a BlueID password.
+/// </summary>
+public sealed class IdentityProvider : Entity
+{
+    public string Name { get; set; } = "";
+    public IdentityProviderType Type { get; set; }
+    /// <summary>
+    /// jsonb. OIDC: { authority, clientId, clientSecret (encrypted, master key purpose "federation"), scopes }. SAML: { entityId,
+    /// ssoUrl, signingCertificates: [base64 DER] }.
+    /// </summary>
+    public string Settings { get; set; } = "{}";
+    /// <summary>jsonb { userPrincipalName, displayName, givenName, familyName, email }: claim/attribute names.</summary>
+    public string AttributeMapping { get; set; } = "{}";
+    /// <summary>Create the account at the first sign-in (JIT); otherwise only existing people of the tenant get in.</summary>
+    public bool JitProvisioning { get; set; }
+    /// <summary>Count the IdP's own MFA (amr / AuthnContext) as BlueID's second step.</summary>
+    public bool TrustMfa { get; set; }
+    public bool Enabled { get; set; } = true;
+}
+
+/// <summary>Who a person is at an identity provider (its NameID or sub), and which BlueID user that is.</summary>
+public sealed class FederatedIdentity : Entity
+{
+    public Guid ProviderId { get; set; }
+    public string Subject { get; set; } = "";
+    public Guid UserId { get; set; }
+}

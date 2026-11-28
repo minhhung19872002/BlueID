@@ -156,6 +156,10 @@ public static class OAuthServer
                 SslOptions = conformanceMode ? new System.Net.Security.SslClientAuthenticationOptions { RemoteCertificateValidationCallback = (_, _, _, _) => true } : new(),
 #pragma warning restore CA5359
             }, devHosts));
+        // Customers' identity providers (PROMPT 6.9): discovery, JWKS and token requests.
+        services.AddHttpClient(Federation.OidcFederation.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(10))
+            .ConfigurePrimaryHttpMessageHandler(() => WithDevHosts(new SocketsHttpHandler { AllowAutoRedirect = false }, devHosts));
+        services.AddSingleton<Federation.OidcFederation>();
         // Security events (PROMPT 2.4): pushed by the Web nodes, like back-channel logout.
         services.AddSingleton<Events.EventPusher>();
         services.AddHostedService(sp => sp.GetRequiredService<Events.EventPusher>());

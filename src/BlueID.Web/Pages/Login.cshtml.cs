@@ -17,7 +17,7 @@ namespace BlueID.Web.Pages;
 /// </summary>
 [EnableRateLimiting(WebRateLimits.SignIn)]
 public sealed class LoginModel(SignInService signIn, WebAuthnService webauthn, PendingPasswordChange pending, PendingSignIn pendingSignIn,
-    SignInFinisher finisher, BlueID.Web.Services.BrandingLookup branding) : PageModel
+    SignInFinisher finisher, BlueID.Web.Services.BrandingLookup branding, BlueID.Application.Federation.FederatedSignIn federation) : PageModel
 {
     /// <summary>PROMPT 6.8: once the organisation is known (name typed, or login_hint), the page wears its branding.</summary>
     public override async Task OnPageHandlerExecutionAsync(Microsoft.AspNetCore.Mvc.Filters.PageHandlerExecutingContext context,
@@ -68,7 +68,8 @@ public sealed class LoginModel(SignInService signIn, WebAuthnService webauthn, P
         _ => null,
     };
 
-    public IActionResult OnGet([FromQuery] bool reset = false, [FromQuery] bool failed = false, [FromQuery] bool blocked = false)
+    public IActionResult OnGet([FromQuery] bool reset = false, [FromQuery] bool failed = false, [FromQuery] bool blocked = false,
+        [FromQuery(Name = "federation_failed")] bool federationFailed = false)
     {
         // A signed-in user coming back from /connect/authorize (prompt=login, max_age, acr) or asked to sign in again
         // must sign in again; others go on.
@@ -78,16 +79,30 @@ public sealed class LoginModel(SignInService signIn, WebAuthnService webauthn, P
         }
 
         NoticeKey = reset ? "reset.done" : null;
-        ErrorKey = blocked ? "login.error_blocked_by_policy" : failed ? "login.error_invalid" : null;
+        ErrorKey = blocked ? "login.error_blocked_by_policy" : federationFailed ? "login.error_federation" : failed ? "login.error_invalid" : null;
         UserName ??= LoginHint is { Length: <= 320 } h && Identifiers.TryNormalizeAddress(h, out var hint) ? hint : null;
         return Page();
     }
 
-    public IActionResult OnPostName()
+    /// <summary>Set when the name's domain signs in at the organisation's IdP (home realm discovery).</summary>
+    public string? FederationUrl { get; private set; }
+
+    public string? FederationName { get; private set; }
+
+    public async Task<IActionResult> OnPostNameAsync(CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(UserName) || !Identifiers.TryNormalizeAddress(UserName, out var upn))
         {
             ErrorKey = "login.error_name_format";
+            return Page();
+        }
+
+        // Home realm discovery (PROMPT 6.9): a domain sent to the organisation's own IdP signs in there.
+        if (await federation.ForNameAsync(upn, ct) is { } provider)
+        {
+            FederationUrl = $"/federation/{provider.Id}/start?ReturnUrl={Uri.EscapeDataString(SafeReturnUrl())}&login_hint={Uri.EscapeDataString(upn)}";
+            FederationName = provider.Name;
+            ViewData["Refresh"] = FederationUrl;
             return Page();
         }
 
