@@ -5,7 +5,7 @@ using System.Security.Cryptography;
 using System.Text.Encodings.Web;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
+using BlueID.AspNetCore;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
@@ -13,13 +13,27 @@ using Microsoft.IdentityModel.Tokens;
 using SampleProduct;
 
 // A pretend Blue product (PROMPT 8): signs in through BlueID (code + PKCE + resource + private_key_jwt), ends its local
-// session on back-channel logout, and exposes an API that validates BlueID access tokens the way docs/05 5.2 says.
+// session on back-channel logout and on security events (BlueID.AspNetCore, docs/05 7), and exposes an API that validates
+// BlueID access tokens the way docs/05 5.2 says, refusing revoked ones with insufficient_claims (7.6).
 // Developer sample: its few page texts are inline English on purpose (not a shipped UI).
 var builder = WebApplication.CreateBuilder(args);
 var cfg = SampleSettings.Load(builder.Configuration);
 builder.Services.AddSingleton(cfg);
 builder.Services.AddSingleton<RevokedSessions>();
 builder.Services.AddSingleton(new BackchannelHandlerHolder(cfg.CreateHandler()));
+builder.Services.AddSingleton<ReceivedEvents>();
+builder.Services.AddScoped<IBlueIdEventHandler, SampleEventHandler>();
+builder.Services.AddBlueId(o =>
+{
+    o.Issuer = cfg.Authority;
+    o.Resource = cfg.ApiResource;
+    o.ClientId = cfg.ClientId;
+    o.PrivateKeyPem = cfg.PrivateKeyPem;
+    o.KeyId = cfg.KeyId;
+    o.EventBearerToken = cfg.EventToken;
+    o.PollEvents = cfg.PollEvents;
+});
+builder.Services.AddOptions<BlueIdOptions>().Configure<BackchannelHandlerHolder>((o, h) => o.BackchannelHandler = h.Handler);
 
 builder.Services.AddAuthentication(o =>
     {
@@ -30,17 +44,18 @@ builder.Services.AddAuthentication(o =>
     {
         o.Cookie.Name = "sample_session";
         o.Cookie.SameSite = SameSiteMode.Lax;
-        o.Events.OnValidatePrincipal = ctx =>
+        o.Events.OnValidatePrincipal = async ctx =>
         {
-            // Back-channel logout: a BlueID session that ended ends this local session too.
+            // Back-channel logout, or a security event (user disabled, sessions revoked, tenant suspended...): the local
+            // session ends with the BlueID one.
             var revoked = ctx.HttpContext.RequestServices.GetRequiredService<RevokedSessions>();
-            if (ctx.Principal?.FindFirstValue("sid") is { } sid && revoked.Contains(sid))
+            var revocations = ctx.HttpContext.RequestServices.GetRequiredService<IBlueIdRevocations>();
+            if ((ctx.Principal?.FindFirstValue("sid") is { } sid && revoked.Contains(sid)) ||
+                (ctx.Principal is { } p && await revocations.CheckAsync(p, ctx.HttpContext.RequestAborted) is not null))
             {
                 ctx.RejectPrincipal();
-                return ctx.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                await ctx.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
             }
-
-            return Task.CompletedTask;
         };
     })
     .AddOpenIdConnect(o =>
@@ -60,39 +75,36 @@ builder.Services.AddAuthentication(o =>
         }
 
         o.TokenValidationParameters.NameClaimType = "name";
+        // Keep iat: a user-level revocation applies to sign-ins at or before the event (docs/05 7.5).
+        o.ClaimActions.Remove("iat");
         o.Events.OnRedirectToIdentityProvider = ctx =>
         {
             ctx.ProtocolMessage.SetParameter("resource", cfg.ApiResource);
+            // Re-challenge (docs/05 7.6): the claims an API named in insufficient_claims, plus this client's capability.
+            ctx.ProtocolMessage.SetParameter("claims", ClaimsRequest(ctx.Properties.Items.TryGetValue("claims", out var c) ? c : null));
             return Task.CompletedTask;
         };
-        o.Events.OnAuthorizationCodeReceived = ctx =>
+        // .NET pushes the authorization request (PAR, RFC 9126) when discovery offers it; PAR authenticates the client too.
+        o.Events.OnPushAuthorization = async ctx =>
         {
-            // private_key_jwt (RFC 7523): no shared secret leaves this product.
+            var metadata = await ctx.Options.ConfigurationManager!.GetConfigurationAsync(ctx.HttpContext.RequestAborted);
+            ctx.ProtocolMessage.ClientSecret = null;
+            ctx.ProtocolMessage.ClientAssertionType = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
+            ctx.ProtocolMessage.ClientAssertion = cfg.CreateClientAssertion(metadata.Issuer);
+            ctx.HandleClientAuthentication();
+        };
+        o.Events.OnAuthorizationCodeReceived = async ctx =>
+        {
+            // private_key_jwt (RFC 7523): no shared secret leaves this product. Options.Configuration is only set for a
+            // static configuration; the metadata comes from the configuration manager.
+            var metadata = await ctx.Options.ConfigurationManager!.GetConfigurationAsync(ctx.HttpContext.RequestAborted);
             ctx.TokenEndpointRequest!.ClientSecret = null;
             ctx.TokenEndpointRequest.ClientAssertionType = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
-            ctx.TokenEndpointRequest.ClientAssertion = cfg.CreateClientAssertion(ctx.Options.Configuration!.Issuer);
+            ctx.TokenEndpointRequest.ClientAssertion = cfg.CreateClientAssertion(metadata.Issuer);
             ctx.TokenEndpointRequest.SetParameter("resource", cfg.ApiResource);
-            return Task.CompletedTask;
-        };
-    })
-    .AddJwtBearer("api", o =>
-    {
-        o.Authority = cfg.Authority;
-        o.RequireHttpsMetadata = cfg.Authority.StartsWith("https://", StringComparison.Ordinal);
-        o.MapInboundClaims = false;
-        o.TokenValidationParameters = new TokenValidationParameters
-        {
-            // docs/05 5.2: only RS256/ES256, typ at+jwt, exact issuer, our audience, 60 s clock skew.
-            ValidAlgorithms = [SecurityAlgorithms.RsaSha256, SecurityAlgorithms.EcdsaSha256],
-            ValidTypes = ["at+jwt"],
-            ValidAudience = cfg.ApiResource,
-            ClockSkew = TimeSpan.FromSeconds(60),
-            NameClaimType = "name",
         };
     });
 builder.Services.AddOptions<OpenIdConnectOptions>(OpenIdConnectDefaults.AuthenticationScheme)
-    .Configure<BackchannelHandlerHolder>((o, h) => o.BackchannelHttpHandler = h.Handler);
-builder.Services.AddOptions<JwtBearerOptions>("api")
     .Configure<BackchannelHandlerHolder>((o, h) => o.BackchannelHttpHandler = h.Handler);
 builder.Services.AddAuthorization();
 
@@ -110,7 +122,17 @@ app.MapGet("/", (HttpContext http) =>
         : "<h1>Sample product</h1><p><a id=\"signin\" href=\"/signin\">Sign in with BlueID</a></p>";
     return Results.Content($"<!doctype html><html lang=\"en\"><meta charset=\"utf-8\"><title>Sample product</title><body>{body}</body></html>", "text/html; charset=utf-8");
 });
-app.MapGet("/signin", () => Results.Challenge(new AuthenticationProperties { RedirectUri = "/" }, [OpenIdConnectDefaults.AuthenticationScheme]));
+// /signin?claims=<base64url from WWW-Authenticate> after a 401 insufficient_claims.
+app.MapGet("/signin", (string? claims) =>
+{
+    var props = new AuthenticationProperties { RedirectUri = "/" };
+    if (claims is { Length: > 0 and < 2048 })
+    {
+        props.Items["claims"] = claims;
+    }
+
+    return Results.Challenge(props, [OpenIdConnectDefaults.AuthenticationScheme]);
+});
 app.MapGet("/signout", () => Results.SignOut(new AuthenticationProperties { RedirectUri = "/" },
     [CookieAuthenticationDefaults.AuthenticationScheme, OpenIdConnectDefaults.AuthenticationScheme]));
 
@@ -142,6 +164,9 @@ app.MapPost("/blueid/backchannel-logout", async (HttpContext http, RevokedSessio
     return Results.Ok();
 }).DisableAntiforgery();
 
+// Security events pushed by BlueID (RFC 8935).
+app.MapBlueIdEvents();
+
 // The product's API: accepts only BlueID access tokens issued for it.
 app.MapGet("/api/whoami", (ClaimsPrincipal user) => Results.Ok(new
 {
@@ -149,11 +174,34 @@ app.MapGet("/api/whoami", (ClaimsPrincipal user) => Results.Ok(new
     tid = user.FindFirstValue("tid"),
     scp = user.FindFirstValue("scp"),
     idtyp = user.FindFirstValue("idtyp"),
-})).RequireAuthorization(p => p.AddAuthenticationSchemes("api").RequireAuthenticatedUser());
+})).RequireBlueId();
 
 app.Run();
 
 static string Enc(string? s) => HtmlEncoder.Default.Encode(s ?? "");
+
+// {"access_token":{"xms_cc":{"values":["cp1"]}, "nbf": …}}: always cp1; nbf only from a well-formed demand.
+static string ClaimsRequest(string? demandBase64Url)
+{
+    var accessToken = new Dictionary<string, object> { ["xms_cc"] = new { values = new[] { "cp1" } } };
+    if (demandBase64Url is not null)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(Base64UrlEncoder.Decode(demandBase64Url));
+            if (doc.RootElement.TryGetProperty("access_token", out var at) && at.TryGetProperty("nbf", out var nbf))
+            {
+                accessToken["nbf"] = nbf.Clone();
+            }
+        }
+        catch (Exception e) when (e is System.Text.Json.JsonException or FormatException or ArgumentException)
+        {
+            // Not a demand from our API: sign in without it.
+        }
+    }
+
+    return System.Text.Json.JsonSerializer.Serialize(new { access_token = accessToken });
+}
 
 // "events" is a JSON object; it must name the back-channel logout event (OIDC Back-Channel Logout 1.0, 2.4).
 static bool HasLogoutEvent(JsonWebToken jwt)
@@ -177,6 +225,26 @@ static bool HasLogoutEvent(JsonWebToken jwt)
 
 namespace SampleProduct
 {
+    /// <summary>What the sample saw (shown nowhere; tests read it).</summary>
+    public sealed class ReceivedEvents
+    {
+        private readonly ConcurrentQueue<BlueIdEvent> _events = new();
+
+        public void Add(BlueIdEvent e) => _events.Enqueue(e);
+
+        public IReadOnlyList<BlueIdEvent> All => [.. _events];
+    }
+
+    /// <summary>A product reacts to events here (provision on licence change, close connections on disable...).</summary>
+    public sealed class SampleEventHandler(ReceivedEvents received) : IBlueIdEventHandler
+    {
+        public Task HandleAsync(BlueIdEvent e, CancellationToken ct)
+        {
+            received.Add(e);
+            return Task.CompletedTask;
+        }
+    }
+
     public sealed class RevokedSessions
     {
         private readonly ConcurrentDictionary<string, DateTimeOffset> _sids = new(StringComparer.Ordinal);
@@ -198,12 +266,17 @@ namespace SampleProduct
         public required string ApiResource { get; init; }
         public required string KeyId { get; init; }
         public required RSA PrivateKey { get; init; }
+        public required string PrivateKeyPem { get; init; }
+        /// <summary>The bearer BlueID sends with pushed events (BID_SAMPLE_EVENT_TOKEN on the BlueID side).</summary>
+        public string? EventToken { get; init; }
+        public bool PollEvents { get; init; }
         public string? TrustedCaFile { get; init; }
 
         public static SampleSettings Load(IConfiguration c)
         {
+            var pem = File.ReadAllText(c["SAMPLE_KEY_FILE"] ?? throw new InvalidOperationException("SAMPLE_KEY_FILE is required."));
             var rsa = RSA.Create();
-            rsa.ImportFromPem(File.ReadAllText(c["SAMPLE_KEY_FILE"] ?? throw new InvalidOperationException("SAMPLE_KEY_FILE is required.")));
+            rsa.ImportFromPem(pem);
             return new SampleSettings
             {
                 Authority = c["SAMPLE_AUTHORITY"] ?? throw new InvalidOperationException("SAMPLE_AUTHORITY is required."),
@@ -211,6 +284,9 @@ namespace SampleProduct
                 ApiResource = c["SAMPLE_API"] ?? throw new InvalidOperationException("SAMPLE_API is required."),
                 KeyId = c["SAMPLE_KEY_ID"] ?? "sample-dev-1",
                 PrivateKey = rsa,
+                PrivateKeyPem = pem,
+                EventToken = c["SAMPLE_EVENT_TOKEN"] is { Length: > 0 } t ? t : null,
+                PollEvents = string.Equals(c["SAMPLE_POLL_EVENTS"], "true", StringComparison.OrdinalIgnoreCase),
                 TrustedCaFile = c["SAMPLE_CA_FILE"],
                 DevHosts = c["SAMPLE_DEV_HOSTS"],
             };
@@ -282,6 +358,12 @@ namespace SampleProduct
                     custom.ChainPolicy.TrustMode = System.Security.Cryptography.X509Certificates.X509ChainTrustMode.CustomRootTrust;
                     custom.ChainPolicy.CustomTrustStore.Add(ca);
                     custom.ChainPolicy.RevocationMode = System.Security.Cryptography.X509Certificates.X509RevocationMode.NoCheck;
+                    // Caddy's internal CA signs through an intermediate the server sends along: give it to the chain.
+                    foreach (var element in chain.ChainElements)
+                    {
+                        custom.ChainPolicy.ExtraStore.Add(element.Certificate);
+                    }
+
                     return custom.Build(new System.Security.Cryptography.X509Certificates.X509Certificate2(cert));
                 };
             }

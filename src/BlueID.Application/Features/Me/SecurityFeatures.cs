@@ -19,7 +19,8 @@ public sealed record MfaMethodDto(Guid Id, string Type, string Name, string? Ema
 
 /// <param name="RecentSignIn">The session is fresh enough for changes to sign-in methods (<see cref="RecentSignIn"/>).</param>
 public sealed record SecurityInfoDto(
-    IReadOnlyList<MfaMethodDto> Methods, int RecoveryCodesLeft, bool MfaRequired, bool EmailOtpAllowed, DateTimeOffset SignedInAt, bool RecentSignIn);
+    IReadOnlyList<MfaMethodDto> Methods, int RecoveryCodesLeft, bool MfaRequired, bool EmailOtpAllowed, DateTimeOffset SignedInAt, bool RecentSignIn,
+    bool AppPasswordsAllowed);
 
 /// <summary>Recovery codes are present only when this enrolment created the person's first set (shown once).</summary>
 public sealed record EnrolResult(IReadOnlyList<string>? RecoveryCodes);
@@ -56,7 +57,7 @@ public sealed class GetMySecurityHandler(BlueIdDbContext db, ICurrentUser me, Mf
         var policy = await policies.MfaAsync(me.TenantId, ct);
         var at = await recent.SignedInAtAsync(ct);
         return new SecurityInfoDto((await mfa.FactorsAsync(user, ct)).Select(MfaMethodDto.From).ToList(), await mfa.RecoveryCodesLeftAsync(user.Id, ct),
-            policy.Required, policy.EmailOtpAllowed, at, clock.GetUtcNow() - at <= RecentSignIn.Window);
+            policy.Required, policy.EmailOtpAllowed, at, clock.GetUtcNow() - at <= RecentSignIn.Window, policy.AppPasswordsAllowed);
     }
 }
 
@@ -170,4 +171,46 @@ public sealed class SetMyDefaultMfaMethodHandler(BlueID.Application.Directory.ID
         await writer.SetDefaultMfaMethodAsync(me.TenantId, me.UserId, r.Id, me.Actor, ct);
         return Unit.Value;
     }
+}
+
+public sealed record ListMyAppPasswords : IRequest<IReadOnlyList<AppPasswordDto>>;
+
+public sealed record CreateMyAppPassword(Guid ResourceId, string? Name) : IRequest<NewAppPassword>;
+
+public sealed record RevokeMyAppPassword(Guid Id) : IRequest<Unit>;
+
+/// <summary>Products a person can create app passwords for: resources of their tenant or the platform's products.</summary>
+public sealed record ListAppPasswordResources : IRequest<IReadOnlyList<AppPasswordResource>>;
+
+public sealed record AppPasswordResource(Guid Id, string Name);
+
+public sealed class AppPasswordHandlers(BlueIdDbContext db, ICurrentUser me, AppPasswords appPasswords, RecentSignIn recent, BlueID.Application.Directory.IDirectoryWriter writer)
+    : IRequestHandler<ListMyAppPasswords, IReadOnlyList<AppPasswordDto>>, IRequestHandler<CreateMyAppPassword, NewAppPassword>,
+      IRequestHandler<RevokeMyAppPassword, Unit>, IRequestHandler<ListAppPasswordResources, IReadOnlyList<AppPasswordResource>>
+{
+    public Task<IReadOnlyList<AppPasswordDto>> Handle(ListMyAppPasswords r, CancellationToken ct) => appPasswords.ListAsync(me.UserId, ct);
+
+    public async Task<NewAppPassword> Handle(CreateMyAppPassword r, CancellationToken ct)
+    {
+        await recent.RequireAsync(ct);
+        if (!(await Handle(new ListAppPasswordResources(), ct)).Any(x => x.Id == r.ResourceId))
+        {
+            throw AppException.NotFound("resource_not_found");
+        }
+
+        return await appPasswords.CreateAsync(await db.Users.FirstAsync(u => u.Id == me.UserId, ct), r.ResourceId, r.Name, me.Actor, ct);
+    }
+
+    public async Task<Unit> Handle(RevokeMyAppPassword r, CancellationToken ct)
+    {
+        await writer.RevokeAppPasswordAsync(me.TenantId, me.UserId, r.Id, me.Actor, ct);
+        return Unit.Value;
+    }
+
+    public async Task<IReadOnlyList<AppPasswordResource>> Handle(ListAppPasswordResources r, CancellationToken ct) =>
+        await (from res in db.ApiResources.IgnoreQueryFilters()
+               join t in db.Tenants.IgnoreQueryFilters() on res.TenantId equals t.Id
+               where res.DeletedAt == null && (res.TenantId == me.TenantId || t.Type == TenantType.Platform) && !res.Identifier.EndsWith("/directory")
+               orderby res.Name
+               select new AppPasswordResource(res.Id, res.Name)).ToListAsync(ct);
 }

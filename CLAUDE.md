@@ -84,3 +84,14 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Tests: `DirectoryWorld` (tenant dir.test + clients), CoreDNS container for TXT (`StackFixture.DnsToken`).
 - After `npm run build` restart `dev-run.sh web`: it reads portal index.html at start (else blank pages, BUG-020 probe).
 - Python heredocs turn backslash-r / backslash-n escapes in C# strings into real newlines: use the Edit tool for those.
+
+## Events, packages (Phase 5)
+- Deliveries are inserted with the outbox row (`DirectoryWriter.ChangeAsync`); `EventPusher` (Web) pushes, `EventPoll` serves
+  `/events/v1/poll`; SETs only via `Events/SecurityEvents.cs` `SetFactory`. App passwords: `Auth/AppPasswords.cs`; `/internal/v1`
+  in `Api/Controllers/InternalController.cs` (caller = first-party app with `resource_id`).
+- `src/BlueID.AspNetCore` references no BlueID code (contract only); the sample uses it. `clients/js` = `@blueid/client`
+  (`npm install` needs its `.npmrc` legacy-peer-deps, BUG-023; `npx vitest run`).
+- Tests: `stack.EventTarget` swaps the push receiver (null = sample); `ReceivedEvents` in the sample records what arrived;
+  the sample reaches BlueID through a Caddy-like split handler (Web vs Api paths).
+- Real-browser end-to-end: `python scripts/dev-events-check.py [shot-dir]` (dev web, api, sample running): disables a new
+  acme.test user and expects the sample session to end in < 5 s. The browser flow uses PAR and form_post (BUG-024/025).

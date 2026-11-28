@@ -15,5 +15,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\BlueID.Application\BlueID.Application.csproj" />
+    <ProjectReference Include="..\..\src\BlueID.AspNetCore\BlueID.AspNetCore.csproj" />
   </ItemGroup>
 </Project>

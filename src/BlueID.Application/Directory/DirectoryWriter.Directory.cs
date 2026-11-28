@@ -374,10 +374,12 @@ public sealed partial class DirectoryWriter
     {
         var user = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == userId && u.TenantId == tenantId && u.DeletedAt != null, ct)
                    ?? throw AppException.NotFound("user_not_found");
+        var held = user.LegalHoldUntil is { } hold && hold > clock.GetUtcNow();
         await InTransactionAsync(async () =>
         {
             await LockTenantAsync(tenantId, ct);
             // Everything that names the person goes; the audit chain keeps only the id (PROMPT 7: audit is append-only).
+            // Under a legal hold a minimal record stays (id, sign-in name, name), no longer restorable, until the hold ends.
             await db.UserAddresses.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             await db.Passwords.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             await db.RecoveryCodes.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
@@ -394,6 +396,19 @@ public sealed partial class DirectoryWriter
             await db.Consents.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             await db.Sessions.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             await db.Users.IgnoreQueryFilters().Where(x => x.ManagerId == userId).ExecuteUpdateAsync(x => x.SetProperty(v => v.ManagerId, (Guid?)null), ct);
+            await db.AppPasswords.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            if (held)
+            {
+                await db.Users.IgnoreQueryFilters().Where(x => x.Id == userId).ExecuteUpdateAsync(x => x
+                    .SetProperty(v => v.DeletedRestoreUntil, (DateTimeOffset?)null).SetProperty(v => v.GivenName, (string?)null).SetProperty(v => v.FamilyName, (string?)null)
+                    .SetProperty(v => v.JobTitle, (string?)null).SetProperty(v => v.Department, (string?)null).SetProperty(v => v.Office, (string?)null)
+                    .SetProperty(v => v.MobilePhone, (string?)null).SetProperty(v => v.BusinessPhone, (string?)null).SetProperty(v => v.EmployeeId, (string?)null)
+                    .SetProperty(v => v.PhotoKey, (string?)null).SetProperty(v => v.ManagerId, (Guid?)null).SetProperty(v => v.OrgUnitId, (Guid?)null)
+                    .SetProperty(v => v.ExternalId, (string?)null), ct);
+                await audit.WriteAsync(Audit(actor, tenantId, "user.purged_minimal", "user", userId, null, new { legalHoldUntil = user.LegalHoldUntil }), ct);
+                return true;
+            }
+
             await db.Users.IgnoreQueryFilters().Where(x => x.Id == userId).ExecuteDeleteAsync(ct);
             await ChangeAsync(tenantId, "user", userId, "hard_deleted", new { restoreUntil = (DateTimeOffset?)null, permanent = true }, ct, "user.deleted");
             await audit.WriteAsync(Audit(actor, tenantId, "user.purged", "user", userId, null, null), ct);

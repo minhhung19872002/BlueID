@@ -145,6 +145,9 @@ public sealed class SecurityHeadersMiddleware(RequestDelegate next, string conte
 {
     public const string StyleNonceKey = "bid.csp.style-nonce";
 
+    /// <summary>One more origin a form of this response may post to (the form_post response page, BUG-024).</summary>
+    public const string FormActionKey = "bid.csp.form-action";
+
     public Task InvokeAsync(HttpContext http)
     {
         http.Response.OnStarting(() =>
@@ -154,9 +157,12 @@ public sealed class SecurityHeadersMiddleware(RequestDelegate next, string conte
             h["X-Frame-Options"] = "DENY";
             h["Referrer-Policy"] = "no-referrer";
             h["Cross-Origin-Opener-Policy"] = "same-origin";
-            h["Content-Security-Policy"] = http.Items[StyleNonceKey] is string nonce
+            var csp = http.Items[StyleNonceKey] is string nonce
                 ? contentSecurityPolicy.Replace("style-src 'self'", $"style-src 'self' 'nonce-{nonce}'", StringComparison.Ordinal)
                 : contentSecurityPolicy;
+            h["Content-Security-Policy"] = http.Items[FormActionKey] is string origin
+                ? csp.Replace("form-action 'self'", $"form-action 'self' {origin}", StringComparison.Ordinal)
+                : csp;
             h["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()";
             if (http.Request.IsHttps)
             {

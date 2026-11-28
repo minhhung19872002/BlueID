@@ -230,5 +230,10 @@
   "error.csv_too_many_rows": "At most {max} rows per file.",
   "error.confusable_name": "This name looks like an existing one but uses look-alike letters. Choose another.",
   "error.mixed_script_domain": "This domain mixes alphabets (for example Latin and Cyrillic), a common trick in fake addresses. Confirm to add it anyway.",
-  "error.group_mail_taken": "This mail address is already in use."
+  "error.group_mail_taken": "This mail address is already in use.",
+  "error.app_passwords_disabled": "Your organisation does not allow app passwords.",
+  "error.app_passwords_too_many": "You have reached the limit of 20 app passwords. Revoke one you no longer use.",
+  "error.app_password_not_found": "This app password does not exist or was already revoked.",
+  "mail.event_delivery_failing.subject": "Security events are not reaching {resource}",
+  "mail.event_delivery_failing.body": "BlueID could not deliver security events to {resource} ({identifier}) at {endpoint} and has stopped retrying some of them.\n\nThe product can still fetch them by polling for 7 days. Check that its event endpoint is reachable and accepts BlueID's events."
 }

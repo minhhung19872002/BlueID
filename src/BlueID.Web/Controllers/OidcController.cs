@@ -89,7 +89,11 @@ public sealed class OidcController(
         // has signed in again the token carries the acr actually reached; the application decides (no loop).
         var requestedAcr = RequestedAcr(request);
         var acrShort = session is not null && requestedAcr is not null && !reauthenticated && !TokenClaims.Satisfies(TokenClaims.AmrOf(session), requestedAcr);
-        if (session is null || forceLogin || tooOld || acrShort)
+        // Re-challenge (docs/05 7.6): claims={"access_token":{"nbf":{"essential":true,"value":"<toe>"}}} — a session from
+        // before the revocation signs in again.
+        var (claimsNbf, clientCapable) = ClaimsRequest(request);
+        var beforeRevocation = session is not null && claimsNbf is { } nbf && session.CreatedAt.ToUnixTimeSeconds() < nbf && !reauthenticated;
+        if (session is null || forceLogin || tooOld || acrShort || beforeRevocation)
         {
             if (request.HasPromptValue(PromptValues.None))
             {
@@ -123,7 +127,7 @@ public sealed class OidcController(
 
         await backchannel.RecordClientAsync(session.Id, user.TenantId, user.Id, app.ClientId, ct);
         var principal = TokenClaims.ForUser(user, new TokenClaims.SessionFacts(session.Id, session.CreatedAt, TokenClaims.AmrOf(session)), scopes, resource,
-            await directoryClaims.ForUserAsync(user, resource, ct));
+            await directoryClaims.ForUserAsync(user, resource, ct), clientCapable);
         return SignIn(principal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     }
 
@@ -165,6 +169,8 @@ public sealed class OidcController(
                     }
                 }
 
+                await RefreshReuseEvents.EndSessionAsync(db, HttpContext.RequestServices.GetRequiredService<Application.Directory.IDirectoryWriter>(),
+                    stored.GetClaim(TokenClaims.Session), stored.GetClaim(Claims.Subject), ct);
                 return Fail(Errors.InvalidGrant, "The refresh token was already used.");
             }
 
@@ -191,7 +197,7 @@ public sealed class OidcController(
             var resource = stored.GetResources().FirstOrDefault();
             // Roles, licences and groups are read again at every refresh: a change reaches the next access token.
             var principal = TokenClaims.ForUser(user, new TokenClaims.SessionFacts(session.Id, session.CreatedAt, TokenClaims.AmrOf(session)), stored.GetScopes(), resource,
-                await directoryClaims.ForUserAsync(user, resource, ct));
+                await directoryClaims.ForUserAsync(user, resource, ct), stored.HasClaim(TokenClaims.ClientCapabilities, "cp1"));
             return SignIn(principal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
         }
 
@@ -372,6 +378,45 @@ public sealed class OidcController(
         }
 
         return url;
+    }
+
+    /// <summary>
+    /// The parts of the OIDC "claims" request parameter BlueID honours (docs/05 5.3, 7.6): access_token.nbf (re-challenge
+    /// after a revocation) and access_token.xms_cc containing "cp1" (the client handles re-challenges). Anything else is
+    /// ignored, as OIDC Core 5.5 allows; malformed JSON is ignored too.
+    /// </summary>
+    private static (long? Nbf, bool Cp1) ClaimsRequest(OpenIddictRequest request)
+    {
+        var raw = (string?)request.GetParameter(Parameters.Claims);
+        if (string.IsNullOrEmpty(raw) || raw.Length > 4096)
+        {
+            return (null, false);
+        }
+
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(raw);
+            if (!doc.RootElement.TryGetProperty("access_token", out var at) || at.ValueKind != System.Text.Json.JsonValueKind.Object)
+            {
+                return (null, false);
+            }
+
+            long? nbf = null;
+            if (at.TryGetProperty("nbf", out var n) && n.ValueKind == System.Text.Json.JsonValueKind.Object && n.TryGetProperty("value", out var v))
+            {
+                nbf = v.ValueKind == System.Text.Json.JsonValueKind.Number && v.TryGetInt64(out var i) ? i
+                    : v.ValueKind == System.Text.Json.JsonValueKind.String && long.TryParse(v.GetString(), System.Globalization.NumberStyles.None,
+                        System.Globalization.CultureInfo.InvariantCulture, out var j) ? j : null;
+            }
+
+            var cp1 = at.TryGetProperty("xms_cc", out var cc) && cc.ValueKind == System.Text.Json.JsonValueKind.Object && cc.TryGetProperty("values", out var vals) &&
+                      vals.ValueKind == System.Text.Json.JsonValueKind.Array && vals.EnumerateArray().Any(x => x.ValueKind == System.Text.Json.JsonValueKind.String && x.GetString() == "cp1");
+            return (nbf, cp1);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return (null, false);
+        }
     }
 
     /// <summary>

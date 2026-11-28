@@ -68,6 +68,11 @@ public static class OAuthServer
             // OIDC Core 6.1 wants request_not_supported at the client: OidcController refuses them instead (BUG-014).
             o.RemoveEventHandler(OpenIddict.Server.OpenIddictServerHandlers.Authentication.ValidateRequestParameter.Descriptor);
             // docs/00 D16: client_secret_post only for applications registered with it.
+            // BUG-024: the form_post page works under the strict CSP.
+            o.AddEventHandler(FormPostResponse.Descriptor);
+            // docs/00 D15: a reused refresh token also ends its BlueID session (user.sessions_revoked to products).
+            o.AddEventHandler<ValidateTokenContext>(b => b.UseScopedHandler<RefreshReuseEvents>()
+                .SetOrder(OpenIddict.Server.OpenIddictServerHandlers.Protection.ValidateTokenEntry.Descriptor.Order - 1));
             o.AddEventHandler<ProcessAuthenticationContext>(b => b.UseScopedHandler<ClientSecretPostGuard>()
                 .SetOrder(OpenIddict.Server.OpenIddictServerHandlers.ValidateAuthenticationDemand.Descriptor.Order + 1));
             o.AddEventHandler<HandleConfigurationRequestContext>(b => b.UseInlineHandler(ctx =>
@@ -115,6 +120,11 @@ public static class OAuthServer
                 SslOptions = conformanceMode ? new System.Net.Security.SslClientAuthenticationOptions { RemoteCertificateValidationCallback = (_, _, _, _) => true } : new(),
 #pragma warning restore CA5359
             }, devHosts));
+        // Security events (PROMPT 2.4): pushed by the Web nodes, like back-channel logout.
+        services.AddSingleton<Events.EventPusher>();
+        services.AddHostedService(sp => sp.GetRequiredService<Events.EventPusher>());
+        services.AddHttpClient(Events.EventPusher.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15))
+            .ConfigurePrimaryHttpMessageHandler(() => WithDevHosts(new SocketsHttpHandler { AllowAutoRedirect = false }, devHosts));
         return services;
     }
 

@@ -90,5 +90,24 @@ public sealed class MeController(ISender mediator) : ControllerBase
         await mediator.Send(new Application.Features.Directory.GetUserPhoto(null, size), ct) is { } p ? File(p.Content, p.ContentType)
             : NotFound(ApiResponses.Error(HttpContext, "photo_not_found"));
 
+    [HttpGet("app-passwords")]
+    public async Task<ApiResponse<IReadOnlyList<Application.Auth.AppPasswordDto>>> AppPasswords(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new ListMyAppPasswords(), ct));
+
+    [HttpGet("app-passwords/resources")]
+    public async Task<ApiResponse<IReadOnlyList<AppPasswordResource>>> AppPasswordResources(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new ListAppPasswordResources(), ct));
+
+    [HttpPost("app-passwords")]
+    public async Task<ApiResponse<Application.Auth.NewAppPassword>> CreateAppPassword([FromBody] CreateMyAppPassword body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(body, ct));
+
+    [HttpDelete("app-passwords/{id:guid}")]
+    public async Task<ApiResponse<object?>> RevokeAppPassword(Guid id, CancellationToken ct)
+    {
+        await mediator.Send(new RevokeMyAppPassword(id), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
     public sealed record CodeBody(string Code);
 }

@@ -254,9 +254,9 @@ thử — điều mà chính bộ kiểm thử OpenID coi là tuỳ chọn của
 - Giới hạn trang đăng nhập 300 POST/phút/IP (`BID_SIGNIN_IP_LIMIT_PER_MINUTE`, BUG-012); chống dò chính là khoá mềm theo
   tài khoản (D12).
 
-**Còn thiếu so với hợp đồng (làm ở Phase 5, phase sự kiện):** phát hiện dùng lại refresh token đã thu hồi cả chuỗi, nhưng
-**chưa** phát sự kiện `user.sessions_revoked` (lý do `refresh_token_reuse`, docs/05 4); dùng lại tuần tự do OpenIddict bắt
-trước khi tới `OidcController`, nên cần một handler riêng. Chọn ES256 theo client và cổng loopback tuỳ ý của RFC 8252:
+**Đã bổ sung ở Phase 5 (D19):** dùng lại refresh token còn kết thúc phiên BlueID của chuỗi đó, nên phát
+`user.sessions_revoked` (lý do `refresh_token_reuse`) và đăng xuất kênh sau; dùng lại tuần tự bắt bằng handler
+`RefreshReuseEvents` chạy ngay trước `ValidateTokenEntry` của OpenIddict, dùng lại song song bắt trong `OidcController`. Chọn ES256 theo client và cổng loopback tuỳ ý của RFC 8252:
 Phase 6.
 
 ## D16. `client_secret_post` theo từng ứng dụng, mặc định tắt
@@ -364,8 +364,7 @@ GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
   giờ đụng nhau. Tên đăng nhập so toàn hệ thống, tên hiển thị trong tenant; trùng nguyên văn không phải giả mạo.
 - **Xoá mềm**: người dùng ẩn khỏi mọi nơi, phiên kết thúc, **địa chỉ vẫn giữ** tới khi xoá hẳn (không ai chiếm địa chỉ của
   người có thể được khôi phục); khôi phục về `ACTIVE`; sau 30 ngày `DeletedUserPurger` (Web, mỗi giờ) xoá hẳn mọi dữ liệu
-  mang tên người đó, nhật ký kiểm toán chỉ còn mã. **Giữ pháp lý** (sản phẩm báo đang giữ) cần API nội bộ — làm cùng
-  `/internal/v1` ở Phase 5.
+  mang tên người đó, nhật ký kiểm toán chỉ còn mã. **Giữ pháp lý** (sản phẩm báo đang giữ): D19.
 - **Nhóm lồng** tối đa 5 cấp, chống vòng; mọi thay đổi thành viên, giấy phép, nhóm động của một tenant nối tiếp nhau qua
   `pg_advisory_xact_lock` (hai quản trị viên lồng A↔B cùng lúc: đúng một bên thắng — phép thử song song).
 - **Nhóm động** dùng ngôn ngữ lọc của API (một cây biểu thức chạy được cả trong SQL lẫn bộ nhớ): tính lại cho một người khi
@@ -393,3 +392,56 @@ GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
 - Portal (Playwright qua Caddy, 1366×768 và 375×812): trang Người dùng, ngăn chi tiết, Nhóm, Tổ chức, Tài khoản — không cuộn
   ngang, **không còn vi phạm CSP** (BUG-020).
 - Bộ kiểm thử tuân thủ OpenID chạy lại: docs/07.
+
+## D19. Sự kiện, thách thức lại, mật khẩu ứng dụng, API nội bộ (Phase 5)
+
+- **Hàng giao**: `events.deliveries` (một dòng cho mỗi sự kiện × tài nguyên nhận) được chèn **trong cùng giao dịch** với
+  `events.outbox` (`DirectoryWriter.ChangeAsync`), nên không có khe hở số thứ tự giữa hai bảng và không cần bộ quét outbox.
+  Tài nguyên nhận: bật sự kiện, có `eventTypes` khớp (rỗng = mọi loại), cùng tenant hoặc của tenant nền tảng (sản phẩm Blue
+  nhận sự kiện của mọi tenant). `jti` cố định theo dòng giao: gửi lại vẫn cùng `jti`, bên nhận chống trùng được.
+- **Bộ đẩy** (`EventPusher`, chỉ nút Web): nhịp 200 ms, lấy lô 50 bằng `FOR UPDATE SKIP LOCKED` và chỉ lấy dòng không có
+  dòng `PENDING` nào **trước nó của cùng đối tượng** cho cùng tài nguyên → thứ tự trong từng đối tượng, song song giữa các
+  đối tượng, nhiều nút chạy cùng lúc an toàn. 2xx = giao; 400/401/403/404 = bên nhận từ chối SET này, không gửi lại
+  (`FAILED` ngay); còn lại thử lại 1 s → 10 phút, tôn trọng `Retry-After`, tới 72 giờ. `FAILED` không chặn sự kiện sau của
+  đối tượng (đã báo là không giao được). Báo quản trị viên nền tảng qua thư `event_delivery_failing`, tối đa 1 thư/giờ/tài
+  nguyên (`apps.resources.last_failure_notice_at`, đặt bằng UPDATE có điều kiện → một nút gửi).
+- **Bearer của endpoint nhận** mã hoá bằng khoá chủ (mục đích `event-auth`), không bao giờ lưu rõ.
+- **Kéo (RFC 8936)** ở Web (`/events/v1/poll`): xác thực bằng thẻ client credentials có `events.poll` của ứng dụng gắn tài
+  nguyên (`apps.applications.resource_id`) — an toàn hơn để "phạm vi ngầm": ứng dụng phải được cấp rõ phạm vi. `ack` đóng
+  dòng giao (đẩy sẽ không gửi lại), `setErrs` đánh `FAILED`.
+- **Thách thức lại**: `claims.access_token.nbf.value` > thời điểm bắt đầu phiên → bắt đăng nhập lại (cùng nhánh với
+  `max_age`); `xms_cc` chỉ phát khi máy khách khai `cp1`, giữ qua các lần làm mới (đọc từ principal đã lưu).
+- **Mật khẩu ứng dụng**: 16 chữ cái thường ngẫu nhiên (~75 bit), lưu HMAC-SHA256 với khoá từ khoá chủ (mục đích
+  `app-passwords`) gắn `user_id` — không cần PBKDF2 vì đủ entropy, và kiểm nhanh cho máy chủ thư; so bằng
+  `FixedTimeEquals` trên mọi ứng viên. Gắn một tài nguyên; tối đa 20; đổi mật khẩu thu hồi hết. Chống dò: khoá mềm theo
+  (tài khoản, IP) sau 5 lần sai và theo tài khoản sau 20 lần, dùng chung bảng `auth.lockouts` và thang chờ của đăng nhập web.
+  Tài khoản/tenant không hoạt động → `invalid` (không lộ lý do); chính sách tắt → `disabled_by_policy` (chỉ khi mật khẩu
+  đúng, để không thành kênh dò).
+- **`/internal/v1`** (Api): người gọi phải là ứng dụng first-party gắn tài nguyên; câu trả lời chỉ liên quan tới tài nguyên
+  đó (mật khẩu ứng dụng). Giới hạn 6000/phút mỗi `client_id` (khoá phân vùng đọc từ JWT chưa kiểm, chỉ để chia ngăn; thẻ được
+  kiểm đầy đủ sau đó).
+- **Giữ pháp lý**: `users.legal_hold_until`, do sản phẩm đặt qua `PUT /internal/v1/users/{sub}/legal-hold`. Xoá hẳn khi
+  đang giữ: xoá mọi thứ xác thực và cá nhân, giữ dòng người dùng đã làm trống (`user.purged_minimal`), không khôi phục được;
+  `DeletedUserPurger` xoá nốt khi hết hạn giữ.
+- **`BlueID.AspNetCore`** không tham chiếu mã nào của BlueID (chỉ hợp đồng): kiểm thẻ theo 5.2 bằng JwtBearer + JWKS,
+  `[RequireScope/Role/License]` và `RequireBlueId()` cho minimal API, bộ nhận SET (kiểm chữ ký/`typ`/`iss`/`aud`, một sự
+  kiện, chống trùng `jti` 7 ngày, bỏ `bid_seq` cũ, xử lý tuần tự), đệm thu hồi theo 7.5 và lỗi 7.6, máy khách thẻ
+  (`private_key_jwt`, đệm tới trước hạn 60 s), danh bạ có delta, kiểm mật khẩu ứng dụng, bộ kéo tuỳ chọn. Handler của sản
+  phẩm lỗi → không đánh dấu đã xử lý → bên nhận trả lỗi, BlueID gửi lại. Mặc định lưu trong bộ nhớ (một nút); nhiều nút thì
+  thay `IBlueIdRevocations`/`IBlueIdEventStore`.
+- **`@blueid/client`** (`clients/js`, không phụ thuộc gói nào): PKCE S256, `state`/`nonce`/`iss` được kiểm, làm mới một
+  lần cho nhiều lời gọi song song (BlueID xoay refresh token, hai lần làm mới song song là dùng lại → mất chuỗi), luôn khai
+  `cp1`, `insufficient_claims` → đăng nhập lại với `claims` của API. Thẻ chỉ giữ trong bộ nhớ; chỉ dữ liệu của lượt đăng nhập
+  đang dở (verifier, state, nonce) nằm trong `sessionStorage`.
+- **Mẫu BFF** = `samples/SampleProduct` (máy chủ giữ thẻ, trình duyệt chỉ có cookie); hướng dẫn: `docs/10`.
+- Discovery vẫn báo `claims_parameter_supported: false`: BlueID chỉ dùng `access_token.nbf` và `access_token.xms_cc` của
+  tham số `claims` (docs/05 7.6), không trả claim theo yêu cầu kiểu OIDC Core 5.5; báo `true` sẽ hứa nhiều hơn điều làm được.
+- Token Exchange (và `IBlueIdTokenExchange` của gói) theo kế hoạch ở Phase 6.
+
+## Bằng chứng Phase 5 (2026-11-29)
+
+- `dotnet test BlueID.slnx`: 117 unit + 96 tích hợp xanh; `cd web && npx vitest run` 4 xanh; `cd clients/js && npx vitest run` 7 xanh.
+- `python scripts/dev-events-check.py` (Chromium qua Caddy, dev web/api/sample): đăng nhập ứng dụng mẫu → khoá tài khoản → phiên
+  của mẫu kết thúc sau **2,42 s** (giới hạn 5 s). Lượt chạy này tìm ra BUG-024, BUG-025.
+- Portal trang bảo mật (thẻ mật khẩu ứng dụng), 1366×768 và 375×812: không cuộn ngang, 0 vi phạm CSP.
+- Bộ kiểm thử tuân thủ OpenID chạy lại sau thay đổi ở authorize (`claims`, trang `form_post`): 5 hồ sơ, **0 FAILED** (docs/07).

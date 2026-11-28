@@ -19,7 +19,8 @@
     "no": "Không",
     "add": "Thêm",
     "remove": "Xoá",
-    "saved": "Đã lưu."
+    "saved": "Đã lưu.",
+    "cancel": "Huỷ"
   },
   "account": {
     "title": "Tài khoản của tôi",
@@ -229,5 +230,23 @@
     "app_roles": "Vai trò ứng dụng",
     "holder": "Gán cho",
     "pick_holder": "Chọn người hoặc nhóm…"
+  },
+  "app_passwords": {
+    "title": "Mật khẩu ứng dụng",
+    "intro": "Dành cho chương trình thư và lịch không đăng nhập được qua trình duyệt (IMAP, SMTP, CalDAV). Mỗi mật khẩu chỉ dùng được cho sản phẩm đã tạo nó; đổi mật khẩu sẽ thu hồi tất cả.",
+    "disabled": "Tổ chức của bạn không cho phép mật khẩu ứng dụng.",
+    "none": "Chưa có mật khẩu ứng dụng",
+    "create": "Tạo mật khẩu ứng dụng",
+    "product": "Sản phẩm",
+    "name": "Tên",
+    "name_hint": "VD: Thunderbird trên máy xách tay",
+    "created": "Mật khẩu ứng dụng mới",
+    "once": "Sao chép ngay: mật khẩu chỉ hiện một lần. Dấu cách không quan trọng.",
+    "saved": "Tôi đã sao chép",
+    "revoke": "Thu hồi",
+    "revoke_confirm": "Thu hồi mật khẩu ứng dụng này? Chương trình đang dùng sẽ ngừng hoạt động.",
+    "revoked": "Đã thu hồi mật khẩu ứng dụng",
+    "used": "Tạo {{added}} · dùng gần nhất {{used}} từ {{ip}}",
+    "used_never": "Tạo {{added}} · chưa dùng"
   }
 }

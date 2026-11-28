@@ -395,6 +395,7 @@ public sealed partial class DirectoryWriter(
             await db.SaveChangesAsync(ct);
             await EndSessionsAsync(userId, null, "password_changed", ct);
             await ChangeAsync(tenantId, "user", userId, "credentials_changed", new { kind = "password" }, ct, "user.credentials_changed");
+            await RevokeAllAppPasswordsAsync(tenantId, userId, ct);
             await audit.WriteAsync(Audit(actor, tenantId, "user.password_changed", "user", userId, null, new { reason, mustChange }), ct);
             await notices.PasswordChangedAsync(user, ct);
             return user;
@@ -563,7 +564,7 @@ public sealed partial class DirectoryWriter(
         return await InTransactionAsync(async () =>
         {
             var row = await db.MfaPolicies.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.TenantId == tenantId && p.DeletedAt == null, ct);
-            object? before = row is null ? null : new { row.Required, row.EmailOtpAllowed, row.RememberDeviceDays, Attestation = EnumConversions.ToUpperName(row.PasskeyAttestation) };
+            object? before = row is null ? null : new { row.Required, row.EmailOtpAllowed, row.RememberDeviceDays, Attestation = EnumConversions.ToUpperName(row.PasskeyAttestation), row.AppPasswordsAllowed };
             if (row is null)
             {
                 row = new MfaPolicy { TenantId = tenantId };
@@ -575,6 +576,7 @@ public sealed partial class DirectoryWriter(
             row.EmailOtpAllowed = values.EmailOtpAllowed;
             row.RememberDeviceDays = values.RememberDeviceDays;
             row.PasskeyAttestation = values.PasskeyAttestation;
+            row.AppPasswordsAllowed = values.AppPasswordsAllowed;
             await SaveUniqueAsync(ct, ("ux_mfa_policies_tenant", "conflict"));
             if (rememberWasOn && values.RememberDeviceDays == 0)
             {
@@ -584,7 +586,7 @@ public sealed partial class DirectoryWriter(
             }
 
             await audit.WriteAsync(Audit(actor, tenantId, "policy.mfa_changed", "mfa_policy", row.Id, before,
-                new { row.Required, row.EmailOtpAllowed, row.RememberDeviceDays, Attestation = EnumConversions.ToUpperName(row.PasskeyAttestation) }), ct);
+                new { row.Required, row.EmailOtpAllowed, row.RememberDeviceDays, Attestation = EnumConversions.ToUpperName(row.PasskeyAttestation), row.AppPasswordsAllowed }), ct);
             return row;
         }, ct);
     }
@@ -688,7 +690,7 @@ public sealed partial class DirectoryWriter(
                 ON CONFLICT (subject_type, subject_id) DO UPDATE SET last_seq = events.subject_sequences.last_seq + 1
                 RETURNING last_seq AS value
                 """).ToListAsync(ct);
-            db.Outbox.Add(new OutboxEvent
+            var outbox = new OutboxEvent
             {
                 TenantId = tenantId,
                 ResourceId = resourceId,
@@ -699,7 +701,22 @@ public sealed partial class DirectoryWriter(
                 SubjectSeq = subjectSeq[0],
                 Txn = CurrentTxn,
                 CreatedAt = now,
-            });
+            };
+            db.Outbox.Add(outbox);
+            await db.SaveChangesAsync(ct);
+            // One delivery per interested resource, in this same transaction (PROMPT 2.4): an event exists for a product
+            // exactly when the change does. Interested = events on, type wanted, and the resource is a platform product
+            // (serves every tenant) or the tenant's own.
+            await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO events.deliveries (outbox_id, resource_id, tenant_id, subject_type, subject_id, subject_seq, jti, status, attempts, next_attempt_at, created_at)
+                SELECT {outbox.Id}, r.id, {tenantId}, {objectType}, {objectId}, {outbox.SubjectSeq}, gen_random_uuid(), 'PENDING', 0, {now}, {now}
+                FROM apps.resources r
+                WHERE r.deleted_at IS NULL AND r.events_enabled
+                  AND ({resourceId}::uuid IS NULL OR r.id = {resourceId}::uuid)
+                  AND (r.tenant_id = {tenantId} OR r.tenant_id IN (SELECT id FROM tenant.tenants WHERE type = 'PLATFORM'))
+                  AND (jsonb_array_length(r.event_types) = 0 OR r.event_types ? {eventType})
+                """, ct);
+            return;
         }
 
         await db.SaveChangesAsync(ct);

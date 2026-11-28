@@ -149,6 +149,15 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("event_endpoint");
 
+                    b.Property<string>("EventTypes")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("event_types");
+
+                    b.Property<bool>("EventsEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("events_enabled");
+
                     b.Property<string>("GroupClaims")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -160,6 +169,10 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasMaxLength(512)
                         .HasColumnType("character varying(512)")
                         .HasColumnName("identifier");
+
+                    b.Property<DateTimeOffset?>("LastFailureNoticeAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_failure_notice_at");
 
                     b.Property<string>("LicenseSkus")
                         .IsRequired()
@@ -206,6 +219,81 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_resources_tenant_id");
 
                     b.ToTable("resources", "apps");
+                });
+
+            modelBuilder.Entity("BlueID.Domain.AppPassword", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<byte[]>("Hash")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("hash");
+
+                    b.Property<DateTimeOffset?>("LastUsedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_used_at");
+
+                    b.Property<string>("LastUsedIp")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("last_used_ip");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("ResourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("resource_id");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_app_passwords");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_app_passwords_tenant_id");
+
+                    b.HasIndex("UserId", "ResourceId")
+                        .HasDatabaseName("ix_app_passwords_user_id_resource_id");
+
+                    b.ToTable("app_passwords", "auth");
                 });
 
             modelBuilder.Entity("BlueID.Domain.AppRoleAssignment", b =>
@@ -490,6 +578,10 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("require_par");
 
+                    b.Property<Guid?>("ResourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("resource_id");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
@@ -664,6 +756,92 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_email_tokens_user_id_purpose_created_at");
 
                     b.ToTable("email_tokens", "auth");
+                });
+
+            modelBuilder.Entity("BlueID.Domain.EventDelivery", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("attempts");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset?>("DeliveredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("delivered_at");
+
+                    b.Property<Guid>("Jti")
+                        .HasColumnType("uuid")
+                        .HasColumnName("jti");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("last_error");
+
+                    b.Property<DateTimeOffset>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at");
+
+                    b.Property<long>("OutboxId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("outbox_id");
+
+                    b.Property<Guid>("ResourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("resource_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("SubjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subject_id");
+
+                    b.Property<long>("SubjectSeq")
+                        .HasColumnType("bigint")
+                        .HasColumnName("subject_seq");
+
+                    b.Property<string>("SubjectType")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("subject_type");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_deliveries");
+
+                    b.HasIndex("Jti")
+                        .IsUnique()
+                        .HasDatabaseName("ux_deliveries_jti");
+
+                    b.HasIndex("OutboxId", "ResourceId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_deliveries_outbox_resource");
+
+                    b.HasIndex("Status", "NextAttemptAt")
+                        .HasDatabaseName("ix_deliveries_status_next_attempt_at");
+
+                    b.HasIndex("ResourceId", "SubjectType", "SubjectId", "SubjectSeq")
+                        .HasDatabaseName("ix_deliveries_resource_id_subject_type_subject_id_subject_seq");
+
+                    b.ToTable("deliveries", "events");
                 });
 
             modelBuilder.Entity("BlueID.Domain.Group", b =>
@@ -1342,6 +1520,10 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<bool>("AppPasswordsAllowed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("app_passwords_allowed");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -2357,6 +2539,10 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("LastSignInAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_sign_in_at");
+
+                    b.Property<DateTimeOffset?>("LegalHoldUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("legal_hold_until");
 
                     b.Property<string>("Locale")
                         .HasColumnType("text")

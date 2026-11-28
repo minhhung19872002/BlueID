@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { api, ApiFailure } from "../api/client";
 import { formatDateTime, type DisplayPrefs } from "../format";
 import { createCredential, webAuthnAvailable } from "../webauthn";
+import { AppPasswordsCard } from "./AppPasswordsCard";
 
 interface Method {
   id: string;
@@ -24,6 +25,7 @@ interface SecurityInfo {
   emailOtpAllowed: boolean;
   signedInAt: string;
   recentSignIn: boolean;
+  appPasswordsAllowed: boolean;
 }
 
 interface TotpEnrolment {
@@ -183,6 +185,7 @@ export function SecurityPage({ prefs }: { prefs: DisplayPrefs }) {
           </Button>
         </Popconfirm>
       </Card>
+      {d && <AppPasswordsCard prefs={prefs} allowed={d.appPasswordsAllowed} onFail={fail} />}
 
       <Modal open={totp !== null} title={t("security.add_totp")} onCancel={() => setTotp(null)} onOk={() => confirmTotp.mutate()} okText={t("security.verify")}
         confirmLoading={confirmTotp.isPending} okButtonProps={{ disabled: totpCode.replace(/\D/g, "").length !== 6 }} destroyOnClose>

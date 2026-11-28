@@ -17,16 +17,26 @@ directory API.
 | 2 | OAuth/OIDC core (OpenIddict), key rotation, logout (RP-initiated, back-channel), consent, sample product; OpenID conformance suite: 5 profiles, 0 failures | ✅ done |
 | 3 | MFA: TOTP, passkeys/WebAuthn (Chrome virtual authenticator), email codes, recovery codes, self-service reset, password policy, anti-guessing, security notices; contract 1.2 (`acr_values`) | ✅ done |
 | 4 | Directory: domains (DNS TXT), users (rename, aliases, soft delete/restore/purge, photos, CSV, bulk), groups (nested, dynamic), org units, managers, licences and seats, app/admin roles, directory API + delta; contract 1.3 | ✅ done |
-| 5 | Security events (SET push/pull), re-challenge, integration packages, app passwords + internal API | next |
+| 5 | Security events (SET push RFC 8935 / poll RFC 8936), re-challenge (`insufficient_claims`), `BlueID.AspNetCore`, `@blueid/client`, BFF sample, app passwords, `/internal/v1`, legal hold; contract 1.4 | ✅ done |
+| 6 | Guests (B2B), cross-tenant access, Token Exchange, Device Authorization, PAR | next |
 
-Phase 4 finished on 2026-11-28. Open items carried forward:
-- Phase 5: event `user.sessions_revoked` (reason `refresh_token_reuse`) on refresh-token reuse (docs/00 D15); legal hold reported
-  by products before a purge (docs/00 D18); Hangfire vs. the in-process mail sender when BlueID.Worker arrives (D17).
-- Phase 6: ES256 signing per client; any loopback port for native apps (RFC 8252 7.3).
-- Phase 7/8: tenant suspension (`tenant_suspended`), "new location" notices (offline GeoIP), allowed AAGUID list (D17).
+Phase 5 finished on 2026-11-29. Open items carried forward:
+- Phase 6: Token Exchange server side and `IBlueIdTokenExchange` in the package; ES256 signing per client; any loopback port for
+  native apps (RFC 8252 7.3); PAR is already offered by OpenIddict and used by .NET clients (BUG-025) — Phase 6 makes it a
+  checked part of the contract.
+- Phase 7/8: tenant suspension (`tenant_suspended`, the package already honours `tenant.suspended`), "new location" notices
+  (offline GeoIP), allowed AAGUID list (D17); Hangfire vs. the in-process mail/event senders when BlueID.Worker arrives (D17).
 - OBS-001 (docs/08): one unexplained mass failure of integration tests, not reproduced since.
 - Conformance REVIEW screenshots need a human review before an official OpenID certification (docs/07).
-- Tests: 113 unit, 84 integration, 4 vitest — all green; `scripts/dev-webauthn-check.py` PASS 9/9.
+- Tests: 117 unit, 96 integration, 4 portal vitest, 7 `@blueid/client` vitest — all green;
+  `scripts/dev-webauthn-check.py` PASS 9/9; `scripts/dev-events-check.py` PASS (sample session ends 2.4 s after a disable).
+
+## Integration packages (Phase 5)
+
+- .NET products: `src/BlueID.AspNetCore` (`services.AddBlueId(...)`, `app.MapBlueIdEvents()`, `RequireBlueId(...)`).
+- Single-page apps without a BFF: `clients/js` (`@blueid/client`): `cd clients/js && npm install && npx vitest run`.
+- How to integrate (BFF, events, app passwords): `docs/10-tich-hop-san-pham.md`; contract: `docs/05`.
+- End-to-end in a real browser: `python scripts/dev-events-check.py [shot-dir]` with `scripts/dev-run.sh web|api|sample` running.
 
 ## Dev environment (Phase 0)
 

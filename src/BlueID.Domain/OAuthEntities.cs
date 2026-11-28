@@ -35,6 +35,12 @@ public sealed class ApiResource : Entity
     /// <summary>jsonb: ["mail.standard", ...].</summary>
     public string LicenseSkus { get; set; } = "[]";
     public string? EventEndpoint { get; set; }
+    /// <summary>The resource receives security events (pushed to EventEndpoint, or polled when it has none).</summary>
+    public bool EventsEnabled { get; set; }
+    /// <summary>jsonb array of event types it wants ("user.disabled"…); empty = all.</summary>
+    public string EventTypes { get; set; } = "[]";
+    /// <summary>Last time platform administrators were told that delivery to this resource fails (one notice per hour).</summary>
+    public DateTimeOffset? LastFailureNoticeAt { get; set; }
     /// <summary>jsonb: { type: none|bearer, token }.</summary>
     public string EventAuth { get; set; } = "{}";
     public string TokenLifetimeOverrides { get; set; } = "{}";
@@ -63,6 +69,8 @@ public sealed class ClientApplication : Entity
     /// <summary>docs/00 D16: client_secret_post accepted only when the application was registered for it (default off).</summary>
     public bool AllowClientSecretPost { get; set; }
     public bool Enabled { get; set; } = true;
+    /// <summary>The product resource this client belongs to: its events to poll, its app passwords to verify (docs/05 7.4, 10).</summary>
+    public Guid? ResourceId { get; set; }
 }
 
 /// <summary>Consent of a user (or of an administrator for the whole tenant when UserId is null).</summary>
@@ -114,4 +122,41 @@ public sealed class LogoutDelivery
     public string? LastError { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? DeliveredAt { get; set; }
+}
+
+/// <summary>
+/// One SET for one resource (PROMPT 2.4, docs/05 7): written in the same transaction as the outbox event. Pushed to the
+/// resource's event endpoint in subject order, or fetched by polling (RFC 8936). The jti stays the same on every retry.
+/// </summary>
+public sealed class EventDelivery
+{
+    public long Id { get; set; }
+    public long OutboxId { get; set; }
+    public Guid ResourceId { get; set; }
+    public Guid TenantId { get; set; }
+    public string SubjectType { get; set; } = "";
+    public Guid SubjectId { get; set; }
+    public long SubjectSeq { get; set; }
+    public Guid Jti { get; set; }
+    public DeliveryStatus Status { get; set; } = DeliveryStatus.Pending;
+    public int Attempts { get; set; }
+    public DateTimeOffset NextAttemptAt { get; set; }
+    public string? LastError { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset? DeliveredAt { get; set; }
+}
+
+/// <summary>
+/// A password for one product's legacy protocols (IMAP, SMTP, CalDAV…), PROMPT 3. 80 random bits shown once; only an
+/// HMAC under a master-key-derived key is stored. Valid only for its resource.
+/// </summary>
+public sealed class AppPassword : Entity
+{
+    public Guid UserId { get; set; }
+    public Guid ResourceId { get; set; }
+    public string Name { get; set; } = "";
+    public byte[] Hash { get; set; } = [];
+    public DateTimeOffset? LastUsedAt { get; set; }
+    public string? LastUsedIp { get; set; }
+    public DateTimeOffset? RevokedAt { get; set; }
 }

@@ -91,6 +91,8 @@ public sealed class User : Entity
     /// <summary>Changes on password change / revocation: older sessions and cookies stop working.</summary>
     public string SecurityStamp { get; set; } = Guid.NewGuid().ToString("N");
     public DateTimeOffset? DeletedRestoreUntil { get; set; }
+    /// <summary>A product reported a legal hold: a purge keeps a minimal record until then (PROMPT 6.3).</summary>
+    public DateTimeOffset? LegalHoldUntil { get; set; }
 }
 
 public enum AddressType { Primary, Alias }

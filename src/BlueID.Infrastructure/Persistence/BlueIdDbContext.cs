@@ -50,6 +50,8 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<LicenseAssignment> LicenseAssignments => Set<LicenseAssignment>();
     public DbSet<AppRoleAssignment> AppRoleAssignments => Set<AppRoleAssignment>();
     public DbSet<UserPhoto> UserPhotos => Set<UserPhoto>();
+    public DbSet<EventDelivery> EventDeliveries => Set<EventDelivery>();
+    public DbSet<AppPassword> AppPasswords => Set<AppPassword>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -341,6 +343,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.AppRoles).HasColumnType("jsonb");
             e.Property(x => x.LicenseSkus).HasColumnType("jsonb");
             e.Property(x => x.EventAuth).HasColumnType("jsonb");
+            e.Property(x => x.EventTypes).HasColumnType("jsonb");
             e.Property(x => x.TokenLifetimeOverrides).HasColumnType("jsonb");
             e.Property(x => x.GroupClaims).UpperEnum().HasMaxLength(16);
         });
@@ -373,6 +376,24 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.Uri).HasMaxLength(2048);
             e.HasIndex(x => new { x.SessionId, x.ClientId }).IsUnique().HasDatabaseName("ux_logout_deliveries_session_client");
             e.HasIndex(x => new { x.Status, x.NextAttemptAt });
+        });
+
+        b.Entity<EventDelivery>(e =>
+        {
+            e.ToTable("deliveries", "events");
+            e.Property(x => x.SubjectType).HasMaxLength(16);
+            e.Property(x => x.Status).UpperEnum().HasMaxLength(16);
+            e.Property(x => x.LastError).HasMaxLength(512);
+            e.HasIndex(x => new { x.OutboxId, x.ResourceId }).IsUnique().HasDatabaseName("ux_deliveries_outbox_resource");
+            e.HasIndex(x => new { x.Status, x.NextAttemptAt });
+            e.HasIndex(x => new { x.ResourceId, x.SubjectType, x.SubjectId, x.SubjectSeq });
+            e.HasIndex(x => x.Jti).IsUnique().HasDatabaseName("ux_deliveries_jti");
+        });
+        Owned<AppPassword>(b, "auth", "app_passwords", e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.Property(x => x.LastUsedIp).HasMaxLength(64);
+            e.HasIndex(x => new { x.UserId, x.ResourceId });
         });
 
         b.Entity<UsedToken>(e =>

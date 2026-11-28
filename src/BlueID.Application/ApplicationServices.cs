@@ -32,6 +32,10 @@ public static class ApplicationServices
         services.AddScoped<Mail.MailQueue>();
         services.AddScoped<Mail.SecurityNotices>();
         services.AddScoped<Features.Me.RecentSignIn>();
+        services.AddScoped<AppPasswords>();
+        services.AddSingleton<Events.SetFactory>();
+        services.AddSingleton<Events.EventPoll>();
+        services.AddScoped<Events.PlatformNotices>();
         services.AddScoped<PermissionService>();
         services.AddScoped<AdminReach>();
         services.AddScoped<SampleDataSeeder>();

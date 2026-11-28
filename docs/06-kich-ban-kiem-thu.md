@@ -130,3 +130,26 @@ Chạy: `dotnet test BlueID.slnx` (Docker: PostgreSQL và CoreDNS), `cd web && n
 | P4-15 | Ngôn ngữ lọc | Đúng nghĩa (hoa thường, null, in, not, ngày); mọi dạng sai → `filter_invalid`; sâu/dài bị chặn | `FilterTests` | ✅ |
 | P4-16 | Tên đồng hình, tên miền trộn hệ chữ | `оwner` (o Kirin) cạnh `owner` → 422; trùng nguyên văn được; tên miền trộn → 422 trừ khi xác nhận | `Look_alike_names_and_mixed_script_domains_are_refused`, `ConfusableTests` | ✅ |
 | P4-17 | Giao diện | 1366/375 không cuộn ngang; 0 vi phạm CSP | Playwright 2026-11-28 (BUG-020) | ✅ |
+
+## Phase 5 — Sự kiện, thách thức lại, mật khẩu ứng dụng, gói tích hợp
+
+Chạy: `dotnet test BlueID.slnx`, `cd clients/js && npx vitest run`, `cd web && npx vitest run`. Ứng dụng mẫu
+(`samples/SampleProduct`) dùng gói `BlueID.AspNetCore` thật trong mọi phép thử dưới đây.
+
+| Mã | Kịch bản | Mong đợi | Bằng chứng | |
+|---|---|---|---|---|
+| P5-01 | **Khoá tài khoản → ứng dụng mẫu ngắt** | `user.disabled` tới ứng dụng mẫu **< 5 giây**; thẻ cũ → `401 insufficient_claims` với `claims` mang `toe`; phiên cookie của ứng dụng mẫu bị bỏ | `Disabling_a_user_reaches_the_product_in_seconds_and_its_tokens_get_insufficient_claims` | ✅ |
+| P5-02 | Thứ tự, không mất | 6 sự kiện liên tiếp của một người tới đủ, `bid_seq` tăng, đúng thứ tự thao tác | `Events_of_one_subject_arrive_in_order_and_none_is_lost` | ✅ |
+| P5-03 | Thử lại / không thử lại | 503 + `Retry-After` → gửi lại, giao ở lần 2; 400 → `FAILED` sau 1 lần, thư cho quản trị viên nền tảng | `A_failed_push_is_retried_and_a_refused_one_is_not` | ✅ |
+| P5-04 | Kéo (RFC 8936) | Sự kiện chưa đẩy được lấy bằng kéo qua gói; `ack` đóng dòng giao; thẻ thiếu `events.poll` bị từ chối | `Polling_returns_pending_events_and_acknowledgements_close_them` | ✅ |
+| P5-05 | Bên nhận từ chối SET giả | Khoá lạ → `400 invalid_key`; thiếu bearer → `authentication_failed` | `The_receiver_refuses_sets_that_are_not_from_blueid` | ✅ |
+| P5-06 | Mật khẩu ứng dụng | Chỉ hiện một lần; đúng cho tài nguyên của nó (bỏ dấu cách, hoa thường); sai → `invalid`; chính sách tắt → `disabled_by_policy` và không tạo được; dò từ một IP → `locked`, IP khác vẫn được; thu hồi → sự kiện + hết hiệu lực; đổi mật khẩu → thu hồi hết | `App_passwords_work_for_their_product_only_and_follow_policy_password_changes_and_limits` | ✅ |
+| P5-07 | `/internal/v1` | Tra địa chỉ (không phân biệt hoa thường), 404; ứng dụng không phải sản phẩm → từ chối; trạng thái phiên đổi khi thu hồi | `Internal_api_answers_products_only` | ✅ |
+| P5-08 | Giữ pháp lý | Xoá hẳn khi đang giữ → còn bản ghi tối thiểu, không mật khẩu, không khôi phục; không giữ → xoá hết | `A_legal_hold_keeps_a_minimal_record_when_the_user_is_purged` | ✅ |
+| P5-09 | Dùng lại refresh token | `invalid_grant`, phiên kết thúc, `user.sessions_revoked` (`refresh_token_reuse`) tới sản phẩm, thẻ cũ bị từ chối | `A_reused_refresh_token_ends_the_session_and_tells_the_products` (BUG-022) | ✅ |
+| P5-10 | Tham số `claims` | `nbf` sau lúc bắt đầu phiên → trang đăng nhập; trước → mã ngay; `xms_cc = cp1` vào thẻ | `The_claims_parameter_forces_a_new_sign_in_after_a_revocation_and_marks_capable_clients` | ✅ |
+| P5-11 | Quy tắc thu hồi của gói | `iat ≤ toe` bị từ chối, sau thì không; sự kiện cũ không làm yếu thu hồi mới; phiên, tenant (và mở lại); khuôn `WWW-Authenticate` | `RevocationTests` | ✅ |
+| P5-12 | `@blueid/client` | PKCE S256 + `resource` + `cp1`; `state` sai → lỗi; làm mới một lần cho lời gọi song song; `insufficient_claims` → đăng nhập lại với `claims` gộp; chuỗi bị thu hồi → quên thẻ; đăng xuất thu hồi refresh token | `clients/js/test/client.test.ts` (7) | ✅ |
+| P5-13 | Máy khách danh bạ của gói | Đọc theo UPN, không thấy → null; delta vòng đầu đủ, vòng sau rỗng kèm token mới | `The_package_directory_client_reads_and_syncs_with_delta` | ✅ |
+| P5-14 | Trang `form_post` dưới CSP chặt | Không script nội tuyến; `form-action` thêm đúng origin của client | `The_form_post_response_page_works_under_the_strict_csp` (BUG-024) | ✅ |
+| P5-15 | Đầu-cuối trên trình duyệt thật | Đăng nhập mẫu qua Caddy (PAR + form_post) → khoá → mẫu ngắt < 5 s | `scripts/dev-events-check.py` PASS, 2,42 s | ✅ |

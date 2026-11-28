@@ -16,7 +16,7 @@ case "${1:-}" in
   api) export ASPNETCORE_URLS=http://0.0.0.0:5091; exec dotnet run --no-launch-profile --project src/BlueID.Api ;;
   sample)
     # Trust Caddy's internal CA for BlueID's certificate (exported from the dev container).
-    docker exec blueid-dev-caddy-1 cat /data/caddy/pki/authorities/local/root.crt > "$root/deploy/dev/sample/caddy-root.crt"
+    MSYS_NO_PATHCONV=1 docker exec blueid-dev-caddy-1 cat /data/caddy/pki/authorities/local/root.crt > "$root/deploy/dev/sample/caddy-root.crt"
     export SAMPLE_CA_FILE="$root/deploy/dev/sample/caddy-root.crt"
     export ASPNETCORE_URLS=http://0.0.0.0:5095; exec dotnet run --no-launch-profile --project samples/SampleProduct ;;
   *) echo "usage: $0 web|api|sample" >&2; exit 2 ;;

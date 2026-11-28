@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.3** · Ngày: 2026-11-28 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.4** · Ngày: 2026-11-29 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -350,10 +350,14 @@ gọi API danh bạ.
 
 ### 7.4. Giao bằng kéo (RFC 8936) — dự phòng
 
-`POST /events/v1/poll` (xác thực máy khách `private_key_jwt`, phạm vi ngầm theo tài nguyên của máy khách),
-thân JSON theo RFC 8936: `{ "ack": ["jti…"], "setErrs": { "jti": { "err", "description" } }, "maxEvents": 100,
-"returnImmediately": false }` → `{ "sets": { "jti": "<SET>" }, "moreAvailable": true }`. Kéo dài tối đa 30 giây khi
-không có sự kiện. Sự kiện đã `ack` ở kéo cũng được coi là đã giao cho đẩy, và ngược lại.
+`POST /events/v1/poll` với `Authorization: Bearer <access token>` — thẻ client credentials (`private_key_jwt`) của
+ứng dụng first-party **gắn với tài nguyên** (mục 3.1), `aud = {issuer}/directory`, phạm vi `events.poll` (1.4: ghi rõ
+cách xác thực). Sự kiện trả về là của tài nguyên gắn với ứng dụng gọi. Thân JSON theo RFC 8936:
+`{ "ack": ["jti…"], "setErrs": { "jti": { "err", "description" } }, "maxEvents": 100, "returnImmediately": false }` →
+`{ "sets": { "jti": "<SET>" }, "moreAvailable": true }`. Kéo dài tối đa 30 giây khi không có sự kiện. Trả về sự kiện
+chưa giao và sự kiện `FAILED` (trong 72 giờ + 7 ngày). Sự kiện đã `ack` ở kéo cũng được coi là đã giao cho đẩy, và
+ngược lại; `setErrs` chuyển sự kiện sang `FAILED`. Ứng dụng không gắn tài nguyên nhận sự kiện → `403
+{ "err": "access_denied" }`.
 
 ### 7.5. Bên nhận phải làm gì khi thu hồi
 
@@ -380,6 +384,10 @@ WWW-Authenticate: Bearer error="insufficient_claims",
 chuyển người dùng tới `/connect/authorize` với tham số `claims` đó (giải base64url), BlueID buộc đăng nhập lại.
 Lý do (`error_description` sau dấu `:`): `user_disabled`, `user_deleted`, `sessions_revoked`, `password_changed`,
 `tenant_suspended`, `policy`.
+
+Ở BlueID (1.4, ghi rõ): phiên đăng nhập bắt đầu **trước** `value` của `nbf` thì không thoả yêu cầu → trang đăng nhập;
+phiên bắt đầu sau → cấp mã ngay. `xms_cc` có `cp1` được giữ qua mọi lần làm mới của chuỗi refresh token đó. Phần khác
+của tham số `claims` bị bỏ qua (OIDC Core 5.5); JSON hỏng cũng bị bỏ qua.
 
 ---
 
@@ -517,7 +525,19 @@ Giới hạn tốc độ theo máy khách. Khuôn trả lời như 8.1.
 |---|---|---|---|
 | POST | `/internal/v1/app-passwords/verify` | `internal.app_passwords.verify` | `{ "username": "lan@acme.vn", "password": "…", "clientIp": "203.0.113.5", "protocol": "imap" }` → `200 { "valid": true, "sub", "tid", "appPasswordId" }` hoặc `200 { "valid": false, "reason": "invalid" \| "locked" \| "disabled_by_policy" }`. Mật khẩu ứng dụng chỉ hợp lệ cho **tài nguyên của máy khách gọi**; tài khoản/tenant bị khoá → `invalid` (không lộ lý do). Cùng kiểm tra trạng thái tài khoản, tenant và chính sách như đăng nhập web. Giới hạn dò theo tài khoản và `clientIp` |
 | GET | `/internal/v1/users/by-address?address=lan@acme.vn` | `internal.users.lookup` | `{ "sub", "tid", "status", "primary": "lan@acme.vn", "isAlias": false }` hoặc 404 `address_not_found`. Cho máy chủ thư nhận thư (địa chỉ duy nhất toàn hệ thống; nhóm có thư trả `"groupId"` thay `sub`) |
-| GET | `/internal/v1/sessions/{sid}` | `internal.sessions.read` | `{ "active": true, "sub", "tid", "revokedAt": null, "revokeReason": null }` |
+| GET | `/internal/v1/sessions/{sid}` | `internal.sessions.read` | `{ "active": true, "sub", "tid", "revokedAt": null, "revokeReason": null }` — `active` = phiên chưa thu hồi, chưa hết hạn, người dùng còn hoạt động; 404 `session_not_found` |
+| PUT | `/internal/v1/users/{sub}/legal-hold` | `internal.users.legal_hold` | (1.4) `{ "until": "2027-11-29T00:00:00Z" }` (hoặc `null` để bỏ) → `204`. Sản phẩm phải giữ dữ liệu của người này vì lý do pháp lý: khi bị xoá hẳn, BlueID xoá mật khẩu, MFA, phiên, mật khẩu ứng dụng, địa chỉ và thông tin cá nhân nhưng **giữ một bản ghi tối thiểu** (`sub`, `tid`) tới `until`, rồi mới xoá hẳn |
+
+Người gọi phải là ứng dụng first-party **gắn với tài nguyên** (`resource` của ứng dụng, mục 3.1); ứng dụng khác → `403
+forbidden`. Nhóm có thư ở `by-address` trả `{ "groupId", "tid", "primary", "isAlias": false }`. Giới hạn mặc định 6000
+yêu cầu/phút cho mỗi máy khách (`BID_INTERNAL_LIMIT_PER_MINUTE`), vượt → `429 rate_limited`.
+
+**Mật khẩu ứng dụng** (1.4, ghi rõ): người dùng tạo ở cổng (`/me/v1/app-passwords`, cần đã đăng nhập trong 30 phút),
+mỗi mật khẩu gắn với **một** tài nguyên; dạng `xxxx xxxx xxxx xxxx` (16 chữ thường, dấu cách và gạch nối bỏ qua, không
+phân biệt hoa thường), chỉ hiện một lần, tối đa 20 mỗi người. Đổi/đặt lại mật khẩu → thu hồi tất cả. Thu hồi một mật
+khẩu → `user.credentials_changed` (`kind = app_password_revoked`, `appPasswordId`) chỉ tới tài nguyên của nó. Tenant tắt
+bằng chính sách MFA `appPasswordsAllowed = false` → `verify` trả `disabled_by_policy` (mật khẩu đúng) và không tạo được
+mới (`app_passwords_disabled`).
 
 ---
 
@@ -527,6 +547,11 @@ Giới hạn tốc độ theo máy khách. Khuôn trả lời như 8.1.
 |---|---|---|
 | `BlueID.AspNetCore` (NuGet nội bộ) | Sản phẩm .NET | `services.AddBlueId(o => { o.Issuer; o.Resource; o.ClientId; o.PrivateKeyPem; })`: kiểm thẻ theo 5.2, `[RequireScope]`, `[RequireRole]`, `[RequireLicense]`, endpoint nhận SET (`app.MapBlueIdEvents("/blueid/events")`) gọi `IBlueIdEventHandler`, đệm thu hồi + trả lỗi 7.6, `IBlueIdDirectoryClient` (có delta), `IBlueIdTokenExchange`, kiểm mật khẩu ứng dụng |
 | `@blueid/client` (npm) | SPA/PWA không có BFF | Authorization Code + PKCE, làm mới thẻ, xử lý `insufficient_claims` |
+
+Phiên bản gói đi theo phiên bản hợp đồng (1.4.x). `IBlueIdTokenExchange` có cùng lúc với Token Exchange ở máy chủ
+(Phase 6); trước đó gói chưa có. Mặc định của `BlueID.AspNetCore`: đệm thu hồi và chống trùng `jti` trong bộ nhớ (một
+nút); sản phẩm nhiều nút đăng ký `IBlueIdRevocations` / `IBlueIdEventStore` dùng chung. `@blueid/client` luôn khai
+`xms_cc = cp1`. Cách dùng: `docs/10-tich-hop-san-pham.md`.
 | Mẫu BFF (`samples/`) | Ứng dụng web có máy chủ (khuyến nghị) | Máy chủ giữ thẻ, trình duyệt chỉ có cookie `__Host-` |
 
 ---
@@ -554,6 +579,9 @@ Giới hạn tốc độ theo máy khách. Khuôn trả lời như 8.1.
 | `tenant_suspended` | 403 | |
 | `confusable_name` | 422 | Tên đăng nhập/hiển thị trùng đồng hình với một tên đã có |
 | `mixed_script_domain` | 422 | Cảnh báo tên miền trộn nhiều hệ chữ (cần xác nhận lại với `confirmMixedScript=true`) |
+| `session_not_found`, `app_password_not_found`, `resource_not_found` | 404 | (1.4) |
+| `app_passwords_disabled` | 403 | (1.4) Chính sách tenant tắt mật khẩu ứng dụng |
+| `app_passwords_too_many` | 409 | (1.4) Đã có 20 mật khẩu ứng dụng |
 
 Lỗi OAuth/OIDC dùng đúng mã của RFC 6749/OIDC; SCIM dùng `scimType` của RFC 7644.
 
@@ -587,3 +615,4 @@ Băm mật khẩu Argon2id hiện có của BlueMail: xem `docs/00` D1 (kiểm �
 | 1.1 | 2026-11-25 | Làm rõ (Phase 2, trước khi có sản phẩm nào tích hợp): client assertion phải có `typ: client-authentication+jwt`. Thêm: `client_secret_post` tuỳ chọn theo ứng dụng (mặc định tắt); claim `scope` (RFC 9068) bên cạnh `scp`; ghi rõ claim `oi_*` là nội bộ; giá trị `iss` chính xác là issuer **kèm `/` cuối** như trong discovery (ví dụ `https://id.example.com/`) — sản phẩm luôn lấy issuer từ discovery và so nguyên chuỗi |
 | 1.2 | 2026-11-28 | Thêm (Phase 3): mục 5.3.1 — bảng `amr`/`acr` theo cách đăng nhập, `acr_values` (`mfa`, `phr`) ở authorize, `urn:blueid:acr:phr` trong `acr_values_supported`. Sự kiện `user.credentials_changed` bắt đầu phát `kind` = `mfa_added` / `mfa_removed` (đã có từ 1.0). Không đổi gì sẵn có |
 | 1.3 | 2026-11-28 | Thêm/ghi rõ (Phase 4, trước khi có sản phẩm nào tích hợp): thuộc tính lọc, `not`, `orderBy`, ETag/412, xoá mềm qua API, khả năng thấy nhóm riêng của thẻ uỷ quyền, khuôn danh sách quan hệ, `membersDelta` vòng đầu và kết quả ròng, mã lỗi mới. `roles`, `lic`, `groups`/`hasgroups` bắt đầu được phát (đã có từ 1.0): `groups` là nhóm bắc cầu; `groupClaims = SECURITY` gồm nhóm bảo mật và bảo mật có thư. Không đổi gì sẵn có |
+| 1.4 | 2026-11-29 | Thêm/ghi rõ (Phase 5, trước khi có sản phẩm nào tích hợp): cách xác thực `/events/v1/poll` (thẻ có `events.poll` của ứng dụng gắn tài nguyên), sự kiện `FAILED` vẫn kéo được; hành vi `claims`/`xms_cc` ở BlueID; `PUT /internal/v1/users/{sub}/legal-hold` (phạm vi mới `internal.users.legal_hold`), người gọi `/internal/v1` phải gắn tài nguyên, giới hạn tốc độ, khuôn trả lời nhóm ở `by-address`; quy tắc mật khẩu ứng dụng; trường `appPasswordsAllowed` của chính sách MFA; mã lỗi mới. Gói `BlueID.AspNetCore` và `@blueid/client` 1.4. Không đổi gì sẵn có |

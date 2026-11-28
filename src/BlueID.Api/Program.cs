@@ -25,6 +25,18 @@ builder.Services.AddBlueIdOAuthCore(builder.Configuration);
 builder.Services.AddBlueIdSessionCookie(plainHttpAllowed, isApi: true);
 // Bearer tokens for the directory API (docs/05 8), checked against the key ring in the database.
 builder.Services.AddBlueIdDirectoryBearer();
+// /internal/v1 is limited per calling application (docs/05 10), generously: a mail server checks many logins.
+builder.Services.AddRateLimiter(o =>
+{
+    o.AddPolicy(BlueID.Api.Controllers.InternalLimits.PerClient, http => System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+        ClientOf(http.Request.Headers.Authorization.ToString()),
+        _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+        {
+            PermitLimit = testing ? 100_000 : int.TryParse(builder.Configuration["BID_INTERNAL_LIMIT_PER_MINUTE"], out var n) ? n : 6000,
+            Window = TimeSpan.FromMinutes(1),
+        }));
+    o.OnRejected = (ctx, _) => new ValueTask(ApiResponses.WriteErrorAsync(ctx.HttpContext, HttpStatusCode.TooManyRequests, "rate_limited"));
+});
 builder.Services.AddControllers()
     .AddJsonOptions(o => WebJson.Configure(o.JsonSerializerOptions))
     .ConfigureApiBehaviorOptions(o =>
@@ -70,6 +82,7 @@ app.UseRequestLocalization(o =>
     o.RequestCultureProviders.Insert(0, new UserCultureProvider());
 });
 app.UseRouting();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseMiddleware<TenantFromSessionMiddleware>();
 app.UseMiddleware<CsrfHeaderMiddleware>();
@@ -80,3 +93,17 @@ app.MapControllers();
 app.MapFallback((HttpContext http) => ApiResponses.WriteErrorAsync(http, HttpStatusCode.NotFound, "not_found")).AllowAnonymous();
 
 app.Run();
+
+// The partition key only: the token is fully validated afterwards by [RequireScope].
+static string ClientOf(string authorization)
+{
+    try
+    {
+        return authorization.StartsWith("Bearer ", StringComparison.Ordinal) &&
+               new Microsoft.IdentityModel.JsonWebTokens.JsonWebToken(authorization[7..]).TryGetPayloadValue<string>("client_id", out var id) ? id : "anonymous";
+    }
+    catch (ArgumentException)
+    {
+        return "anonymous";
+    }
+}

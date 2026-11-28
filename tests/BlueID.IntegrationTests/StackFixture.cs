@@ -89,6 +89,8 @@ public sealed class StackFixture : IAsyncLifetime
             ["SAMPLE_API"] = SampleApi,
             ["SAMPLE_CLIENT_ID"] = "sample-product",
             ["SAMPLE_KEY_ID"] = "sample-test",
+            ["BID_SAMPLE_EVENT_TOKEN"] = SampleEventToken,
+            ["SAMPLE_EVENT_TOKEN"] = SampleEventToken,
             ["BID_SMTP_HOST"] = "localhost",
             ["BID_SMTP_FROM"] = "no-reply@platform.test",
             ["BID_SMTP_SECURITY"] = "none",
@@ -105,14 +107,56 @@ public sealed class StackFixture : IAsyncLifetime
             {
                 s.AddHttpClient(BlueID.Application.OAuth.BackchannelLogoutSender.HttpClientName)
                     .ConfigurePrimaryHttpMessageHandler(() => new ForwardingHandler(() => Sample.Server.CreateHandler()));
+                // Security events are pushed to the sample's test server; anything else is unreachable.
+                s.AddHttpClient(BlueID.Application.Events.EventPusher.HttpClientName)
+                    .ConfigurePrimaryHttpMessageHandler(() => new SwitchHandler(() => EventTarget ?? (_sampleHandler ??= Sample.Server.CreateHandler())));
                 s.AddSingleton<BlueID.Infrastructure.Mail.IMailTransport>(Mail);
             }));
         Api = new WebApplicationFactory<BlueID.Api.UserCultureProvider>().WithWebHostBuilder(b => b.UseEnvironment("Testing"));
         _ = Web.Server; // start: migrate + seed
         _ = Api.Server;
         Sample = new WebApplicationFactory<SampleProduct.RevokedSessions>().WithWebHostBuilder(b => b.UseEnvironment("Testing")
-            .ConfigureServices(s => s.AddSingleton(new SampleProduct.BackchannelHandlerHolder(Web.Server.CreateHandler()))));
+            .ConfigureServices(s => s.AddSingleton(new SampleProduct.BackchannelHandlerHolder(new SplitHandler(Web.Server.CreateHandler(), Api.Server.CreateHandler())))));
         _ = Sample.Server;
+    }
+
+    public const string SampleEventToken = "test-event-bearer-0123456789abcdef";
+
+    /// <summary>Tests that need a failing or slow receiver put their handler here (null = the sample product).</summary>
+    public HttpMessageHandler? EventTarget { get; set; }
+
+    private HttpMessageHandler? _sampleHandler;
+
+    /// <summary>Sends each request to the handler chosen at that moment (the handler itself is never disposed here).</summary>
+    private sealed class SwitchHandler(Func<HttpMessageHandler> target) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            new HttpMessageInvoker(target(), disposeHandler: false).SendAsync(request, cancellationToken);
+    }
+
+    /// <summary>Caddy's routing (deploy/caddy/Caddyfile): directory, admin, me, internal and SCIM go to BlueID.Api, the rest to BlueID.Web.</summary>
+    private sealed class SplitHandler(HttpMessageHandler web, HttpMessageHandler api) : HttpMessageHandler
+    {
+        private readonly HttpMessageInvoker _web = new(web);
+        private readonly HttpMessageInvoker _api = new(api);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            var toApi = path == "/directory" || new[] { "/directory/", "/admin/v1", "/me/v1", "/internal/v1/", "/scim/" }.Any(p => path.StartsWith(p, StringComparison.Ordinal));
+            return (toApi ? _api : _web).SendAsync(request, cancellationToken);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _web.Dispose();
+                _api.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
     }
 
     public async Task DisposeAsync()

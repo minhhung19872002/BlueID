@@ -31,6 +31,8 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
         new("internal.app_passwords.verify", "Check app passwords (Blue products only)", true),
         new("internal.users.lookup", "Look up users by address (Blue products only)", true),
         new("internal.sessions.read", "Read the state of sign-in sessions (Blue products only)", true),
+        new("internal.users.legal_hold", "Report a legal hold on a person's data (Blue products only)", true),
+        new("events.poll", "Fetch the security events of the product's resource (RFC 8936)", true),
     ];
 
     public async Task SeedAsync(CancellationToken ct)
@@ -63,15 +65,17 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
             var sample = sampleUrl.TrimEnd('/');
             var api = sample + "/api";
             await registry.EnsureResourceAsync(platform.Id, new ResourceDefinition(api, "Sample product", [new("sample.read", "Read sample data")], ["sample.standard"],
-                AppRoles: [new("Sample.Admin", "Sample administrator")], GroupClaims: GroupClaims.Security), ct);
+                EventEndpoint: sample + "/blueid/events", AppRoles: [new("Sample.Admin", "Sample administrator")], GroupClaims: GroupClaims.Security,
+                EventBearerToken: config["BID_SAMPLE_EVENT_TOKEN"]), ct);
             await registry.EnsureClientAsync(platform.Id, new ClientDefinition(
                 "sample-product", "Sample product", ApplicationKind.Confidential,
                 [sample + "/signin-oidc"], [sample + "/signout-callback-oidc"],
                 [GrantTypes.AuthorizationCode, GrantTypes.RefreshToken, GrantTypes.ClientCredentials],
                 [api, settings.Issuer + DirectoryResourceSuffix],
-                [.. ApplicationRegistry.OidcScopes, "sample.read", "directory.read.all"],
+                [.. ApplicationRegistry.OidcScopes, "sample.read", "directory.read.all", "directory.delta", "events.poll", "internal.app_passwords.verify",
+                    "internal.users.lookup", "internal.sessions.read", "internal.users.legal_hold"],
                 Jwks: new JsonWebKeySet(await File.ReadAllTextAsync(jwksFile, ct)),
-                FirstParty: true, MultiTenant: true, BackchannelLogoutUri: sample + "/blueid/backchannel-logout"), ct);
+                FirstParty: true, MultiTenant: true, BackchannelLogoutUri: sample + "/blueid/backchannel-logout", ResourceIdentifier: api), ct);
         }
 
         if (registry.ConformanceMode)

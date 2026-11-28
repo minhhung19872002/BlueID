@@ -26,6 +26,8 @@ public static class TokenClaims
     public const string Roles = "roles";
     public const string Groups = "groups";
     public const string HasGroups = "hasgroups";
+    /// <summary>Client capabilities (docs/05 5.3): ["cp1"] = the client handles insufficient_claims re-challenges.</summary>
+    public const string ClientCapabilities = "xms_cc";
     public const string AcrSingleFactor = "urn:blueid:acr:1fa";
     public const string AcrMultiFactor = "urn:blueid:acr:mfa";
     /// <summary>Phishing-resistant: a passkey or security key was part of the sign-in (docs/05 5.3).</summary>
@@ -46,7 +48,8 @@ public static class TokenClaims
     public sealed record SessionFacts(Guid SessionId, DateTimeOffset AuthTime, IReadOnlyList<string> Amr);
 
     /// <summary>Principal for a person (authorization code / refresh token grants).</summary>
-    public static ClaimsPrincipal ForUser(User user, SessionFacts session, IEnumerable<string> scopes, string? resource, ResourceFacts? facts = null)
+    public static ClaimsPrincipal ForUser(User user, SessionFacts session, IEnumerable<string> scopes, string? resource, ResourceFacts? facts = null,
+        bool clientCapable = false)
     {
         var id = new ClaimsIdentity(TokenValidationParameters.DefaultAuthenticationType, Claims.Name, Claims.Role);
         id.SetClaim(Claims.Subject, user.Id.ToString("D"))
@@ -125,6 +128,11 @@ public static class TokenClaims
             }
         }
 
+        if (clientCapable)
+        {
+            id.SetClaims(ClientCapabilities, ["cp1"]);
+        }
+
         // docs/05 5.3: scp = the granted scopes of the audience resource only (OpenIddict adds RFC 9068 "scope" itself).
         var resourceScopes = scopeSet.Where(s => !ApplicationRegistry.OidcScopes.Contains(s, StringComparer.Ordinal)).Order(StringComparer.Ordinal).ToList();
         if (resourceScopes.Count > 0)
@@ -173,7 +181,7 @@ public static class TokenClaims
                 yield return Destinations.AccessToken;
                 yield return Destinations.IdentityToken;
                 break;
-            case IdentityType or ResourceScopes or Licenses:
+            case IdentityType or ResourceScopes or Licenses or ClientCapabilities:
                 yield return Destinations.AccessToken;
                 break;
             case Roles or Groups or HasGroups:

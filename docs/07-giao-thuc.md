@@ -20,7 +20,8 @@ Mỗi dòng: chuẩn, phase làm, trạng thái, bằng chứng. Trạng thái: 
 | AMR values (RFC 8176) | 3 | ✅ | `Amr_and_acr_follow_rfc8176_and_the_contract`; session `amr` trong `Totp_enrolment_…`, `Passkey_registers_…`; `acr_values`: `Acr_values_mfa_steps_up_…` |
 | TOTP (RFC 6238), HOTP (RFC 4226) | 3 | ✅ | Vector phụ lục B RFC 6238 (SHA-1/256/512) và phụ lục D RFC 4226: `TotpTests`; một lần dùng: `Same_code_used_twice_in_parallel_has_exactly_one_winner` |
 | WebAuthn Level 2/3, CBOR (RFC 8949), COSE (RFC 9052/9053) | 3 | ✅ | **Trình xác thực ảo của Chrome**: `scripts/dev-webauthn-check.py` PASS 9/9; `CborTests` (RFC 8949 phụ lục A), `WebAuthnVerifierTests`, `Passkey_registers_and_signs_in_…`. ES256, RS256; EdDSA chưa (D17) |
-| SET (RFC 8417), Push (RFC 8935), Poll (RFC 8936), Subject Identifiers (RFC 9493) | 5 | ⬜ | |
+| SET (RFC 8417), Push (RFC 8935), Poll (RFC 8936), Subject Identifiers (RFC 9493, định dạng `opaque`) | 5 | ✅ | `Phase5Tests` (P5-01…05): bên nhận là `BlueID.AspNetCore` thật trong ứng dụng mẫu; `typ secevent+jwt`, không `exp`, một sự kiện mỗi SET, lỗi `err` của RFC 8935 2.3, `ack`/`setErrs` của RFC 8936 |
+| Thách thức lại `insufficient_claims` + tham số `claims` (OIDC Core 5.5) | 5 | ✅ | P5-01, P5-10, `RevocationTests`, `clients/js` |
 | Device Authorization (RFC 8628) | 6 | ⬜ | |
 | Token Exchange (RFC 8693) | 6 | ⬜ | |
 | PAR (RFC 9126) | 6 | ⬜ | |
@@ -29,7 +30,7 @@ Mỗi dòng: chuẩn, phase làm, trạng thái, bằng chứng. Trạng thái: 
 | SCIM 2.0 (RFC 7643, 7644) | 10 | ⬜ | Máy khách SCIM độc lập |
 | SAML 2.0 IdP | 11 | ⬜ | |
 | IDNA2008 / UTS #46 (A-label, `IdnMapping` trên ICU), địa chỉ UTF-8 (RFC 6531), Unicode NFC | 1 | ✅ | `IdentifierTests` (đối chứng Punycode với bộ mã hoá của Python) |
-| UTS #39 (đồng hình), cảnh báo tên miền trộn hệ chữ | 4 | ⬜ | |
+| UTS #39 (đồng hình), cảnh báo tên miền trộn hệ chữ | 4 | ✅ | `ConfusableTests`, `Look_alike_names_and_mixed_script_domains_are_refused` (ghi sót ở Phase 4) |
 | Deprecation (RFC 9745), Sunset (RFC 8594) | khi cần | ⬜ | |
 
 **Không hỗ trợ (có phép thử khẳng định bị từ chối):** implicit, hybrid trả thẻ ở front-channel, ROPC.
@@ -64,6 +65,9 @@ không có `id_token_hint` hợp lệ). Đây là cách chứng nhận OpenID v�
 `oidcc-unsigned-request-object-…` (BlueID trả `request_not_supported` — được phép, OIDC Core 6.1).
 
 Lỗi BlueID mà bộ kiểm thử tìm ra và đã sửa: BUG-012 … BUG-017 (docs/08).
+
+Chạy lại 2026-11-29 (Phase 5, sau khi đổi trang `form_post` và thêm tham số `claims`): kết quả giống hệt bảng trên ở cả 5 hồ
+sơ, **0 FAILED**. Bộ kiểm thử không áp CSP, nên không thấy BUG-024; bằng chứng cho trình duyệt thật là `scripts/dev-events-check.py`.
 
 **Chạy lại sau Phase 3 (2026-11-28)**, luồng đăng nhập có MFA và `acr_values`: Basic OP 21 PASSED · 5 REVIEW · 5 WARNING ·
 4 SKIPPED · **0 FAILED**; Form Post OP như vậy; Config OP 1 PASSED; RP-Initiated Logout 3 PASSED · 8 REVIEW; Back-Channel

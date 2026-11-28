@@ -19,7 +19,8 @@
     "no": "No",
     "add": "Add",
     "remove": "Remove",
-    "saved": "Saved."
+    "saved": "Saved.",
+    "cancel": "Cancel"
   },
   "account": {
     "title": "My account",
@@ -229,5 +230,23 @@
     "app_roles": "Application roles",
     "holder": "Assigned to",
     "pick_holder": "Choose a person or group…"
+  },
+  "app_passwords": {
+    "title": "App passwords",
+    "intro": "For mail and calendar programs that cannot sign in through the browser (IMAP, SMTP, CalDAV). Each password works only for the product it was made for; changing your password revokes them all.",
+    "disabled": "Your organisation does not allow app passwords.",
+    "none": "No app passwords",
+    "create": "Create app password",
+    "product": "Product",
+    "name": "Name",
+    "name_hint": "e.g. Thunderbird on my laptop",
+    "created": "Your new app password",
+    "once": "Copy it now: it is shown only once. Spaces do not matter.",
+    "saved": "I have copied it",
+    "revoke": "Revoke",
+    "revoke_confirm": "Revoke this app password? Programs using it stop working.",
+    "revoked": "App password revoked",
+    "used": "Created {{added}} · last used {{used}} from {{ip}}",
+    "used_never": "Created {{added}} · never used"
   }
 }

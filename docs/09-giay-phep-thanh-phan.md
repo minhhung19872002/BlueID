@@ -39,7 +39,7 @@ Mọi gói NuGet/npm và image phải có ở đây trước khi dùng (từ Pha
 | OpenIddict.AspNetCore | 7.9.0 | Apache-2.0 | Lõi máy chủ OAuth 2.0 / OIDC (đặc tả mục 1) |
 | OpenIddict.EntityFrameworkCore | 7.9.0 | Apache-2.0 | Lưu ứng dụng, uỷ quyền, thẻ của OpenIddict (schema `oauth`) |
 | Microsoft.AspNetCore.Authentication.OpenIdConnect | 10.0.15 | MIT | Chỉ ứng dụng mẫu `samples/SampleProduct` (máy khách OIDC) |
-| Microsoft.AspNetCore.Authentication.JwtBearer | 10.0.15 | MIT | Chỉ ứng dụng mẫu: API kiểm access token như một sản phẩm |
+| Microsoft.AspNetCore.Authentication.JwtBearer | 10.0.15 | MIT | Gói tích hợp `BlueID.AspNetCore` (kiểm access token ở sản phẩm; từ Phase 5) |
 | DnsClient | 1.8.0 | Apache-2.0 | Tra bản ghi TXT khi xác minh tên miền (.NET không có API TXT); không phụ thuộc gói nào trên net8+ (Phase 4, docs/00 D18) |
 | Net.Codecrete.QrCodeGenerator | 3.2.1 | MIT | Mã QR (SVG) khi đăng ký ứng dụng xác thực TOTP; không phụ thuộc gói nào (Phase 3, docs/00 D17) |
 | Microsoft.NET.Test.Sdk | 18.12.0 | MIT | Tests |
@@ -74,3 +74,14 @@ Mọi gói NuGet/npm và image phải có ở đây trước khi dùng (từ Pha
 | typescript | 5.9.3 | Apache-2.0 | Chỉ khi build/kiểm thử |
 | vite | 8.3.8 | MIT | Chỉ khi build/kiểm thử |
 | vitest | 5.1.1 | MIT | Chỉ khi build/kiểm thử |
+
+## npm (`clients/js/package.json`, gói `@blueid/client`)
+
+Gói chạy trong trình duyệt **không phụ thuộc** gói nào; dưới đây chỉ là công cụ build/kiểm thử (cùng phiên bản với `web/`).
+
+| Gói | Phiên bản | Giấy phép | Dùng cho |
+|---|---|---|---|
+| @types/node | 24.19.2 | MIT | Chỉ khi build/kiểm thử `clients/js` |
+| typescript | 5.9.3 | Apache-2.0 | Chỉ khi build/kiểm thử `clients/js` |
+| vite | 8.3.8 | MIT | Chỉ khi build/kiểm thử `clients/js` |
+| vitest | 5.1.1 | MIT | Chỉ khi build/kiểm thử `clients/js` |

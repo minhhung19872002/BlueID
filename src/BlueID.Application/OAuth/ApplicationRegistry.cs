@@ -16,7 +16,8 @@ public sealed record ResourceScope(string Value, string Description, bool AdminC
 public sealed record AppRoleDefinition(string Value, string DisplayName);
 
 public sealed record ResourceDefinition(string Identifier, string Name, IReadOnlyList<ResourceScope> Scopes, IReadOnlyList<string>? LicenseSkus = null,
-    string? EventEndpoint = null, IReadOnlyList<AppRoleDefinition>? AppRoles = null, GroupClaims GroupClaims = GroupClaims.None);
+    string? EventEndpoint = null, IReadOnlyList<AppRoleDefinition>? AppRoles = null, GroupClaims GroupClaims = GroupClaims.None,
+    bool EventsEnabled = false, IReadOnlyList<string>? EventTypes = null, string? EventBearerToken = null);
 
 public sealed record ClientDefinition(
     string ClientId,
@@ -34,7 +35,8 @@ public sealed record ClientDefinition(
     string? BackchannelLogoutUri = null,
     bool ConformanceTestClient = false,
     bool RequirePar = false,
-    bool AllowClientSecretPost = false);
+    bool AllowClientSecretPost = false,
+    string? ResourceIdentifier = null);
 
 /// <summary>
 /// The one way to register resources and clients: BlueID's apps.* rows and OpenIddict's oauth.* rows are written in one
@@ -45,6 +47,7 @@ public sealed class ApplicationRegistry(
     IOpenIddictApplicationManager apps,
     IOpenIddictScopeManager scopes,
     IConfiguration config,
+    Infrastructure.Security.MasterKey master,
     ILogger<ApplicationRegistry> log)
 {
     public static readonly string[] OidcScopes = [Scopes.OpenId, Scopes.Profile, Scopes.Email, Scopes.OfflineAccess, "bid.locale"];
@@ -72,6 +75,9 @@ public sealed class ApplicationRegistry(
         row.AppRoles = JsonSerializer.Serialize((d.AppRoles ?? []).Select(r => new { value = r.Value, displayName = r.DisplayName }));
         row.GroupClaims = d.GroupClaims;
         row.EventEndpoint = d.EventEndpoint;
+        row.EventsEnabled = d.EventsEnabled || d.EventEndpoint is not null;
+        row.EventTypes = JsonSerializer.Serialize(d.EventTypes ?? []);
+        row.EventAuth = d.EventBearerToken is { } bearer ? Events.EventAuth.Bearer(bearer, master) : "{}";
         foreach (var s in d.Scopes)
         {
             if (OidcScopes.Contains(s.Value, StringComparer.Ordinal))
@@ -124,6 +130,10 @@ public sealed class ApplicationRegistry(
         row.Name = d.Name;
         row.Kind = d.Kind;
         row.FirstParty = d.FirstParty;
+        row.ResourceId = d.ResourceIdentifier is { } ri
+            ? await db.ApiResources.IgnoreQueryFilters().Where(r => r.Identifier == ri && r.DeletedAt == null).Select(r => (Guid?)r.Id).FirstOrDefaultAsync(ct)
+              ?? throw new ValidationFailedException([new FieldError("resource", "resource_not_found")])
+            : null;
         row.MultiTenant = d.MultiTenant;
         if (row.BackchannelLogoutUri != d.BackchannelLogoutUri)
         {

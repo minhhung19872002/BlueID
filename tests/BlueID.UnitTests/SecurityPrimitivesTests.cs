@@ -192,12 +192,20 @@ public sealed class LicenceListTests
             .Where(p => !doc.Contains($"| {p.Name} | {p.Version} |", StringComparison.Ordinal))
             .ToList();
         missing.Should().BeEmpty("every NuGet package (name and version) must be listed in docs/09");
-        var npm = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "web", "package.json"))).RootElement;
-        foreach (var section in new[] { "dependencies", "devDependencies" })
+        foreach (var manifest in new[] { Path.Combine("web", "package.json"), Path.Combine("clients", "js", "package.json") })
         {
-            foreach (var p in npm.GetProperty(section).EnumerateObject())
+            var npm = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, manifest))).RootElement;
+            foreach (var section in new[] { "dependencies", "devDependencies" })
             {
-                doc.Should().Contain($"| {p.Name} | {p.Value.GetString()!.TrimStart('^', '~')} |", $"npm package {p.Name} must be listed in docs/09");
+                if (!npm.TryGetProperty(section, out var deps))
+                {
+                    continue;
+                }
+
+                foreach (var p in deps.EnumerateObject())
+                {
+                    doc.Should().Contain($"| {p.Name} | {p.Value.GetString()!.TrimStart('^', '~')} |", $"npm package {p.Name} of {manifest} must be listed in docs/09");
+                }
             }
         }
     }

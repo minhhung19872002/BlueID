@@ -103,6 +103,8 @@ public sealed class MfaPolicy : Entity
     public int RememberDeviceDays { get; set; } = 14;
     /// <summary>NONE accepts any authenticator; PACKED requires a verified packed attestation statement.</summary>
     public PasskeyAttestation PasskeyAttestation { get; set; } = PasskeyAttestation.None;
+    /// <summary>People may create app passwords for legacy protocols (PROMPT 3: a tenant policy can turn them off).</summary>
+    public bool AppPasswordsAllowed { get; set; } = true;
 }
 
 public enum MailStatus { Pending, Sent, Failed }

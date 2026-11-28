@@ -35,6 +35,8 @@ builder.Services.AddControllers();
 builder.Services.AddSingleton<IStringLocalizerFactory, JsonStringLocalizerFactory>();
 builder.Services.AddSingleton<IStringLocalizer, JsonStringLocalizer>();
 builder.Services.AddBlueIdSessionCookie(plainHttpAllowed, isApi: false);
+// Bearer tokens of products for the SET poll endpoint (docs/05 7.4).
+builder.Services.AddBlueIdDirectoryBearer();
 builder.Services.AddSingleton<PendingPasswordChange>();
 builder.Services.AddSingleton<PendingSignIn>();
 builder.Services.AddScoped<SignInFinisher>();

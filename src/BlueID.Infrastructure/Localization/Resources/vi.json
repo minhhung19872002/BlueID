@@ -230,5 +230,10 @@
   "error.csv_too_many_rows": "Tối đa {max} dòng mỗi tệp.",
   "error.confusable_name": "Tên này trông giống một tên đã có nhưng dùng chữ cái đồng hình. Hãy chọn tên khác.",
   "error.mixed_script_domain": "Tên miền trộn nhiều bảng chữ (ví dụ Latin và Kirin), thủ thuật hay gặp ở địa chỉ giả. Hãy xác nhận nếu vẫn muốn thêm.",
-  "error.group_mail_taken": "Địa chỉ thư này đã được dùng."
+  "error.group_mail_taken": "Địa chỉ thư này đã được dùng.",
+  "error.app_passwords_disabled": "Tổ chức của bạn không cho phép mật khẩu ứng dụng.",
+  "error.app_passwords_too_many": "Bạn đã đạt giới hạn 20 mật khẩu ứng dụng. Hãy thu hồi mật khẩu không còn dùng.",
+  "error.app_password_not_found": "Mật khẩu ứng dụng này không tồn tại hoặc đã bị thu hồi.",
+  "mail.event_delivery_failing.subject": "Sự kiện bảo mật không đến được {resource}",
+  "mail.event_delivery_failing.body": "BlueID không gửi được sự kiện bảo mật tới {resource} ({identifier}) tại {endpoint} và đã ngừng thử lại một số sự kiện.\n\nSản phẩm vẫn lấy được chúng bằng cách kéo (poll) trong 7 ngày. Hãy kiểm tra endpoint nhận sự kiện có truy cập được và chấp nhận sự kiện của BlueID không."
 }

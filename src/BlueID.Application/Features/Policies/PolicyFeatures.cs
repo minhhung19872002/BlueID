@@ -13,10 +13,10 @@ public sealed record PasswordPolicyDto(int MinLength, int RequireClasses, bool B
 }
 
 /// <param name="PasskeyAttestation">none | packed.</param>
-public sealed record MfaPolicyDto(bool Required, bool EmailOtpAllowed, int RememberDeviceDays, string PasskeyAttestation)
+public sealed record MfaPolicyDto(bool Required, bool EmailOtpAllowed, int RememberDeviceDays, string PasskeyAttestation, bool AppPasswordsAllowed)
 {
     public static MfaPolicyDto From(MfaPolicy p) =>
-        new(p.Required, p.EmailOtpAllowed, p.RememberDeviceDays, EnumConversions.ToUpperName(p.PasskeyAttestation).ToLowerInvariant());
+        new(p.Required, p.EmailOtpAllowed, p.RememberDeviceDays, EnumConversions.ToUpperName(p.PasskeyAttestation).ToLowerInvariant(), p.AppPasswordsAllowed);
 }
 
 public sealed record GetPasswordPolicy : IRequest<PasswordPolicyDto>;
@@ -44,9 +44,10 @@ public sealed class GetMfaPolicyHandler(PolicyReader policies, ICurrentUser me) 
     public async Task<MfaPolicyDto> Handle(GetMfaPolicy r, CancellationToken ct) => MfaPolicyDto.From(await policies.MfaAsync(me.TenantId, ct));
 }
 
-public sealed record SetMfaPolicy(bool Required, bool EmailOtpAllowed, int RememberDeviceDays, string? PasskeyAttestation) : IRequest<MfaPolicyDto>;
+/// <summary>AppPasswordsAllowed is optional (contract 1.4): left out = unchanged.</summary>
+public sealed record SetMfaPolicy(bool Required, bool EmailOtpAllowed, int RememberDeviceDays, string? PasskeyAttestation, bool? AppPasswordsAllowed = null) : IRequest<MfaPolicyDto>;
 
-public sealed class SetMfaPolicyHandler(IDirectoryWriter writer, ICurrentUser me) : IRequestHandler<SetMfaPolicy, MfaPolicyDto>
+public sealed class SetMfaPolicyHandler(IDirectoryWriter writer, ICurrentUser me, PolicyReader policies) : IRequestHandler<SetMfaPolicy, MfaPolicyDto>
 {
     public async Task<MfaPolicyDto> Handle(SetMfaPolicy r, CancellationToken ct)
     {
@@ -59,6 +60,7 @@ public sealed class SetMfaPolicyHandler(IDirectoryWriter writer, ICurrentUser me
         return MfaPolicyDto.From(await writer.SetMfaPolicyAsync(me.TenantId, new MfaPolicy
         {
             Required = r.Required, EmailOtpAllowed = r.EmailOtpAllowed, RememberDeviceDays = r.RememberDeviceDays, PasskeyAttestation = attestation,
+            AppPasswordsAllowed = r.AppPasswordsAllowed ?? (await policies.MfaAsync(me.TenantId, ct)).AppPasswordsAllowed,
         }, me.Actor, ct));
     }
 }

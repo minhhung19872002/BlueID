@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" />
-    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Products reference the BlueID.AspNetCore package; the sample uses the project in this repository. -->
+    <ProjectReference Include="..\..\src\BlueID.AspNetCore\BlueID.AspNetCore.csproj" />
   </ItemGroup>
 </Project>

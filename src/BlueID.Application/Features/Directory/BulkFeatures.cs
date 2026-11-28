@@ -237,7 +237,11 @@ public sealed class DeletedUserPurger(IServiceScopeFactory scopes, TimeProvider 
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
-        var due = await db.Users.IgnoreQueryFilters().Where(u => u.DeletedAt != null && u.DeletedRestoreUntil < clock.GetUtcNow())
+        var now = clock.GetUtcNow();
+        // Past the restore window; or kept minimal under a legal hold that has now ended.
+        var due = await db.Users.IgnoreQueryFilters().Where(u => u.DeletedAt != null &&
+                (u.DeletedRestoreUntil < now && (u.LegalHoldUntil == null || u.LegalHoldUntil < now || u.DeletedRestoreUntil != null)) ||
+                (u.DeletedAt != null && u.DeletedRestoreUntil == null && u.LegalHoldUntil < now))
             .Select(u => new { u.Id, u.TenantId }).Take(500).ToListAsync(ct);
         var purged = 0;
         foreach (var u in due)
