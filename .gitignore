@@ -24,3 +24,4 @@ deploy/.env
 src/BlueID.Web/wwwroot/portal/
 *.tsbuildinfo
 deploy/dev/sample/caddy-root.crt
+tests/perf/out/

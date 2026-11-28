@@ -76,6 +76,7 @@ public sealed class StackFixture : IAsyncLifetime
             ["ASPNETCORE_ENVIRONMENT"] = "Testing",
             ["BID_DB_CONNECTION"] = ConnectionString,
             ["BID_ISSUER"] = Issuer.TrimEnd('/'),
+            ["BID_SHUTDOWN_DRAIN_SECONDS"] = "0",
             ["BID_MASTER_KEY"] = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)),
             ["BID_PLATFORM_DOMAIN"] = "platform.test",
             ["BID_PLATFORM_ADMIN_UPN"] = PlatformAdmin,

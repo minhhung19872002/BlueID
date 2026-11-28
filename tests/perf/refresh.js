@@ -1,0 +1,25 @@
+// Token issuance by refresh (PROMPT 7): >= 500 per second. Each virtual user owns one rotating refresh-token chain
+// (tests/perf/prepare.py); a reused token would revoke its chain, so a chain is only ever used by its own user.
+import http from 'k6/http';
+import { check } from 'k6';
+import encoding from 'k6/encoding';
+
+const base = __ENV.BASE || 'http://host.docker.internal:5190';
+const tokens = JSON.parse(open('/perf/out/tokens.json'));
+const basic = 'Basic ' + encoding.b64encode(`${tokens.client_id}:${tokens.client_secret}`);
+// CHAINS = how many chains (virtual users), OFFSET = first chain: a chain is spent by one run (it rotates).
+const offset = parseInt(__ENV.OFFSET || '0', 10);
+const chains = parseInt(__ENV.CHAINS || String(tokens.refresh.length), 10);
+export const options = {
+  scenarios: { refresh: { executor: 'per-vu-iterations', vus: chains, iterations: 600, maxDuration: '3m' } },
+  thresholds: { http_reqs: ['rate>=500'], checks: ['rate>0.999'] },
+};
+
+let current = null;
+export default function () {
+  if (current === null) current = tokens.refresh[offset + __VU - 1];
+  const r = http.post(`${base}/connect/token`, { grant_type: 'refresh_token', refresh_token: current },
+    { headers: { Authorization: basic }, tags: { name: 'refresh' } });
+  const ok = check(r, { 'new tokens': (x) => x.status === 200 && x.json('refresh_token') !== undefined });
+  if (ok) current = r.json('refresh_token');
+}

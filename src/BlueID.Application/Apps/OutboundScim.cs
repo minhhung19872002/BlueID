@@ -63,8 +63,29 @@ public sealed class OutboundScim(IServiceScopeFactory scopes, IHttpClientFactory
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
-        var master = scope.ServiceProvider.GetRequiredService<MasterKey>();
-        var access = scope.ServiceProvider.GetRequiredService<AppAccess>();
+        // Several Web nodes run this service: one run per application at a time, or the same person could be created twice at
+        // the application. A session advisory lock on a connection held for the whole run (released when it closes).
+        await db.Database.OpenConnectionAsync(ct);
+        var lockKey = BitConverter.ToInt64(provisioningId.ToByteArray(), 0);
+        if (!await db.Database.SqlQuery<bool>($"SELECT pg_try_advisory_lock({lockKey}) AS \"Value\"").SingleAsync(ct))
+        {
+            return new Report(clock.GetUtcNow(), 0, 0, 0, 0, 0, 0, 0, ["another node is running this provisioning"]);
+        }
+
+        try
+        {
+            return await RunLockedAsync(db, provisioningId, scope.ServiceProvider, ct);
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_unlock({lockKey})", CancellationToken.None);
+        }
+    }
+
+    private async Task<Report> RunLockedAsync(BlueIdDbContext db, Guid provisioningId, IServiceProvider services, CancellationToken ct)
+    {
+        var master = services.GetRequiredService<MasterKey>();
+        var access = services.GetRequiredService<AppAccess>();
         var p = await db.OutboundProvisionings.IgnoreQueryFilters().FirstAsync(x => x.Id == provisioningId, ct);
         var token = Encoding.UTF8.GetString(master.Decrypt(Purpose, p.TokenCiphertext));
         var baseUrl = p.TargetUrl.TrimEnd('/');

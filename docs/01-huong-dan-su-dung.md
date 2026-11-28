@@ -1,0 +1,43 @@
+# 01 — Hướng dẫn sử dụng (người dùng)
+
+BlueID là tài khoản chung cho BlueMail, BlueChat, BlueDrive và các ứng dụng tổ chức của bạn cho phép.
+
+## Đăng nhập
+
+1. Mở ứng dụng → **Đăng nhập** → gõ tên đăng nhập (dạng `ten@congty.vn`) → **Tiếp**.
+2. Tuỳ tổ chức:
+   - **Mật khẩu BlueID**: gõ mật khẩu.
+   - **Tổ chức dùng hệ thống đăng nhập riêng** (Microsoft, Google, Keycloak…): BlueID chuyển bạn tới đó; đăng nhập như thường ngày.
+   - **Mật khẩu Windows/AD của công ty** (xác thực chuyển tiếp): gõ đúng mật khẩu bạn dùng ở công ty.
+3. Nếu tổ chức yêu cầu bước hai: mã 6 số từ ứng dụng xác thực, khoá bảo mật/passkey, hoặc mã gửi qua thư.
+4. **Passkey** (vân tay, khuôn mặt, PIN máy): bấm **Đăng nhập bằng passkey** ở trang đầu, không cần gõ gì.
+
+Gặp "Tổ chức của bạn không cho phép lần đăng nhập này" là do chính sách truy cập (vị trí, thiết bị, mức đảm bảo) — hỏi quản trị viên.
+
+## Quên mật khẩu
+
+Trang đăng nhập → **Quên mật khẩu** → gõ tên đăng nhập → mở thư → gõ mã → đặt mật khẩu mới. Với tổ chức dùng hệ thống đăng nhập
+riêng hoặc mật khẩu AD, hãy đổi mật khẩu ở hệ thống đó.
+
+## Trang "Tài khoản của tôi" (`/portal/`)
+
+| Mục | Việc làm được |
+|---|---|
+| Hồ sơ | Xem thông tin; đổi ảnh; ngôn ngữ, múi giờ, dạng giờ 12/24 |
+| Tổ chức của tôi | Đơn vị, quản lý |
+| Ứng dụng của tôi | Mở các ứng dụng doanh nghiệp tổ chức đã gán cho bạn (đăng nhập một lần) |
+| Đăng nhập và bảo mật | Đổi mật khẩu; thêm/xoá ứng dụng xác thực, passkey, mã khôi phục; mật khẩu ứng dụng cho chương trình thư cũ |
+| Phiên | Thiết bị đang đăng nhập; đăng xuất từng phiên hoặc tất cả |
+| Hoạt động | Lần đăng nhập gần đây (thành công, thất bại, bị chặn) — thấy lạ thì đổi mật khẩu và báo quản trị viên |
+| Ứng dụng có quyền | Ứng dụng bạn đã cho phép truy cập; rút quyền |
+| Tải dữ liệu của tôi | Tệp JSON mọi dữ liệu BlueID giữ về bạn (không có bí mật) |
+
+## Khách của tổ chức khác
+
+Được mời làm khách: mở thư mời → **Chấp nhận** → đăng nhập bằng tài khoản ở tổ chức của bạn (hoặc mã qua thư). Đổi giữa các
+tổ chức: menu tài khoản → **Đổi tổ chức**.
+
+## Thiết bị không có bàn phím (TV, máy in…)
+
+Thiết bị hiện một mã ngắn và địa chỉ `…/device`: mở địa chỉ trên điện thoại, đăng nhập, gõ mã, kiểm tên ứng dụng rồi **Cho phép**.
+Chỉ nhập mã mà chính bạn đang thấy trên thiết bị của mình.

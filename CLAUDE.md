@@ -130,6 +130,16 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Real IdP check: `python scripts/dev-federation-check.py [shot-dir]` (dev web+api, Keycloak realm doitac; hosts line includes
   idp.doitac.test; it marks doitac.test verified directly in the dev DB).
 
+## Completion (Phase 12)
+- Several nodes: start-up work and outbound SCIM runs hold advisory locks; `ShutdownDrain` makes `/health/ready` fail on SIGTERM, waits
+  `BID_SHUTDOWN_DRAIN_SECONDS` (tests set 0). Production compose: replicas + Caddy `dynamic a` upstreams. HA trial: `scripts/ha-check.py`.
+- Erasure: `PurgeUserAsync` must clear every new table that points at a user — `Phase12Tests` scans all uuid and text columns.
+- Backup/restore: `scripts/ops/backup.sh|restore.sh`, real check `scripts/ops/backup-restore-check.py` (copy on web 5190 / api 5191).
+  `dev-run.sh` takes BID_RUN_DB, BID_RUN_WEB_PORT, BID_RUN_API_PORT, BID_RUN_CONFIGURATION.
+- Performance: `tests/perf/prepare.py` (measurement DB, Release, tokens) → k6 `grafana/k6:1.4.2` → `prepare.py stop` (drops the DB).
+  `prepare.py stop` also kills 5190/5191: do not run it between two measurements that share refresh chains.
+- Docs added: 01 (users), 02 (administrators), 03 (backup, keys, master key loss), 04 (install, HA), 10 (ASVS L2).
+
 ## Third-party applications (Phase 11)
 - SAML IdP: `Application/Apps/SamlIdp.cs` (per-tenant `SamlCertificates`, `SamlIdpMessages`, `AppAccess`), `Web/Controllers/SamlIdpController.cs`
   (`/saml/{tenantId}/metadata|sso|continue|apps/{id}/start`). Tests read its responses with the Phase 9 `SamlResponseValidator`.

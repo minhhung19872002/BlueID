@@ -3,7 +3,7 @@
 
 Signs in a sample user through the Razor pages (anti-forgery token, two steps), calls /me/v1 with the session cookie,
 checks a wrong password gets the generic message, and that another tenant's user id answers 404.
-Usage: python scripts/dev-smoke-login.py [base-url]
+Usage: python scripts/dev-smoke-login.py [base-url [api-url]]
   no argument: host-run dev processes; with a base URL (e.g. https://localhost:58443): one origin through Caddy,
   the way a deployment is checked (lesson 13). TLS is not verified (internal CA).
 """
@@ -17,7 +17,7 @@ import urllib.parse
 import urllib.request
 
 WEB = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else "http://localhost:5090"
-API = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else "http://localhost:5091"
+API = sys.argv[2].rstrip("/") if len(sys.argv) > 2 else sys.argv[1].rstrip("/") if len(sys.argv) > 1 else "http://localhost:5091"
 TLS = ssl._create_unverified_context()
 
 
@@ -91,7 +91,11 @@ st, me = api(op, "/me/v1")
 check(st == 200 and me["data"]["user"]["userPrincipalName"] == "admin@acme.test", f"/me/v1 answers for the session ({st})")
 check(me["message"] is None and me["success"] is True, "envelope {success,data,message,errors}")
 st, users = api(op, "/admin/v1/users?top=5&count=true")
-check(st == 200 and users["data"]["count"] == 45 and len(users["data"]["items"]) == 5 and users["data"]["nextCursor"], "admin lists own tenant only (45), paged")
+# acme.test may also hold people of its other domains (e.g. doitac.test synced by scripts/dev-connect-check.py): what matters
+# is that the page is paged and only ever shows acme's own people (the platform admin of another tenant never appears).
+names = [u["userPrincipalName"] for u in users["data"]["items"]] if st == 200 else []
+check(st == 200 and users["data"]["count"] >= 45 and len(names) == 5 and users["data"]["nextCursor"] and
+      all(n.endswith(("@acme.test", "@doitac.test")) for n in names), f"admin lists own tenant only ({users['data']['count'] if st == 200 else st}), paged")
 
 op2, _, _, _ = sign_in("admin@bluemail.test", pw)
 st, other = api(op2, "/admin/v1/users?top=1")

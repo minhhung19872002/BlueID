@@ -1,0 +1,58 @@
+# 04 — Cài đặt và vận hành
+
+## 1. Yêu cầu
+
+- Một máy Linux có Docker Engine 24+ và Docker Compose v2 (mục tiêu hiệu năng của PROMPT 7 đo trên 8 nhân / 16 GB).
+- Tên miền trỏ về máy (ví dụ `id.example.com`), cổng 80 và 443 mở (Caddy xin chứng chỉ ACME).
+- Máy gửi thư SMTP (STARTTLS cổng 587) cho thư đặt lại mật khẩu, mã đăng nhập, thông báo an ninh.
+
+## 2. Cài lần đầu
+
+```sh
+git clone https://github.com/minhhung19872002/BlueID && cd BlueID
+docker build -f deploy/docker/blueid.Dockerfile -t blueid/server:<tag> .     # chạy hết phép thử portal trong lúc build
+cp deploy/.env.example deploy/.env    # điền: BID_IMAGE_TAG=<tag>, BID_HOST, BID_DB_PASSWORD, BID_MASTER_KEY (openssl rand -base64 32),
+                                      # BID_PLATFORM_*, SMTP. Giữ BID_MASTER_KEY ở kho bí mật riêng (docs/03).
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d
+```
+
+- `web` chạy migration và dữ liệu khởi đầu (tenant nền tảng, quản trị viên nền tảng buộc đổi mật khẩu lần đầu); `api` đợi `web`
+  khoẻ. Có nhiều bản sao `web` cùng khởi động: một bản làm, các bản khác đợi (khoá tư vấn, D27).
+- **Dữ liệu mẫu** (thử nghiệm, đào tạo): `BID_SEED_SAMPLE_DATA=true` và `BID_SEED_USER_PASSWORD=…` → tenant `bluemail.test` (en) và
+  `acme.test` (vi) với người dùng nhiều nước, phòng ban, quản lý, một người bị khoá (`docs/00` D13).
+- Kiểm: `python scripts/dev-smoke-login.py https://<BID_HOST>` (tài khoản mẫu) hoặc đăng nhập quản trị viên nền tảng.
+
+## 3. Sẵn sàng cao
+
+| Thành phần | Cách chạy | Ghi chú |
+|---|---|---|
+| `web`, `api` | `BID_WEB_REPLICAS`, `BID_API_REPLICAS` (mặc định 2) | Không giữ trạng thái trong bộ nhớ: phiên, khoá cookie (Data Protection), khoá ký đều ở CSDL; việc nền (thư, sự kiện, đăng xuất kênh sau, đẩy SCIM, xoay khoá, dọn dẹp) an toàn khi nhiều nút cùng chạy (`FOR UPDATE SKIP LOCKED` hoặc khoá tư vấn) |
+| Caddy | một bản | Chia đều theo DNS của Docker (`dynamic a`), thử bản khác khi một bản từ chối (tối đa 10 giây) |
+| Đóng êm | `stop_grace_period: 30s` | Khi nhận SIGTERM nút báo `/health/ready` = không sẵn sàng, đợi `BID_SHUTDOWN_DRAIN_SECONDS` (5), rồi xử lý nốt yêu cầu đang dở (tối đa 25 giây) |
+| PostgreSQL | một bản (compose) | Nhiều máy: PostgreSQL có bản sao (Patroni hoặc dịch vụ quản lý) — `BID_DB_HOST` trỏ vào địa chỉ ghi; ngoài phạm vi compose |
+
+- Nâng cấp không gián đoạn: build image mới, `docker compose up -d` thay từng bản (migration chỉ **thêm**: không sửa migration đã
+  phát hành, quy tắc dự án) — bản cũ và bản mới chạy chung được trong lúc thay.
+- Theo dõi: `/health` (sống), `/health/ready` (CSDL + không đang đóng); nhật ký JSON (Serilog) ra stdout.
+- Mục tiêu 99,95 %: hai bản mỗi loại trên ít nhất hai máy (Swarm/Kubernetes với cùng image) và PostgreSQL có bản sao; một máy chỉ
+  chống được lỗi tiến trình, không chống được lỗi máy.
+
+## 4. Cập nhật, dọn dẹp
+
+```sh
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env pull   # hoặc build image mới, đổi BID_IMAGE_TAG
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d
+docker image prune -f                                                      # mỗi lượt triển khai dọn image cũ (bài học 14)
+```
+
+Sau mỗi lượt triển khai kiểm chính thứ vừa đổi trên máy thật (bài học 13).
+
+## 5. Sao lưu
+
+Xem `docs/03`: `scripts/ops/backup.sh` theo lịch, khoá chủ để riêng, phục hồi thử định kỳ (`scripts/ops/backup-restore-check.py`
+cho dev).
+
+## 6. Môi trường phát triển
+
+`README.md` (mục Dev environment): compose dev (PostgreSQL, Valkey, Mailpit, Caddy với CA nội bộ, Keycloak đối chứng, OpenLDAP 10 000
+người, bộ kiểm thử tuân thủ OpenID), `scripts/dev-run.sh web|api|sample`, các script kiểm thật `scripts/dev-*-check.py`.

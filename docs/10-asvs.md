@@ -1,0 +1,143 @@
+# 10 — Đối chiếu OWASP ASVS 4.0.3, mức 2
+
+Mục tiêu PROMPT 7: ASVS mức 2. Bảng theo chương; mỗi dòng gom các yêu cầu cùng chủ đề (mã ASVS trong cột đầu), trạng thái
+**✅ đạt** (có bằng chứng), **◐ một phần** (nêu phần thiếu), **N/A** (không áp dụng, nêu lý do). Bằng chứng là phép thử
+(`tests/…`), script kiểm thật (`scripts/…`) hoặc quyết định (`docs/00` D…). Cập nhật 2026-11-29 (Phase 12).
+
+## V1 Kiến trúc, thiết kế, mô hình mối đe doạ
+
+| ASVS | Yêu cầu | | Bằng chứng / ghi chú |
+|---|---|---|---|
+| 1.1.1–1.1.7 | Vòng đời phát triển an toàn, mô hình đe doạ, kiến trúc có tài liệu | ◐ | Quyết định và lý do an ninh ở `docs/00` (D1–D27), hợp đồng `docs/05`, sổ lỗi `docs/08` (mỗi lỗi có phép thử đỏ→xanh). Chưa có tài liệu mô hình đe doạ STRIDE riêng |
+| 1.2.1–1.2.4 | Kiến trúc xác thực: một cơ chế tập trung, tài khoản dịch vụ ít quyền | ✅ | Một lối hoàn tất đăng nhập `SignInService.CompleteAsync` cho mật khẩu, passkey, IdP liên kết, khách; một bộ đánh giá truy cập có điều kiện (D23); Api/Web chạy user không đặc quyền (Dockerfile `USER blueid`) |
+| 1.4.1–1.4.5 | Kiểm soát truy cập tập trung ở phía máy chủ, mặc định từ chối | ✅ | Mọi endpoint khai báo quyền: `Every_api_endpoint_states_its_guard` (bài học 3); `[RequirePermission]`/`[RequireScope]`/`[RequireProvisioningClient]` |
+| 1.5.1–1.5.4 | Định nghĩa tin cậy dữ liệu vào, mã hoá ra | ✅ | `InputFilterMiddleware` (U+0000, UTF-8 hỏng), Razor mã hoá đầu ra, JSON chuẩn |
+| 1.6.1–1.6.4 | Quản lý khoá mật mã có chính sách | ✅ | Khoá chủ (môi trường), khoá ký xoay 48 giờ công bố trước (D15), chứng chỉ SAML riêng tenant (D26), `docs/03` |
+| 1.8.1–1.8.2 | Phân loại dữ liệu nhạy cảm | ✅ | Bí mật mã hoá theo mục đích (`MasterKey.Encrypt(purpose)`), mật khẩu/bí mật ứng dụng/token cấp phát chỉ lưu băm |
+| 1.9.1–1.9.2 | Giao tiếp giữa thành phần được mã hoá và xác thực | ◐ | Ngoài vào: TLS (Caddy). Trong mạng nội bộ compose: Postgres/Web/Api không TLS (cùng mạng riêng); ghi ở `docs/04` |
+| 1.11.1–1.11.3 | Logic nghiệp vụ không tranh chấp | ✅ | "Một …" là ràng buộc duy nhất ở CSDL; phép thử thật song song (bài học 1); khoá tư vấn cho việc nền nhiều nút (D27) |
+| 1.14.1–1.14.6 | Tách thành phần, cấu hình build | ✅ | Image không chứa SDK, không có gói thừa; `Directory.Packages.props` khoá phiên bản; `docs/09` liệt kê gói (phép thử) |
+
+## V2 Xác thực
+
+| ASVS | Yêu cầu | | Bằng chứng / ghi chú |
+|---|---|---|---|
+| 2.1.1–2.1.4 | Mật khẩu ≥ 12 ký tự (BlueID: theo chính sách tenant, mặc định 12), cho phép ≥ 64, mọi ký tự Unicode, không cắt | ✅ | `PasswordRules`, chuẩn hoá NFC; Phase 3 |
+| 2.1.5–2.1.6 | Đổi mật khẩu cần mật khẩu hiện tại | ✅ | `/me/v1` đổi mật khẩu |
+| 2.1.7 | Chặn mật khẩu bị lộ / phổ biến | ✅ | Danh sách chặn `common-passwords.txt.gz`, phần tên người dùng (Phase 3) |
+| 2.1.8–2.1.12 | Thước đo độ mạnh, không luật thành phần, không xoay định kỳ bắt buộc, dán được, hiện/ẩn | ✅ | Trang đăng nhập/đổi mật khẩu; tuổi tối đa là tuỳ chọn của tenant |
+| 2.2.1 | Chống dò mật khẩu | ✅ | Khoá theo cặp người–IP và theo tài khoản (thiết bị đã biết được miễn), giới hạn tốc độ, thời gian đăng nhập tối thiểu 400 ms; P3 |
+| 2.2.2–2.2.3 | Xác thực yếu (SMS/email) chỉ bổ trợ, thông báo sự kiện an ninh | ✅ | Mã thư là phương thức phụ; thư báo khi đổi mật khẩu/MFA/đăng nhập mới (`SecurityNotices`) |
+| 2.2.4–2.2.7 | Chống lừa đảo (WebAuthn), MFA | ✅ | Passkey/WebAuthn, `acr` phr (P3, `dev-webauthn-check.py`) |
+| 2.3.1–2.3.3 | Mật khẩu ban đầu ngẫu nhiên, buộc đổi | ✅ | Tài khoản quản trị nền tảng buộc đổi lần đầu; lời mời khách bằng mã |
+| 2.4.1–2.4.5 | Lưu mật khẩu: KDF chuẩn, salt, tham số | ✅ | PBKDF2-HMAC-SHA512 210 000 vòng, salt 16 byte (D1), nâng số vòng khi đăng nhập |
+| 2.5.1–2.5.7 | Khôi phục: không gợi ý, không câu hỏi bí mật, liên kết một lần, không lộ tài khoản | ✅ | Đặt lại mật khẩu bằng mã thư một lần, phản hồi giống nhau dù có tài khoản hay không (P3) |
+| 2.7.1–2.7.6 | Mã ngoài băng (thư): ngắn hạn, một lần, chống dò | ✅ | Mã thư 10 phút, một lần, giới hạn lượt (P3) |
+| 2.8.1–2.8.7 | TOTP: bí mật mã hoá, một lần, cửa sổ thời gian | ✅ | `Totp` (vector RFC 6238), dùng lại mã bị từ chối (phép thử song song), bí mật mã hoá bằng khoá chủ |
+| 2.9.1–2.9.3 | Thiết bị mật mã (WebAuthn) | ✅ | Bộ kiểm WebAuthn tự viết trên `System.Security.Cryptography`, bộ đếm, origin/rpId (trình xác thực ảo Chrome) |
+| 2.10.1–2.10.4 | Bí mật dịch vụ không cứng trong mã | ✅ | Mọi bí mật từ môi trường; repo công khai không chứa bí mật (`.env.dev` chỉ giá trị dev) |
+
+## V3 Quản lý phiên
+
+| ASVS | Yêu cầu | | Bằng chứng / ghi chú |
+|---|---|---|---|
+| 3.1.1 | Không lộ token phiên trong URL | ✅ | Cookie; PAR/`form_post` cho sản phẩm (BUG-024) |
+| 3.2.1–3.2.3 | Token phiên mới khi đăng nhập, ngẫu nhiên đủ, lưu an toàn | ✅ | Phiên mới mỗi lần đăng nhập; cookie `__Host-`, `HttpOnly`, `Secure`, `SameSite=Lax` (Phase 1 trial) |
+| 3.3.1–3.3.4 | Đăng xuất/hết hạn huỷ phiên phía máy chủ, xem/kết thúc phiên khác | ✅ | Phiên ở `auth.sessions`, kiểm mỗi yêu cầu; `/me/v1/sessions`; back-channel logout (conformance) |
+| 3.4.1–3.4.5 | Thuộc tính cookie | ✅ | Như 3.2 |
+| 3.5.1–3.5.3 | Token không trạng thái được ký, kiểm, thu hồi | ✅ | JWT ký RS256/ES256, `aud` bắt buộc, thu hồi liên tục bằng SET (< 5 giây, P5) |
+| 3.7.1 | Xác thực lại trước thao tác nhạy cảm | ✅ | `acr_values`, `max_age`, `prompt=login` (mốc BUG-009) |
+
+## V4 Kiểm soát truy cập
+
+| ASVS | Yêu cầu | | Bằng chứng / ghi chú |
+|---|---|---|---|
+| 4.1.1–4.1.5 | Kiểm ở máy chủ, mặc định từ chối, quyền tối thiểu | ✅ | Phép thử quét endpoint; vai trò quản trị theo đơn vị tổ chức (`AdminReach`) |
+| 4.2.1–4.2.2 | Chống IDOR, CSRF | ✅ | Mọi truy vấn lọc theo `tenant_id` (query filter + phép thử chéo tenant mỗi phase); CSRF: anti-forgery Razor, tiêu đề `X-BlueID-CSRF` cho API cookie |
+| 4.3.1–4.3.3 | Giao diện quản trị có MFA, không liệt kê thư mục | ✅ | Truy cập có điều kiện cho vai trò quản trị; không có liệt kê tệp tĩnh |
+
+## V5 Kiểm dữ liệu vào, mã hoá ra
+
+| ASVS | Yêu cầu | | Bằng chứng / ghi chú |
+|---|---|---|---|
+| 5.1.1–5.1.5 | Kiểm dữ liệu vào theo danh sách cho phép, chuyển hướng an toàn | ✅ | Redirect URI khớp chính xác (phép thử âm), `SafeReturnUrl` chỉ đường dẫn nội bộ |
+| 5.2.1–5.2.8 | Làm sạch, chống SSRF | ◐ | URL IdP khách/ứng dụng chỉ https (http chỉ ngoài Production), không theo chuyển hướng, có thời hạn; **chưa** chặn địa chỉ nội bộ (IP riêng) cho URL do quản trị viên tenant nhập — rủi ro thấp (chỉ quản trị viên tenant, không trả nội dung về) nhưng ghi lại để làm |
+| 5.3.1–5.3.10 | Mã hoá đầu ra, chống tiêm (SQL, LDAP, XML, JSON) | ✅ | EF tham số hoá; bộ lọc danh bạ/SCIM thành cây biểu thức; lọc LDAP thoát theo RFC 4515 (Connect); XML cấm DTD/resolver (SAML, D24/D26) |
+| 5.4.1–5.4.3 | An toàn bộ nhớ | N/A | .NET quản lý bộ nhớ |
+| 5.5.1–5.5.4 | Giải tuần tự an toàn | ✅ | Chỉ JSON có kiểu; XML không DTD; giới hạn kích thước (SCIM 1 MB, SAML 256 KB) |
+
+## V6 Mật mã khi lưu
+
+| ASVS | Yêu cầu | | Bằng chứng / ghi chú |
+|---|---|---|---|
+| 6.1.1–6.1.3 | Dữ liệu nhạy cảm mã hoá khi lưu | ✅ | AES-GCM với khoá chủ theo mục đích: khoá ký, TOTP, bí mật IdP khách, token đẩy SCIM, chứng chỉ SAML, Data Protection |
+| 6.2.1–6.2.8 | Thuật toán chuẩn, không tự viết mật mã | ✅ | Chỉ `System.Security.Cryptography` (quy tắc dự án); so bí mật `FixedTimeEquals` |
+| 6.3.1–6.3.3 | Số ngẫu nhiên an toàn | ✅ | `RandomNumberGenerator` cho mọi mã, token, salt |
+| 6.4.1–6.4.2 | Quản lý bí mật | ◐ | Khoá chủ từ biến môi trường; HSM/KMS ngoài phạm vi bản này (PROMPT 7) |
+
+## V7 Xử lý lỗi và ghi nhật ký
+
+| ASVS | Yêu cầu | | Bằng chứng / ghi chú |
+|---|---|---|---|
+| 7.1.1–7.1.4 | Không ghi bí mật, ghi đủ sự kiện an ninh | ✅ | Không ghi mật khẩu/OTP/token (quy tắc, nhật ký tác tử Connect kiểm trong `dev-connect-check.py`); nhật ký đăng nhập và kiểm toán |
+| 7.2.1–7.2.2 | Ghi mọi quyết định xác thực và kiểm soát truy cập | ✅ | `auth.sign_in_logs` (kể cả chính sách nào chặn), kiểm toán mọi ghi danh bạ |
+| 7.3.1–7.3.4 | Bảo vệ nhật ký | ✅ | Nhật ký kiểm toán chuỗi băm (Phase 1), chỉ ghi thêm |
+| 7.4.1–7.4.3 | Thông báo lỗi chung, không lộ chi tiết | ✅ | `ErrorHandlingMiddleware`, trang đăng nhập báo lỗi chung (kể cả khi tác tử chuyển tiếp vắng, D25) |
+
+## V8 Bảo vệ dữ liệu
+
+| ASVS | Yêu cầu | | Bằng chứng / ghi chú |
+|---|---|---|---|
+| 8.1.1–8.1.6 | Không cache dữ liệu nhạy cảm, sao lưu | ✅ | `Cache-Control: no-store` cho trang đăng nhập/xuất dữ liệu/tự-POST; sao lưu thử thật (`docs/03`) |
+| 8.2.1–8.2.3 | Phía trình duyệt không giữ dữ liệu nhạy cảm | ✅ | Không localStorage cho token (BFF); cookie HttpOnly |
+| 8.3.1–8.3.8 | Dữ liệu cá nhân: tối thiểu, xuất, xoá, đồng ý | ✅ | Xuất dữ liệu của tôi (gồm liên kết IdP, ứng dụng được gán); xoá vĩnh viễn không để lại dòng trỏ tới người (phép thử quét toàn CSDL, D27); đồng ý ứng dụng xem/rút được |
+
+## V9 Giao tiếp
+
+| ASVS | Yêu cầu | | Bằng chứng / ghi chú |
+|---|---|---|---|
+| 9.1.1–9.1.3 | TLS cho mọi kết nối ngoài, cấu hình mạnh | ✅ | Caddy (TLS 1.2+, chứng chỉ tự động), HSTS (trial Phase 1); LDAP của Connect chỉ ldaps/StartTLS (văn bản trần phải bật rõ cho thư mục thử) |
+| 9.2.1–9.2.5 | Kết nối ra ngoài kiểm chứng chỉ | ✅ | HttpClient mặc định kiểm chứng chỉ; ngoại lệ duy nhất là chế độ conformance dev (D14, không bao giờ Production); Connect: CA riêng vẫn kiểm chuỗi và tên |
+
+## V10 Mã độc / chuỗi cung ứng
+
+| ASVS | Yêu cầu | | Bằng chứng / ghi chú |
+|---|---|---|---|
+| 10.3.1–10.3.3 | Toàn vẹn phụ thuộc, không tải mã lúc chạy | ✅ | Phiên bản gói cố định, `docs/09` giấy phép (phép thử); CSP `script-src 'self'`, không script ngoài |
+
+## V11 Logic nghiệp vụ
+
+| ASVS | Yêu cầu | | Bằng chứng / ghi chú |
+|---|---|---|---|
+| 11.1.1–11.1.8 | Thứ tự bước, giới hạn tốc độ, chống tự động hoá, cảnh báo bất thường | ✅ | Vé `PendingSignIn` giữa các bước; giới hạn tốc độ; rủi ro đăng nhập cơ bản (D23); tài khoản khẩn cấp đăng nhập bị cảnh báo |
+
+## V12 Tệp và tài nguyên
+
+| ASVS | Yêu cầu | | Bằng chứng / ghi chú |
+|---|---|---|---|
+| 12.1–12.6 | Tải tệp lên an toàn | ✅ | Chỉ ảnh đại diện/logo: đọc tiêu đề ảnh (`ImageProbe`) để nhận định dạng, bắt đúng kích thước từng cỡ, giới hạn dung lượng; phục vụ với kiểu nội dung đã nhận dạng, `nosniff`, không thực thi (không mã hoá lại ảnh) |
+
+## V13 API và dịch vụ web
+
+| ASVS | Yêu cầu | | Bằng chứng / ghi chú |
+|---|---|---|---|
+| 13.1.1–13.1.5 | Cùng mã hoá, không lộ khoá API trong URL, phương thức đúng | ✅ | Bearer trong tiêu đề; SCIM 405 cho phương thức sai (BUG-036) |
+| 13.2.1–13.2.6 | REST: kiểm kiểu nội dung, CSRF, phương thức | ✅ | JSON có kiểu; CSRF cho API cookie; SCIM `application/scim+json` |
+| 13.3.1–13.3.2 | Kiểm lược đồ XML | ✅ | SAML: cấu trúc chặt (D24), không DTD |
+
+## V14 Cấu hình
+
+| ASVS | Yêu cầu | | Bằng chứng / ghi chú |
+|---|---|---|---|
+| 14.1.1–14.1.5 | Build lặp lại, cấu hình cứng | ✅ | Dockerfile nhiều tầng, SDK/runtime ghim phiên bản; chạy user không đặc quyền |
+| 14.2.1–14.2.6 | Phụ thuộc cập nhật, không thành phần thừa | ✅ | `docs/09`; image runtime tối thiểu |
+| 14.3.1–14.3.3 | Không lộ thông tin máy chủ | ✅ | Lỗi chung; không trang lỗi chi tiết ngoài Development |
+| 14.4.1–14.4.7 | Tiêu đề bảo mật: CSP, nosniff, HSTS, Referrer-Policy, frame-ancestors | ✅ | `SecurityHeadersMiddleware` (CSP không `unsafe-inline`, nonce cho portal — BUG-005), kiểm ở `dev-portal-check.py` (0 lỗi CSP) |
+| 14.5.1–14.5.4 | Kiểm tiêu đề Host/Origin, CORS chặt | ✅ | Không CORS mở; proxy tin cậy theo dải (`BID_TRUSTED_PROXIES`) |
+
+## Còn lại (theo dõi)
+
+1. **5.2.6 SSRF**: chặn địa chỉ nội bộ cho URL do quản trị viên tenant nhập (IdP khách, đích đẩy SCIM).
+2. **1.1.x** mô hình đe doạ STRIDE thành tài liệu riêng.
+3. **1.9.x** TLS giữa các thành phần bên trong (Postgres) cho triển khai nhiều máy.
+4. **6.4.x** HSM/KMS (ngoài phạm vi theo PROMPT 7).

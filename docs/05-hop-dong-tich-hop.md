@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.10** · Ngày: 2026-11-29 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.11** · Ngày: 2026-11-29 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -477,6 +477,12 @@ ngược lại; `setErrs` chuyển sự kiện sang `FAILED`. Ứng dụng khôn
 
 Giữ mục "đã thu hồi" ít nhất bằng thời hạn access token tối đa (60 phút).
 
+### 7.5a. Người bị xoá vĩnh viễn (1.11)
+
+Khi một người bị xoá vĩnh viễn (hết hạn khôi phục), sự kiện `user.deleted` cuối cùng vẫn tới sản phẩm như cũ; các sự kiện **cũ hơn**
+của người đó còn chưa giao (hoặc kéo lại qua `/events/v1/poll`) không còn các trường dữ liệu cá nhân `upn`, `mail`,
+`displayName` (của `user.created`); mọi trường khác giữ nguyên (`docs/00` D27). Sản phẩm xoá người đó khi nhận `user.deleted`.
+
 ### 7.6. Thách thức lại (tương tự Continuous Access Evaluation)
 
 Khi sản phẩm từ chối một thẻ còn hạn vì thu hồi, trả `401` với:
@@ -759,6 +765,7 @@ Băm mật khẩu Argon2id hiện có của BlueMail: xem `docs/00` D1 (kiểm �
 | 1.4 | 2026-11-29 | Thêm/ghi rõ (Phase 5, trước khi có sản phẩm nào tích hợp): cách xác thực `/events/v1/poll` (thẻ có `events.poll` của ứng dụng gắn tài nguyên), sự kiện `FAILED` vẫn kéo được; hành vi `claims`/`xms_cc` ở BlueID; `PUT /internal/v1/users/{sub}/legal-hold` (phạm vi mới `internal.users.legal_hold`), người gọi `/internal/v1` phải gắn tài nguyên, giới hạn tốc độ, khuôn trả lời nhóm ở `by-address`; quy tắc mật khẩu ứng dụng; trường `appPasswordsAllowed` của chính sách MFA; mã lỗi mới. Gói `BlueID.AspNetCore` và `@blueid/client` 1.4. Không đổi gì sẵn có |
 | 1.5 | 2026-11-29 | Thêm (Phase 6, trước khi có sản phẩm nào tích hợp): Device Authorization và Token Exchange chạy thật (đã có trong 1.0, nay ghi chi tiết: trang `/device`, luật đổi thẻ và API quản trị của nó, claim `act`, trả lời không có refresh token), `grant_types_supported` thêm hai grant đó; PAR bắt buộc theo ứng dụng có phép thử; ES256 theo ứng dụng, JWKS có khoá EC; cổng loopback tuỳ ý (đã có trong 1.0) chạy thật; `IBlueIdTokenExchange` trong gói. Khách mời và nhiều tổ chức (mục 4.1): tham số `bid_tenant`, phiên khách gắn phiên gốc, giới hạn danh bạ của khách, API khách mời và cài đặt liên tenant, mã lỗi mới. Không đổi gì sẵn có |
 | 1.6 | 2026-11-29 | Ghi rõ (Phase 7): `app.consent_revoked` bắt đầu được phát (đã có từ 1.0) và việc rút đồng ý dừng refresh token ngay; bí mật của ứng dụng có hạn dùng — bí mật hết hạn bị từ chối như bí mật sai (`invalid_client`); mã lỗi mới của API quản trị. Không đổi gì sẵn có |
+| 1.11 | 2026-11-29 | Thêm/ghi rõ (Phase 12): mục 7.5a — sự kiện cũ của người bị xoá vĩnh viễn mất các trường dữ liệu cá nhân (`upn`, `mail`, `displayName`); `GET /me/v1/export` thêm `identityProviderLinks`, `assignedApplications`. Không đổi gì sẵn có |
 | 1.10 | 2026-11-29 | Thêm (Phase 11): mục 4.5 — ứng dụng OIDC có thể bật "chỉ người được gán" (authorize `access_denied`, làm mới `invalid_grant`; mặc định tắt); BlueID làm SAML 2.0 IdP cho ứng dụng bên thứ ba của tenant; đẩy SCIM tới ứng dụng; `GET /me/v1/launch`; API quản trị `/admin/v1/enterprise-apps`; mã lỗi mới. Không đổi gì sẵn có |
 | 1.9 | 2026-11-29 | Thêm (Phase 10): mục 4.4 — chi tiết SCIM 2.0 (đã có đường dẫn từ 1.0), yêu cầu ký của tác tử, kênh `/agent/v1`, xác thực chuyển tiếp, API quản trị `/admin/v1/provisioning`; người dùng `SCIM`/`LDAP_SYNC` bắt đầu xuất hiện (đã có trong enum từ 1.0); mã lỗi mới. Không đổi gì sẵn có |
 | 1.8 | 2026-11-29 | Thêm (Phase 9): mục 4.3 — đăng nhập liên kết qua IdP của tổ chức (SAML 2.0, OpenID Connect): `amr` `fed` bắt đầu được phát (đã có từ 1.0) cùng `acr` tương ứng, người dùng `JIT`, mật khẩu BlueID của tên miền liên kết bị tắt; API quản trị `/admin/v1/federation`; mã lỗi mới. Không đổi gì sẵn có |

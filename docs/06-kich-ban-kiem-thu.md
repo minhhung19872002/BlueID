@@ -246,3 +246,21 @@ Chạy: `dotnet test BlueID.slnx`; SP thật: `python scripts/dev-saml-idp-check
 | P11-04 | Đẩy SCIM | Token mã hoá; lần 1: tạo 1 + nhận tài khoản sẵn có 1 (không trùng); lần 2: không đổi; đổi chức danh → PUT; bỏ gán → `active=false`, không xoá | `Assigned_people_are_pushed_to_the_application_kept_up_to_date_and_switched_off_when_unassigned` | ✅ |
 | P11-05 | SP thật | Keycloak môi giới SAML về BlueID: người được gán vào Keycloak với tên/họ/email từ thuộc tính; người chưa gán bị từ chối | `scripts/dev-saml-idp-check.py` 5 PASS (BUG-037) | ✅ |
 | P11-06 | Giao diện | Trang Ứng dụng doanh nghiệp 1366/375 không cuộn ngang, không lỗi console/CSP | `scripts/dev-portal-check.py` 38 PASS | ✅ |
+
+## Phase 12 — Hoàn thiện
+
+| Mã | Kịch bản | Mong đợi | Bằng chứng | |
+|---|---|---|---|---|
+| P12-01 | Xoá vĩnh viễn | Sau khi xoá vĩnh viễn: không cột uuid nào của CSDL (trừ chuỗi kiểm toán, mã đối tượng trong luồng sự kiện/delta) và không cột văn bản/jsonb nào còn tên đăng nhập; nhật ký đăng nhập còn nhưng ẩn danh; sự kiện "đã xoá" vẫn còn | `A_purged_person_leaves_no_row_pointing_at_them_anywhere_but_the_audit_chain` | ✅ |
+| P12-02 | Xuất dữ liệu | Gồm liên kết IdP và ứng dụng được gán | `Export_covers_identity_provider_links_and_assigned_applications` | ✅ |
+| P12-03 | Việc nền nhiều nút | Hai lượt đẩy SCIM thật song song cho cùng ứng dụng: một người chỉ được tạo một lần | `Two_nodes_pushing_the_same_application_at_once_create_each_person_once` | ✅ |
+| P12-04 | Sao lưu / phục hồi thật | Sao lưu → phục hồi vào CSDL mới → số liệu khớp → BlueID thứ hai chạy trên bản phục hồi với cùng khoá chủ, cùng khoá ký, người mẫu đăng nhập và gọi API | `scripts/ops/backup-restore-check.py` 6/6 PASS | ✅ |
+| P12-05 | API danh bạ, tenant 100 000 người | p95 < 200 ms | k6 `tests/perf/directory.js`: 100 yêu cầu/giây trong 60 giây, p95 **71 ms**, 6 000/6 000 đúng | ✅ |
+| P12-06 | Trang đăng nhập | p95 < 300 ms | k6 `tests/perf/login.js`: 200 yêu cầu/giây từ nhiều địa chỉ, p95 **2,8 ms**, 12 001/12 001 đúng | ✅ |
+| P12-07 | Chống dò | Một địa chỉ phun mật khẩu vào nhiều tên bị chặn; người thật ở địa chỉ khác vẫn đăng nhập trong lúc đó | k6 `tests/perf/guessing.js`: kẻ dò bị chặn 1 101/1 201 lượt; người thật 81/81 đăng nhập được | ✅ |
+| P12-08 | Cấp thẻ qua refresh | ≥ 500 lượt/giây | k6 `tests/perf/refresh.js`: **219–277 lượt/giây**, 100 % đúng — **chưa đạt** trên máy đo (mục "Còn lại") | ◐ |
+| P12-09 | Sẵn sàng cao (2 web + 2 api) | Dừng một bản web rồi một bản api giữa lúc có tải: không yêu cầu nào lỗi | `scripts/ha-check.py` — **chưa chạy**: build image production bị dừng vì máy thiếu bộ nhớ (mục "Còn lại") | ⬜ |
+
+Chạy đo: `python tests/perf/prepare.py` (CSDL đo từ bản sao lưu dev, acme 100 055 người, web/api Release 5190/5191), rồi
+`docker run --rm -v "$PWD/tests/perf:/perf" grafana/k6:1.4.2 run /perf/<kịch bản>.js`, cuối cùng `python tests/perf/prepare.py stop`.
+Máy đo: máy phát triển 16 luồng / 32 GB, cùng lúc chạy PostgreSQL, Keycloak, OpenLDAP, bộ kiểm thử tuân thủ… trong Docker Desktop.

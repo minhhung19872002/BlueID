@@ -1,0 +1,81 @@
+# 03 — Sao lưu, phục hồi và khoá
+
+Tài liệu vận hành cho người trực hệ thống. Mọi lệnh dưới đây đã được chạy thật (bằng chứng ở cuối).
+
+## 1. Thứ cần giữ
+
+| Thứ | Ở đâu | Mất thì sao |
+|---|---|---|
+| CSDL PostgreSQL | volume `pgdata` | Mất toàn bộ danh bạ, phiên, khoá ký (đã mã hoá), nhật ký |
+| **Khoá chủ** `BID_MASTER_KEY` | biến môi trường (file `.env` của người vận hành, kho bí mật) — **không** nằm trong CSDL hay bản sao lưu | Không đọc được khoá ký, bí mật TOTP, bí mật máy khách IdP khách, token đẩy SCIM, chứng chỉ ký SAML, khoá cookie (mục 5) |
+| Cấu hình `.env` | máy chủ | Dựng lại được từ `deploy/.env.example` nếu còn khoá chủ và mật khẩu CSDL |
+| Chứng chỉ TLS | volume `caddydata` | Caddy tự xin lại (ACME) |
+
+Khoá chủ và bản sao lưu CSDL **phải ở hai nơi khác nhau**: ai có cả hai thì có mọi bí mật.
+
+## 2. Sao lưu
+
+```sh
+scripts/ops/backup.sh <postgres-container> <db-user> <db-name> <thư-mục>
+# ví dụ: scripts/ops/backup.sh blueid-postgres-1 blueid blueid /srv/backups
+```
+
+- `pg_dump` định dạng custom (nén, phục hồi chọn lọc được), không kèm chủ sở hữu/quyền (phục hồi được vào máy khác).
+- Ngay sau khi ghi, `pg_restore --list` đọc lại bản sao: một tệp không đọc được không phải bản sao lưu.
+- Kèm tệp `.sha256`.
+- Gợi ý lịch: mỗi giờ (giữ 48 bản), mỗi ngày (giữ 35), mỗi tháng (giữ 12); chép ra ngoài máy chủ. Không cần dừng BlueID
+  (`pg_dump` đọc một ảnh chụp nhất quán).
+- Mục tiêu: **RPO ≤ 1 giờ** với lịch trên; muốn nhỏ hơn thì bật lưu trữ WAL liên tục của PostgreSQL (ngoài phạm vi bản này).
+
+## 3. Phục hồi
+
+Luôn phục hồi vào **CSDL mới**, không đè lên CSDL đang chạy:
+
+```sh
+scripts/ops/restore.sh <postgres-container> <db-user> <tên-csdl-mới> <tệp.dump>
+```
+
+Rồi trỏ BlueID vào CSDL mới (`BID_DB_NAME`), **cùng khoá chủ** lúc sao lưu, khởi động `web` trước (nó chạy migration nếu bản
+sao lưu cũ hơn mã — một nút một lúc nhờ khoá tư vấn), rồi `api`. Kiểm:
+
+1. `GET /health/ready` của mọi nút trả 200.
+2. `/.well-known/jwks.json` công bố các khoá như trước (thẻ đang lưu hành vẫn kiểm được).
+3. Đăng nhập một tài khoản thật, gọi `/me/v1`.
+
+Sau khi đổi sang bản phục hồi: các phiên tạo **sau** thời điểm sao lưu không còn (người dùng đăng nhập lại); sự kiện chưa giao
+trong khoảng đó được tạo lại từ thay đổi về sau, nhưng thay đổi bị mất cùng khoảng đó thì không — báo cho sản phẩm chạy lại đồng bộ
+delta từ đầu (`/directory/v1/.../delta` không có token).
+
+**Mục tiêu RTO** (một máy, CSDL vài GB): ≤ 30 phút — phần lớn là chép tệp và `pg_restore`.
+
+## 4. Khoá ký và xoay khoá
+
+- Khoá ký OIDC (RS256, ES256) nằm ở `keys.signing_keys`, khoá riêng mã hoá bằng khoá chủ (mục đích `signing-keys`).
+- Xoay tự động: khoá kế tiếp được tạo và **công bố ≥ 48 giờ trước khi dùng**, dùng 90 ngày, còn trong JWKS tới khi mọi thẻ nó ký
+  đã hết hạn. Một nút một lúc (khoá tư vấn).
+- Xoay ngay (lộ khoá): Quản trị nền tảng → Vận hành → Xoay khoá (chỉ khi khoá kế tiếp đã công bố đủ 48 giờ; nếu không, sản phẩm
+  đang lưu JWKS sẽ từ chối thẻ mới). Sau khi xoay vì lộ khoá: đặt `Retired` cho khoá cũ và yêu cầu sản phẩm tải lại JWKS.
+- Chứng chỉ ký SAML của từng tenant (ứng dụng doanh nghiệp): 3 năm; xoay ở trang Ứng dụng doanh nghiệp, chứng chỉ cũ còn trong
+  metadata 30 ngày — báo các ứng dụng SAML nạp lại metadata trong thời gian đó.
+
+## 5. Mất khoá chủ
+
+Khoá chủ không thể lấy lại từ CSDL. Nếu mất (và không có bản nào ở kho bí mật):
+
+1. **Đặt khoá chủ mới** (`openssl rand -base64 32`) vào `.env`; khởi động lại. BlueID không giải mã được dữ liệu cũ nên:
+2. **Khoá ký**: đánh dấu mọi khoá cũ `RETIRED` (`UPDATE keys.signing_keys SET status = 'RETIRED'`), khởi động lại — BlueID tạo
+   khoá mới và dùng ngay. Mọi thẻ cũ mất hiệu lực; mọi phiên cũ phải đăng nhập lại. Báo sản phẩm tải lại JWKS.
+3. **Khoá cookie** (Data Protection): xoá các dòng của `auth.data_protection_keys`; cookie phiên và mã tạm (đặt lại mật khẩu, PAR) cũ hết hiệu lực.
+4. **TOTP**: bí mật không đọc được → đặt lại MFA cho mọi người dùng TOTP (Quản trị → Người dùng → Đặt lại MFA, hoặc theo lô); passkey
+   (WebAuthn) **không** bị ảnh hưởng (khoá công khai không mã hoá).
+5. **Bí mật máy khách IdP khách (OIDC)**, **token đẩy SCIM**, **chứng chỉ ký SAML**: nhập lại bí mật/token; xoay chứng chỉ SAML và
+   gửi metadata mới cho các ứng dụng.
+6. Mật khẩu người dùng **không** bị ảnh hưởng (băm PBKDF2, không mã hoá bằng khoá chủ).
+
+Phòng ngừa: giữ khoá chủ ở hai kho bí mật độc lập, kiểm định kỳ rằng bản lưu khớp (so dấu vân tay `sha256` của khoá, không in khoá).
+
+## 6. Bằng chứng (2026-11-29)
+
+`python scripts/ops/backup-restore-check.py` trên CSDL dev (10 179 người, 68 nhóm, 1 039 phiên): sao lưu → `pg_restore --list` →
+phục hồi vào CSDL mới (kiểm SHA-256) → số người/nhóm/phiên giống hệt → một BlueID thứ hai (web 5190, api 5191) khởi động trên bản
+phục hồi với cùng khoá chủ, công bố đúng 4 khoá ký đã sao lưu, người mẫu đăng nhập và gọi API (`dev-smoke-login.py`): **6/6 PASS**.

@@ -397,6 +397,13 @@ public sealed partial class DirectoryWriter
             await db.Sessions.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             await db.Users.IgnoreQueryFilters().Where(x => x.ManagerId == userId).ExecuteUpdateAsync(x => x.SetProperty(v => v.ManagerId, (Guid?)null), ct);
             await db.AppPasswords.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            // Later phases' traces of the person (docs/00 D27): federated links, pass-through checks, application assignments,
+            // what was pushed to applications (already switched off there when the account was deleted), emergency access.
+            await db.FederatedIdentities.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            await db.PassThroughRequests.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            await db.AppAssignments.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            await db.ProvisionedObjects.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            await db.EmergencyAccounts.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             if (held)
             {
                 await db.Users.IgnoreQueryFilters().Where(x => x.Id == userId).ExecuteUpdateAsync(x => x
@@ -409,6 +416,17 @@ public sealed partial class DirectoryWriter
                 return true;
             }
 
+            // Sign-in logs stay as statistics without the person: no user id, name hash, address or browser (D27).
+            await db.SignInLogs.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteUpdateAsync(x => x
+                .SetProperty(v => v.UserId, (Guid?)null).SetProperty(v => v.UpnAttemptedHash, Array.Empty<byte>())
+                .SetProperty(v => v.Ip, (string?)null).SetProperty(v => v.UserAgent, (string?)null), ct);
+            // Earlier events of the person keep their place in the ordered stream, the subject id (products remove them with the
+            // final event below) and every non-personal field (restoreUntil, permanent, kind, changed…), but lose the personal
+            // ones (D27, contract 1.11: user.created's upn, mail, displayName).
+            await db.Database.ExecuteSqlAsync($"""
+                UPDATE events.outbox SET payload = payload - 'upn' - 'mail' - 'displayName'
+                WHERE subject_type = 'user' AND subject_id = {userId}
+                """, ct);
             await db.Users.IgnoreQueryFilters().Where(x => x.Id == userId).ExecuteDeleteAsync(ct);
             await ChangeAsync(tenantId, "user", userId, "hard_deleted", new { restoreUntil = (DateTimeOffset?)null, permanent = true }, ct, "user.deleted");
             await audit.WriteAsync(Audit(actor, tenantId, "user.purged", "user", userId, null, null), ct);

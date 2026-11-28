@@ -653,6 +653,37 @@ GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
 - Danh sách "Ứng dụng của tôi" (`/me/v1/launch`) chỉ gồm ứng dụng SAML người đó được dùng, mở bằng IdP-initiated.
 - Keycloak dev có thêm lối https qua Caddy để làm SP (BUG-037); lối http cũ vẫn dùng cho Phase 9.
 
+## D27. Hoàn thiện: sẵn sàng cao, xoá dữ liệu cá nhân, sao lưu, đo hiệu năng (Phase 12)
+
+- **Nhiều nút**: compose production chạy 2 `web` + 2 `api` (biến `BID_WEB_REPLICAS`/`BID_API_REPLICAS`); Caddy chia theo DNS của
+  Docker (`dynamic a`, làm mới 5 giây), thử bản khác khi bản này từ chối (`lb_try_duration 10s`). Việc khởi động (migration, khoá ký,
+  dữ liệu mẫu) bọc trong một khoá tư vấn phiên: một nút làm, nút khác đợi rồi thấy đã xong. Việc nền đã an toàn (SKIP LOCKED / khoá
+  tư vấn) trừ đẩy SCIM — nay có khoá tư vấn theo từng cấu hình đẩy (phép thử chạy song song thật: một người chỉ tạo một lần).
+- **Đóng êm**: SIGTERM → `/health/ready` báo không sẵn sàng (kiểm `shutdown`) → đợi `BID_SHUTDOWN_DRAIN_SECONDS` (mặc định 5) →
+  máy chủ ngừng nhận và xử lý nốt (`ShutdownTimeout` 25 giây; `stop_grace_period` 30 giây).
+- **Xoá vĩnh viễn** (`PurgeUserAsync`, sau hạn khôi phục): thêm các bảng của Phase 8–11 (liên kết IdP, yêu cầu chuyển tiếp, phép gán,
+  đối tượng đã đẩy, tài khoản khẩn cấp); nhật ký đăng nhập giữ làm thống kê nhưng bỏ mã người, băm tên, IP, trình duyệt; payload các
+  sự kiện cũ của người đó mất các trường cá nhân (`upn`, `mail`, `displayName`), giữ các trường khác (sản phẩm vẫn cần
+  `restoreUntil`/`permanent` — test hợp đồng Phase 4 bắt được bản đầu làm rỗng cả payload). **Giữ lại có chủ đích**: chuỗi kiểm toán (chỉ ghi thêm, nối băm — sửa là phá toàn vẹn; cơ sở
+  pháp lý: an ninh), và mã đối tượng trong luồng sự kiện/delta (sự kiện "đã xoá" cuối cùng phải tới được sản phẩm). Phép thử quét
+  **mọi** cột uuid và mọi cột văn bản/jsonb của CSDL — bảng thêm sau này tự được kiểm.
+- **Xuất dữ liệu của tôi**: thêm liên kết IdP và ứng dụng được gán.
+- **Sao lưu**: `pg_dump` định dạng custom + `pg_restore --list` + SHA-256; phục hồi luôn vào CSDL mới; khoá chủ để riêng (`docs/03`).
+- **Đo hiệu năng**: bản Release trên CSDL đo riêng (phục hồi từ bản sao lưu dev, tenant acme nhân lên 100 000 người bằng SQL — dữ liệu
+  tải, không phải đường ghi của sản phẩm), k6 trong container (`tests/perf`). Máy đo là máy phát triển (không phải máy 8 nhân/16 GB
+  chốt ở Phase 0): số đo là cận dưới, ghi kèm cấu hình máy.
+
+## Bằng chứng Phase 12 (2026-11-29, chưa trọn)
+
+- Phép thử: xoá vĩnh viễn không để lại dấu (quét toàn CSDL), xuất dữ liệu đủ, đẩy SCIM song song không tạo trùng.
+- Sao lưu/phục hồi thật: `scripts/ops/backup-restore-check.py` 6/6 PASS (`docs/03` mục 6).
+- k6 (Release, CSDL đo 100 055 người): API danh bạ p95 71 ms (mục tiêu < 200); trang đăng nhập p95 2,8 ms (< 300); chống dò đạt.
+- **Chưa đạt**: refresh 219–277 lượt/giây (mục tiêu ≥ 500). Lấy mẫu CPU khi chạy: PostgreSQL ~5 nhân, web ~7 nhân ở ~220 lượt/giây,
+  tức ~23 ms CPU CSDL và ~30 ms CPU web mỗi lượt — giới hạn bởi CPU (không phải fsync); mỗi lượt ghi 3 dòng token, đổi trạng thái
+  token cũ, đọc phiên/người dùng/chính sách/ứng dụng. Hướng làm: bỏ lưu id token, gom truy vấn ứng dụng/chính sách vào bộ nhớ đệm
+  ngắn hạn có làm mất hiệu lực, đo lại trên máy riêng theo chuẩn Phase 0.
+- **Chưa chạy**: thử sẵn sàng cao 2 web + 2 api (`scripts/ha-check.py`) — build image production bị dừng vì máy thiếu bộ nhớ.
+
 ## Bằng chứng Phase 11 (2026-11-29)
 
 - `scripts/dev-saml-idp-check.py` với Keycloak 26.4 thật làm SP (môi giới SAML về BlueID): 5 PASS — Keycloak nhận metadata của BlueID,

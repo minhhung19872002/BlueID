@@ -58,7 +58,9 @@ builder.Services.AddRazorPages(o =>
     // Pages are anonymous by nature (sign-in); each page that needs a session says so with [Authorize]-like checks in code.
     o.Conventions.AllowAnonymousToFolder("/");
 }).AddViewLocalization();
-builder.Services.AddHealthChecks().AddCheck<BlueID.Infrastructure.Health.DatabaseHealthCheck>("database", tags: ["ready"]);
+builder.Services.AddHealthChecks().AddCheck<BlueID.Infrastructure.Health.DatabaseHealthCheck>("database", tags: ["ready"])
+    .AddCheck<BlueID.Infrastructure.Health.ShutdownDrain>("shutdown", tags: ["ready"]);
+BlueID.Infrastructure.Health.ShutdownDrain.Register(builder.Services, builder.Configuration);
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
 {
     // The client IP comes only from trusted proxies (PROMPT 7).
@@ -164,6 +166,24 @@ namespace BlueID.Web
             using var scope = services.CreateScope();
             var sp = scope.ServiceProvider;
             var db = sp.GetRequiredService<BlueIdDbContext>();
+            // Several web nodes start together (docs/00 D27): one runs the start-up work at a time, the others wait and then find
+            // everything done (each step is idempotent). Session lock on a connection kept open until the end.
+            await db.Database.OpenConnectionAsync();
+            await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_lock({0})", [StartupLockKey]);
+            try
+            {
+                await RunLockedAsync(sp, db, config);
+            }
+            finally
+            {
+                await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_unlock({0})", [StartupLockKey]);
+            }
+        }
+
+        private const long StartupLockKey = 0x426C75654944_01;
+
+        private static async Task RunLockedAsync(IServiceProvider sp, BlueIdDbContext db, IConfiguration config)
+        {
             if (!string.Equals(config["BID_DB_MIGRATE"], "false", StringComparison.OrdinalIgnoreCase))
             {
                 await db.Database.MigrateAsync();

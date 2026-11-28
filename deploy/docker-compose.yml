@@ -1,11 +1,14 @@
 # BlueID production stack (docs/04).  cp deploy/.env.example deploy/.env  (fill it), then
 #   docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d
-# web runs migrations at start; api waits for it. Scale web/api horizontally: they keep no state in memory.
+# web runs migrations at start (one node at a time, advisory lock); api waits for it. web and api run BID_WEB_REPLICAS /
+# BID_API_REPLICAS copies (default 2): no state in memory, Caddy spreads requests and retries another copy when one stops
+# (docs/00 D27, docs/04). A stopping copy reports not ready, waits, then drains (stop_grace_period 30 s).
 name: blueid
 
 x-app: &app
   image: ${BID_IMAGE:-blueid/server}:${BID_IMAGE_TAG:?BID_IMAGE_TAG is required}
   restart: unless-stopped
+  stop_grace_period: 30s
   environment: &appenv
     BID_DB_HOST: postgres
     BID_DB_PORT: "5432"
@@ -35,6 +38,8 @@ services:
   web:
     <<: *app
     command: ["web"]
+    deploy:
+      replicas: ${BID_WEB_REPLICAS:-2}
     environment:
       <<: *appenv
       BID_PLATFORM_DOMAIN: ${BID_PLATFORM_DOMAIN:?}
@@ -56,6 +61,8 @@ services:
   api:
     <<: *app
     command: ["api"]
+    deploy:
+      replicas: ${BID_API_REPLICAS:-2}
     depends_on:
       web: { condition: service_healthy }
 

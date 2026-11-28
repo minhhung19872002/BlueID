@@ -118,9 +118,20 @@ public sealed class MyAccountHandlers(BlueIdDbContext db, ICurrentUser me, IDire
             .Select(s => new { s.Id, s.CreatedAt, s.LastSeenAt, s.Ip, s.UserAgent, s.RevokedAt, s.RevokeReason }).ToListAsync(ct);
         var audits = await db.AuditLogs.AsNoTracking().Where(l => l.TenantId == me.TenantId && (l.ActorId == me.UserId || l.EntityId == me.UserId.ToString()))
             .OrderByDescending(l => l.Id).Take(1000).Select(l => new { l.OccurredAt, l.Action, l.Ip, Result = l.Result.ToString() }).ToListAsync(ct);
+        // Later phases (docs/00 D27): links to the organisation's identity providers, applications the person is assigned to.
+        var federated = await (from f in db.FederatedIdentities.AsNoTracking()
+                               join p in db.IdentityProviders.AsNoTracking() on f.ProviderId equals p.Id
+                               where f.UserId == me.UserId
+                               select new { provider = p.Name, f.Subject, f.CreatedAt }).ToListAsync(ct);
+        var assigned = await (from x in db.AppAssignments.AsNoTracking()
+                              join app in db.SamlApplications.AsNoTracking() on x.AppId equals app.Id
+                              where x.UserId == me.UserId
+                              select new { application = app.Name, x.CreatedAt }).ToListAsync(ct);
         var export = new
         {
             exportedAt = clock.GetUtcNow(),
+            identityProviderLinks = federated,
+            assignedApplications = assigned,
             profile,
             groups = await Handle(new ListMyGroups(), ct),
             signInMethods = methods,

@@ -44,7 +44,9 @@ builder.Services.AddControllers()
         // Model binding errors use the same envelope and stable code as everything else.
         o.InvalidModelStateResponseFactory = ctx => new BadRequestObjectResult(ApiResponses.Error(ctx.HttpContext, "bad_request"));
     });
-builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database", tags: ["ready"]);
+builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database", tags: ["ready"])
+    .AddCheck<BlueID.Infrastructure.Health.ShutdownDrain>("shutdown", tags: ["ready"]);
+BlueID.Infrastructure.Health.ShutdownDrain.Register(builder.Services, builder.Configuration);
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
