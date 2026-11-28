@@ -1,0 +1,126 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { App, Button, Card, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from "antd";
+import { useTranslation } from "react-i18next";
+import { api, ApiFailure, type Me } from "../api/client";
+import { formatDateTime, type DisplayPrefs } from "../format";
+
+interface TenantApp {
+  id: string;
+  clientId: string;
+  name: string;
+  kind: string;
+  enabled: boolean;
+  redirectUris: string[];
+  scopes: string[];
+  secretExpiresAt: string | null;
+}
+
+interface Consent {
+  id: string;
+  applicationId: string;
+  application: string;
+  userId: string | null;
+  userPrincipalName: string | null;
+  scopes: string[];
+  grantedAt: string;
+}
+
+/** PROMPT 6.5 / 6.8: the tenant's applications (secrets with an end date) and consents. */
+export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
+  const { t } = useTranslation();
+  const { message } = App.useApp();
+  const qc = useQueryClient();
+  const canWrite = me.permissions.includes("apps.write");
+  const onError = (e: unknown) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed"));
+  const apps = useQuery({ queryKey: ["apps"], queryFn: () => api<TenantApp[]>("/admin/v1/applications") });
+  const consents = useQuery({ queryKey: ["consents"], queryFn: () => api<Consent[]>("/admin/v1/consents") });
+  const [draft, setDraft] = useState<{ name: string; kind: string; redirect: string; scopes: string; days: number } | null>(null);
+  const [secret, setSecret] = useState<string | null>(null);
+  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ["apps"] }), qc.invalidateQueries({ queryKey: ["consents"] })]);
+  const register = useMutation({
+    mutationFn: (d: NonNullable<typeof draft>) => api<{ clientSecret: string | null }>("/admin/v1/applications", {
+      method: "POST",
+      body: { name: d.name, kind: d.kind, redirectUris: d.redirect.split(/\s+/).filter(Boolean), scopes: d.scopes.split(/\s+/).filter(Boolean), secretDays: d.days },
+    }),
+    onSuccess: async (r) => { setDraft(null); setSecret(r.clientSecret); await refresh(); },
+    onError,
+  });
+  const rotate = useMutation({
+    mutationFn: (id: string) => api<{ clientSecret: string | null }>(`/admin/v1/applications/${id}/secret`, { method: "POST", body: { secretDays: 365 } }),
+    onSuccess: async (r) => { setSecret(r.clientSecret); await refresh(); },
+    onError,
+  });
+  const remove = useMutation({ mutationFn: (id: string) => api(`/admin/v1/applications/${id}`, { method: "DELETE" }), onSuccess: refresh, onError });
+  const revoke = useMutation({ mutationFn: (id: string) => api(`/admin/v1/consents/${id}`, { method: "DELETE" }), onSuccess: refresh, onError });
+  const grant = useMutation({
+    mutationFn: (a: TenantApp) => api("/admin/v1/consents", { method: "POST", body: { applicationId: a.id, scopes: a.scopes } }),
+    onSuccess: refresh,
+    onError,
+  });
+  const soon = (v: string | null) => v !== null && new Date(v).getTime() - Date.now() < 30 * 86_400_000;
+
+  return (
+    <Space direction="vertical" size="large" style={{ width: "100%" }}>
+      <Typography.Title level={2}>{t("apps.title")}</Typography.Title>
+      <Card title={t("apps.registered")} extra={canWrite && <Button onClick={() => setDraft({ name: "", kind: "confidential", redirect: "", scopes: "openid profile", days: 365 })}>{t("apps.register")}</Button>}>
+        <Table<TenantApp> rowKey="id" dataSource={apps.data ?? []} loading={apps.isPending} pagination={false} style={{ overflowX: "auto" }}
+          columns={[
+            { title: t("apps.name"), render: (_, a) => <Space direction="vertical" size={0}><bdi>{a.name}</bdi><Typography.Text code copyable>{a.clientId}</Typography.Text></Space> },
+            { title: t("apps.kind"), dataIndex: "kind", render: (v: string) => <Tag>{t(`apps.kind_${v}`)}</Tag> },
+            { title: t("apps.secret_until"), dataIndex: "secretExpiresAt", render: (v: string | null) => (v ? <Tag color={soon(v) ? "orange" : "default"}>{formatDateTime(v, prefs)}</Tag> : "—") },
+            {
+              title: t("common.actions"),
+              render: (_, a) => canWrite && (
+                <Space wrap>
+                  {a.kind === "confidential" && <Button size="small" onClick={() => rotate.mutate(a.id)}>{t("apps.rotate")}</Button>}
+                  <Button size="small" onClick={() => grant.mutate(a)}>{t("apps.admin_consent")}</Button>
+                  <Popconfirm title={t("apps.remove_confirm")} onConfirm={() => remove.mutate(a.id)} okText={t("common.yes")} cancelText={t("common.no")}>
+                    <Button size="small" danger>{t("common.remove")}</Button>
+                  </Popconfirm>
+                </Space>
+              ),
+            },
+          ]} />
+      </Card>
+      <Card title={t("apps.consents")}>
+        <Table<Consent> rowKey="id" dataSource={consents.data ?? []} loading={consents.isPending} pagination={{ pageSize: 50 }} style={{ overflowX: "auto" }} size="small"
+          columns={[
+            { title: t("apps.name"), dataIndex: "application", render: (v: string) => <bdi>{v}</bdi> },
+            { title: t("apps.who"), render: (_, c) => (c.userPrincipalName ? <bdi>{c.userPrincipalName}</bdi> : <Tag color="blue">{t("apps.whole_org")}</Tag>) },
+            { title: t("apps.scopes"), render: (_, c) => c.scopes.join(" ") },
+            { title: t("activity.when"), dataIndex: "grantedAt", render: (v: string) => formatDateTime(v, prefs) },
+            {
+              title: t("common.actions"),
+              render: (_, c) => canWrite && (
+                <Popconfirm title={t("myapps.revoke_confirm")} onConfirm={() => revoke.mutate(c.id)} okText={t("common.yes")} cancelText={t("common.no")}>
+                  <Button size="small" danger>{t("myapps.revoke")}</Button>
+                </Popconfirm>
+              ),
+            },
+          ]} />
+      </Card>
+      <Modal open={draft !== null} title={t("apps.register")} onCancel={() => setDraft(null)} okText={t("apps.register")} cancelText={t("common.cancel")}
+        okButtonProps={{ loading: register.isPending, disabled: !draft?.name || !draft.redirect }} onOk={() => draft && register.mutate(draft)} destroyOnClose>
+        {draft && (
+          <Form layout="vertical">
+            <Form.Item label={t("apps.name")} htmlFor="app-name"><Input id="app-name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} maxLength={200} /></Form.Item>
+            <Form.Item label={t("apps.kind")} htmlFor="app-kind">
+              <Select id="app-kind" value={draft.kind} onChange={(v: string) => setDraft({ ...draft, kind: v })}
+                options={[{ value: "confidential", label: t("apps.kind_confidential") }, { value: "public", label: t("apps.kind_public") }]} />
+            </Form.Item>
+            <Form.Item label={t("apps.redirects")} htmlFor="app-redirects"><Input.TextArea id="app-redirects" rows={2} value={draft.redirect} onChange={(e) => setDraft({ ...draft, redirect: e.target.value })} /></Form.Item>
+            <Form.Item label={t("apps.scopes")} htmlFor="app-scopes"><Input id="app-scopes" value={draft.scopes} onChange={(e) => setDraft({ ...draft, scopes: e.target.value })} /></Form.Item>
+            {draft.kind === "confidential" && (
+              <Form.Item label={t("apps.secret_days")} htmlFor="app-days"><InputNumber id="app-days" min={1} max={730} value={draft.days} onChange={(v) => setDraft({ ...draft, days: v ?? 365 })} /></Form.Item>
+            )}
+          </Form>
+        )}
+      </Modal>
+      <Modal open={secret !== null} title={t("apps.secret")} onOk={() => setSecret(null)} onCancel={() => setSecret(null)} okText={t("app_passwords.saved")} cancelButtonProps={{ style: { display: "none" } }}>
+        <Typography.Paragraph>{t("apps.secret_once")}</Typography.Paragraph>
+        <Typography.Text code copyable style={{ wordBreak: "break-all" }}>{secret}</Typography.Text>
+      </Modal>
+    </Space>
+  );
+}

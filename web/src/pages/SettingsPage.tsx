@@ -1,0 +1,132 @@
+import { useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { App, Button, Card, Checkbox, Form, Input, InputNumber, Select, Space, Typography, Upload } from "antd";
+import { useTranslation } from "react-i18next";
+import { api, ApiFailure, type Me } from "../api/client";
+import { timeZones } from "../format";
+
+interface TenantSettings {
+  id: string;
+  name: string;
+  defaultLocale: string;
+  defaultTimeZone: string;
+}
+
+interface Branding {
+  displayName: string | null;
+  accentColor: string | null;
+  signInMessage: string | null;
+  logoVersion: number;
+  hasLogo: boolean;
+}
+
+interface PasswordPolicy {
+  minLength: number;
+  requireClasses: number;
+  blocklistEnabled: boolean;
+  maxAgeDays: number | null;
+  history: number;
+}
+
+interface MfaPolicy {
+  required: boolean;
+  emailOtpAllowed: boolean;
+  rememberDeviceDays: number;
+  passkeyAttestation: string;
+  appPasswordsAllowed: boolean;
+}
+
+/** PROMPT 6.8: tenant settings, branding, password and MFA policies (they take effect at the next sign-in: lesson 5). */
+export function SettingsPage({ me }: { me: Me }) {
+  const { t } = useTranslation();
+  const { message } = App.useApp();
+  const qc = useQueryClient();
+  const can = (p: string) => me.permissions.includes(p);
+  const onError = (e: unknown) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed"));
+  const saved = () => void message.success(t("guests.saved"));
+  const tenant = useQuery({ queryKey: ["tenant"], queryFn: () => api<TenantSettings>("/admin/v1/tenant") });
+  const branding = useQuery({ queryKey: ["branding"], queryFn: () => api<Branding>("/admin/v1/branding") });
+  const pw = useQuery({ queryKey: ["policy", "password"], queryFn: () => api<PasswordPolicy>("/admin/v1/policies/password"), enabled: can("policies.read") });
+  const mfa = useQuery({ queryKey: ["policy", "mfa"], queryFn: () => api<MfaPolicy>("/admin/v1/policies/mfa"), enabled: can("policies.read") });
+  const [ts, setTs] = useState<TenantSettings | null>(null);
+  const [b, setB] = useState<Branding | null>(null);
+  const [p, setP] = useState<PasswordPolicy | null>(null);
+  const [m, setM] = useState<MfaPolicy | null>(null);
+  useEffect(() => { if (tenant.data) setTs(tenant.data); }, [tenant.data]);
+  useEffect(() => { if (branding.data) setB(branding.data); }, [branding.data]);
+  useEffect(() => { if (pw.data) setP(pw.data); }, [pw.data]);
+  useEffect(() => { if (mfa.data) setM(mfa.data); }, [mfa.data]);
+  const call = useMutation({
+    mutationFn: (x: { path: string; method: string; body?: unknown; key: string[] }) => api(x.path, { method: x.method, body: x.body }),
+    onSuccess: async (_, x) => { saved(); await qc.invalidateQueries({ queryKey: x.key }); },
+    onError,
+  });
+  const upload = async (file: File) => {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let bin = "";
+    bytes.forEach((x) => (bin += String.fromCharCode(x)));
+    call.mutate({ path: "/admin/v1/branding/logo", method: "PUT", body: { png: btoa(bin) }, key: ["branding"] });
+    return false;
+  };
+  const writeTenant = can("tenant.settings.write");
+
+  return (
+    <Space direction="vertical" size="large" style={{ width: "100%" }}>
+      <Typography.Title level={2}>{t("settings.title")}</Typography.Title>
+      {ts && (
+        <Card title={t("settings.organisation")}>
+          <Form layout="vertical" disabled={!writeTenant}>
+            <Form.Item label={t("settings.name")} htmlFor="org-name"><Input id="org-name" value={ts.name} onChange={(e) => setTs({ ...ts, name: e.target.value })} maxLength={200} /></Form.Item>
+            <Form.Item label={t("account.language")} htmlFor="org-locale">
+              <Select id="org-locale" value={ts.defaultLocale} onChange={(v: string) => setTs({ ...ts, defaultLocale: v })} options={[{ value: "vi", label: "Tiếng Việt" }, { value: "en", label: "English" }]} />
+            </Form.Item>
+            <Form.Item label={t("account.time_zone")} htmlFor="org-tz">
+              <Select id="org-tz" showSearch value={ts.defaultTimeZone} onChange={(v: string) => setTs({ ...ts, defaultTimeZone: v })} options={timeZones().map((z) => ({ value: z, label: z }))} />
+            </Form.Item>
+            <Button onClick={() => call.mutate({ path: "/admin/v1/tenant", method: "PATCH", body: { name: ts.name, defaultLocale: ts.defaultLocale, defaultTimeZone: ts.defaultTimeZone }, key: ["tenant"] })}>{t("common.save")}</Button>
+          </Form>
+        </Card>
+      )}
+      {b && (
+        <Card title={t("settings.branding")}>
+          <Form layout="vertical" disabled={!writeTenant}>
+            <Form.Item label={t("settings.brand_name")} htmlFor="brand-name-input"><Input id="brand-name-input" value={b.displayName ?? ""} onChange={(e) => setB({ ...b, displayName: e.target.value })} maxLength={100} /></Form.Item>
+            <Form.Item label={t("settings.accent")} htmlFor="brand-accent" extra={t("settings.accent_hint")}><Input id="brand-accent" value={b.accentColor ?? ""} placeholder="#0b57d0" onChange={(e) => setB({ ...b, accentColor: e.target.value })} maxLength={7} style={{ maxWidth: 160 }} /></Form.Item>
+            <Form.Item label={t("settings.message")} htmlFor="brand-message-input"><Input.TextArea id="brand-message-input" rows={2} value={b.signInMessage ?? ""} onChange={(e) => setB({ ...b, signInMessage: e.target.value })} maxLength={500} /></Form.Item>
+            <Space wrap>
+              <Button onClick={() => call.mutate({ path: "/admin/v1/branding", method: "PUT", body: { displayName: b.displayName, accentColor: b.accentColor, signInMessage: b.signInMessage }, key: ["branding"] })}>{t("common.save")}</Button>
+              <Upload accept="image/png" showUploadList={false} beforeUpload={upload}><Button>{t("settings.logo")}</Button></Upload>
+              {b.hasLogo && <Button danger onClick={() => call.mutate({ path: "/admin/v1/branding/logo", method: "DELETE", key: ["branding"] })}>{t("settings.logo_remove")}</Button>}
+            </Space>
+            {b.hasLogo && <img src={`/branding/${tenant.data?.id}/logo?v=${b.logoVersion}`} alt={t("settings.logo")} width={64} height={64} style={{ display: "block", marginTop: 12, objectFit: "contain" }} />}
+          </Form>
+        </Card>
+      )}
+      {p && (
+        <Card title={t("settings.password_policy")}>
+          <Form layout="vertical" disabled={!can("policies.write")}>
+            <Form.Item label={t("settings.min_length")} htmlFor="pw-min"><InputNumber id="pw-min" min={8} max={128} value={p.minLength} onChange={(v) => setP({ ...p, minLength: v ?? 12 })} /></Form.Item>
+            <Form.Item label={t("settings.classes")} htmlFor="pw-classes"><InputNumber id="pw-classes" min={0} max={4} value={p.requireClasses} onChange={(v) => setP({ ...p, requireClasses: v ?? 0 })} /></Form.Item>
+            <Form.Item label={t("settings.max_age")} htmlFor="pw-age"><InputNumber id="pw-age" min={0} max={730} value={p.maxAgeDays ?? 0} onChange={(v) => setP({ ...p, maxAgeDays: v ? v : null })} /></Form.Item>
+            <Form.Item label={t("settings.history")} htmlFor="pw-history"><InputNumber id="pw-history" min={0} max={24} value={p.history} onChange={(v) => setP({ ...p, history: v ?? 0 })} /></Form.Item>
+            <Checkbox checked={p.blocklistEnabled} onChange={(e) => setP({ ...p, blocklistEnabled: e.target.checked })}>{t("settings.blocklist")}</Checkbox>
+            <div style={{ marginTop: 12 }}><Button onClick={() => call.mutate({ path: "/admin/v1/policies/password", method: "PUT", body: p, key: ["policy", "password"] })}>{t("common.save")}</Button></div>
+          </Form>
+        </Card>
+      )}
+      {m && (
+        <Card title={t("settings.mfa_policy")}>
+          <Form layout="vertical" disabled={!can("policies.write")}>
+            <Space direction="vertical">
+              <Checkbox checked={m.required} onChange={(e) => setM({ ...m, required: e.target.checked })}>{t("settings.mfa_required")}</Checkbox>
+              <Checkbox checked={m.emailOtpAllowed} onChange={(e) => setM({ ...m, emailOtpAllowed: e.target.checked })}>{t("settings.email_otp")}</Checkbox>
+              <Checkbox checked={m.appPasswordsAllowed} onChange={(e) => setM({ ...m, appPasswordsAllowed: e.target.checked })}>{t("settings.app_passwords")}</Checkbox>
+            </Space>
+            <Form.Item label={t("settings.remember_days")} htmlFor="mfa-remember" style={{ marginTop: 12 }}><InputNumber id="mfa-remember" min={0} max={90} value={m.rememberDeviceDays} onChange={(v) => setM({ ...m, rememberDeviceDays: v ?? 0 })} /></Form.Item>
+            <Button onClick={() => call.mutate({ path: "/admin/v1/policies/mfa", method: "PUT", body: m, key: ["policy", "mfa"] })}>{t("common.save")}</Button>
+          </Form>
+        </Card>
+      )}
+    </Space>
+  );
+}

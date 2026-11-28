@@ -8,7 +8,14 @@
     "security": "Đăng nhập và bảo mật",
     "groups": "Nhóm",
     "organisation": "Tổ chức",
-    "guests": "Khách mời"
+    "guests": "Khách mời",
+    "overview": "Tổng quan",
+    "apps": "Ứng dụng",
+    "sign_ins": "Nhật ký đăng nhập",
+    "audit": "Nhật ký kiểm toán",
+    "reports": "Báo cáo",
+    "settings": "Cài đặt",
+    "operations": "Vận hành"
   },
   "common": {
     "loading": "Đang tải…",
@@ -21,7 +28,8 @@
     "add": "Thêm",
     "remove": "Xoá",
     "saved": "Đã lưu.",
-    "cancel": "Huỷ"
+    "cancel": "Huỷ",
+    "empty": "Chưa có gì"
   },
   "account": {
     "title": "Tài khoản của tôi",
@@ -275,5 +283,147 @@
     "outbound": "Người của chúng ta được làm khách ở tổ chức khác",
     "saved": "Đã lưu",
     "partners": "Có cài đặt riêng: {{names}}"
+  },
+  "activity": {
+    "title": "Hoạt động đăng nhập gần đây",
+    "when": "Lúc",
+    "result": "Kết quả",
+    "success": "Đã đăng nhập",
+    "failure": "Bị từ chối",
+    "app": "Ứng dụng",
+    "portal": "BlueID",
+    "not_you": "Có gì bạn không nhận ra? Hãy đổi mật khẩu và đăng xuất các phiên lạ."
+  },
+  "myapps": {
+    "title": "Ứng dụng có quyền truy cập",
+    "none": "Chưa ứng dụng nào xin bạn đồng ý",
+    "revoke": "Gỡ quyền",
+    "revoke_confirm": "Gỡ quyền của ứng dụng này? Ứng dụng sẽ phải hỏi lại bạn.",
+    "granted": "Cho phép {{at}}: {{scopes}}"
+  },
+  "mygroups": {
+    "title": "Nhóm của tôi",
+    "none": "Bạn chưa thuộc nhóm nào"
+  },
+  "devices": {
+    "title": "Thiết bị",
+    "none": "Chưa ghi nhận thiết bị nào",
+    "forget": "Quên thiết bị",
+    "seen": "Thấy lần cuối {{at}} từ {{ip}}",
+    "remembered": "nhớ đăng nhập hai bước tới {{until}}"
+  },
+  "export": {
+    "title": "Tải dữ liệu của tôi",
+    "intro": "Một tệp chứa mọi thứ BlueID giữ về bạn: hồ sơ, nhóm, phương thức đăng nhập (không có bí mật), ứng dụng, thiết bị, phiên và hoạt động gần đây.",
+    "download": "Tải xuống"
+  },
+  "overview": {
+    "title": "Tổng quan",
+    "members": "Thành viên",
+    "guests": "Khách",
+    "disabled": "Bị khoá",
+    "groups": "Nhóm",
+    "sign_ins": "Đăng nhập (7 ngày)",
+    "failed": "Đăng nhập lỗi (7 ngày)",
+    "expiring": "Bí mật sắp hết hạn (30 ngày)",
+    "mfa": "Độ phủ đăng nhập hai bước",
+    "licences": "Giấy phép",
+    "sku": "Sản phẩm",
+    "used": "Đã dùng / đã mua"
+  },
+  "logs": {
+    "sign_ins": "Nhật ký đăng nhập",
+    "audit": "Nhật ký kiểm toán",
+    "result": "Kết quả",
+    "client": "Ứng dụng (client id)",
+    "user": "Người",
+    "r_success": "Thành công",
+    "r_failure": "Thất bại",
+    "r_blocked": "Bị chặn",
+    "r_interrupted": "Bước thứ hai",
+    "actor": "Người làm",
+    "action": "Thao tác",
+    "action_prefix": "Thao tác (tiền tố, VD user.)",
+    "object": "Đối tượng"
+  },
+  "reports": {
+    "title": "Báo cáo",
+    "mfa": "Độ phủ đăng nhập hai bước",
+    "with_mfa": "Có phương thức thứ hai",
+    "required": "Chính sách bắt buộc",
+    "never": "chưa bao giờ",
+    "inactive": "Tài khoản không hoạt động",
+    "days": "Số ngày không đăng nhập",
+    "failed": "Đăng nhập lỗi nhiều (7 ngày)",
+    "failures": "Lần lỗi",
+    "ips": "Địa chỉ",
+    "last": "Gần nhất",
+    "unknown_name": "(tên không tồn tại)",
+    "secrets": "Bí mật ứng dụng hết hạn trong 30 ngày"
+  },
+  "apps": {
+    "title": "Ứng dụng",
+    "registered": "Ứng dụng của tổ chức",
+    "register": "Đăng ký ứng dụng",
+    "name": "Tên",
+    "kind": "Loại",
+    "kind_confidential": "Máy chủ (bí mật)",
+    "kind_public": "Ứng dụng trên thiết bị hoặc trình duyệt (công khai)",
+    "secret_until": "Bí mật hiệu lực tới",
+    "rotate": "Bí mật mới",
+    "admin_consent": "Đồng ý cho mọi người",
+    "remove_confirm": "Gỡ ứng dụng này? Mọi người sẽ không đăng nhập được vào nó nữa.",
+    "consents": "Sự đồng ý",
+    "who": "Người cho phép",
+    "whole_org": "Cả tổ chức",
+    "scopes": "Quyền",
+    "redirects": "Redirect URI (mỗi dòng một)",
+    "secret_days": "Bí mật hiệu lực (ngày)",
+    "secret": "Bí mật ứng dụng",
+    "secret_once": "Sao chép ngay: bí mật chỉ hiện một lần."
+  },
+  "settings": {
+    "title": "Cài đặt",
+    "organisation": "Tổ chức",
+    "name": "Tên",
+    "branding": "Thương hiệu trang đăng nhập",
+    "brand_name": "Tên hiển thị",
+    "accent": "Màu nhấn",
+    "accent_hint": "Đủ đậm để chữ trắng dễ đọc, VD #0b57d0.",
+    "message": "Lời nhắn trên trang đăng nhập",
+    "logo": "Tải logo (PNG)",
+    "logo_remove": "Gỡ logo",
+    "password_policy": "Chính sách mật khẩu",
+    "min_length": "Độ dài tối thiểu",
+    "classes": "Số loại ký tự bắt buộc (0–4)",
+    "max_age": "Đổi sau mỗi (ngày, 0 = không)",
+    "history": "Không dùng lại số mật khẩu gần nhất",
+    "blocklist": "Từ chối mật khẩu phổ biến và đã lộ",
+    "mfa_policy": "Đăng nhập hai bước",
+    "mfa_required": "Bắt buộc với mọi người",
+    "email_otp": "Cho phép mã qua email",
+    "app_passwords": "Cho phép mật khẩu ứng dụng",
+    "remember_days": "Nhớ thiết bị trong (ngày, 0 = không)"
+  },
+  "platform": {
+    "title": "Vận hành",
+    "health": "Gửi sự kiện bảo mật",
+    "product": "Sản phẩm",
+    "pending": "Đang chờ",
+    "failed": "Thất bại",
+    "delivered_hour": "Đã giao (1 giờ)",
+    "oldest": "Chờ lâu nhất",
+    "last_error": "Lỗi gần nhất",
+    "keys": "Khoá ký",
+    "algorithm": "Thuật toán",
+    "created": "Tạo lúc",
+    "rotate": "Dùng ngay",
+    "wait_48h": "Khoá mới phải được công bố đủ 48 giờ",
+    "rotated": "Đã xoay khoá",
+    "resources": "Sản phẩm",
+    "owner": "Chủ sở hữu",
+    "events": "Sự kiện",
+    "poll_only": "chỉ kéo",
+    "clients": "Ứng dụng"
   }
 }

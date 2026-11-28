@@ -1,0 +1,139 @@
+using System.Text.Json;
+using BlueID.Application.Common;
+using BlueID.Application.Directory;
+using BlueID.Application.OAuth;
+using BlueID.Application.Web;
+using BlueID.Domain;
+using BlueID.Infrastructure.Audit;
+using BlueID.Infrastructure.Persistence;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueID.Application.Features.Me;
+
+// PROMPT 6.7: recent sign-in activity, applications with access (revocable), my groups, devices, download my data.
+
+public sealed record MySignInDto(long Id, DateTimeOffset OccurredAt, string Result, string? FailureCode, string? ClientId, string? Application, string? Ip,
+    string? UserAgent, bool MfaUsed);
+
+/// <summary>The person's own sign-ins, newest first; <paramref name="Before"/> pages by id.</summary>
+public sealed record ListMySignIns(long? Before = null, int Top = 50) : IRequest<IReadOnlyList<MySignInDto>>;
+
+public sealed record MyAppDto(Guid ConsentId, Guid ApplicationId, string Name, string? Publisher, IReadOnlyList<string> Scopes, DateTimeOffset GrantedAt);
+
+public sealed record ListMyApps : IRequest<IReadOnlyList<MyAppDto>>;
+
+public sealed record RevokeMyApp(Guid ConsentId) : IRequest<Unit>;
+
+public sealed record ListMyGroups : IRequest<IReadOnlyList<DirectoryGroupDto>>;
+
+public sealed record MyDeviceDto(Guid Id, DateTimeOffset LastSeenAt, string? Ip, string? UserAgent, DateTimeOffset? RememberedUntil);
+
+public sealed record ListMyDevices : IRequest<IReadOnlyList<MyDeviceDto>>;
+
+/// <summary>Forget a device: it counts as new again and loses "remember this device".</summary>
+public sealed record ForgetMyDevice(Guid Id) : IRequest<Unit>;
+
+/// <summary>Everything BlueID holds about the person, as JSON (no secrets, hashes or other people's data).</summary>
+public sealed record ExportMyData : IRequest<JsonElement>;
+
+public sealed class MyAccountHandlers(BlueIdDbContext db, ICurrentUser me, IDirectoryWriter writer, ConsentTokens consentTokens, DirectoryQueries queries,
+    AuditWriter audit, TimeProvider clock)
+    : IRequestHandler<ListMySignIns, IReadOnlyList<MySignInDto>>, IRequestHandler<ListMyApps, IReadOnlyList<MyAppDto>>, IRequestHandler<RevokeMyApp, Unit>,
+      IRequestHandler<ListMyGroups, IReadOnlyList<DirectoryGroupDto>>, IRequestHandler<ListMyDevices, IReadOnlyList<MyDeviceDto>>,
+      IRequestHandler<ForgetMyDevice, Unit>, IRequestHandler<ExportMyData, JsonElement>
+{
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
+    public async Task<IReadOnlyList<MySignInDto>> Handle(ListMySignIns r, CancellationToken ct)
+    {
+        var top = Math.Clamp(r.Top, 1, 200);
+        var rows = await (from l in db.SignInLogs.AsNoTracking()
+                          join a in db.ClientApplications.IgnoreQueryFilters() on l.ClientId equals a.ClientId into apps
+                          from a in apps.DefaultIfEmpty()
+                          where l.UserId == me.UserId && (r.Before == null || l.Id < r.Before)
+                          orderby l.Id descending
+                          select new { l, Name = a == null ? null : a.Name }).Take(top).ToListAsync(ct);
+        return rows.Select(x => new MySignInDto(x.l.Id, x.l.OccurredAt, EnumConversions.ToUpperName(x.l.Result), x.l.FailureCode, x.l.ClientId, x.Name, x.l.Ip,
+            x.l.UserAgent, x.l.MfaUsed)).ToList();
+    }
+
+    public async Task<IReadOnlyList<MyAppDto>> Handle(ListMyApps r, CancellationToken ct)
+    {
+        var rows = await (from c in db.Consents.IgnoreQueryFilters()
+                          join a in db.ClientApplications.IgnoreQueryFilters() on c.ApplicationId equals a.Id
+                          where c.UserId == me.UserId && c.TenantId == me.TenantId && c.RevokedAt == null && c.DeletedAt == null
+                          orderby a.Name
+                          select new { c, a.Name, a.Publisher }).AsNoTracking().ToListAsync(ct);
+        return rows.Select(x => new MyAppDto(x.c.Id, x.c.ApplicationId, x.Name, x.Publisher, JsonSerializer.Deserialize<string[]>(x.c.Scopes) ?? [], x.c.GrantedAt))
+            .ToList();
+    }
+
+    public async Task<Unit> Handle(RevokeMyApp r, CancellationToken ct)
+    {
+        // Only the person's own consents (an administrator's consent for the tenant is revoked in the admin portal).
+        if (!await db.Consents.IgnoreQueryFilters().AnyAsync(c => c.Id == r.ConsentId && c.UserId == me.UserId && c.TenantId == me.TenantId, ct))
+        {
+            throw AppException.NotFound("consent_not_found");
+        }
+
+        var consent = await writer.RevokeConsentAsync(me.TenantId, r.ConsentId, me.Actor, ct);
+        await consentTokens.RevokeAsync(consent, ct);
+        return Unit.Value;
+    }
+
+    public async Task<IReadOnlyList<DirectoryGroupDto>> Handle(ListMyGroups r, CancellationToken ct) =>
+        await queries.MemberOfAsync(await db.Users.AsNoTracking().FirstAsync(u => u.Id == me.UserId, ct), true, ct);
+
+    public async Task<IReadOnlyList<MyDeviceDto>> Handle(ListMyDevices r, CancellationToken ct) =>
+        await db.KnownDevices.AsNoTracking().Where(d => d.UserId == me.UserId && d.DeletedAt == null).OrderByDescending(d => d.LastSeenAt).ThenBy(d => d.Id)
+            .Select(d => new MyDeviceDto(d.Id, d.LastSeenAt, d.Ip, d.UserAgent, d.MfaRememberedUntil)).ToListAsync(ct);
+
+    public async Task<Unit> Handle(ForgetMyDevice r, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var n = await db.KnownDevices.Where(d => d.Id == r.Id && d.UserId == me.UserId && d.DeletedAt == null)
+            .ExecuteUpdateAsync(d => d.SetProperty(x => x.DeletedAt, clock.GetUtcNow()).SetProperty(x => x.MfaRememberedUntil, (DateTimeOffset?)null), ct);
+        if (n == 0)
+        {
+            throw AppException.NotFound("device_not_found");
+        }
+
+        var a = me.Actor;
+        await audit.WriteAsync(new AuditEntry("user.device_forgotten", AuditResult.Success, me.TenantId, a.UserId, a.Name, a.Ip, a.UserAgent, "user",
+            me.UserId.ToString("D"), null, new { deviceId = r.Id }), ct);
+        await tx.CommitAsync(ct);
+        return Unit.Value;
+    }
+
+    public async Task<JsonElement> Handle(ExportMyData r, CancellationToken ct)
+    {
+        var user = await db.Users.AsNoTracking().FirstAsync(u => u.Id == me.UserId, ct);
+        var profile = await queries.UserDtoAsync(user, ct);
+        var methods = await db.MfaMethods.AsNoTracking().Where(m => m.UserId == me.UserId && m.DeletedAt == null)
+            .Select(m => new { m.Id, Type = m.Type.ToString(), m.Name, m.Email, m.CreatedAt, m.LastUsedAt, m.ConfirmedAt }).ToListAsync(ct);
+        var appPasswords = await db.AppPasswords.AsNoTracking().Where(a => a.UserId == me.UserId && a.DeletedAt == null)
+            .Select(a => new { a.Id, a.Name, a.ResourceId, a.CreatedAt, a.LastUsedAt, a.LastUsedIp, a.RevokedAt }).ToListAsync(ct);
+        var sessions = await db.Sessions.AsNoTracking().Where(s => s.UserId == me.UserId)
+            .Select(s => new { s.Id, s.CreatedAt, s.LastSeenAt, s.Ip, s.UserAgent, s.RevokedAt, s.RevokeReason }).ToListAsync(ct);
+        var audits = await db.AuditLogs.AsNoTracking().Where(l => l.TenantId == me.TenantId && (l.ActorId == me.UserId || l.EntityId == me.UserId.ToString()))
+            .OrderByDescending(l => l.Id).Take(1000).Select(l => new { l.OccurredAt, l.Action, l.Ip, Result = l.Result.ToString() }).ToListAsync(ct);
+        var export = new
+        {
+            exportedAt = clock.GetUtcNow(),
+            profile,
+            groups = await Handle(new ListMyGroups(), ct),
+            signInMethods = methods,
+            appPasswords,
+            applications = await Handle(new ListMyApps(), ct),
+            devices = await Handle(new ListMyDevices(), ct),
+            sessions,
+            signIns = await Handle(new ListMySignIns(null, 200), ct),
+            activity = audits,
+        };
+        var a = me.Actor;
+        await audit.WriteAsync(new AuditEntry("user.data_exported", AuditResult.Success, me.TenantId, a.UserId, a.Name, a.Ip, a.UserAgent, "user",
+            me.UserId.ToString("D"), null, null), ct);
+        return JsonSerializer.SerializeToElement(export, Web);
+    }
+}

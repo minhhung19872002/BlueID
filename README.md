@@ -19,23 +19,25 @@ directory API.
 | 4 | Directory: domains (DNS TXT), users (rename, aliases, soft delete/restore/purge, photos, CSV, bulk), groups (nested, dynamic), org units, managers, licences and seats, app/admin roles, directory API + delta; contract 1.3 | ✅ done |
 | 5 | Security events (SET push RFC 8935 / poll RFC 8936), re-challenge (`insufficient_claims`), `BlueID.AspNetCore`, `@blueid/client`, BFF sample, app passwords, `/internal/v1`, legal hold; contract 1.4 | ✅ done |
 | 6 | Guests (B2B: account and e-mail code guests, guest sessions tied to the home session, expiry/review), cross-tenant access settings, Token Exchange, Device Authorization, PAR, ES256 per application, any loopback port; contract 1.5 | ✅ done |
-| 7 | Full "My account" and admin portal, branding, sign-in logs, reports | next |
+| 7 | "My account" (activity, apps with access, groups, devices, download my data), admin portal (overview, sign-in and audit logs, reports, applications with expiring secrets and consents, settings, password/MFA policies), branding of sign-in pages, platform operations (event health, key rotation); contract 1.6 | ✅ done |
+| 8 | Conditional access, named locations, report-only mode, "what if", emergency accounts | next |
 
-Phase 6 finished on 2026-11-29. Open items carried forward:
-- Phase 7/8: tenant suspension (`tenant_suspended`, the package already honours `tenant.suspended`), "new location" notices
-  (offline GeoIP), allowed AAGUID list (D17); Hangfire vs. the in-process mail/event senders when BlueID.Worker arrives (D17);
-  per-partner cross-tenant settings in the portal (API exists; the portal edits the default row); a guest directory policy
-  wider than "own profile" (D21).
+Phase 7 finished on 2026-11-29. Open items carried forward:
+- Phase 8: conditional access and named locations (the sign-in log already has its `conditionalAccess` column), tenant suspension
+  (`tenant_suspended`, the package already honours `tenant.suspended`), "new location" notices (offline GeoIP), allowed AAGUID
+  list (D17); Hangfire vs. the in-process mail/event senders when BlueID.Worker arrives (D17).
+- Per-partner cross-tenant settings in the portal (API exists); a guest directory policy wider than "own profile" (D21);
+  platform administrator's password change is still required at first sign-in in dev (seeded on purpose).
 - OBS-001 (docs/08): one unexplained mass failure of integration tests, not reproduced since.
 - Conformance REVIEW screenshots need a human review before an official OpenID certification (docs/07).
-- Tests: 131 unit, 106 integration, 4 portal vitest, 7 `@blueid/client` vitest — all green;
-  `scripts/dev-webauthn-check.py` PASS 9/9; `scripts/dev-events-check.py` PASS; `scripts/dev-guests-check.py` PASS.
+- Tests: 131 unit, 112 integration, 4 portal vitest, 7 `@blueid/client` vitest — all green; real browser:
+  `scripts/dev-portal-check.py` 30 PASS, `scripts/dev-guests-check.py`, `scripts/dev-events-check.py`, `scripts/dev-webauthn-check.py`.
 
 ## Integration packages (Phase 5)
 
 - .NET products: `src/BlueID.AspNetCore` (`services.AddBlueId(...)`, `app.MapBlueIdEvents()`, `RequireBlueId(...)`).
 - Single-page apps without a BFF: `clients/js` (`@blueid/client`): `cd clients/js && npm install && npx vitest run`.
-- How to integrate (BFF, events, app passwords): `docs/10-tich-hop-san-pham.md`; contract: `docs/05`.
+- How to integrate (BFF, events, app passwords): `docs/11-huong-dan-tich-hop.md`; contract: `docs/05`.
 - End-to-end in a real browser: `python scripts/dev-events-check.py [shot-dir]` with `scripts/dev-run.sh web|api|sample` running.
 
 ## Dev environment (Phase 0)

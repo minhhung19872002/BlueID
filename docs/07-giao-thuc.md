@@ -81,3 +81,5 @@ Logout 2 PASSED.
 Chạy lại 2026-11-29 (Phase 6: Device Authorization, Token Exchange, ES256, loopback, `bid_tenant`): Basic OP, Form Post OP,
 RP-Initiated Logout, Back-Channel Logout giống bảng trên, **0 FAILED**; Config OP có một cảnh báo trường discovery lạ
 (BUG-027), đã sửa và chạy lại: PASSED.
+
+Chạy lại 2026-11-29 (Phase 7: bí mật máy khách có hạn, thương hiệu trang đăng nhập): 5 hồ sơ như bảng trên, **0 FAILED**.

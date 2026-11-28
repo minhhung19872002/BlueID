@@ -1,0 +1,46 @@
+using BlueID.Application.Directory;
+using BlueID.Infrastructure.Persistence;
+using BlueID.Infrastructure.Text;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueID.Web.Services;
+
+/// <summary>What the sign-in pages show for a tenant (PROMPT 6.8 branding).</summary>
+public sealed record BrandView(Guid TenantId, string Name, TenantBranding Branding)
+{
+    public const string ViewDataKey = "Brand";
+}
+
+/// <summary>
+/// Finds the branding of the organisation a sign-in belongs to: by the domain of the name typed (or of login_hint).
+/// Only verified domains count, so nobody can dress a sign-in page with another organisation's name.
+/// </summary>
+public sealed class BrandingLookup(BlueIdDbContext db)
+{
+    public async Task<BrandView?> ForNameAsync(string? userName, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(userName) || !Identifiers.TryNormalizeAddress(userName, out var address))
+        {
+            return null;
+        }
+
+        var row = await (from d in db.Domains.IgnoreQueryFilters()
+                         join t in db.Tenants.IgnoreQueryFilters() on d.TenantId equals t.Id
+                         where d.Domain == Identifiers.DomainOf(address) && d.VerifiedAt != null && d.DeletedAt == null && t.DeletedAt == null
+                         select new { t.Id, t.Name, t.Branding }).AsNoTracking().FirstOrDefaultAsync(ct);
+        if (row is null)
+        {
+            return null;
+        }
+
+        var b = TenantBranding.Parse(row.Branding);
+        return b == TenantBranding.None ? null : new BrandView(row.Id, b.DisplayName ?? row.Name, b);
+    }
+
+    /// <summary>
+    /// The stylesheet of an accent colour (contrast ≥ 4.5 with white is checked when it is saved). Light scheme only: the
+    /// dark scheme keeps BlueID's colours, whose contrast on the dark card is known.
+    /// </summary>
+    public static string ThemeCss(string accent) =>
+        $"@media not (prefers-color-scheme: dark){{:root{{--bid-primary:{accent};--bid-primary-text:#ffffff}}}}";
+}

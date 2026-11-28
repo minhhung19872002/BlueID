@@ -17,8 +17,19 @@ namespace BlueID.Web.Pages;
 /// </summary>
 [EnableRateLimiting(WebRateLimits.SignIn)]
 public sealed class LoginModel(SignInService signIn, WebAuthnService webauthn, PendingPasswordChange pending, PendingSignIn pendingSignIn,
-    SignInFinisher finisher) : PageModel
+    SignInFinisher finisher, BlueID.Web.Services.BrandingLookup branding) : PageModel
 {
+    /// <summary>PROMPT 6.8: once the organisation is known (name typed, or login_hint), the page wears its branding.</summary>
+    public override async Task OnPageHandlerExecutionAsync(Microsoft.AspNetCore.Mvc.Filters.PageHandlerExecutingContext context,
+        Microsoft.AspNetCore.Mvc.Filters.PageHandlerExecutionDelegate next)
+    {
+        var executed = await next();
+        if (executed.Result is PageResult)
+        {
+            ViewData[BlueID.Web.Services.BrandView.ViewDataKey] = await branding.ForNameAsync(UserName ?? LoginHint, HttpContext.RequestAborted);
+        }
+    }
+
     [BindProperty]
     public string? UserName { get; set; }
 

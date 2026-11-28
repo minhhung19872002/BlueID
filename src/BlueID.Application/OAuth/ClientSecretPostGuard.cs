@@ -37,3 +37,25 @@ public sealed class ClientSecretPostGuard(BlueIdDbContext db) : IOpenIddictServe
         }
     }
 }
+
+/// <summary>
+/// PROMPT 6.5: client secrets have an end date. A secret presented after it (any endpoint, any method) is refused like a
+/// wrong one; the administrator sees it coming in the reports and rotates it.
+/// </summary>
+public sealed class ClientSecretExpiry(BlueIdDbContext db, TimeProvider clock) : IOpenIddictServerHandler<ProcessAuthenticationContext>
+{
+    public async ValueTask HandleAsync(ProcessAuthenticationContext context)
+    {
+        if (context.Request is not { ClientSecret: { Length: > 0 } } request)
+        {
+            return;
+        }
+
+        var now = clock.GetUtcNow();
+        if (await db.ClientApplications.IgnoreQueryFilters().AnyAsync(a => a.ClientId == request.ClientId && a.DeletedAt == null && a.SecretExpiresAt != null &&
+                                                                              a.SecretExpiresAt <= now))
+        {
+            context.Reject(Errors.InvalidClient, "The client secret has expired.");
+        }
+    }
+}

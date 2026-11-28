@@ -2,6 +2,7 @@
     var lang = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
     var dir = System.Globalization.CultureInfo.CurrentUICulture.TextInfo.IsRightToLeft ? "rtl" : "ltr";
     var path = Context.Request.Path.Value ?? "/";
+    var brand = ViewData[BlueID.Web.Services.BrandView.ViewDataKey] as BlueID.Web.Services.BrandView;
     string LangLink(string l)
     {
         var q = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(Context.Request.QueryString.Value)
@@ -18,14 +19,29 @@
     <meta name="referrer" content="no-referrer">
     <title>@ViewData["Title"] · BlueID</title>
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true">
+    @if (brand?.Branding.AccentColor is not null)
+    {
+        <link rel="stylesheet" href="/branding/@brand.TenantId/theme.css?v=@Uri.EscapeDataString(brand.Branding.AccentColor)">
+    }
 </head>
 <body>
 <main class="shell">
     <section class="card" aria-labelledby="page-title">
         <header class="brand">
-            <span class="logo" aria-hidden="true">B</span>
-            <span class="brand-name">BlueID</span>
+            @if (brand is not null && brand.Branding.HasLogo)
+            {
+                <img class="tenant-logo" src="/branding/@brand.TenantId/logo?v=@brand.Branding.LogoVersion" alt="" width="40" height="40">
+            }
+            else
+            {
+                <span class="logo" aria-hidden="true">B</span>
+            }
+            <span class="brand-name" id="brand-name"><bdi>@(brand?.Name ?? "BlueID")</bdi></span>
         </header>
+        @if (brand?.Branding.SignInMessage is { } note)
+        {
+            <p class="hint" id="brand-message">@note</p>
+        }
         @RenderBody()
     </section>
     <footer class="foot">

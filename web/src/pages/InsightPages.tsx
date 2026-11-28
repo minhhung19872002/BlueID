@@ -1,0 +1,222 @@
+import { useState } from "react";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { Button, Card, Col, Descriptions, Input, InputNumber, Progress, Row, Select, Space, Statistic, Table, Tag, Typography } from "antd";
+import { useTranslation } from "react-i18next";
+import { api, type Me } from "../api/client";
+import { formatDateTime, type DisplayPrefs } from "../format";
+
+interface Overview {
+  name: string;
+  members: number;
+  guests: number;
+  disabled: number;
+  groups: number;
+  domains: number;
+  verifiedDomains: number;
+  mfaPercent: number;
+  signInsLast7Days: number;
+  failedSignInsLast7Days: number;
+  expiringSecrets: number;
+  licences: { sku: string; seats: number; used: number }[];
+}
+
+/** PROMPT 6.8: tenant overview. */
+export function OverviewPage() {
+  const { t } = useTranslation();
+  const o = useQuery({ queryKey: ["overview"], queryFn: () => api<Overview>("/admin/v1/overview") });
+  const d = o.data;
+  return (
+    <Space direction="vertical" size="large" style={{ width: "100%" }}>
+      <Typography.Title level={2}>{d?.name ?? t("overview.title")}</Typography.Title>
+      <Row gutter={[16, 16]}>
+        {[
+          ["overview.members", d?.members], ["overview.guests", d?.guests], ["overview.disabled", d?.disabled], ["overview.groups", d?.groups],
+          ["overview.sign_ins", d?.signInsLast7Days], ["overview.failed", d?.failedSignInsLast7Days], ["overview.expiring", d?.expiringSecrets],
+        ].map(([k, v]) => (
+          <Col key={k as string} xs={12} md={6}>
+            <Card loading={o.isPending}><Statistic title={t(k as string)} value={(v as number | undefined) ?? 0} /></Card>
+          </Col>
+        ))}
+        <Col xs={12} md={6}>
+          <Card loading={o.isPending}>
+            <Typography.Text type="secondary">{t("overview.mfa")}</Typography.Text>
+            <Progress percent={d?.mfaPercent ?? 0} />
+          </Card>
+        </Col>
+      </Row>
+      <Card title={t("overview.licences")} loading={o.isPending}>
+        <Table rowKey="sku" dataSource={d?.licences ?? []} pagination={false} style={{ overflowX: "auto" }}
+          columns={[
+            { title: t("overview.sku"), dataIndex: "sku" },
+            { title: t("overview.used"), render: (_, l) => `${l.used} / ${l.seats}` },
+            { title: "", render: (_, l) => <Progress percent={l.seats === 0 ? 0 : Math.round((100 * l.used) / l.seats)} size="small" /> },
+          ]} />
+      </Card>
+    </Space>
+  );
+}
+
+interface SignInRow {
+  id: number;
+  occurredAt: string;
+  userPrincipalName: string | null;
+  displayName: string | null;
+  result: string;
+  failureCode: string | null;
+  clientId: string | null;
+  application: string | null;
+  ip: string | null;
+  userAgent: string | null;
+  mfaUsed: boolean;
+  conditionalAccess: unknown;
+  risk: unknown;
+}
+
+/** PROMPT 6.8: sign-in logs, filtered, with details. Pages by id (newest first). */
+export function SignInLogsPage({ prefs }: { prefs: DisplayPrefs }) {
+  const { t } = useTranslation();
+  const [result, setResult] = useState<string | undefined>();
+  const [clientId, setClientId] = useState("");
+  const q = useInfiniteQuery({
+    queryKey: ["sign-in-logs", result, clientId],
+    initialPageParam: null as number | null,
+    queryFn: ({ pageParam }) => {
+      const p = new URLSearchParams({ top: "50" });
+      if (result) p.set("result", result);
+      if (clientId) p.set("clientId", clientId);
+      if (pageParam) p.set("before", String(pageParam));
+      return api<SignInRow[]>(`/admin/v1/sign-in-logs?${p}`);
+    },
+    getNextPageParam: (last) => (last.length === 50 ? (last.at(-1)?.id ?? null) : null),
+  });
+  const rows = q.data?.pages.flat() ?? [];
+  return (
+    <Space direction="vertical" size="large" style={{ width: "100%" }}>
+      <Typography.Title level={2}>{t("logs.sign_ins")}</Typography.Title>
+      <Space wrap>
+        <Select allowClear placeholder={t("logs.result")} style={{ minWidth: 160 }} value={result} onChange={setResult}
+          options={["SUCCESS", "FAILURE", "BLOCKED", "INTERRUPTED"].map((v) => ({ value: v, label: t(`logs.r_${v.toLowerCase()}`) }))} />
+        <Input placeholder={t("logs.client")} value={clientId} onChange={(e) => setClientId(e.target.value)} allowClear style={{ width: 220 }} />
+      </Space>
+      <Table<SignInRow>
+        rowKey="id" dataSource={rows} loading={q.isPending} pagination={false} style={{ overflowX: "auto" }} size="small"
+        expandable={{ expandedRowRender: (r) => <pre style={{ whiteSpace: "pre-wrap", margin: 0 }}>{JSON.stringify({ conditionalAccess: r.conditionalAccess, risk: r.risk, userAgent: r.userAgent }, null, 2)}</pre> }}
+        columns={[
+          { title: t("activity.when"), dataIndex: "occurredAt", render: (v: string) => formatDateTime(v, prefs) },
+          { title: t("logs.user"), render: (_, r) => <bdi>{r.userPrincipalName ?? "—"}</bdi> },
+          { title: t("logs.result"), render: (_, r) => <Tag color={r.result === "SUCCESS" ? "green" : r.result === "INTERRUPTED" ? "orange" : "red"}>{t(`logs.r_${r.result.toLowerCase()}`)}{r.failureCode ? ` · ${r.failureCode}` : ""}</Tag> },
+          { title: t("activity.app"), render: (_, r) => r.application ?? r.clientId ?? t("activity.portal") },
+          { title: "MFA", dataIndex: "mfaUsed", render: (v: boolean) => (v ? <Tag color="blue">MFA</Tag> : "—") },
+          { title: t("session.ip"), dataIndex: "ip", render: (v: string | null) => v ?? "—" },
+        ]} />
+      {q.hasNextPage && <Button onClick={() => void q.fetchNextPage()} loading={q.isFetchingNextPage}>{t("common.load_more")}</Button>}
+    </Space>
+  );
+}
+
+interface AuditRow {
+  id: number;
+  occurredAt: string;
+  actorName: string | null;
+  ip: string | null;
+  action: string;
+  result: string;
+  entity: string | null;
+  entityId: string | null;
+  oldValue: unknown;
+  newValue: unknown;
+}
+
+/** PROMPT 6.8: audit log (hash-chained), filtered by action prefix. */
+export function AuditPage({ prefs }: { prefs: DisplayPrefs }) {
+  const { t } = useTranslation();
+  const [action, setAction] = useState("");
+  const q = useInfiniteQuery({
+    queryKey: ["audit-logs", action],
+    initialPageParam: null as number | null,
+    queryFn: ({ pageParam }) => {
+      const p = new URLSearchParams({ top: "50" });
+      if (action) p.set("action", action);
+      if (pageParam) p.set("before", String(pageParam));
+      return api<AuditRow[]>(`/admin/v1/audit-logs?${p}`);
+    },
+    getNextPageParam: (last) => (last.length === 50 ? (last.at(-1)?.id ?? null) : null),
+  });
+  return (
+    <Space direction="vertical" size="large" style={{ width: "100%" }}>
+      <Typography.Title level={2}>{t("logs.audit")}</Typography.Title>
+      <Input placeholder={t("logs.action_prefix")} value={action} onChange={(e) => setAction(e.target.value.trim())} allowClear style={{ maxWidth: 320 }} />
+      <Table<AuditRow>
+        rowKey="id" dataSource={q.data?.pages.flat() ?? []} loading={q.isPending} pagination={false} style={{ overflowX: "auto" }} size="small"
+        expandable={{ expandedRowRender: (r) => <pre style={{ whiteSpace: "pre-wrap", margin: 0 }}>{JSON.stringify({ before: r.oldValue, after: r.newValue }, null, 2)}</pre> }}
+        columns={[
+          { title: t("activity.when"), dataIndex: "occurredAt", render: (v: string) => formatDateTime(v, prefs) },
+          { title: t("logs.actor"), render: (_, r) => <bdi>{r.actorName ?? "—"}</bdi> },
+          { title: t("logs.action"), dataIndex: "action", render: (v: string) => <Typography.Text code>{v}</Typography.Text> },
+          { title: t("logs.object"), render: (_, r) => (r.entity ? `${r.entity} ${r.entityId ?? ""}` : "—") },
+          { title: t("session.ip"), dataIndex: "ip", render: (v: string | null) => v ?? "—" },
+        ]} />
+      {q.hasNextPage && <Button onClick={() => void q.fetchNextPage()} loading={q.isFetchingNextPage}>{t("common.load_more")}</Button>}
+    </Space>
+  );
+}
+
+interface Person {
+  id: string;
+  userPrincipalName: string;
+  displayName: string;
+  lastSignInAt: string | null;
+}
+
+/** PROMPT 6.8: reports — MFA coverage, inactive accounts, many failed sign-ins, secrets about to expire. */
+export function ReportsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
+  const { t } = useTranslation();
+  const [days, setDays] = useState(90);
+  const can = (p: string) => me.permissions.includes(p);
+  const coverage = useQuery({ queryKey: ["report", "mfa"], queryFn: () => api<{ members: number; withMfa: number; percent: number; required: boolean; without: Person[] }>("/admin/v1/reports/mfa-coverage") });
+  const inactive = useQuery({ queryKey: ["report", "inactive", days], queryFn: () => api<Person[]>(`/admin/v1/reports/inactive-users?days=${days}`) });
+  const failed = useQuery({ queryKey: ["report", "failed"], queryFn: () => api<{ userId: string | null; userPrincipalName: string | null; failures: number; last: string; distinctIps: number }[]>("/admin/v1/reports/failed-sign-ins") });
+  const secrets = useQuery({ queryKey: ["report", "secrets"], queryFn: () => api<{ applicationId: string; clientId: string; name: string; expiresAt: string; expired: boolean }[]>("/admin/v1/reports/expiring-secrets"), enabled: can("apps.read") });
+  const people = (rows: Person[] | undefined, loading: boolean) => (
+    <Table<Person> rowKey="id" dataSource={rows ?? []} loading={loading} size="small" pagination={{ pageSize: 20 }} style={{ overflowX: "auto" }}
+      columns={[
+        { title: t("logs.user"), render: (_, p) => <Space direction="vertical" size={0}><bdi>{p.displayName}</bdi><Typography.Text type="secondary"><bdi>{p.userPrincipalName}</bdi></Typography.Text></Space> },
+        { title: t("guests.last_sign_in"), dataIndex: "lastSignInAt", render: (v: string | null) => (v ? formatDateTime(v, prefs) : t("reports.never")) },
+      ]} />
+  );
+  return (
+    <Space direction="vertical" size="large" style={{ width: "100%" }}>
+      <Typography.Title level={2}>{t("reports.title")}</Typography.Title>
+      <Card title={t("reports.mfa")} loading={coverage.isPending}>
+        <Descriptions size="small" column={{ xs: 1, md: 3 }} items={[
+          { key: "m", label: t("overview.members"), children: coverage.data?.members },
+          { key: "w", label: t("reports.with_mfa"), children: coverage.data?.withMfa },
+          { key: "r", label: t("reports.required"), children: coverage.data?.required ? t("common.yes") : t("common.no") },
+        ]} />
+        <Progress percent={coverage.data?.percent ?? 0} />
+        {people(coverage.data?.without, coverage.isPending)}
+      </Card>
+      <Card title={t("reports.inactive")} extra={<Space><span>{t("reports.days")}</span><InputNumber min={1} max={3650} value={days} onChange={(v) => setDays(v ?? 90)} /></Space>}>
+        {people(inactive.data, inactive.isPending)}
+      </Card>
+      <Card title={t("reports.failed")}>
+        <Table rowKey={(r) => `${r.userId ?? ""}${r.userPrincipalName ?? ""}${r.last}`} dataSource={failed.data ?? []} loading={failed.isPending} size="small" pagination={false} style={{ overflowX: "auto" }}
+          columns={[
+            { title: t("logs.user"), render: (_, r) => <bdi>{r.userPrincipalName ?? t("reports.unknown_name")}</bdi> },
+            { title: t("reports.failures"), dataIndex: "failures" },
+            { title: t("reports.ips"), dataIndex: "distinctIps" },
+            { title: t("reports.last"), dataIndex: "last", render: (v: string) => formatDateTime(v, prefs) },
+          ]} />
+      </Card>
+      {can("apps.read") && (
+        <Card title={t("reports.secrets")}>
+          <Table rowKey="applicationId" dataSource={secrets.data ?? []} loading={secrets.isPending} size="small" pagination={false} style={{ overflowX: "auto" }}
+            columns={[
+              { title: t("apps.name"), render: (_, a) => <Space direction="vertical" size={0}><bdi>{a.name}</bdi><Typography.Text code>{a.clientId}</Typography.Text></Space> },
+              { title: t("apps.secret_until"), render: (_, a) => <Tag color={a.expired ? "red" : "orange"}>{formatDateTime(a.expiresAt, prefs)}</Tag> },
+            ]} />
+        </Card>
+      )}
+    </Space>
+  );
+}

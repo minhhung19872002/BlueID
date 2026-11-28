@@ -199,3 +199,4 @@ details.method summary { cursor: pointer; font-weight: 600; }
 [hidden] { display: none !important; }
 
 h2 { font-size: 1.125rem; font-weight: 600; margin: 1.5rem 0 0.25rem; }
+.tenant-logo { inline-size: 2.5rem; block-size: 2.5rem; object-fit: contain; border-radius: 6px; }

@@ -1,0 +1,221 @@
+using System.Security.Cryptography;
+using System.Text.Json;
+using BlueID.Application.Common;
+using BlueID.Application.Directory;
+using BlueID.Application.OAuth;
+using BlueID.Application.Web;
+using BlueID.Domain;
+using BlueID.Infrastructure.Audit;
+using BlueID.Infrastructure.Persistence;
+using BlueID.Infrastructure.WebAuthn;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using OpenIddict.Abstractions;
+using static OpenIddict.Abstractions.OpenIddictConstants;
+
+namespace BlueID.Application.Features.Admin;
+
+// PROMPT 6.5 / 6.8: applications of the tenant (registered by its administrators), secrets with an end date, consents
+// (people's and the administrator's for the whole tenant), and the tenant's own settings.
+
+public sealed record TenantAppDto(Guid Id, string ClientId, string Name, string Kind, bool Enabled, IReadOnlyList<string> RedirectUris, IReadOnlyList<string> Scopes,
+    DateTimeOffset? SecretExpiresAt, DateTimeOffset CreatedAt);
+
+public sealed record ListTenantApps : IRequest<IReadOnlyList<TenantAppDto>>;
+
+/// <summary>Kind: "confidential" (a server; gets a secret) or "public" (SPA, mobile, desktop; PKCE only).</summary>
+public sealed record RegisterApp(string Name, string Kind, IReadOnlyList<string> RedirectUris, IReadOnlyList<string> Scopes, int SecretDays = 365)
+    : IRequest<RegisteredApp>;
+
+/// <summary>The secret is shown once.</summary>
+public sealed record RegisteredApp(TenantAppDto App, string? ClientSecret);
+
+public sealed record RotateAppSecret(Guid Id, int SecretDays = 365) : IRequest<RegisteredApp>;
+
+public sealed record RemoveApp(Guid Id) : IRequest<Unit>;
+
+public sealed record ConsentDto(Guid Id, Guid ApplicationId, string Application, Guid? UserId, string? UserPrincipalName, IReadOnlyList<string> Scopes,
+    DateTimeOffset GrantedAt);
+
+public sealed record ListTenantConsents : IRequest<IReadOnlyList<ConsentDto>>;
+
+public sealed record RevokeTenantConsent(Guid Id) : IRequest<Unit>;
+
+public sealed record GrantAdminConsent(Guid ApplicationId, IReadOnlyList<string> Scopes) : IRequest<ConsentDto>;
+
+public sealed record TenantSettingsDto(Guid Id, string Name, string Slug, string DefaultLocale, string DefaultTimeZone, string Status, string Type);
+
+public sealed record GetTenantSettings : IRequest<TenantSettingsDto>;
+
+public sealed record UpdateTenantSettings(string? Name, string? DefaultLocale, string? DefaultTimeZone) : IRequest<TenantSettingsDto>;
+
+public sealed class AppHandlers(BlueIdDbContext db, ICurrentUser me, ApplicationRegistry registry, IOpenIddictApplicationManager apps, IOpenIddictScopeManager scopeManager,
+    IDirectoryWriter writer, ConsentTokens consentTokens, AuditWriter audit, TimeProvider clock)
+    : IRequestHandler<ListTenantApps, IReadOnlyList<TenantAppDto>>, IRequestHandler<RegisterApp, RegisteredApp>, IRequestHandler<RotateAppSecret, RegisteredApp>,
+      IRequestHandler<RemoveApp, Unit>, IRequestHandler<ListTenantConsents, IReadOnlyList<ConsentDto>>, IRequestHandler<RevokeTenantConsent, Unit>,
+      IRequestHandler<GrantAdminConsent, ConsentDto>, IRequestHandler<GetTenantSettings, TenantSettingsDto>, IRequestHandler<UpdateTenantSettings, TenantSettingsDto>
+{
+    public async Task<IReadOnlyList<TenantAppDto>> Handle(ListTenantApps r, CancellationToken ct)
+    {
+        var rows = await db.ClientApplications.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => a.TenantId == me.TenantId && a.DeletedAt == null && !a.ConformanceTestClient).OrderBy(a => a.Name).ThenBy(a => a.Id).ToListAsync(ct);
+        var list = new List<TenantAppDto>();
+        foreach (var a in rows)
+        {
+            list.Add(await DtoAsync(a, ct));
+        }
+
+        return list;
+    }
+
+    public async Task<RegisteredApp> Handle(RegisterApp r, CancellationToken ct)
+    {
+        var kind = r.Kind switch
+        {
+            "confidential" => ApplicationKind.Confidential,
+            "public" => ApplicationKind.Public,
+            _ => throw new ValidationFailedException([new FieldError("kind", "app_kind_invalid")]),
+        };
+        var name = Infrastructure.Text.Identifiers.CleanText(r.Name ?? "");
+        if (name.Length is 0 or > 200)
+        {
+            throw new ValidationFailedException([new FieldError("name", "app_name_invalid")]);
+        }
+
+        if (r.RedirectUris is null || r.RedirectUris.Count is 0 or > 20)
+        {
+            throw new ValidationFailedException([new FieldError("redirectUris", "redirect_uri_invalid")]);
+        }
+
+        var resources = await ResourcesOfAsync(r.Scopes ?? [], ct);
+        var clientId = "app-" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
+        var secret = kind == ApplicationKind.Confidential ? Base64Url.Encode(RandomNumberGenerator.GetBytes(32)) : null;
+        var row = await registry.EnsureClientAsync(me.TenantId, new ClientDefinition(clientId, name, kind, r.RedirectUris, [],
+            [GrantTypes.AuthorizationCode, GrantTypes.RefreshToken], resources, [.. r.Scopes ?? []], ClientSecret: secret,
+            SecretExpiresAt: secret is null ? null : clock.GetUtcNow().AddDays(SecretDays(r.SecretDays)), Publisher: await TenantNameAsync(ct)), ct);
+        await AuditAsync("app.registered", row.Id, new { clientId, name, kind = r.Kind, r.RedirectUris, r.Scopes }, ct);
+        return new RegisteredApp(await DtoAsync(row, ct), secret);
+    }
+
+    public async Task<RegisteredApp> Handle(RotateAppSecret r, CancellationToken ct)
+    {
+        var row = await OwnAppAsync(r.Id, ct);
+        if (row.Kind != ApplicationKind.Confidential)
+        {
+            throw AppException.Conflict("app_has_no_secret");
+        }
+
+        var secret = Base64Url.Encode(RandomNumberGenerator.GetBytes(32));
+        var app = await apps.FindByClientIdAsync(row.ClientId, ct) ?? throw AppException.NotFound("application_not_found");
+        var descriptor = new OpenIddictApplicationDescriptor();
+        await apps.PopulateAsync(descriptor, app, ct);
+        descriptor.ClientSecret = secret;
+        await apps.UpdateAsync(app, descriptor, ct);
+        var tracked = await db.ClientApplications.IgnoreQueryFilters().FirstAsync(a => a.Id == row.Id, ct);
+        tracked.SecretExpiresAt = clock.GetUtcNow().AddDays(SecretDays(r.SecretDays));
+        await db.SaveChangesAsync(ct);
+        await AuditAsync("app.secret_rotated", row.Id, new { row.ClientId, tracked.SecretExpiresAt }, ct);
+        return new RegisteredApp(await DtoAsync(tracked, ct), secret);
+    }
+
+    public async Task<Unit> Handle(RemoveApp r, CancellationToken ct)
+    {
+        var row = await OwnAppAsync(r.Id, ct);
+        await registry.RemoveClientAsync(row.ClientId, ct);
+        await AuditAsync("app.removed", row.Id, new { row.ClientId, row.Name }, ct);
+        return Unit.Value;
+    }
+
+    public async Task<IReadOnlyList<ConsentDto>> Handle(ListTenantConsents r, CancellationToken ct)
+    {
+        var rows = await (from c in db.Consents.IgnoreQueryFilters()
+                          join a in db.ClientApplications.IgnoreQueryFilters() on c.ApplicationId equals a.Id
+                          join u in db.Users.IgnoreQueryFilters() on c.UserId equals u.Id into users
+                          from u in users.DefaultIfEmpty()
+                          where c.TenantId == me.TenantId && c.RevokedAt == null && c.DeletedAt == null
+                          orderby a.Name, c.Id
+                          select new { c, App = a.Name, Upn = u == null ? null : u.UserPrincipalName }).AsNoTracking().Take(1000).ToListAsync(ct);
+        return rows.Select(x => new ConsentDto(x.c.Id, x.c.ApplicationId, x.App, x.c.UserId, x.Upn, JsonSerializer.Deserialize<string[]>(x.c.Scopes) ?? [], x.c.GrantedAt))
+            .ToList();
+    }
+
+    public async Task<Unit> Handle(RevokeTenantConsent r, CancellationToken ct)
+    {
+        var consent = await writer.RevokeConsentAsync(me.TenantId, r.Id, me.Actor, ct);
+        await consentTokens.RevokeAsync(consent, ct);
+        return Unit.Value;
+    }
+
+    public async Task<ConsentDto> Handle(GrantAdminConsent r, CancellationToken ct)
+    {
+        foreach (var scope in r.Scopes ?? [])
+        {
+            if (!ApplicationRegistry.OidcScopes.Contains(scope, StringComparer.Ordinal) && await scopeManager.FindByNameAsync(scope, ct) is null)
+            {
+                throw new ValidationFailedException([new FieldError("scopes", "scope_unknown")]);
+            }
+        }
+
+        var consent = await writer.GrantTenantConsentAsync(me.TenantId, r.ApplicationId, r.Scopes ?? [], me.Actor, ct);
+        return (await Handle(new ListTenantConsents(), ct)).Single(c => c.Id == consent.Id);
+    }
+
+    public async Task<TenantSettingsDto> Handle(GetTenantSettings r, CancellationToken ct)
+    {
+        var t = await db.Tenants.AsNoTracking().FirstAsync(x => x.Id == me.TenantId, ct);
+        return new TenantSettingsDto(t.Id, t.Name, t.Slug, t.DefaultLocale, t.DefaultTimeZone, EnumConversions.ToUpperName(t.Status), EnumConversions.ToUpperName(t.Type));
+    }
+
+    public async Task<TenantSettingsDto> Handle(UpdateTenantSettings r, CancellationToken ct)
+    {
+        await writer.UpdateTenantAsync(me.TenantId, r.Name, r.DefaultLocale, r.DefaultTimeZone, me.Actor, ct);
+        return await Handle(new GetTenantSettings(), ct);
+    }
+
+    private static int SecretDays(int days) => days is >= 1 and <= 730 ? days
+        : throw new ValidationFailedException([new FieldError("secretDays", "secret_days_invalid")]);
+
+    /// <summary>Every non-OIDC scope must exist; its resource becomes one the application may ask tokens for.</summary>
+    private async Task<IReadOnlyList<string>> ResourcesOfAsync(IReadOnlyList<string> scopes, CancellationToken ct)
+    {
+        var resources = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var scope in scopes)
+        {
+            if (ApplicationRegistry.OidcScopes.Contains(scope, StringComparer.Ordinal))
+            {
+                continue;
+            }
+
+            var entity = await scopeManager.FindByNameAsync(scope, ct) ?? throw new ValidationFailedException([new FieldError("scopes", "scope_unknown")]);
+            resources.UnionWith(await scopeManager.GetResourcesAsync(entity, ct));
+        }
+
+        return [.. resources];
+    }
+
+    private async Task<ClientApplication> OwnAppAsync(Guid id, CancellationToken ct) =>
+        await db.ClientApplications.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(a => a.Id == id && a.TenantId == me.TenantId && a.DeletedAt == null, ct)
+        ?? throw AppException.NotFound("application_not_found");
+
+    private async Task<string> TenantNameAsync(CancellationToken ct) => await db.Tenants.AsNoTracking().Where(t => t.Id == me.TenantId).Select(t => t.Name).FirstAsync(ct);
+
+    private async Task<TenantAppDto> DtoAsync(ClientApplication a, CancellationToken ct)
+    {
+        var redirects = new List<string>();
+        var scopes = new List<string>();
+        if (await apps.FindByClientIdAsync(a.ClientId, ct) is { } app)
+        {
+            redirects.AddRange((await apps.GetRedirectUrisAsync(app, ct)).Select(u => u.ToString()));
+            scopes.AddRange((await apps.GetPermissionsAsync(app, ct)).Where(p => p.StartsWith(Permissions.Prefixes.Scope, StringComparison.Ordinal))
+                .Select(p => p[Permissions.Prefixes.Scope.Length..]));
+        }
+
+        return new TenantAppDto(a.Id, a.ClientId, a.Name, EnumConversions.ToUpperName(a.Kind).ToLowerInvariant(), a.Enabled, redirects, scopes, a.SecretExpiresAt, a.CreatedAt);
+    }
+
+    private async Task AuditAsync(string action, Guid id, object value, CancellationToken ct)
+    {
+        var a = me.Actor;
+        await audit.WriteAsync(new AuditEntry(action, AuditResult.Success, me.TenantId, a.UserId, a.Name, a.Ip, a.UserAgent, "application", id.ToString("D"), null, value), ct);
+    }
+}

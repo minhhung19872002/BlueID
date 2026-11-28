@@ -294,5 +294,20 @@
   "error.guest_expiry_invalid": "Guest access can last from one day to two years.",
   "error.invitation_already_redeemed": "This invitation was already accepted.",
   "error.cross_tenant_policy_not_found": "There are no settings for this organisation.",
-  "error.guest_directory_limited": "Guests see only their own profile in the directory."
+  "error.guest_directory_limited": "Guests see only their own profile in the directory.",
+  "error.consent_not_found": "This consent does not exist or was already withdrawn.",
+  "error.device_not_found": "This device is not in your list.",
+  "error.scopes_required": "Choose at least one permission.",
+  "error.scope_unknown": "One of the permissions does not exist.",
+  "error.app_kind_invalid": "An application is either confidential (a server) or public (an app on a device or in a browser).",
+  "error.app_name_invalid": "The name must have 1 to 200 characters.",
+  "error.app_has_no_secret": "Public applications have no secret.",
+  "error.secret_days_invalid": "A secret is valid for 1 to 730 days.",
+  "error.tenant_name_invalid": "The organisation name must have 1 to 200 characters.",
+  "error.branding_name_invalid": "The name shown may have at most 100 characters.",
+  "error.branding_color_invalid": "Use a colour like #0b57d0.",
+  "error.branding_color_contrast": "This colour is too light: white text and links on white would be hard to read.",
+  "error.branding_message_invalid": "The message may have at most 500 characters.",
+  "error.branding_logo_invalid": "The logo must be a PNG image, 16 to 1024 pixels a side, at most 256 KB.",
+  "error.key_not_published_long_enough": "The next key has not been published for 48 hours yet; products may not know it."
 }

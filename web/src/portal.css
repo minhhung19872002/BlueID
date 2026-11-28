@@ -1,0 +1,9 @@
+/* AntD vertical Space wraps each child in a flex item with min-width: auto: a wide table then widens the page instead of
+   scrolling inside its own box (375 px check, Phase 7). */
+.ant-space-vertical > .ant-space-item {
+  min-width: 0;
+  max-width: 100%;
+}
+.ant-list-item-meta, .ant-list-item-meta-content {
+  min-width: 0;
+}

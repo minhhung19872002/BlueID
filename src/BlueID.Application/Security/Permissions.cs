@@ -29,6 +29,10 @@ public static class Permissions
     public const string PlatformSubscriptionsWrite = "platform.subscriptions.write";
     public const string PlatformAppsWrite = "platform.apps.write";
     public const string GuestsInvite = "directory.guests.invite";
+    public const string AppsRead = "apps.read";
+    public const string AppsWrite = "apps.write";
+    public const string TenantSettingsWrite = "tenant.settings.write";
+    public const string PlatformKeysWrite = "platform.keys.write";
 
     /// <summary>Permissions an org-unit-scoped role can use (user administration of the unit's people).</summary>
     public static readonly IReadOnlySet<string> OrgUnitScoped = new HashSet<string>(StringComparer.Ordinal) { UsersRead, UsersWrite, UsersSecurity };
@@ -36,7 +40,7 @@ public static class Permissions
     public static readonly IReadOnlyList<string> All =
         [UsersRead, UsersWrite, UsersSecurity, AuditRead, SignInLogsRead, RolesRead, PlatformTenantsRead, PlatformTenantsWrite, PoliciesRead, PoliciesWrite,
          GroupsRead, GroupsWrite, DomainsWrite, LicensesRead, LicensesWrite, RolesWrite, AppRolesWrite, OrgUnitsWrite, PlatformSubscriptionsWrite,
-         PlatformAppsWrite, GuestsInvite];
+         PlatformAppsWrite, GuestsInvite, AppsRead, AppsWrite, TenantSettingsWrite, PlatformKeysWrite];
 }
 
 public static class AdminRoles
@@ -59,22 +63,25 @@ public static class AdminRoles
     {
         [GlobalAdmin] = [Permissions.UsersRead, Permissions.UsersWrite, Permissions.UsersSecurity, Permissions.AuditRead, Permissions.SignInLogsRead, Permissions.RolesRead,
             Permissions.PoliciesRead, Permissions.PoliciesWrite, Permissions.GroupsRead, Permissions.GroupsWrite, Permissions.DomainsWrite, Permissions.LicensesRead,
-            Permissions.LicensesWrite, Permissions.RolesWrite, Permissions.AppRolesWrite, Permissions.OrgUnitsWrite, Permissions.GuestsInvite],
+            Permissions.LicensesWrite, Permissions.RolesWrite, Permissions.AppRolesWrite, Permissions.OrgUnitsWrite, Permissions.GuestsInvite, Permissions.AppsRead,
+            Permissions.AppsWrite, Permissions.TenantSettingsWrite],
         [UserAdmin] = [Permissions.UsersRead, Permissions.UsersWrite, Permissions.GroupsRead, Permissions.GroupsWrite, Permissions.LicensesRead, Permissions.LicensesWrite,
             Permissions.GuestsInvite],
         [GroupsAdmin] = [Permissions.UsersRead, Permissions.GroupsRead, Permissions.GroupsWrite],
         [HelpdeskAdmin] = [Permissions.UsersRead, Permissions.UsersSecurity],
         [SecurityAdmin] = [Permissions.UsersRead, Permissions.UsersSecurity, Permissions.SignInLogsRead, Permissions.AuditRead, Permissions.RolesRead,
-            Permissions.PoliciesRead, Permissions.PoliciesWrite, Permissions.GroupsRead],
-        [SecurityReader] = [Permissions.UsersRead, Permissions.SignInLogsRead, Permissions.AuditRead, Permissions.RolesRead, Permissions.PoliciesRead, Permissions.GroupsRead],
-        [AppAdmin] = [Permissions.UsersRead, Permissions.GroupsRead, Permissions.AppRolesWrite],
+            Permissions.PoliciesRead, Permissions.PoliciesWrite, Permissions.GroupsRead, Permissions.AppsRead],
+        [SecurityReader] = [Permissions.UsersRead, Permissions.SignInLogsRead, Permissions.AuditRead, Permissions.RolesRead, Permissions.PoliciesRead, Permissions.GroupsRead,
+            Permissions.AppsRead],
+        [AppAdmin] = [Permissions.UsersRead, Permissions.GroupsRead, Permissions.AppRolesWrite, Permissions.AppsRead, Permissions.AppsWrite],
         [BillingAdmin] = [Permissions.UsersRead, Permissions.LicensesRead],
         [AuditReader] = [Permissions.AuditRead],
         [GuestInviter] = [Permissions.UsersRead, Permissions.GuestsInvite],
         [PlatformAdmin] = [Permissions.PlatformTenantsRead, Permissions.PlatformTenantsWrite, Permissions.PlatformSubscriptionsWrite, Permissions.UsersRead,
             Permissions.UsersWrite, Permissions.UsersSecurity, Permissions.AuditRead, Permissions.SignInLogsRead, Permissions.RolesRead, Permissions.PoliciesRead,
             Permissions.PoliciesWrite, Permissions.GroupsRead, Permissions.GroupsWrite, Permissions.DomainsWrite, Permissions.LicensesRead, Permissions.LicensesWrite,
-            Permissions.RolesWrite, Permissions.AppRolesWrite, Permissions.OrgUnitsWrite, Permissions.PlatformAppsWrite, Permissions.GuestsInvite],
+            Permissions.RolesWrite, Permissions.AppRolesWrite, Permissions.OrgUnitsWrite, Permissions.PlatformAppsWrite, Permissions.GuestsInvite, Permissions.AppsRead,
+            Permissions.AppsWrite, Permissions.TenantSettingsWrite, Permissions.PlatformKeysWrite],
     };
 
     /// <summary>Makes policy.admin_roles match the built-in table (idempotent, run at start).</summary>

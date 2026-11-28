@@ -86,7 +86,24 @@ public sealed class KeyRing(IServiceScopeFactory scopes, MasterKey master, TimeP
     /// ACTIVE becomes RETIRING (still published and accepted) until <see cref="RetireAfter"/>; a new NEXT is created.
     /// Returns true when something changed.
     /// </summary>
-    public async Task<bool> RotateAsync(CancellationToken ct)
+    public async Task<bool> RotateAsync(CancellationToken ct) => await RotateAsync(null, ct);
+
+    /// <summary>
+    /// Rotation on demand by a platform administrator (PROMPT 6.8): the NEXT key of <paramref name="algorithm"/> becomes ACTIVE
+    /// now, whatever the age of the ACTIVE one — but never before NEXT has been published for 48 hours (PROMPT 7).
+    /// Returns false when NEXT is not old enough yet.
+    /// </summary>
+    public async Task<bool> RotateNowAsync(string algorithm, CancellationToken ct)
+    {
+        if (!Algorithms.Contains(algorithm, StringComparer.Ordinal))
+        {
+            throw new ArgumentOutOfRangeException(nameof(algorithm));
+        }
+
+        return await RotateAsync(algorithm, ct);
+    }
+
+    private async Task<bool> RotateAsync(string? forced, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
@@ -105,7 +122,7 @@ public sealed class KeyRing(IServiceScopeFactory scopes, MasterKey master, TimeP
         {
             var active = await db.SigningKeys.FirstOrDefaultAsync(k => k.Status == SigningKeyStatus.Active && k.Algorithm == alg, ct);
             var next = await db.SigningKeys.FirstOrDefaultAsync(k => k.Status == SigningKeyStatus.Next && k.Algorithm == alg, ct);
-            if (active is not null && next is not null && active.ActivatedAt + ActiveFor <= now && next.CreatedAt + PublishBeforeUse <= now)
+            if (active is not null && next is not null && (active.ActivatedAt + ActiveFor <= now || forced == alg) && next.CreatedAt + PublishBeforeUse <= now)
             {
                 active.Status = SigningKeyStatus.Retiring;
                 active.RetireAt = now + RetireAfter;

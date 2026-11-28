@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.5** · Ngày: 2026-11-29 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.6** · Ngày: 2026-11-29 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -353,7 +353,7 @@ gọi API danh bạ.
 | `tenant.resumed` | tenant | `{}` |
 | `tenant.domain_verified` | tenant | `{ "domain": "acme.vn" }` |
 | `tenant.domain_removed` | tenant | `{ "domain": "acme.vn" }` |
-| `app.consent_revoked` | user hoặc tenant | `{ "clientId", "scopes": [...] }` |
+| `app.consent_revoked` | user hoặc tenant | `{ "clientId", "scopes": [...] }` — (1.6) phát khi người dùng gỡ quyền ở "Tài khoản của tôi" (subject = user) hoặc quản trị viên rút đồng ý cho cả tổ chức (subject = tenant); refresh token của ứng dụng cho những người đó thôi hiệu lực ngay |
 | `role.assignment_changed` | user \| group \| app | `{ "added": ["Mail.Admin"], "removed": [] }` (vai trò của tài nguyên nhận) |
 
 `actor` (tuỳ chọn, mọi loại): `{ "type": "user \| app \| system", "id" }`.
@@ -589,7 +589,7 @@ mới (`app_passwords_disabled`).
 Phiên bản gói đi theo phiên bản hợp đồng (1.4.x). `IBlueIdTokenExchange` có cùng lúc với Token Exchange ở máy chủ
 (Phase 6); trước đó gói chưa có. Mặc định của `BlueID.AspNetCore`: đệm thu hồi và chống trùng `jti` trong bộ nhớ (một
 nút); sản phẩm nhiều nút đăng ký `IBlueIdRevocations` / `IBlueIdEventStore` dùng chung. `@blueid/client` luôn khai
-`xms_cc = cp1`. Cách dùng: `docs/10-tich-hop-san-pham.md`.
+`xms_cc = cp1`. Cách dùng: `docs/11-huong-dan-tich-hop.md`.
 | Mẫu BFF (`samples/`) | Ứng dụng web có máy chủ (khuyến nghị) | Máy chủ giữ thẻ, trình duyệt chỉ có cookie `__Host-` |
 
 ---
@@ -621,6 +621,9 @@ nút); sản phẩm nhiều nút đăng ký `IBlueIdRevocations` / `IBlueIdEvent
 | `guest_is_member`, `guest_already_invited`, `invitation_already_redeemed` | 409 | (1.5) |
 | `guest_expiry_invalid`, `email_invalid` | 400 | (1.5) |
 | `guest_directory_limited` | 403 | (1.5) Khách chỉ đọc hồ sơ của mình |
+| `consent_not_found`, `device_not_found`, `application_not_found` | 404 | (1.6) |
+| `app_has_no_secret`, `key_not_published_long_enough` | 409 | (1.6) |
+| `scopes_required`, `scope_unknown`, `app_kind_invalid`, `app_name_invalid`, `secret_days_invalid`, `tenant_name_invalid`, `branding_*` | 400 | (1.6) API quản trị |
 | `cross_tenant_policy_not_found`, `tenant_not_found` | 404 | (1.5) |
 | `mixed_script_domain` | 422 | Cảnh báo tên miền trộn nhiều hệ chữ (cần xác nhận lại với `confirmMixedScript=true`) |
 | `session_not_found`, `app_password_not_found`, `resource_not_found` | 404 | (1.4) |
@@ -661,3 +664,4 @@ Băm mật khẩu Argon2id hiện có của BlueMail: xem `docs/00` D1 (kiểm �
 | 1.3 | 2026-11-28 | Thêm/ghi rõ (Phase 4, trước khi có sản phẩm nào tích hợp): thuộc tính lọc, `not`, `orderBy`, ETag/412, xoá mềm qua API, khả năng thấy nhóm riêng của thẻ uỷ quyền, khuôn danh sách quan hệ, `membersDelta` vòng đầu và kết quả ròng, mã lỗi mới. `roles`, `lic`, `groups`/`hasgroups` bắt đầu được phát (đã có từ 1.0): `groups` là nhóm bắc cầu; `groupClaims = SECURITY` gồm nhóm bảo mật và bảo mật có thư. Không đổi gì sẵn có |
 | 1.4 | 2026-11-29 | Thêm/ghi rõ (Phase 5, trước khi có sản phẩm nào tích hợp): cách xác thực `/events/v1/poll` (thẻ có `events.poll` của ứng dụng gắn tài nguyên), sự kiện `FAILED` vẫn kéo được; hành vi `claims`/`xms_cc` ở BlueID; `PUT /internal/v1/users/{sub}/legal-hold` (phạm vi mới `internal.users.legal_hold`), người gọi `/internal/v1` phải gắn tài nguyên, giới hạn tốc độ, khuôn trả lời nhóm ở `by-address`; quy tắc mật khẩu ứng dụng; trường `appPasswordsAllowed` của chính sách MFA; mã lỗi mới. Gói `BlueID.AspNetCore` và `@blueid/client` 1.4. Không đổi gì sẵn có |
 | 1.5 | 2026-11-29 | Thêm (Phase 6, trước khi có sản phẩm nào tích hợp): Device Authorization và Token Exchange chạy thật (đã có trong 1.0, nay ghi chi tiết: trang `/device`, luật đổi thẻ và API quản trị của nó, claim `act`, trả lời không có refresh token), `grant_types_supported` thêm hai grant đó; PAR bắt buộc theo ứng dụng có phép thử; ES256 theo ứng dụng, JWKS có khoá EC; cổng loopback tuỳ ý (đã có trong 1.0) chạy thật; `IBlueIdTokenExchange` trong gói. Khách mời và nhiều tổ chức (mục 4.1): tham số `bid_tenant`, phiên khách gắn phiên gốc, giới hạn danh bạ của khách, API khách mời và cài đặt liên tenant, mã lỗi mới. Không đổi gì sẵn có |
+| 1.6 | 2026-11-29 | Ghi rõ (Phase 7): `app.consent_revoked` bắt đầu được phát (đã có từ 1.0) và việc rút đồng ý dừng refresh token ngay; bí mật của ứng dụng có hạn dùng — bí mật hết hạn bị từ chối như bí mật sai (`invalid_client`); mã lỗi mới của API quản trị. Không đổi gì sẵn có |

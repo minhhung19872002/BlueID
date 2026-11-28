@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { App as AntApp, ConfigProvider, Layout, Menu, Result, Spin, Typography, theme } from "antd";
+import { App as AntApp, ConfigProvider, Empty, Layout, Menu, Result, Spin, Typography, theme } from "antd";
 import enUS from "antd/locale/en_US";
 import viVN from "antd/locale/vi_VN";
 import { useTranslation } from "react-i18next";
@@ -15,6 +15,10 @@ import { OrganisationPage } from "./pages/OrganisationPage";
 import { UsersPage } from "./pages/UsersPage";
 import { TenantsPage } from "./pages/TenantsPage";
 import { GuestsPage } from "./pages/GuestsPage";
+import { AuditPage, OverviewPage, ReportsPage, SignInLogsPage } from "./pages/InsightPages";
+import { AppsPage } from "./pages/AppsPage";
+import { SettingsPage } from "./pages/SettingsPage";
+import { PlatformOpsPage } from "./pages/PlatformOpsPage";
 import type { DisplayPrefs } from "./format";
 
 const { Header, Sider, Content } = Layout;
@@ -34,14 +38,24 @@ function Shell({ me }: { me: Me }) {
   const canUsers = me.permissions.includes("directory.users.read");
   const canTenants = me.isPlatform && me.permissions.includes("platform.tenants.read");
   const canGroups = me.permissions.includes("directory.groups.read");
+  const canLogs = me.permissions.includes("signins.read");
+  const canAudit = me.permissions.includes("audit.read");
+  const canApps = me.permissions.includes("apps.read");
   const items = [
     { key: "/", label: <Link to="/">{t("nav.account")}</Link> },
     { key: "/security", label: <Link to="/security">{t("nav.security")}</Link> },
+    ...(canUsers ? [{ key: "/admin/overview", label: <Link to="/admin/overview">{t("nav.overview")}</Link> }] : []),
     ...(canUsers ? [{ key: "/admin/users", label: <Link to="/admin/users">{t("nav.users")}</Link> }] : []),
     ...(canGroups ? [{ key: "/admin/groups", label: <Link to="/admin/groups">{t("nav.groups")}</Link> }] : []),
     ...(canUsers ? [{ key: "/admin/guests", label: <Link to="/admin/guests">{t("nav.guests")}</Link> }] : []),
     ...(canUsers ? [{ key: "/admin/organisation", label: <Link to="/admin/organisation">{t("nav.organisation")}</Link> }] : []),
+    ...(canApps ? [{ key: "/admin/apps", label: <Link to="/admin/apps">{t("nav.apps")}</Link> }] : []),
+    ...(canLogs ? [{ key: "/admin/sign-ins", label: <Link to="/admin/sign-ins">{t("nav.sign_ins")}</Link> }] : []),
+    ...(canAudit ? [{ key: "/admin/audit", label: <Link to="/admin/audit">{t("nav.audit")}</Link> }] : []),
+    ...(canLogs ? [{ key: "/admin/reports", label: <Link to="/admin/reports">{t("nav.reports")}</Link> }] : []),
+    ...(canUsers ? [{ key: "/admin/settings", label: <Link to="/admin/settings">{t("nav.settings")}</Link> }] : []),
     ...(canTenants ? [{ key: "/platform/tenants", label: <Link to="/platform/tenants">{t("nav.tenants")}</Link> }] : []),
+    ...(canTenants ? [{ key: "/platform/operations", label: <Link to="/platform/operations">{t("nav.operations")}</Link> }] : []),
   ];
   return (
     <Layout style={{ minHeight: "100vh" }}>
@@ -80,6 +94,13 @@ function Shell({ me }: { me: Me }) {
               {canUsers && <Route path="/admin/guests" element={<GuestsPage me={me} prefs={prefs} />} />}
               {canUsers && <Route path="/admin/organisation" element={<OrganisationPage me={me} />} />}
               {canTenants && <Route path="/platform/tenants" element={<TenantsPage />} />}
+              {canTenants && <Route path="/platform/operations" element={<PlatformOpsPage me={me} prefs={prefs} />} />}
+              {canUsers && <Route path="/admin/overview" element={<OverviewPage />} />}
+              {canApps && <Route path="/admin/apps" element={<AppsPage me={me} prefs={prefs} />} />}
+              {canLogs && <Route path="/admin/sign-ins" element={<SignInLogsPage prefs={prefs} />} />}
+              {canAudit && <Route path="/admin/audit" element={<AuditPage prefs={prefs} />} />}
+              {canLogs && <Route path="/admin/reports" element={<ReportsPage me={me} prefs={prefs} />} />}
+              {canUsers && <Route path="/admin/settings" element={<SettingsPage me={me} />} />}
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </main>
@@ -102,6 +123,8 @@ export function App() {
   return (
     <ConfigProvider
       locale={lang === "vi" ? viVN : enUS}
+      // antd's vi_VN has no text for empty tables and lists: the portal's own translation.
+      renderEmpty={() => <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("common.empty")} />}
       direction={isRtl(lang) ? "rtl" : "ltr"}
       csp={cspNonce ? { nonce: cspNonce } : undefined}
       theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm, token: { colorPrimary: "#0b57d0", borderRadius: 6 } }}

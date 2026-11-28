@@ -8,7 +8,14 @@
     "security": "Sign-in and security",
     "groups": "Groups",
     "organisation": "Organisation",
-    "guests": "Guests"
+    "guests": "Guests",
+    "overview": "Overview",
+    "apps": "Applications",
+    "sign_ins": "Sign-in logs",
+    "audit": "Audit log",
+    "reports": "Reports",
+    "settings": "Settings",
+    "operations": "Operations"
   },
   "common": {
     "loading": "Loading…",
@@ -21,7 +28,8 @@
     "add": "Add",
     "remove": "Remove",
     "saved": "Saved.",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "empty": "Nothing here yet"
   },
   "account": {
     "title": "My account",
@@ -275,5 +283,147 @@
     "outbound": "Our people may join other organisations as guests",
     "saved": "Saved",
     "partners": "Own settings for: {{names}}"
+  },
+  "activity": {
+    "title": "Recent sign-in activity",
+    "when": "When",
+    "result": "Result",
+    "success": "Signed in",
+    "failure": "Refused",
+    "app": "Application",
+    "portal": "BlueID",
+    "not_you": "Something you do not recognise? Change your password and sign out the sessions you do not know."
+  },
+  "myapps": {
+    "title": "Applications with access",
+    "none": "No application asked for your consent",
+    "revoke": "Remove access",
+    "revoke_confirm": "Remove this application's access? It will have to ask you again.",
+    "granted": "Allowed {{at}}: {{scopes}}"
+  },
+  "mygroups": {
+    "title": "My groups",
+    "none": "You are in no group"
+  },
+  "devices": {
+    "title": "Devices",
+    "none": "No device recorded",
+    "forget": "Forget",
+    "seen": "Last seen {{at}} from {{ip}}",
+    "remembered": "two-step sign-in remembered until {{until}}"
+  },
+  "export": {
+    "title": "Download my data",
+    "intro": "A file with everything BlueID keeps about you: profile, groups, sign-in methods (without secrets), applications, devices, sessions and recent activity.",
+    "download": "Download"
+  },
+  "overview": {
+    "title": "Overview",
+    "members": "Members",
+    "guests": "Guests",
+    "disabled": "Disabled",
+    "groups": "Groups",
+    "sign_ins": "Sign-ins (7 days)",
+    "failed": "Failed sign-ins (7 days)",
+    "expiring": "Secrets expiring (30 days)",
+    "mfa": "Two-step sign-in coverage",
+    "licences": "Licences",
+    "sku": "Product",
+    "used": "Used / bought"
+  },
+  "logs": {
+    "sign_ins": "Sign-in logs",
+    "audit": "Audit log",
+    "result": "Result",
+    "client": "Application (client id)",
+    "user": "Person",
+    "r_success": "Success",
+    "r_failure": "Failure",
+    "r_blocked": "Blocked",
+    "r_interrupted": "Second step",
+    "actor": "By",
+    "action": "Action",
+    "action_prefix": "Action (prefix, e.g. user.)",
+    "object": "Object"
+  },
+  "reports": {
+    "title": "Reports",
+    "mfa": "Two-step sign-in coverage",
+    "with_mfa": "With a second method",
+    "required": "Required by policy",
+    "never": "never",
+    "inactive": "Inactive accounts",
+    "days": "Days without sign-in",
+    "failed": "Many failed sign-ins (7 days)",
+    "failures": "Failures",
+    "ips": "Addresses",
+    "last": "Last",
+    "unknown_name": "(name that does not exist)",
+    "secrets": "Application secrets expiring within 30 days"
+  },
+  "apps": {
+    "title": "Applications",
+    "registered": "Applications of the organisation",
+    "register": "Register application",
+    "name": "Name",
+    "kind": "Type",
+    "kind_confidential": "Server (confidential)",
+    "kind_public": "App on a device or browser (public)",
+    "secret_until": "Secret valid until",
+    "rotate": "New secret",
+    "admin_consent": "Consent for everyone",
+    "remove_confirm": "Remove this application? People can no longer sign in to it.",
+    "consents": "Consents",
+    "who": "Given by",
+    "whole_org": "Whole organisation",
+    "scopes": "Permissions",
+    "redirects": "Redirect URIs (one per line)",
+    "secret_days": "Secret valid for (days)",
+    "secret": "Client secret",
+    "secret_once": "Copy it now: it is shown only once."
+  },
+  "settings": {
+    "title": "Settings",
+    "organisation": "Organisation",
+    "name": "Name",
+    "branding": "Branding of the sign-in pages",
+    "brand_name": "Name shown",
+    "accent": "Accent colour",
+    "accent_hint": "Dark enough for white text, e.g. #0b57d0.",
+    "message": "Message on the sign-in page",
+    "logo": "Upload logo (PNG)",
+    "logo_remove": "Remove logo",
+    "password_policy": "Password policy",
+    "min_length": "Minimum length",
+    "classes": "Character kinds required (0–4)",
+    "max_age": "Change every (days, 0 = never)",
+    "history": "Cannot reuse the last",
+    "blocklist": "Refuse common and leaked passwords",
+    "mfa_policy": "Two-step sign-in",
+    "mfa_required": "Required for everyone",
+    "email_otp": "Allow e-mail codes",
+    "app_passwords": "Allow app passwords",
+    "remember_days": "Remember a device for (days, 0 = never)"
+  },
+  "platform": {
+    "title": "Operations",
+    "health": "Security event delivery",
+    "product": "Product",
+    "pending": "Waiting",
+    "failed": "Failed",
+    "delivered_hour": "Delivered (1 h)",
+    "oldest": "Oldest waiting",
+    "last_error": "Last error",
+    "keys": "Signing keys",
+    "algorithm": "Algorithm",
+    "created": "Created",
+    "rotate": "Make active now",
+    "wait_48h": "A new key must be published for 48 hours first",
+    "rotated": "Key rotated",
+    "resources": "Products",
+    "owner": "Owner",
+    "events": "Events",
+    "poll_only": "polling only",
+    "clients": "Applications"
   }
 }

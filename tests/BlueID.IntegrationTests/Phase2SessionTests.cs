@@ -235,7 +235,8 @@ public sealed class Phase2SessionTests(StackFixture stack)
         var kids = JsonDocument.Parse(await c.GetStringAsync("/.well-known/jwks.json")).RootElement.GetProperty("keys").EnumerateArray()
             .Select(k => k.GetProperty("kid").GetString()).ToList();
         kids.Should().Contain([before, next], "the retiring key stays published for tokens it signed");
-        kids.Should().HaveCount(5, "plus the new NEXT key, and the ES256 ACTIVE and NEXT keys (docs/00 D20)");
+        kids.Should().BeEquivalentTo(ring.Keys.Select(k => k.Kid), "JWKS publishes exactly the ACTIVE, NEXT and RETIRING keys of every algorithm (docs/00 D20)");
+        kids.Should().Contain(ring.Keys.Single(k => k.Status == SigningKeyStatus.Next && k.Algorithm == "RS256").Kid, "plus the new NEXT key");
     }
 
     [Fact]

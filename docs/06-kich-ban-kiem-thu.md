@@ -172,3 +172,17 @@ Chạy: `dotnet test BlueID.slnx`.
 | P6-10 | `bid_tenant` | Phiên ở tổ chức khác → `/switch`; `prompt=none` → `interaction_required` | `Applications_ask_for_an_organisation_with_bid_tenant` | ✅ |
 | P6-11 | Quy tắc thuần | Loopback chỉ khác cổng; `localhost`/https/IP khác/fragment không; `amr` khi không tin MFA; mặc định cài đặt | `LoopbackRedirectTests`, `GuestRuleTests` | ✅ |
 | P6-12 | Giao diện thật | Trang Khách mời 1366/375 không cuộn ngang; mời → thư (Mailpit) → mã → vào portal; 0 vi phạm CSP | `scripts/dev-guests-check.py` PASS | ✅ |
+
+## Phase 7 — Tài khoản của tôi, trang quản trị, thương hiệu, nhật ký, báo cáo
+
+Chạy: `dotnet test BlueID.slnx`; trên trình duyệt thật: `python scripts/dev-portal-check.py [shot-dir]`.
+
+| Mã | Kịch bản | Mong đợi | Bằng chứng | |
+|---|---|---|---|---|
+| P7-01 | Tài khoản của tôi | Hoạt động đăng nhập có cả thành công và thất bại; nhóm; quên thiết bị; tệp dữ liệu có hồ sơ và nhóm, không có băm/bí mật/khoá | `My_account_shows_activity_groups_devices_and_exports_my_data_without_secrets` | ✅ |
+| P7-02 | Gỡ quyền ứng dụng | Refresh token của ứng dụng thôi hiệu lực ngay; `app.consent_revoked`; danh sách rỗng | `Withdrawing_a_consent_stops_the_application_and_tells_the_products` | ✅ |
+| P7-03 | Nhật ký, báo cáo | Lọc theo người/kết quả; phân trang theo `id`; bộ lọc sai → 400; báo cáo đăng nhập lỗi, độ phủ MFA, không hoạt động; nhật ký kiểm toán theo tiền tố; tenant khác không thấy gì; tổng quan | `Administrators_read_sign_in_and_audit_logs_and_reports_of_their_tenant_only` | ✅ |
+| P7-04 | Ứng dụng của tenant | Đăng ký → bí mật dùng được; báo cáo sắp hết hạn; hết hạn → `invalid_client`; bí mật mới thay bí mật cũ; đồng ý cho cả tổ chức (phạm vi lạ → 400), rút → sự kiện; gỡ ứng dụng → bí mật chết | `Tenant_applications_have_secrets_that_expire_and_consents_the_administrator_controls` | ✅ |
+| P7-05 | Thương hiệu | Màu nhạt → `branding_color_contrast`; logo sai kích thước → 400; trang đăng nhập của người trong tổ chức mặc tên, lời nhắn, theme, logo; tổ chức khác thì không; logo/theme phục vụ công khai | `Branding_dresses_the_sign_in_pages_of_the_organisation_only` | ✅ |
+| P7-06 | Vận hành nền tảng | Sản phẩm, sức khoẻ sự kiện, khoá; xoay ES256 khi NEXT chưa đủ 48 giờ → 409, đủ → ACTIVE, RS256 không đổi; quản trị viên tenant → 403 | `Platform_operators_see_products_event_health_and_rotate_keys_only_when_published_long_enough` | ✅ |
+| P7-07 | Giao diện thật | 12 trang portal ở 1366 và 375 không cuộn ngang, không lỗi console/CSP; trang đăng nhập acme.test mặc thương hiệu, không gợi ý thì không | `scripts/dev-portal-check.py` 30 PASS (BUG-029, BUG-030) | ✅ |

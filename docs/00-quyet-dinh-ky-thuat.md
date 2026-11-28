@@ -433,7 +433,7 @@ GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
   lần cho nhiều lời gọi song song (BlueID xoay refresh token, hai lần làm mới song song là dùng lại → mất chuỗi), luôn khai
   `cp1`, `insufficient_claims` → đăng nhập lại với `claims` của API. Thẻ chỉ giữ trong bộ nhớ; chỉ dữ liệu của lượt đăng nhập
   đang dở (verifier, state, nonce) nằm trong `sessionStorage`.
-- **Mẫu BFF** = `samples/SampleProduct` (máy chủ giữ thẻ, trình duyệt chỉ có cookie); hướng dẫn: `docs/10`.
+- **Mẫu BFF** = `samples/SampleProduct` (máy chủ giữ thẻ, trình duyệt chỉ có cookie); hướng dẫn: `docs/11-huong-dan-tich-hop.md`.
 - Discovery vẫn báo `claims_parameter_supported: false`: BlueID chỉ dùng `access_token.nbf` và `access_token.xms_cc` của
   tham số `claims` (docs/05 7.6), không trả claim theo yêu cầu kiểu OIDC Core 5.5; báo `true` sẽ hứa nhiều hơn điều làm được.
 - Token Exchange (và `IBlueIdTokenExchange` của gói) theo kế hoạch ở Phase 6.
@@ -500,3 +500,39 @@ GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
 - `scripts/dev-guests-check.py` (Chromium qua Caddy): trang Khách mời 1366/375 không cuộn ngang, mời → thư Mailpit → mã → vào
   portal, 0 vi phạm CSP. `scripts/dev-events-check.py` vẫn PASS (2,45 s).
 - Bộ kiểm thử tuân thủ OpenID: 5 hồ sơ, 0 FAILED (docs/07; BUG-027 sửa trong phase).
+
+## D22. Trang "Tài khoản của tôi", trang quản trị, thương hiệu, vận hành nền tảng (Phase 7)
+
+- **Tài khoản của tôi** (`/me/v1`): hoạt động đăng nhập (của chính mình, theo `id` giảm dần), ứng dụng đã đồng ý (gỡ được),
+  nhóm (bắc cầu), thiết bị (quên được: thiết bị thành "mới" lại và mất "nhớ thiết bị"), **tải dữ liệu của tôi**: một tệp JSON
+  gồm hồ sơ, nhóm, phương thức đăng nhập, mật khẩu ứng dụng, ứng dụng, thiết bị, phiên, 200 lần đăng nhập và 1000 dòng kiểm
+  toán gần nhất về người đó — **không** có băm, bí mật, khoá công khai WebAuthn hay dữ liệu của người khác; việc tải được ghi
+  kiểm toán (`user.data_exported`).
+- **Rút đồng ý** đi qua `IDirectoryWriter.RevokeConsentAsync` (sự kiện `app.consent_revoked` cùng giao dịch) rồi
+  `ConsentTokens` thu hồi authorization và thẻ của OpenIddict cho ứng dụng đó và (những) người đó: một đồng ý đã rút mà vẫn
+  chạy thì không phải đã rút (bài học 4). Access token đã cấp hết hạn sau tối đa 15 phút.
+- **Ứng dụng của tenant**: quản trị viên đăng ký ứng dụng (bí mật hoặc công khai), `client_id` ngẫu nhiên `app-…`, bí mật 256
+  bit chỉ hiện một lần, **có hạn** (1–730 ngày, `apps.applications.secret_expires_at`); bí mật hết hạn bị từ chối ở mọi endpoint
+  xác thực máy khách (handler `ClientSecretExpiry`, cùng chỗ với D16). Báo cáo "bí mật sắp hết hạn" (30 ngày). Ứng dụng của
+  tenant là bên thứ ba (hỏi đồng ý); quản trị viên có thể đồng ý thay cả tổ chức.
+- **Nhật ký và báo cáo** chỉ đọc tenant của người quản trị; phân trang theo `id` (khoá duy nhất, bài học 9). Báo cáo: độ phủ
+  MFA (thành viên đang hoạt động có phương thức thứ hai đã xác nhận, không tính mã khôi phục), tài khoản không hoạt động (tạo trước
+  và không đăng nhập trong N ngày), đăng nhập lỗi nhiều (theo người, hoặc theo băm của tên đã gõ khi tên không tồn tại — không lưu
+  tên), bí mật sắp hết hạn.
+- **Quyền mới**: `apps.read`/`apps.write` (GLOBAL_ADMIN, APP_ADMIN; đọc: SECURITY_*), `tenant.settings.write` (GLOBAL_ADMIN),
+  `platform.keys.write` (PLATFORM_ADMIN).
+- **Thương hiệu**: tên hiển thị, lời nhắn, màu nhấn, logo PNG (16–1024 px, ≤ 256 KB, máy chủ chỉ đọc header). Trang đăng nhập
+  mặc thương hiệu khi biết tổ chức: theo tên miền **đã xác minh** của tên đã gõ hoặc `login_hint` (không ai mượn được tên tổ chức
+  khác). Màu nhấn phải có tương phản ≥ 4,5 với nền trắng (WCAG 1.4.3), chỉ áp ở giao diện sáng (giao diện tối giữ màu BlueID, đã
+  biết tương phản); stylesheet riêng `/branding/{tenant}/theme.css` vì CSP không cho style nội tuyến.
+- **Vận hành nền tảng**: danh sách sản phẩm, sức khoẻ gửi sự kiện (đang chờ, thất bại, đã giao 1 giờ, chờ lâu nhất, lỗi gần nhất),
+  khoá ký. "Dùng ngay" khoá NEXT chỉ khi nó đã công bố đủ 48 giờ (PROMPT 7), bất kể tuổi khoá ACTIVE; ghi kiểm toán.
+- **Chưa có trong Phase 7** (thuộc phase sau theo mục 13): truy cập có điều kiện và vị trí mạng (Phase 8), liên kết IdP (Phase 9),
+  SCIM/Connect (Phase 10).
+
+## Bằng chứng Phase 7 (2026-11-29)
+
+- `dotnet test BlueID.slnx`: 131 unit + 112 tích hợp xanh; portal vitest 4 xanh.
+- `scripts/dev-portal-check.py` (Chromium qua Caddy): 12 trang × 1366/375 không cuộn ngang, 0 lỗi console/CSP, trang đăng nhập mặc
+  thương hiệu đúng tổ chức — 30 PASS (sau BUG-029, BUG-030).
+- Bộ kiểm thử tuân thủ OpenID chạy lại (đổi xác thực máy khách và trang đăng nhập): 5 hồ sơ, 0 FAILED, Config OP PASSED.

@@ -90,6 +90,45 @@ public sealed class MeController(ISender mediator) : ControllerBase
         await mediator.Send(new Application.Features.Directory.GetUserPhoto(null, size), ct) is { } p ? File(p.Content, p.ContentType)
             : NotFound(ApiResponses.Error(HttpContext, "photo_not_found"));
 
+    // PROMPT 6.7: activity, applications with access, groups, devices, download my data.
+
+    [HttpGet("sign-ins")]
+    public async Task<ApiResponse<IReadOnlyList<MySignInDto>>> SignIns([FromQuery] long? before, [FromQuery] int top = 50, CancellationToken ct = default) =>
+        ApiResponses.Ok(await mediator.Send(new ListMySignIns(before, top), ct));
+
+    [HttpGet("apps")]
+    public async Task<ApiResponse<IReadOnlyList<MyAppDto>>> Apps(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListMyApps(), ct));
+
+    [HttpDelete("apps/{consentId:guid}")]
+    public async Task<ApiResponse<object?>> RevokeApp(Guid consentId, CancellationToken ct)
+    {
+        await mediator.Send(new RevokeMyApp(consentId), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
+    [HttpGet("groups")]
+    public async Task<ApiResponse<IReadOnlyList<Application.Directory.DirectoryGroupDto>>> Groups(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new ListMyGroups(), ct));
+
+    [HttpGet("devices")]
+    public async Task<ApiResponse<IReadOnlyList<MyDeviceDto>>> Devices(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListMyDevices(), ct));
+
+    [HttpDelete("devices/{id:guid}")]
+    public async Task<ApiResponse<object?>> ForgetDevice(Guid id, CancellationToken ct)
+    {
+        await mediator.Send(new ForgetMyDevice(id), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
+    /// <summary>Download my data: a JSON file (no secrets).</summary>
+    [HttpGet("export")]
+    public async Task<IActionResult> Export(CancellationToken ct)
+    {
+        var data = await mediator.Send(new ExportMyData(), ct);
+        Response.Headers.CacheControl = "no-store";
+        return File(System.Text.Encoding.UTF8.GetBytes(data.GetRawText()), "application/json", "blueid-my-data.json");
+    }
+
     [HttpGet("app-passwords")]
     public async Task<ApiResponse<IReadOnlyList<Application.Auth.AppPasswordDto>>> AppPasswords(CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(new ListMyAppPasswords(), ct));

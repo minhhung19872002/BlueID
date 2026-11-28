@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type Me, type SessionInfo, type User } from "../api/client";
 import { formatDateTime, timeZones, type DisplayPrefs } from "../format";
 import { MyOrgCard } from "./MyOrgCard";
+import { MyActivityCards } from "./MyActivityCards";
 
 interface SettingsForm {
   locale: string | null;
@@ -103,6 +104,7 @@ export function AccountPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
           ]}
         />
       </Card>
+      <MyActivityCards prefs={prefs} />
     </Space>
   );
 }

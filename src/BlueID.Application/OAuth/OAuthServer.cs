@@ -102,6 +102,9 @@ public static class OAuthServer
             // docs/00 D15: a reused refresh token also ends its BlueID session (user.sessions_revoked to products).
             o.AddEventHandler<ValidateTokenContext>(b => b.UseScopedHandler<RefreshReuseEvents>()
                 .SetOrder(OpenIddict.Server.OpenIddictServerHandlers.Protection.ValidateTokenEntry.Descriptor.Order - 1));
+            // PROMPT 6.5: expired client secrets are refused everywhere.
+            o.AddEventHandler<ProcessAuthenticationContext>(b => b.UseScopedHandler<ClientSecretExpiry>()
+                .SetOrder(OpenIddict.Server.OpenIddictServerHandlers.ValidateAuthenticationDemand.Descriptor.Order + 2));
             // docs/00 D16: client_secret_post only for applications registered with it.
             o.AddEventHandler<ProcessAuthenticationContext>(b => b.UseScopedHandler<ClientSecretPostGuard>()
                 .SetOrder(OpenIddict.Server.OpenIddictServerHandlers.ValidateAuthenticationDemand.Descriptor.Order + 1));

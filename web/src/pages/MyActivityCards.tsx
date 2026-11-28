@@ -1,0 +1,126 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { App, Button, Card, List, Popconfirm, Space, Table, Tag, Typography } from "antd";
+import { useTranslation } from "react-i18next";
+import { api, ApiFailure } from "../api/client";
+import { formatDateTime, type DisplayPrefs } from "../format";
+
+interface SignIn {
+  id: number;
+  occurredAt: string;
+  result: string;
+  failureCode: string | null;
+  clientId: string | null;
+  application: string | null;
+  ip: string | null;
+  userAgent: string | null;
+  mfaUsed: boolean;
+}
+
+interface MyApp {
+  consentId: string;
+  name: string;
+  publisher: string | null;
+  scopes: string[];
+  grantedAt: string;
+}
+
+interface MyGroup {
+  id: string;
+  displayName: string;
+  mail: string | null;
+  type: string;
+}
+
+interface Device {
+  id: string;
+  lastSeenAt: string;
+  ip: string | null;
+  userAgent: string | null;
+  rememberedUntil: string | null;
+}
+
+/** PROMPT 6.7: recent sign-in activity, applications with access, my groups, devices, download my data. */
+export function MyActivityCards({ prefs }: { prefs: DisplayPrefs }) {
+  const { t } = useTranslation();
+  const { message } = App.useApp();
+  const qc = useQueryClient();
+  const onError = (e: unknown) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed"));
+  const signIns = useQuery({ queryKey: ["me", "sign-ins"], queryFn: () => api<SignIn[]>("/me/v1/sign-ins?top=20") });
+  const apps = useQuery({ queryKey: ["me", "apps"], queryFn: () => api<MyApp[]>("/me/v1/apps") });
+  const groups = useQuery({ queryKey: ["me", "groups"], queryFn: () => api<MyGroup[]>("/me/v1/groups") });
+  const devices = useQuery({ queryKey: ["me", "devices"], queryFn: () => api<Device[]>("/me/v1/devices") });
+  const revokeApp = useMutation({
+    mutationFn: (id: string) => api(`/me/v1/apps/${id}`, { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["me", "apps"] }),
+    onError,
+  });
+  const forget = useMutation({
+    mutationFn: (id: string) => api(`/me/v1/devices/${id}`, { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["me", "devices"] }),
+    onError,
+  });
+
+  return (
+    <>
+      <Card title={t("activity.title")}>
+        <Table<SignIn>
+          rowKey="id" dataSource={signIns.data ?? []} loading={signIns.isPending} pagination={false} style={{ overflowX: "auto" }} size="small"
+          columns={[
+            { title: t("activity.when"), dataIndex: "occurredAt", render: (v: string) => formatDateTime(v, prefs) },
+            {
+              title: t("activity.result"),
+              render: (_, s) => (s.result === "SUCCESS"
+                ? <Tag color="green">{t("activity.success")}</Tag>
+                : <Tag color="red">{t("activity.failure")}{s.failureCode ? ` · ${s.failureCode}` : ""}</Tag>),
+            },
+            { title: t("activity.app"), render: (_, s) => s.application ?? s.clientId ?? t("activity.portal") },
+            { title: t("session.ip"), dataIndex: "ip", render: (v: string | null) => v ?? "—" },
+            { title: t("session.device"), dataIndex: "userAgent", render: (v: string | null) => <Typography.Text ellipsis style={{ maxWidth: 260 }}>{v ?? "—"}</Typography.Text> },
+          ]}
+        />
+        <Typography.Paragraph type="secondary" style={{ marginTop: 12 }}>{t("activity.not_you")}</Typography.Paragraph>
+      </Card>
+      <Card title={t("myapps.title")}>
+        <List
+          dataSource={apps.data ?? []} loading={apps.isPending} locale={{ emptyText: t("myapps.none") }}
+          renderItem={(a) => (
+            <List.Item actions={[
+              <Popconfirm key="revoke" title={t("myapps.revoke_confirm")} onConfirm={() => revokeApp.mutate(a.consentId)} okText={t("common.yes")} cancelText={t("common.no")}>
+                <Button danger size="small">{t("myapps.revoke")}</Button>
+              </Popconfirm>,
+            ]}>
+              <List.Item.Meta
+                title={<bdi>{a.name}</bdi>}
+                description={t("myapps.granted", { at: formatDateTime(a.grantedAt, prefs), scopes: a.scopes.join(", ") })}
+              />
+            </List.Item>
+          )}
+        />
+      </Card>
+      <Card title={t("mygroups.title")}>
+        <List
+          dataSource={groups.data ?? []} loading={groups.isPending} locale={{ emptyText: t("mygroups.none") }}
+          renderItem={(g) => <List.Item><Space wrap><bdi>{g.displayName}</bdi>{g.mail && <Typography.Text type="secondary"><bdi>{g.mail}</bdi></Typography.Text>}</Space></List.Item>}
+        />
+      </Card>
+      <Card title={t("devices.title")}>
+        <List
+          dataSource={devices.data ?? []} loading={devices.isPending} locale={{ emptyText: t("devices.none") }}
+          renderItem={(d) => (
+            <List.Item actions={[<Button key="forget" size="small" onClick={() => forget.mutate(d.id)}>{t("devices.forget")}</Button>]}>
+              <List.Item.Meta
+                title={<Typography.Text ellipsis style={{ display: "block", maxWidth: "100%" }}>{d.userAgent ?? "—"}</Typography.Text>}
+                description={t("devices.seen", { at: formatDateTime(d.lastSeenAt, prefs), ip: d.ip ?? "—" }) +
+                  (d.rememberedUntil ? " · " + t("devices.remembered", { until: formatDateTime(d.rememberedUntil, prefs) }) : "")}
+              />
+            </List.Item>
+          )}
+        />
+      </Card>
+      <Card title={t("export.title")}>
+        <Typography.Paragraph>{t("export.intro")}</Typography.Paragraph>
+        <Button href="/me/v1/export" download="blueid-my-data.json">{t("export.download")}</Button>
+      </Card>
+    </>
+  );
+}

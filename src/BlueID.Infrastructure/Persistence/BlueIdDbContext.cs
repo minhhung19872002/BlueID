@@ -54,6 +54,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<AppPassword> AppPasswords => Set<AppPassword>();
     public DbSet<ExchangeRule> ExchangeRules => Set<ExchangeRule>();
     public DbSet<CrossTenantPolicy> CrossTenantPolicies => Set<CrossTenantPolicy>();
+    public DbSet<TenantLogo> TenantLogos => Set<TenantLogo>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -397,6 +398,11 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.HasIndex(x => new { x.Status, x.NextAttemptAt });
             e.HasIndex(x => new { x.ResourceId, x.SubjectType, x.SubjectId, x.SubjectSeq });
             e.HasIndex(x => x.Jti).IsUnique().HasDatabaseName("ux_deliveries_jti");
+        });
+        Owned<TenantLogo>(b, "tenant", "logos", e =>
+        {
+            e.Property(x => x.ContentType).HasMaxLength(32);
+            e.HasIndex(x => x.TenantId).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_logos_tenant");
         });
         Owned<CrossTenantPolicy>(b, "policy", "cross_tenant", e =>
         {

@@ -294,5 +294,20 @@
   "error.guest_expiry_invalid": "Quyền khách kéo dài từ một ngày tới hai năm.",
   "error.invitation_already_redeemed": "Lời mời này đã được chấp nhận.",
   "error.cross_tenant_policy_not_found": "Không có cài đặt cho tổ chức này.",
-  "error.guest_directory_limited": "Khách chỉ thấy hồ sơ của chính mình trong danh bạ."
+  "error.guest_directory_limited": "Khách chỉ thấy hồ sơ của chính mình trong danh bạ.",
+  "error.consent_not_found": "Sự đồng ý này không tồn tại hoặc đã được rút.",
+  "error.device_not_found": "Thiết bị này không có trong danh sách của bạn.",
+  "error.scopes_required": "Hãy chọn ít nhất một quyền.",
+  "error.scope_unknown": "Có quyền không tồn tại.",
+  "error.app_kind_invalid": "Ứng dụng là loại bí mật (máy chủ) hoặc công khai (ứng dụng trên thiết bị hay trong trình duyệt).",
+  "error.app_name_invalid": "Tên dài từ 1 tới 200 ký tự.",
+  "error.app_has_no_secret": "Ứng dụng công khai không có bí mật.",
+  "error.secret_days_invalid": "Bí mật có hiệu lực từ 1 tới 730 ngày.",
+  "error.tenant_name_invalid": "Tên tổ chức dài từ 1 tới 200 ký tự.",
+  "error.branding_name_invalid": "Tên hiển thị dài tối đa 100 ký tự.",
+  "error.branding_color_invalid": "Hãy dùng màu dạng #0b57d0.",
+  "error.branding_color_contrast": "Màu này quá nhạt: chữ trắng và liên kết trên nền trắng sẽ khó đọc.",
+  "error.branding_message_invalid": "Lời nhắn dài tối đa 500 ký tự.",
+  "error.branding_logo_invalid": "Logo phải là ảnh PNG, mỗi cạnh 16–1024 điểm ảnh, tối đa 256 KB.",
+  "error.key_not_published_long_enough": "Khoá kế tiếp chưa được công bố đủ 48 giờ; sản phẩm có thể chưa biết nó."
 }

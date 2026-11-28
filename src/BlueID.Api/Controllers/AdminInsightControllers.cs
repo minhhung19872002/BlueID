@@ -1,0 +1,107 @@
+using BlueID.Application.Features.Admin;
+using BlueID.Application.Security;
+using BlueID.Application.Web;
+using MediatR;
+using Microsoft.AspNetCore.Mvc;
+
+namespace BlueID.Api.Controllers;
+
+/// <summary>Logs, reports and the overview of the administrator's tenant (PROMPT 6.8).</summary>
+[ApiController]
+[Route("admin/v1")]
+public sealed class AdminInsightController(ISender mediator) : ControllerBase
+{
+    [HttpGet("overview")]
+    [RequirePermission(Permissions.UsersRead)]
+    public async Task<ApiResponse<OverviewDto>> Overview(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetOverview(), ct));
+
+    [HttpGet("sign-in-logs")]
+    [RequirePermission(Permissions.SignInLogsRead)]
+    public async Task<ApiResponse<IReadOnlyList<AdminSignInDto>>> SignInLogs([FromQuery] Guid? userId, [FromQuery] string? result, [FromQuery] string? clientId,
+        [FromQuery] string? failureCode, [FromQuery] DateTimeOffset? from, [FromQuery] DateTimeOffset? to, [FromQuery] long? before, [FromQuery] int top = 50,
+        CancellationToken ct = default) =>
+        ApiResponses.Ok(await mediator.Send(new ListSignInLogs(userId, result, clientId, failureCode, from, to, before, top), ct));
+
+    [HttpGet("audit-logs")]
+    [RequirePermission(Permissions.AuditRead)]
+    public async Task<ApiResponse<IReadOnlyList<AuditDto>>> AuditLogs([FromQuery] string? action, [FromQuery] Guid? actorId, [FromQuery] string? entityId,
+        [FromQuery] DateTimeOffset? from, [FromQuery] DateTimeOffset? to, [FromQuery] long? before, [FromQuery] int top = 50, CancellationToken ct = default) =>
+        ApiResponses.Ok(await mediator.Send(new ListAuditLogs(action, actorId, entityId, from, to, before, top), ct));
+
+    [HttpGet("reports/mfa-coverage")]
+    [RequirePermission(Permissions.SignInLogsRead)]
+    public async Task<ApiResponse<MfaCoverageDto>> MfaCoverage(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetMfaCoverage(), ct));
+
+    [HttpGet("reports/inactive-users")]
+    [RequirePermission(Permissions.SignInLogsRead)]
+    public async Task<ApiResponse<IReadOnlyList<PersonRef>>> Inactive([FromQuery] int days = 90, CancellationToken ct = default) =>
+        ApiResponses.Ok(await mediator.Send(new ListInactiveUsers(days), ct));
+
+    [HttpGet("reports/failed-sign-ins")]
+    [RequirePermission(Permissions.SignInLogsRead)]
+    public async Task<ApiResponse<IReadOnlyList<FailedSignInsDto>>> Failed([FromQuery] int days = 7, [FromQuery] int minimum = 5, CancellationToken ct = default) =>
+        ApiResponses.Ok(await mediator.Send(new ListFailedSignIns(days, minimum), ct));
+
+    [HttpGet("reports/expiring-secrets")]
+    [RequirePermission(Permissions.AppsRead)]
+    public async Task<ApiResponse<IReadOnlyList<ExpiringSecretDto>>> Expiring([FromQuery] int days = 30, CancellationToken ct = default) =>
+        ApiResponses.Ok(await mediator.Send(new ListExpiringSecrets(days), ct));
+}
+
+/// <summary>Applications of the tenant, consents and tenant settings (PROMPT 6.5, 6.8).</summary>
+[ApiController]
+[Route("admin/v1")]
+public sealed class AdminAppsController(ISender mediator) : ControllerBase
+{
+    [HttpGet("applications")]
+    [RequirePermission(Permissions.AppsRead)]
+    public async Task<ApiResponse<IReadOnlyList<TenantAppDto>>> Apps(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListTenantApps(), ct));
+
+    [HttpPost("applications")]
+    [RequirePermission(Permissions.AppsWrite)]
+    public async Task<ActionResult<ApiResponse<RegisteredApp>>> Register([FromBody] RegisterApp body, CancellationToken ct)
+    {
+        var r = await mediator.Send(body, ct);
+        return Created($"/admin/v1/applications/{r.App.Id}", ApiResponses.Ok(r));
+    }
+
+    [HttpPost("applications/{id:guid}/secret")]
+    [RequirePermission(Permissions.AppsWrite)]
+    public async Task<ApiResponse<RegisteredApp>> Rotate(Guid id, [FromBody] SecretBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new RotateAppSecret(id, body.SecretDays), ct));
+
+    [HttpDelete("applications/{id:guid}")]
+    [RequirePermission(Permissions.AppsWrite)]
+    public async Task<ApiResponse<object?>> Remove(Guid id, CancellationToken ct)
+    {
+        await mediator.Send(new RemoveApp(id), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
+    [HttpGet("consents")]
+    [RequirePermission(Permissions.AppsRead)]
+    public async Task<ApiResponse<IReadOnlyList<ConsentDto>>> Consents(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListTenantConsents(), ct));
+
+    [HttpPost("consents")]
+    [RequirePermission(Permissions.AppsWrite)]
+    public async Task<ApiResponse<ConsentDto>> Grant([FromBody] GrantAdminConsent body, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(body, ct));
+
+    [HttpDelete("consents/{id:guid}")]
+    [RequirePermission(Permissions.AppsWrite)]
+    public async Task<ApiResponse<object?>> Revoke(Guid id, CancellationToken ct)
+    {
+        await mediator.Send(new RevokeTenantConsent(id), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
+    [HttpGet("tenant")]
+    [RequirePermission(Permissions.UsersRead)]
+    public async Task<ApiResponse<TenantSettingsDto>> Tenant(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetTenantSettings(), ct));
+
+    [HttpPatch("tenant")]
+    [RequirePermission(Permissions.TenantSettingsWrite)]
+    public async Task<ApiResponse<TenantSettingsDto>> UpdateTenant([FromBody] UpdateTenantSettings body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(body, ct));
+
+    public sealed record SecretBody(int SecretDays = 365);
+}

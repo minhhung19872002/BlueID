@@ -105,3 +105,11 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Key ring has RS256 and ES256 keys; `KeyRing.Active` is RS256, `ActiveOf("ES256")` for ES256 applications (`PerClientSigning`).
 - Real-browser guest check: `python scripts/dev-guests-check.py [shot-dir]` (reads Mailpit at 127.0.0.1:54025).
 
+## Portal and administration (Phase 7)
+- /me/v1 additions: `Features/Me/MyAccountFeatures.cs`; admin: `Features/Admin/{InsightFeatures,AppFeatures,BrandingAndPlatformFeatures}.cs`,
+  controllers `AdminInsightControllers.cs`, `AdminBrandingControllers.cs`. Consent withdrawal = writer + `OAuth/ConsentTokens`.
+- Branding: `Tenant.Branding` jsonb + `tenant.logos`; sign-in pages get it via `Web/Services/BrandingLookup` (verified domains only);
+  public `/branding/{tenant}/logo|theme.css` (`BrandingController`). Accent colours must contrast ≥ 4.5 with white.
+- Portal: global CSS only in `web/src/portal.css` (BUG-029); new pages in `web/src/pages/{InsightPages,AppsPage,SettingsPage,PlatformOpsPage}.tsx`.
+- Real-browser portal sweep: `python scripts/dev-portal-check.py [shot-dir]` (12 pages × 1366/375, CSP, branding).
+

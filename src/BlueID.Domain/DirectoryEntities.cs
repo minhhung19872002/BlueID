@@ -84,3 +84,10 @@ public sealed class UserPhoto : Entity
     public string ContentType { get; set; } = "";
     public byte[] Content { get; set; } = [];
 }
+
+/// <summary>The tenant's logo for its sign-in pages and portal (PROMPT 6.8 branding): PNG, checked by size, at most 256 KB.</summary>
+public sealed class TenantLogo : Entity
+{
+    public string ContentType { get; set; } = "image/png";
+    public byte[] Content { get; set; } = [];
+}

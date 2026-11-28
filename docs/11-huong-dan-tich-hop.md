@@ -1,4 +1,4 @@
-# 10 — Hướng dẫn tích hợp cho sản phẩm (BFF, `BlueID.AspNetCore`, `@blueid/client`)
+# 11 — Hướng dẫn tích hợp cho sản phẩm (BFF, `BlueID.AspNetCore`, `@blueid/client`)
 
 Hợp đồng là `docs/05` (tài liệu duy nhất bắt buộc đọc); tài liệu này chỉ chỉ cách dùng hai gói và mẫu BFF. Ví dụ chạy
 được: `samples/SampleProduct` — chính nó là phép thử đầu-cuối của Phase 5 (docs/06 P5).

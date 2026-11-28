@@ -37,7 +37,9 @@ public sealed record ClientDefinition(
     bool RequirePar = false,
     bool AllowClientSecretPost = false,
     string? ResourceIdentifier = null,
-    string TokenSigningAlgorithm = "RS256");
+    string TokenSigningAlgorithm = "RS256",
+    DateTimeOffset? SecretExpiresAt = null,
+    string? Publisher = null);
 
 /// <summary>
 /// The one way to register resources and clients: BlueID's apps.* rows and OpenIddict's oauth.* rows are written in one
@@ -71,6 +73,7 @@ public sealed class ApplicationRegistry(
         }
 
         row.Name = d.Name;
+
         row.Scopes = JsonSerializer.Serialize(d.Scopes.Select(s => new { value = s.Value, description = s.Description, adminConsentRequired = s.AdminConsentRequired }));
         row.LicenseSkus = JsonSerializer.Serialize(d.LicenseSkus ?? []);
         row.AppRoles = JsonSerializer.Serialize((d.AppRoles ?? []).Select(r => new { value = r.Value, displayName = r.DisplayName }));
@@ -129,6 +132,12 @@ public sealed class ApplicationRegistry(
         }
 
         row.Name = d.Name;
+        row.Publisher = d.Publisher;
+        if (d.ClientSecret is not null)
+        {
+            // A new secret brings its own end date; editing other fields keeps the current one.
+            row.SecretExpiresAt = d.SecretExpiresAt;
+        }
         row.Kind = d.Kind;
         row.FirstParty = d.FirstParty;
         row.TokenSigningAlgorithm = d.TokenSigningAlgorithm is "RS256" or "ES256" ? d.TokenSigningAlgorithm
@@ -246,6 +255,26 @@ public sealed class ApplicationRegistry(
     /// docs/00 D14 at start: without BID_CONFORMANCE_MODE=true every conformance client is disabled and gets the PKCE
     /// requirement back, so a dev database copied to production opens nothing.
     /// </summary>
+    /// <summary>Removes an application: its BlueID row (soft) and OpenIddict's (with its authorizations and tokens).</summary>
+    public async Task RemoveClientAsync(string clientId, CancellationToken ct)
+    {
+        await using var tx = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
+        var row = await db.ClientApplications.IgnoreQueryFilters().FirstOrDefaultAsync(a => a.ClientId == clientId && a.DeletedAt == null, ct)
+                  ?? throw AppException.NotFound("application_not_found");
+        row.Enabled = false;
+        row.DeletedAt = DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync(ct);
+        if (await apps.FindByClientIdAsync(clientId, ct) is { } app)
+        {
+            await apps.DeleteAsync(app, ct);
+        }
+
+        if (tx is not null)
+        {
+            await tx.CommitAsync(ct);
+        }
+    }
+
     public async Task EnforceConformanceModeAsync(CancellationToken ct)
     {
         if (ConformanceMode)
