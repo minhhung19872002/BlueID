@@ -16,7 +16,7 @@ BASE = "https://id.blue.test:54443"
 SHOTS = sys.argv[1] if len(sys.argv) > 1 else None
 PAGES = ["/portal/", "/portal/security", "/portal/admin/overview", "/portal/admin/users", "/portal/admin/groups", "/portal/admin/guests",
          "/portal/admin/apps", "/portal/admin/sign-ins", "/portal/admin/audit", "/portal/admin/reports", "/portal/admin/settings",
-         "/portal/admin/organisation"]
+         "/portal/admin/organisation", "/portal/admin/access"]
 
 
 def env(name):

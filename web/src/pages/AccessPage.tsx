@@ -1,0 +1,228 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { App, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Switch, Table, Tag, Typography } from "antd";
+import { useTranslation } from "react-i18next";
+import { api, ApiFailure, type DirectoryUser, type Group, type Me, type Page } from "../api/client";
+
+interface PrincipalSet { users?: string[]; groups?: string[]; roles?: string[] }
+interface Conditions {
+  users: { all: boolean; include?: PrincipalSet; exclude?: PrincipalSet };
+  applications: { all: boolean; include?: string[]; exclude?: string[] };
+  locations?: { include?: string[]; exclude?: string[] } | null;
+  clientTypes?: string[] | null;
+  signInRisk?: string[] | null;
+}
+interface Policy {
+  id: string;
+  name: string;
+  state: string;
+  conditions: Conditions;
+  grant: { block: boolean; requireMfa: boolean; requirePhishingResistant: boolean };
+  session: { signInFrequencyHours?: number | null; disableRememberDevice: boolean };
+}
+interface Location { id: string; name: string; ipRanges: string[]; trusted: boolean }
+interface Setup { policies: Policy[]; locations: Location[]; emergencyAccounts: string[] }
+interface Decision { block: boolean; requiredAcr: string | null; risk: string; emergencyAccount: boolean; policies: { id: string; name: string; state: string; result: string }[] }
+
+const emptyPolicy = (): Policy => ({
+  id: "", name: "", state: "REPORT_ONLY",
+  conditions: { users: { all: true, exclude: { groups: [] } }, applications: { all: true }, locations: null, clientTypes: [], signInRisk: [] },
+  grant: { block: false, requireMfa: true, requirePhishingResistant: false },
+  session: { signInFrequencyHours: null, disableRememberDevice: false },
+});
+
+/** PROMPT 6.6: conditional access — policies, named locations, emergency accounts, and "what if". */
+export function AccessPage({ me }: { me: Me }) {
+  const { t } = useTranslation();
+  const { message } = App.useApp();
+  const qc = useQueryClient();
+  const canWrite = me.permissions.includes("policies.write");
+  const onError = (e: unknown) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed"));
+  const setup = useQuery({ queryKey: ["access"], queryFn: () => api<Setup>("/admin/v1/access") });
+  const groups = useQuery({ queryKey: ["groups", "all-for-access"], queryFn: () => api<Page<Group>>("/admin/v1/groups?top=200") });
+  const apps = useQuery({ queryKey: ["apps"], queryFn: () => api<{ clientId: string; name: string }[]>("/admin/v1/applications"), enabled: me.permissions.includes("apps.read") });
+  const [q, setQ] = useState("");
+  const people = useQuery({ queryKey: ["users", "pick", q], queryFn: () => api<Page<DirectoryUser>>(`/admin/v1/users?top=20&search=${encodeURIComponent(q)}`), enabled: q.length > 0 });
+  const [draft, setDraft] = useState<Policy | null>(null);
+  const [loc, setLoc] = useState<{ name: string; ranges: string; trusted: boolean } | null>(null);
+  const [emergency, setEmergency] = useState<string[] | null>(null);
+  const [whatIf, setWhatIf] = useState<{ userId?: string; clientId?: string; ip: string; clientType: string }>({ ip: "", clientType: "browser" });
+  const [answer, setAnswer] = useState<Decision | null>(null);
+  const refresh = () => qc.invalidateQueries({ queryKey: ["access"] });
+  const call = useMutation({
+    mutationFn: (x: { path: string; method: string; body?: unknown }) => api<unknown>(x.path, { method: x.method, body: x.body }),
+    onSuccess: async () => { void message.success(t("guests.saved")); setDraft(null); setLoc(null); setEmergency(null); await refresh(); },
+    onError,
+  });
+  const ask = useMutation({
+    mutationFn: () => api<Decision>("/admin/v1/access/what-if", { method: "POST", body: { ...whatIf, ip: whatIf.ip || null } }),
+    onSuccess: setAnswer,
+    onError,
+  });
+  const locations = setup.data?.locations ?? [];
+  const locationOptions = [{ value: "any", label: t("access.any_location") }, { value: "trusted", label: t("access.trusted") }, ...locations.map((l) => ({ value: l.id, label: l.name }))];
+  const appOptions = [{ value: "blueid", label: "BlueID" }, ...(apps.data ?? []).map((a) => ({ value: a.clientId, label: a.name }))];
+  const groupOptions = (groups.data?.items ?? []).map((g) => ({ value: g.id, label: g.displayName }));
+  const personOptions = (people.data?.items ?? []).map((u) => ({ value: u.id, label: `${u.displayName} (${u.userPrincipalName})` }));
+  const stateTag = (s: string) => <Tag color={s === "ON" ? "green" : s === "REPORT_ONLY" ? "blue" : "default"}>{t(`access.state_${s.toLowerCase()}`)}</Tag>;
+  const effect = (p: Policy) => [
+    p.grant.block && t("access.block"), p.grant.requireMfa && t("access.require_mfa"), p.grant.requirePhishingResistant && t("access.require_phr"),
+    p.session.signInFrequencyHours && t("access.frequency_n", { hours: p.session.signInFrequencyHours }), p.session.disableRememberDevice && t("access.no_remember"),
+  ].filter(Boolean).join(" · ");
+
+  const save = (p: Policy) => call.mutate({
+    path: p.id ? `/admin/v1/access/policies/${p.id}` : "/admin/v1/access/policies",
+    method: p.id ? "PUT" : "POST",
+    body: { name: p.name, state: p.state, conditions: p.conditions, grant: p.grant, session: p.session },
+  });
+
+  return (
+    <Space direction="vertical" size="large" style={{ width: "100%" }}>
+      <Typography.Title level={2}>{t("access.title")}</Typography.Title>
+      <Card title={t("access.policies")} extra={canWrite && <Button onClick={() => setDraft(emptyPolicy())}>{t("access.new")}</Button>}>
+        <Table<Policy> rowKey="id" dataSource={setup.data?.policies ?? []} loading={setup.isPending} pagination={false} style={{ overflowX: "auto" }}
+          columns={[
+            { title: t("apps.name"), dataIndex: "name", render: (v: string) => <bdi>{v}</bdi> },
+            { title: t("guests.state"), dataIndex: "state", render: stateTag },
+            { title: t("access.effect"), render: (_, p) => effect(p) },
+            {
+              title: t("common.actions"),
+              render: (_, p) => canWrite && (
+                <Space wrap>
+                  <Button size="small" onClick={() => setDraft(structuredClone(p))}>{t("access.edit")}</Button>
+                  <Popconfirm title={t("access.delete_confirm")} onConfirm={() => call.mutate({ path: `/admin/v1/access/policies/${p.id}`, method: "DELETE" })} okText={t("common.yes")} cancelText={t("common.no")}>
+                    <Button size="small" danger>{t("common.remove")}</Button>
+                  </Popconfirm>
+                </Space>
+              ),
+            },
+          ]} />
+      </Card>
+
+      <Card title={t("access.what_if")}>
+        <Form layout="vertical">
+          <Form.Item label={t("logs.user")} htmlFor="wi-user">
+            <Select id="wi-user" showSearch filterOption={false} onSearch={setQ} options={personOptions} value={whatIf.userId} onChange={(v: string) => setWhatIf({ ...whatIf, userId: v })} style={{ maxWidth: 420 }} />
+          </Form.Item>
+          <Form.Item label={t("activity.app")} htmlFor="wi-app">
+            <Select id="wi-app" allowClear options={appOptions} value={whatIf.clientId} onChange={(v: string) => setWhatIf({ ...whatIf, clientId: v })} style={{ maxWidth: 420 }} />
+          </Form.Item>
+          <Form.Item label={t("session.ip")} htmlFor="wi-ip"><Input id="wi-ip" value={whatIf.ip} onChange={(e) => setWhatIf({ ...whatIf, ip: e.target.value })} style={{ maxWidth: 260 }} /></Form.Item>
+          <Form.Item label={t("access.client_type")} htmlFor="wi-type">
+            <Select id="wi-type" value={whatIf.clientType} onChange={(v: string) => setWhatIf({ ...whatIf, clientType: v })} style={{ maxWidth: 260 }}
+              options={["browser", "mobileDesktop", "legacy"].map((c) => ({ value: c, label: t(`access.ct_${c}`) }))} />
+          </Form.Item>
+          <Button onClick={() => ask.mutate()} disabled={!whatIf.userId} loading={ask.isPending}>{t("access.evaluate")}</Button>
+        </Form>
+        {answer && (
+          <Space direction="vertical" style={{ marginTop: 16, width: "100%" }}>
+            <Typography.Text strong>
+              {answer.emergencyAccount ? t("access.emergency_result") : answer.block ? t("access.would_block") : answer.requiredAcr ? t("access.would_require", { acr: answer.requiredAcr }) : t("access.would_allow")}
+              {" · "}{t("access.risk")}: {answer.risk}
+            </Typography.Text>
+            <Table rowKey="id" size="small" pagination={false} dataSource={answer.policies} style={{ overflowX: "auto" }}
+              columns={[
+                { title: t("apps.name"), dataIndex: "name" },
+                { title: t("guests.state"), dataIndex: "state", render: stateTag },
+                { title: t("logs.result"), dataIndex: "result", render: (v: string) => <Tag color={v === "notApplied" ? "default" : v === "granted" ? "green" : "red"}>{t(`access.r_${v}`)}</Tag> },
+              ]} />
+          </Space>
+        )}
+      </Card>
+
+      <Card title={t("access.locations")} extra={canWrite && <Button onClick={() => setLoc({ name: "", ranges: "", trusted: true })}>{t("access.new_location")}</Button>}>
+        <Table<Location> rowKey="id" dataSource={locations} pagination={false} style={{ overflowX: "auto" }}
+          columns={[
+            { title: t("apps.name"), dataIndex: "name" },
+            { title: t("access.ranges"), dataIndex: "ipRanges", render: (v: string[]) => <Typography.Text style={{ wordBreak: "break-all" }}>{v.join(", ")}</Typography.Text> },
+            { title: t("access.trusted"), dataIndex: "trusted", render: (v: boolean) => (v ? <Tag color="green">{t("common.yes")}</Tag> : "—") },
+            { title: t("common.actions"), render: (_, l) => canWrite && <Button size="small" danger onClick={() => call.mutate({ path: `/admin/v1/access/locations/${l.id}`, method: "DELETE" })}>{t("common.remove")}</Button> },
+          ]} />
+      </Card>
+
+      <Card title={t("access.emergency")}>
+        <Typography.Paragraph type="secondary">{t("access.emergency_intro")}</Typography.Paragraph>
+        <Typography.Paragraph>{t("access.emergency_count", { count: setup.data?.emergencyAccounts.length ?? 0 })}</Typography.Paragraph>
+        {canWrite && (
+          <Space wrap>
+            <Select mode="multiple" showSearch filterOption={false} onSearch={setQ} options={personOptions} value={emergency ?? []} onChange={setEmergency}
+              style={{ minWidth: 280 }} placeholder={t("access.pick_admins")} aria-label={t("access.pick_admins")} />
+            <Button disabled={!emergency?.length} onClick={() => call.mutate({ path: "/admin/v1/access/emergency-accounts", method: "PUT", body: { userIds: emergency } })}>{t("common.save")}</Button>
+          </Space>
+        )}
+      </Card>
+
+      <Modal open={draft !== null} title={draft?.id ? t("access.edit") : t("access.new")} width={640} onCancel={() => setDraft(null)} okText={t("common.save")} cancelText={t("common.cancel")}
+        okButtonProps={{ loading: call.isPending, disabled: !draft?.name }} onOk={() => draft && save(draft)} destroyOnClose>
+        {draft && (
+          <Form layout="vertical">
+            <Form.Item label={t("apps.name")} htmlFor="p-name"><Input id="p-name" value={draft.name} maxLength={200} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></Form.Item>
+            <Form.Item label={t("guests.state")} htmlFor="p-state">
+              <Select id="p-state" value={draft.state} onChange={(v: string) => setDraft({ ...draft, state: v })}
+                options={["REPORT_ONLY", "ON", "OFF"].map((s) => ({ value: s, label: t(`access.state_${s.toLowerCase()}`) }))} />
+            </Form.Item>
+            <Form.Item label={t("access.users")}>
+              <Space direction="vertical" style={{ width: "100%" }}>
+                <Switch checked={draft.conditions.users.all} onChange={(v) => setDraft({ ...draft, conditions: { ...draft.conditions, users: { ...draft.conditions.users, all: v } } })} checkedChildren={t("access.everyone")} unCheckedChildren={t("access.chosen")} />
+                {!draft.conditions.users.all && (
+                  <Select mode="multiple" options={groupOptions} value={draft.conditions.users.include?.groups ?? []} placeholder={t("access.include_groups")} aria-label={t("access.include_groups")}
+                    onChange={(v: string[]) => setDraft({ ...draft, conditions: { ...draft.conditions, users: { ...draft.conditions.users, include: { ...draft.conditions.users.include, groups: v } } } })} />
+                )}
+                <Select mode="multiple" options={groupOptions} value={draft.conditions.users.exclude?.groups ?? []} placeholder={t("access.exclude_groups")} aria-label={t("access.exclude_groups")}
+                  onChange={(v: string[]) => setDraft({ ...draft, conditions: { ...draft.conditions, users: { ...draft.conditions.users, exclude: { ...draft.conditions.users.exclude, groups: v } } } })} />
+              </Space>
+            </Form.Item>
+            <Form.Item label={t("access.apps")}>
+              <Space direction="vertical" style={{ width: "100%" }}>
+                <Switch checked={draft.conditions.applications.all} onChange={(v) => setDraft({ ...draft, conditions: { ...draft.conditions, applications: { ...draft.conditions.applications, all: v } } })} checkedChildren={t("access.all_apps")} unCheckedChildren={t("access.chosen")} />
+                {!draft.conditions.applications.all && (
+                  <Select mode="tags" options={appOptions} value={draft.conditions.applications.include ?? []} aria-label={t("access.apps")}
+                    onChange={(v: string[]) => setDraft({ ...draft, conditions: { ...draft.conditions, applications: { ...draft.conditions.applications, include: v } } })} />
+                )}
+              </Space>
+            </Form.Item>
+            <Form.Item label={t("access.locations")}>
+              <Space direction="vertical" style={{ width: "100%" }}>
+                <Select mode="multiple" options={locationOptions} value={draft.conditions.locations?.include ?? []} placeholder={t("access.include_locations")} aria-label={t("access.include_locations")}
+                  onChange={(v: string[]) => setDraft({ ...draft, conditions: { ...draft.conditions, locations: { ...draft.conditions.locations, include: v } } })} />
+                <Select mode="multiple" options={locationOptions} value={draft.conditions.locations?.exclude ?? []} placeholder={t("access.exclude_locations")} aria-label={t("access.exclude_locations")}
+                  onChange={(v: string[]) => setDraft({ ...draft, conditions: { ...draft.conditions, locations: { ...draft.conditions.locations, exclude: v } } })} />
+              </Space>
+            </Form.Item>
+            <Form.Item label={t("access.client_type")}>
+              <Checkbox.Group value={draft.conditions.clientTypes ?? []} onChange={(v) => setDraft({ ...draft, conditions: { ...draft.conditions, clientTypes: v as string[] } })}
+                options={["browser", "mobileDesktop", "legacy"].map((c) => ({ value: c, label: t(`access.ct_${c}`) }))} />
+            </Form.Item>
+            <Form.Item label={t("access.risk")}>
+              <Checkbox.Group value={draft.conditions.signInRisk ?? []} onChange={(v) => setDraft({ ...draft, conditions: { ...draft.conditions, signInRisk: v as string[] } })}
+                options={["low", "medium", "high"].map((c) => ({ value: c, label: t(`access.risk_${c}`) }))} />
+            </Form.Item>
+            <Form.Item label={t("access.grant")}>
+              <Space direction="vertical">
+                <Checkbox checked={draft.grant.block} onChange={(e) => setDraft({ ...draft, grant: { ...draft.grant, block: e.target.checked } })}>{t("access.block")}</Checkbox>
+                <Checkbox checked={draft.grant.requireMfa} onChange={(e) => setDraft({ ...draft, grant: { ...draft.grant, requireMfa: e.target.checked } })}>{t("access.require_mfa")}</Checkbox>
+                <Checkbox checked={draft.grant.requirePhishingResistant} onChange={(e) => setDraft({ ...draft, grant: { ...draft.grant, requirePhishingResistant: e.target.checked } })}>{t("access.require_phr")}</Checkbox>
+              </Space>
+            </Form.Item>
+            <Form.Item label={t("access.frequency")} htmlFor="p-freq">
+              <InputNumber id="p-freq" min={1} max={8760} value={draft.session.signInFrequencyHours ?? null} onChange={(v) => setDraft({ ...draft, session: { ...draft.session, signInFrequencyHours: v ?? null } })} />
+            </Form.Item>
+            <Checkbox checked={draft.session.disableRememberDevice} onChange={(e) => setDraft({ ...draft, session: { ...draft.session, disableRememberDevice: e.target.checked } })}>{t("access.no_remember")}</Checkbox>
+          </Form>
+        )}
+      </Modal>
+
+      <Modal open={loc !== null} title={t("access.new_location")} onCancel={() => setLoc(null)} okText={t("common.save")} cancelText={t("common.cancel")} destroyOnClose
+        okButtonProps={{ disabled: !loc?.name || !loc.ranges.trim(), loading: call.isPending }}
+        onOk={() => loc && call.mutate({ path: "/admin/v1/access/locations", method: "POST", body: { name: loc.name, ipRanges: loc.ranges.split(/[\s,]+/).filter(Boolean), trusted: loc.trusted } })}>
+        {loc && (
+          <Form layout="vertical">
+            <Form.Item label={t("apps.name")} htmlFor="l-name"><Input id="l-name" value={loc.name} onChange={(e) => setLoc({ ...loc, name: e.target.value })} /></Form.Item>
+            <Form.Item label={t("access.ranges")} htmlFor="l-ranges"><Input.TextArea id="l-ranges" rows={3} placeholder="203.0.113.0/24" value={loc.ranges} onChange={(e) => setLoc({ ...loc, ranges: e.target.value })} /></Form.Item>
+            <Checkbox checked={loc.trusted} onChange={(e) => setLoc({ ...loc, trusted: e.target.checked })}>{t("access.trusted")}</Checkbox>
+          </Form>
+        )}
+      </Modal>
+    </Space>
+  );
+}

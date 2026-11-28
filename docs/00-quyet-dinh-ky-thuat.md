@@ -536,3 +536,32 @@ GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
 - `scripts/dev-portal-check.py` (Chromium qua Caddy): 12 trang × 1366/375 không cuộn ngang, 0 lỗi console/CSP, trang đăng nhập mặc
   thương hiệu đúng tổ chức — 30 PASS (sau BUG-029, BUG-030).
 - Bộ kiểm thử tuân thủ OpenID chạy lại (đổi xác thực máy khách và trang đăng nhập): 5 hồ sơ, 0 FAILED, Config OP PASSED.
+
+## D23. Truy cập có điều kiện (Phase 8)
+
+- **Một bộ đánh giá** (`Access/ConditionalAccess`) cho mọi lối (bài học 8): đăng nhập (`SignInService`: quyết định bước hai và
+  chặn ở bước hoàn tất), authorize, làm mới thẻ và device code (`OidcController`), trang `/device`, kiểm mật khẩu ứng dụng. Kết
+  quả từng chính sách ghi vào `auth.sign_in_logs.conditional_access` (cả chính sách chỉ báo cáo); lần bị chặn ngoài trang đăng nhập
+  ghi dòng `BLOCKED` riêng.
+- **Mô hình** (`policy.access_policies`): điều kiện người (mọi người hoặc người/nhóm bắc cầu/vai trò quản trị, "GUESTS" cho khách;
+  loại trừ thắng), ứng dụng (`client_id`, `blueid` = trang của chính BlueID), vị trí mạng (`any`, `trusted`, mã vị trí; loại trừ
+  thắng), loại máy khách (trình duyệt; ứng dụng di động/máy tính = máy khách công khai chuyển hướng ngoài https hoặc loopback, và
+  device code; giao thức cũ = mật khẩu ứng dụng), rủi ro đăng nhập. Cấp quyền: chặn, bắt MFA, bắt chống lừa đảo; phiên: tần suất
+  đăng nhập lại, không nhớ thiết bị. Nhiều chính sách: chặn thắng mọi thứ; yêu cầu cộng dồn (phr > mfa); tần suất lấy nhỏ nhất.
+- **Thực thi bằng cơ chế sẵn có**: yêu cầu MFA/chống lừa đảo đi qua `acr` của trang đăng nhập (D17), không có luồng thứ hai. Sau
+  khi đăng nhập lại mà vẫn thiếu → `access_denied` (không vòng lặp). Giao thức cũ không có bước hai: mọi yêu cầu MFA chặn chúng.
+- **Rủi ro cơ bản**: cao khi tài khoản có ≥ 10 lần đăng nhập lỗi trong 1 giờ, trung bình khi ≥ 3, còn lại thấp. Không có nguồn
+  danh tiếng IP hay GeoIP (offline) nên cố ý đơn giản; chỉ làm chặt hơn.
+- **Chống tự khoá**: (1) bật (`ON`) chính sách có thể chặn/đòi thêm phải có ≥ 1 tài khoản khẩn cấp (1–5 quản trị viên toàn cục
+  thành viên, bảng riêng có ràng buộc duy nhất); (2) tài khoản khẩn cấp **không bao giờ** trong phạm vi chính sách; (3) lưu chính
+  sách sẽ chặn chính người lưu vào BlueID từ địa chỉ hiện tại bị từ chối (`policy_locks_you_out`). Chế độ chỉ báo cáo luôn lưu được.
+- **Vị trí mạng**: dải CIDR IPv4/IPv6 (`System.Net.IPNetwork`), IP lấy từ proxy tin cậy (D7). Vị trí đang được chính sách nhắc tới
+  không xoá được (`location_in_use`), để chính sách không âm thầm đổi nghĩa.
+- **Báo lỗi trên trang đăng nhập**: bị chính sách chặn (mật khẩu đúng) thì nói rõ là do tổ chức; mọi lỗi khác vẫn chung chung.
+- Token Exchange không đánh giá lại (thẻ gốc đã qua chính sách của sản phẩm A; phiên vẫn được kiểm). Thẻ đã cấp sống tới hạn.
+
+## Bằng chứng Phase 8 (2026-11-29)
+
+- `dotnet test BlueID.slnx`: 131 unit + 118 tích hợp xanh.
+- `scripts/dev-portal-check.py` (Chromium qua Caddy, 13 trang × 1366/375): 32 PASS, không cuộn ngang, 0 lỗi console/CSP.
+- Bộ kiểm thử tuân thủ OpenID chạy lại (authorize và làm mới thẻ có thêm đánh giá chính sách): 5 hồ sơ, 0 FAILED.

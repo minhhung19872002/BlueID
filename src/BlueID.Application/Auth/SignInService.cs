@@ -43,9 +43,12 @@ public sealed record SignInRequest(
 /// </summary>
 public sealed class SignInService(
     BlueIdDbContext db, PasswordService passwords, SessionService sessions, PolicyReader policies, MfaService mfa, SecurityNotices notices,
-    Guests.GuestAccess guests, TimeProvider clock)
+    Guests.GuestAccess guests, Access.ConditionalAccess access, TimeProvider clock)
 {
     public const int FreeFailures = 5;
+
+    /// <summary>Why the last CompleteAsync of this request returned null ("blocked_by_policy" is shown as such; the rest stay generic).</summary>
+    public string? LastRefusal { get; private set; }
     /// <summary>Failures from unknown devices, all IPs together, before the account-wide delay starts.</summary>
     public const int FreeAccountFailures = 20;
     /// <summary>Distinct accounts failed from one IP within <see cref="MassGuessWindow"/> that make the IP suspicious.</summary>
@@ -120,7 +123,7 @@ public sealed class SignInService(
         var mustChange = current!.MustChange ||
                          (passwordPolicy.MaxAgeDays is { } days && (user.PasswordLastChangedAt ?? current.CreatedAt) < now.AddDays(-days));
 
-        var (next, extra) = await DecideAsync(user, r.DeviceHash, r.Ip, r.RequiredAcr, ct);
+        var (next, extra) = await DecideAsync(user, r.DeviceHash, r.Ip, r.RequiredAcr, ct, r.ClientId);
         if (next != SignInNext.Done)
         {
             await LogAsync(r.UserName, r.ClientId, r.Resource, r.Ip, r.UserAgent, user, tenant, Domain.SignInResult.Interrupted,
@@ -135,8 +138,12 @@ public sealed class SignInService(
     }
 
     /// <summary>Whether a second factor (or enrolment) is needed after the password.</summary>
-    private async Task<(SignInNext Next, bool Extra)> DecideAsync(User user, byte[]? deviceHash, string? ip, string? requiredAcr, CancellationToken ct)
+    private async Task<(SignInNext Next, bool Extra)> DecideAsync(User user, byte[]? deviceHash, string? ip, string? requiredAcr, CancellationToken ct,
+        string? clientId = null)
     {
+        // Conditional access (docs/00 D23) can ask for the second step here already and switch off "remember this device".
+        var decision = await access.EvaluateAsync(new Access.AccessContext(user, clientId, ip, Access.ClientTypes.Browser, ["pwd"]), ct);
+        requiredAcr = Stronger(requiredAcr, decision.RequiredAcr);
         var factors = await mfa.FactorsAsync(user, ct);
         var policy = await policies.MfaAsync(user.TenantId, ct);
         var suspicious = ip is not null && await SuspiciousIpAsync(ip, ct);
@@ -145,7 +152,7 @@ public sealed class SignInService(
             return (SignInNext.Done, false);
         }
 
-        if (!suspicious && requiredAcr is null && policy.RememberDeviceDays > 0 && deviceHash is not null && factors.Count > 0 &&
+        if (!suspicious && requiredAcr is null && !decision.DisableRememberDevice && policy.RememberDeviceDays > 0 && deviceHash is not null && factors.Count > 0 &&
             await db.KnownDevices.IgnoreQueryFilters().AnyAsync(d => d.UserId == user.Id && d.DeviceHash == deviceHash && d.DeletedAt == null &&
                                                                      d.MfaRememberedUntil > clock.GetUtcNow(), ct))
         {
@@ -159,6 +166,18 @@ public sealed class SignInService(
 
         // No factor of their own: the extra challenge after mass guessing is a code to their primary address.
         return suspicious && !policy.Required && requiredAcr is null ? (SignInNext.SecondFactor, true) : (SignInNext.Enrol, false);
+    }
+
+    /// <summary>The stronger of two acr_values requests: "phr" over "mfa" over nothing.</summary>
+    public static string? Stronger(string? a, string? b) => a == "phr" || b == "phr" ? "phr" : a == "mfa" || b == "mfa" ? "mfa" : a ?? b;
+
+    /// <summary>A refusal by conditional access outside the sign-in pages (authorize, refresh, device, app passwords): logged as BLOCKED.</summary>
+    public async Task LogPolicyBlockAsync(User user, string? clientId, string? resource, string? ip, string? userAgent, Access.AccessDecision decision,
+        CancellationToken ct)
+    {
+        var tenant = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(t => t.Id == user.TenantId, ct);
+        await LogAsync(user.UserPrincipalName, clientId, resource, ip, userAgent, user, tenant, Domain.SignInResult.Blocked, "blocked_by_policy", false, ct,
+            decision.ToLogJson());
     }
 
     /// <summary>Many different accounts failed from this IP recently (credential stuffing, password spraying).</summary>
@@ -195,6 +214,16 @@ public sealed class SignInService(
             return null;
         }
 
+        // Conditional access with the methods actually used (docs/00 D23): a block ends the sign-in here, logged with the policies.
+        var decision = await access.EvaluateAsync(new Access.AccessContext(fresh, clientId, ip, Access.ClientTypes.Browser, amr), ct);
+        if (decision.Block)
+        {
+            await LogAsync(user.UserPrincipalName, clientId, null, ip, userAgent, fresh, tenant, Domain.SignInResult.Blocked, "blocked_by_policy", mfaUsed, ct,
+                decision.ToLogJson());
+            LastRefusal = "blocked_by_policy";
+            return null;
+        }
+
         if (await guests.CheckAsync(fresh, ct) is { } guestRefused)
         {
             await LogAsync(user.UserPrincipalName, clientId, null, ip, userAgent, fresh, tenant, Domain.SignInResult.Failure, guestRefused, mfaUsed, ct);
@@ -224,7 +253,7 @@ public sealed class SignInService(
             }
         }
 
-        await LogAsync(user.UserPrincipalName, clientId, null, ip, userAgent, fresh, tenant, Domain.SignInResult.Success, null, mfaUsed, ct);
+        await LogAsync(user.UserPrincipalName, clientId, null, ip, userAgent, fresh, tenant, Domain.SignInResult.Success, null, mfaUsed, ct, decision.ToLogJson());
         return session;
     }
 
@@ -270,7 +299,7 @@ public sealed class SignInService(
     }
 
     private async Task LogAsync(string attempted, string? clientId, string? resource, string? ip, string? userAgent, User? user, Tenant? tenant,
-        Domain.SignInResult result, string? failure, bool mfaUsed, CancellationToken ct)
+        Domain.SignInResult result, string? failure, bool mfaUsed, CancellationToken ct, string? conditionalAccess = null)
     {
         // Attempts for unknown names are logged under the platform tenant so every row has a tenant_id (as in BlueMail D4).
         var tenantId = tenant?.Id ?? await db.Tenants.IgnoreQueryFilters().Where(t => t.Type == TenantType.Platform).Select(t => t.Id).FirstOrDefaultAsync(ct);
@@ -286,6 +315,7 @@ public sealed class SignInService(
             Result = result,
             FailureCode = failure,
             MfaUsed = mfaUsed,
+            ConditionalAccess = conditionalAccess ?? "{}",
             OccurredAt = clock.GetUtcNow(),
         });
         await db.SaveChangesAsync(ct);

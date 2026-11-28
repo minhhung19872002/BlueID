@@ -83,3 +83,5 @@ RP-Initiated Logout, Back-Channel Logout giống bảng trên, **0 FAILED**; Con
 (BUG-027), đã sửa và chạy lại: PASSED.
 
 Chạy lại 2026-11-29 (Phase 7: bí mật máy khách có hạn, thương hiệu trang đăng nhập): 5 hồ sơ như bảng trên, **0 FAILED**.
+
+Chạy lại 2026-11-29 (Phase 8: truy cập có điều kiện ở authorize và làm mới thẻ): 5 hồ sơ như bảng trên, **0 FAILED**.

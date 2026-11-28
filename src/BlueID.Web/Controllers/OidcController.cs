@@ -31,6 +31,8 @@ public sealed class OidcController(
     DirectoryClaims directoryClaims,
     ExchangeRules exchangeRules,
     OAuthTargets targets,
+    Application.Access.ConditionalAccess access,
+    Application.Auth.SignInService signIn,
     Microsoft.AspNetCore.DataProtection.IDataProtectionProvider protection,
     TimeProvider clock) : Controller
 {
@@ -94,14 +96,34 @@ public sealed class OidcController(
         // before the revocation signs in again.
         var (claimsNbf, clientCapable) = ClaimsRequest(request);
         var beforeRevocation = session is not null && claimsNbf is { } nbf && session.CreatedAt.ToUnixTimeSeconds() < nbf && !reauthenticated;
-        if (session is null || forceLogin || tooOld || acrShort || beforeRevocation)
+        // Conditional access (PROMPT 6.6, docs/00 D23): with the session's methods, for this application, from this address.
+        string? policyAcr = null;
+        var policyReauth = false;
+        if (session is not null)
+        {
+            var sessionUser = await db.Users.IgnoreQueryFilters().AsNoTracking().FirstAsync(u => u.Id == session.UserId, ct);
+            var decision = await access.EvaluateAsync(new Application.Access.AccessContext(sessionUser, app.ClientId, HttpContext.Connection.RemoteIpAddress?.ToString(),
+                ClientTypeOf(app, request), TokenClaims.AmrOf(session), session.CreatedAt), ct);
+            if (decision.Block || (reauthenticated && !decision.Satisfied))
+            {
+                // Blocked, or still short of the policy after signing in again: refused, no loop.
+                await signIn.LogPolicyBlockAsync(sessionUser, app.ClientId, resource, HttpContext.Connection.RemoteIpAddress?.ToString(),
+                    Request.Headers.UserAgent.ToString(), decision, ct);
+                return Fail(Errors.AccessDenied, "Access is blocked by a conditional access policy of the organisation.");
+            }
+
+            policyAcr = decision.RequiredAcr;
+            policyReauth = decision.ReauthenticationRequired;
+        }
+
+        if (session is null || forceLogin || tooOld || acrShort || beforeRevocation || policyAcr is not null || policyReauth)
         {
             if (request.HasPromptValue(PromptValues.None))
             {
                 return Fail(Errors.LoginRequired, "The user is not signed in.");
             }
 
-            return Redirect(LoginUrl(request));
+            return Redirect(LoginUrl(request, policyAcr));
         }
 
         var user = await db.Users.IgnoreQueryFilters().AsNoTracking().FirstAsync(u => u.Id == session.UserId, ct);
@@ -142,6 +164,7 @@ public sealed class OidcController(
         await backchannel.RecordClientAsync(session.Id, user.TenantId, user.Id, app.ClientId, ct);
         var principal = TokenClaims.ForUser(user, new TokenClaims.SessionFacts(session.Id, session.CreatedAt, TokenClaims.AmrOf(session)), scopes, resource,
             await directoryClaims.ForUserAsync(user, resource, ct), clientCapable);
+        principal.SetClaim(TokenClaims.ClientType, ClientTypeOf(app, request));
         return SignIn(principal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     }
 
@@ -210,9 +233,29 @@ public sealed class OidcController(
             }
 
             var resource = stored.GetResources().FirstOrDefault();
+            // Conditional access again at every refresh and device code (docs/00 D23): a policy switched on, a new block, a
+            // sign-in frequency, all reach applications within one access token lifetime. No interaction here: sign in again.
+            if (!request.IsAuthorizationCodeGrantType())
+            {
+                var clientType = request.IsDeviceCodeGrantType() ? Application.Access.ClientTypes.MobileDesktop
+                    : stored.GetClaim(TokenClaims.ClientType) ?? Application.Access.ClientTypes.Browser;
+                var decision = await access.EvaluateAsync(new Application.Access.AccessContext(user, app.ClientId, HttpContext.Connection.RemoteIpAddress?.ToString(),
+                    clientType, TokenClaims.AmrOf(session), session.CreatedAt), ct);
+                if (!decision.Satisfied)
+                {
+                    await signIn.LogPolicyBlockAsync(user, app.ClientId, resource, HttpContext.Connection.RemoteIpAddress?.ToString(),
+                        Request.Headers.UserAgent.ToString(), decision, ct);
+                    return Fail(Errors.InvalidGrant, "A conditional access policy of the organisation requires signing in again.");
+                }
+            }
+
             // Roles, licences and groups are read again at every refresh: a change reaches the next access token.
             var principal = TokenClaims.ForUser(user, new TokenClaims.SessionFacts(session.Id, session.CreatedAt, TokenClaims.AmrOf(session)), stored.GetScopes(), resource,
                 await directoryClaims.ForUserAsync(user, resource, ct), stored.HasClaim(TokenClaims.ClientCapabilities, "cp1"));
+            if (stored.GetClaim(TokenClaims.ClientType) is { } kept)
+            {
+                principal.SetClaim(TokenClaims.ClientType, kept);
+            }
             return SignIn(principal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
         }
 
@@ -428,7 +471,14 @@ public sealed class OidcController(
         return rows.SelectMany(s => System.Text.Json.JsonSerializer.Deserialize<string[]>(s) ?? []).ToHashSet(StringComparer.Ordinal);
     }
 
-    private string LoginUrl(OpenIddictRequest request)
+    /// <summary>docs/00 D23: public clients redirecting outside http(s) (native apps, loopback) count as mobile/desktop.</summary>
+    private static string ClientTypeOf(ClientApplication app, OpenIddictRequest request) =>
+        app.Kind == ApplicationKind.Public && (request.RedirectUri is not { } r || !r.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                                               Application.OAuth.LoopbackRedirects.IsLoopback(r, out _))
+            ? Application.Access.ClientTypes.MobileDesktop
+            : Application.Access.ClientTypes.Browser;
+
+    private string LoginUrl(OpenIddictRequest request, string? policyAcr = null)
     {
         var marker = Reauth.Protect(clock.GetUtcNow().UtcTicks.ToString(System.Globalization.CultureInfo.InvariantCulture), clock.GetUtcNow().AddMinutes(10));
         var back = AuthorizeUrlWithout(PromptValues.Login) + "&" + ReauthMarker + "=" + Uri.EscapeDataString(marker);
@@ -443,9 +493,10 @@ public sealed class OidcController(
             url += "&ui_locales=" + Uri.EscapeDataString(request.UiLocales.Split(' ')[0]);
         }
 
-        if (RequestedAcr(request) is { } acr)
+        var asked = RequestedAcr(request) is { } acr ? (acr == TokenClaims.AcrPhishingResistant ? "phr" : acr == TokenClaims.AcrMultiFactor ? "mfa" : null) : null;
+        if (Application.Auth.SignInService.Stronger(asked, policyAcr) is { } level)
         {
-            url += "&acr=" + (acr == TokenClaims.AcrPhishingResistant ? "phr" : "mfa");
+            url += "&acr=" + level;
         }
 
         return url;

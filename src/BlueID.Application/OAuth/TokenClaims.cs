@@ -30,6 +30,8 @@ public static class TokenClaims
     public const string ClientCapabilities = "xms_cc";
     /// <summary>RFC 8693 4.1: the product acting on the user's behalf after a token exchange (docs/05 9).</summary>
     public const string Actor = "act";
+    /// <summary>Server-side only (no destination): the client type conditional access saw at authorize, for refreshes (docs/00 D23).</summary>
+    public const string ClientType = "bid_ct";
     public const string AcrSingleFactor = "urn:blueid:acr:1fa";
     public const string AcrMultiFactor = "urn:blueid:acr:mfa";
     /// <summary>Phishing-resistant: a passkey or security key was part of the sign-in (docs/05 5.3).</summary>

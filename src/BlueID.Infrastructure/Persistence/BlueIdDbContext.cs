@@ -55,6 +55,9 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<ExchangeRule> ExchangeRules => Set<ExchangeRule>();
     public DbSet<CrossTenantPolicy> CrossTenantPolicies => Set<CrossTenantPolicy>();
     public DbSet<TenantLogo> TenantLogos => Set<TenantLogo>();
+    public DbSet<AccessPolicy> AccessPolicies => Set<AccessPolicy>();
+    public DbSet<NamedLocation> NamedLocations => Set<NamedLocation>();
+    public DbSet<EmergencyAccount> EmergencyAccounts => Set<EmergencyAccount>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -398,6 +401,25 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.HasIndex(x => new { x.Status, x.NextAttemptAt });
             e.HasIndex(x => new { x.ResourceId, x.SubjectType, x.SubjectId, x.SubjectSeq });
             e.HasIndex(x => x.Jti).IsUnique().HasDatabaseName("ux_deliveries_jti");
+        });
+        Owned<AccessPolicy>(b, "policy", "access_policies", e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.State).UpperEnum().HasMaxLength(16);
+            e.Property(x => x.Conditions).HasColumnType("jsonb");
+            e.Property(x => x.Grant).HasColumnType("jsonb");
+            e.Property(x => x.Session).HasColumnType("jsonb");
+            e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_access_policies_name");
+        });
+        Owned<NamedLocation>(b, "policy", "named_locations", e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.IpRanges).HasColumnType("jsonb");
+            e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_named_locations_name");
+        });
+        Owned<EmergencyAccount>(b, "policy", "emergency_accounts", e =>
+        {
+            e.HasIndex(x => new { x.TenantId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_emergency_accounts_user");
         });
         Owned<TenantLogo>(b, "tenant", "logos", e =>
         {

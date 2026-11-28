@@ -113,3 +113,9 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Portal: global CSS only in `web/src/portal.css` (BUG-029); new pages in `web/src/pages/{InsightPages,AppsPage,SettingsPage,PlatformOpsPage}.tsx`.
 - Real-browser portal sweep: `python scripts/dev-portal-check.py [shot-dir]` (12 pages × 1366/375, CSP, branding).
 
+## Conditional access (Phase 8)
+- `Application/Access/ConditionalAccess.cs` is the only evaluator; call it from every new way in (lesson 8) and log refusals with
+  `SignInService.LogPolicyBlockAsync`. Writes: `DirectoryWriter.Access.cs`; admin API `AdminAccessController` (`/admin/v1/access`).
+- Policies are per tenant: tests that change them use their own tenant (`Phase8Tests`, ca.test) and clear them afterwards.
+- jsonb columns normalise spacing: compare parsed JSON in tests, never text.
+

@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.6** · Ngày: 2026-11-29 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.7** · Ngày: 2026-11-29 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -29,7 +29,7 @@ Quy tắc cho **bên dùng** (sản phẩm) — bắt buộc để BlueID thêm 
 Thay đổi phá vỡ (bỏ/đổi nghĩa/đổi kiểu): chỉ ở **phiên bản lớn mới** chạy song song với bản cũ ít nhất **12 tháng**;
 bản cũ trả tiêu đề `Deprecation` (RFC 9745) và `Sunset` (RFC 8594) ngay từ khi bản mới ra; lịch ghi ở mục 14.
 
-Mọi thay đổi hợp đồng đi kèm phép thử hợp đồng (`tests/BlueID.ContractTests`) và một dòng ở mục 14.
+Mọi thay đổi hợp đồng đi kèm phép thử hợp đồng (trong `tests/BlueID.IntegrationTests`, gọi qua HTTP như một sản phẩm, và qua gói `BlueID.AspNetCore` trong ứng dụng mẫu) và một dòng ở mục 14.
 
 ---
 
@@ -153,6 +153,20 @@ Phạm vi OIDC chuẩn: `openid`, `profile`, `email`, `offline_access` (cấp re
   như xoá người dùng; `GET|PUT /admin/v1/policies/cross-tenant` (`{ "partnerTenantId": null|"…", "inboundAllowed",
   "inboundTrustMfa", "outboundAllowed" }`), `DELETE /admin/v1/policies/cross-tenant/partners/{id}`. Mặc định khi chưa cài:
   vào/ra được, **không** tin MFA của tổ chức gốc.
+
+### 4.2. Truy cập có điều kiện — điều sản phẩm thấy (1.7)
+
+Chính sách của tổ chức (PROMPT 6.6) được đánh giá ở **mọi** lối: đăng nhập, `/connect/authorize`, làm mới thẻ, device code,
+kiểm mật khẩu ứng dụng. Sản phẩm không cấu hình gì, chỉ gặp các câu trả lời chuẩn:
+
+| Lối | Chính sách chặn | Chính sách đòi thêm (MFA, khoá truy cập, đăng nhập lại) |
+|---|---|---|
+| Authorize | Lỗi `access_denied` về client (`error_description` nói là do chính sách) | Người dùng được đưa qua trang đăng nhập với mức đảm bảo cần thiết, rồi quay lại; `prompt=none` → `login_required` |
+| Làm mới thẻ, device code | `invalid_grant` | `invalid_grant` (không có tương tác ở đây: ứng dụng cho người dùng đăng nhập lại) |
+| `POST /internal/v1/app-passwords/verify` | `{ "valid": false, "reason": "blocked_by_policy" }` | Như chặn: giao thức cũ không làm được bước hai |
+
+Thẻ đã cấp vẫn có hiệu lực tới hạn (≤ 15 phút); chính sách mới có tác dụng ở lần làm mới kế tiếp. Lý do mới `blocked_by_policy`
+của API mật khẩu ứng dụng là **thêm** giá trị: sản phẩm phải coi giá trị `reason` lạ như `invalid` (mục 1).
 
 | **Bị từ chối** (có phép thử âm) | Mã lỗi |
 |---|---|
@@ -561,7 +575,7 @@ Giới hạn tốc độ theo máy khách. Khuôn trả lời như 8.1.
 
 | Phương thức | Đường dẫn | Phạm vi | Yêu cầu → Trả lời |
 |---|---|---|---|
-| POST | `/internal/v1/app-passwords/verify` | `internal.app_passwords.verify` | `{ "username": "lan@acme.vn", "password": "…", "clientIp": "203.0.113.5", "protocol": "imap" }` → `200 { "valid": true, "sub", "tid", "appPasswordId" }` hoặc `200 { "valid": false, "reason": "invalid" \| "locked" \| "disabled_by_policy" }`. Mật khẩu ứng dụng chỉ hợp lệ cho **tài nguyên của máy khách gọi**; tài khoản/tenant bị khoá → `invalid` (không lộ lý do). Cùng kiểm tra trạng thái tài khoản, tenant và chính sách như đăng nhập web. Giới hạn dò theo tài khoản và `clientIp` |
+| POST | `/internal/v1/app-passwords/verify` | `internal.app_passwords.verify` | `{ "username": "lan@acme.vn", "password": "…", "clientIp": "203.0.113.5", "protocol": "imap" }` → `200 { "valid": true, "sub", "tid", "appPasswordId" }` hoặc `200 { "valid": false, "reason": "invalid" | "locked" | "disabled_by_policy" | "blocked_by_policy" (1.7) }`\| "locked" \| "disabled_by_policy" }`. Mật khẩu ứng dụng chỉ hợp lệ cho **tài nguyên của máy khách gọi**; tài khoản/tenant bị khoá → `invalid` (không lộ lý do). Cùng kiểm tra trạng thái tài khoản, tenant và chính sách như đăng nhập web. Giới hạn dò theo tài khoản và `clientIp` |
 | GET | `/internal/v1/users/by-address?address=lan@acme.vn` | `internal.users.lookup` | `{ "sub", "tid", "status", "primary": "lan@acme.vn", "isAlias": false }` hoặc 404 `address_not_found`. Cho máy chủ thư nhận thư (địa chỉ duy nhất toàn hệ thống; nhóm có thư trả `"groupId"` thay `sub`) |
 | GET | `/internal/v1/sessions/{sid}` | `internal.sessions.read` | `{ "active": true, "sub", "tid", "revokedAt": null, "revokeReason": null }` — `active` = phiên chưa thu hồi, chưa hết hạn, người dùng còn hoạt động; 404 `session_not_found` |
 | PUT | `/internal/v1/users/{sub}/legal-hold` | `internal.users.legal_hold` | (1.4) `{ "until": "2027-11-29T00:00:00Z" }` (hoặc `null` để bỏ) → `204`. Sản phẩm phải giữ dữ liệu của người này vì lý do pháp lý: khi bị xoá hẳn, BlueID xoá mật khẩu, MFA, phiên, mật khẩu ứng dụng, địa chỉ và thông tin cá nhân nhưng **giữ một bản ghi tối thiểu** (`sub`, `tid`) tới `until`, rồi mới xoá hẳn |
@@ -622,6 +636,9 @@ nút); sản phẩm nhiều nút đăng ký `IBlueIdRevocations` / `IBlueIdEvent
 | `guest_expiry_invalid`, `email_invalid` | 400 | (1.5) |
 | `guest_directory_limited` | 403 | (1.5) Khách chỉ đọc hồ sơ của mình |
 | `consent_not_found`, `device_not_found`, `application_not_found` | 404 | (1.6) |
+| `emergency_account_required`, `policy_locks_you_out` | 422 | (1.7) API truy cập có điều kiện |
+| `access_policy_not_found`, `location_not_found` | 404 | (1.7) |
+| `location_in_use`, `access_policy_name_taken`, `location_name_taken` | 409 | (1.7) |
 | `app_has_no_secret`, `key_not_published_long_enough` | 409 | (1.6) |
 | `scopes_required`, `scope_unknown`, `app_kind_invalid`, `app_name_invalid`, `secret_days_invalid`, `tenant_name_invalid`, `branding_*` | 400 | (1.6) API quản trị |
 | `cross_tenant_policy_not_found`, `tenant_not_found` | 404 | (1.5) |
@@ -665,3 +682,4 @@ Băm mật khẩu Argon2id hiện có của BlueMail: xem `docs/00` D1 (kiểm �
 | 1.4 | 2026-11-29 | Thêm/ghi rõ (Phase 5, trước khi có sản phẩm nào tích hợp): cách xác thực `/events/v1/poll` (thẻ có `events.poll` của ứng dụng gắn tài nguyên), sự kiện `FAILED` vẫn kéo được; hành vi `claims`/`xms_cc` ở BlueID; `PUT /internal/v1/users/{sub}/legal-hold` (phạm vi mới `internal.users.legal_hold`), người gọi `/internal/v1` phải gắn tài nguyên, giới hạn tốc độ, khuôn trả lời nhóm ở `by-address`; quy tắc mật khẩu ứng dụng; trường `appPasswordsAllowed` của chính sách MFA; mã lỗi mới. Gói `BlueID.AspNetCore` và `@blueid/client` 1.4. Không đổi gì sẵn có |
 | 1.5 | 2026-11-29 | Thêm (Phase 6, trước khi có sản phẩm nào tích hợp): Device Authorization và Token Exchange chạy thật (đã có trong 1.0, nay ghi chi tiết: trang `/device`, luật đổi thẻ và API quản trị của nó, claim `act`, trả lời không có refresh token), `grant_types_supported` thêm hai grant đó; PAR bắt buộc theo ứng dụng có phép thử; ES256 theo ứng dụng, JWKS có khoá EC; cổng loopback tuỳ ý (đã có trong 1.0) chạy thật; `IBlueIdTokenExchange` trong gói. Khách mời và nhiều tổ chức (mục 4.1): tham số `bid_tenant`, phiên khách gắn phiên gốc, giới hạn danh bạ của khách, API khách mời và cài đặt liên tenant, mã lỗi mới. Không đổi gì sẵn có |
 | 1.6 | 2026-11-29 | Ghi rõ (Phase 7): `app.consent_revoked` bắt đầu được phát (đã có từ 1.0) và việc rút đồng ý dừng refresh token ngay; bí mật của ứng dụng có hạn dùng — bí mật hết hạn bị từ chối như bí mật sai (`invalid_client`); mã lỗi mới của API quản trị. Không đổi gì sẵn có |
+| 1.7 | 2026-11-29 | Thêm (Phase 7–8): mục 4.2 — truy cập có điều kiện thấy từ sản phẩm (authorize `access_denied`, làm mới `invalid_grant`, `reason: "blocked_by_policy"` mới ở kiểm mật khẩu ứng dụng); API quản trị chính sách, vị trí mạng, tài khoản khẩn cấp, what-if; mã lỗi mới. Không đổi gì sẵn có |

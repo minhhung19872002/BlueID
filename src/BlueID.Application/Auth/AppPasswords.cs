@@ -21,7 +21,8 @@ public sealed record AppPasswordCheck(bool Valid, Guid? Sub, Guid? Tid, Guid? Ap
 /// checks it through /internal/v1/app-passwords/verify with the same account, tenant and policy rules as the web
 /// sign-in (lesson 8), and guessing is slowed per account and per client IP.
 /// </summary>
-public sealed class AppPasswords(BlueIdDbContext db, MasterKey master, PolicyReader policies, IDirectoryWriter writer, TimeProvider clock)
+public sealed class AppPasswords(BlueIdDbContext db, MasterKey master, PolicyReader policies, IDirectoryWriter writer, Access.ConditionalAccess access,
+    SignInService signIn, TimeProvider clock)
 {
     public const string Purpose = "app-passwords";
     public const int MaxPerUser = 20;
@@ -60,7 +61,7 @@ public sealed class AppPasswords(BlueIdDbContext db, MasterKey master, PolicyRea
     }
 
     /// <summary>docs/05 10: valid only for the calling product's resource; any account/tenant problem reads as "invalid".</summary>
-    public async Task<AppPasswordCheck> VerifyAsync(string username, string password, string? clientIp, Guid resourceId, CancellationToken ct)
+    public async Task<AppPasswordCheck> VerifyAsync(string username, string password, string? clientIp, Guid resourceId, CancellationToken ct, string? clientId = null)
     {
         var now = clock.GetUtcNow();
         User? user = null;
@@ -112,6 +113,14 @@ public sealed class AppPasswords(BlueIdDbContext db, MasterKey master, PolicyRea
         if (!(await policies.MfaAsync(user.TenantId, ct)).AppPasswordsAllowed)
         {
             return new AppPasswordCheck(false, null, null, null, "disabled_by_policy");
+        }
+
+        // Conditional access (docs/00 D23): app passwords are the "legacy" client type; any MFA requirement blocks them.
+        var decision = await access.EvaluateAsync(new Access.AccessContext(user, clientId, clientIp, Access.ClientTypes.Legacy, ["pwd"]), ct);
+        if (decision.Block)
+        {
+            await signIn.LogPolicyBlockAsync(user, clientId, null, clientIp, "app-password", decision, ct);
+            return new AppPasswordCheck(false, null, null, null, "blocked_by_policy");
         }
 
         await db.AppPasswords.IgnoreQueryFilters().Where(a => a.Id == match.Id)

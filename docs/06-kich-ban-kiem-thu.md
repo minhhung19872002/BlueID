@@ -186,3 +186,17 @@ Chạy: `dotnet test BlueID.slnx`; trên trình duyệt thật: `python scripts/
 | P7-05 | Thương hiệu | Màu nhạt → `branding_color_contrast`; logo sai kích thước → 400; trang đăng nhập của người trong tổ chức mặc tên, lời nhắn, theme, logo; tổ chức khác thì không; logo/theme phục vụ công khai | `Branding_dresses_the_sign_in_pages_of_the_organisation_only` | ✅ |
 | P7-06 | Vận hành nền tảng | Sản phẩm, sức khoẻ sự kiện, khoá; xoay ES256 khi NEXT chưa đủ 48 giờ → 409, đủ → ACTIVE, RS256 không đổi; quản trị viên tenant → 403 | `Platform_operators_see_products_event_health_and_rotate_keys_only_when_published_long_enough` | ✅ |
 | P7-07 | Giao diện thật | 12 trang portal ở 1366 và 375 không cuộn ngang, không lỗi console/CSP; trang đăng nhập acme.test mặc thương hiệu, không gợi ý thì không | `scripts/dev-portal-check.py` 30 PASS (BUG-029, BUG-030) | ✅ |
+
+## Phase 8 — Truy cập có điều kiện
+
+Chạy: `dotnet test BlueID.slnx`; giao diện: `python scripts/dev-portal-check.py` (có trang Truy cập có điều kiện).
+
+| Mã | Kịch bản | Mong đợi | Bằng chứng | |
+|---|---|---|---|---|
+| P8-01 | Chống tự khoá | Bật chặn khi chưa có tài khoản khẩn cấp → `emergency_account_required`; tài khoản không phải quản trị viên → 400; chính sách chặn chính người lưu → `policy_locks_you_out`; chỉ báo cáo lưu được; chính sách không làm gì → 400 | `Policies_need_an_emergency_account_and_cannot_lock_out_their_author` | ✅ |
+| P8-02 | Chặn theo nhóm | Người trong nhóm bị chặn ngay ở trang đăng nhập, nói rõ do tổ chức; nhật ký `BLOCKED` có tên chính sách; tài khoản khẩn cấp trong cùng nhóm vẫn vào | `A_block_policy_stops_its_people_logs_why_and_never_touches_emergency_accounts` | ✅ |
+| P8-03 | Chỉ báo cáo | Không chặn; nhật ký ghi "sẽ chặn" với trạng thái REPORT_ONLY | `Report_only_policies_are_logged_but_not_enforced` | ✅ |
+| P8-04 | MFA, tần suất, làm mới | Authorize đưa về đăng nhập với `acr=mfa`; làm mới thẻ bị từ chối và ghi `BLOCKED`; phiên cũ hơn tần suất → đăng nhập lại | `Mfa_and_sign_in_frequency_send_people_back_to_sign_in_and_refresh_is_checked_again` | ✅ |
+| P8-05 | Vị trí mạng, what-if | Dải sai → 400; trong vị trí tin cậy (IPv4, IPv6) không chặn, ngoài thì chặn; what-if nêu chính sách và kết quả; vị trí đang dùng không xoá được | `Named_locations_and_what_if_explain_which_policy_applies` | ✅ |
+| P8-06 | Giao thức cũ | Mật khẩu ứng dụng hợp lệ → bị chặn khi chính sách đòi MFA cho loại "legacy" (`blocked_by_policy`) | `Legacy_protocols_cannot_satisfy_mfa_and_are_blocked` | ✅ |
+| P8-07 | Giao diện | Trang Truy cập có điều kiện 1366/375 không cuộn ngang, không lỗi | `scripts/dev-portal-check.py` 32 PASS | ✅ |

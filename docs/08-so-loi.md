@@ -34,6 +34,7 @@ Mỗi lỗi: ngày, phase, triệu chứng, cách tái hiện, nguyên nhân, c�
 | BUG-028 | 2026-11-29 | 5 → 7 | Hướng dẫn tích hợp đặt tên `docs/10-…` trùng số với `docs/10-asvs.md` của đặc tả (mục 13.1) | Đọc lại mục 13.1 khi bắt đầu Phase 7 | Không đối chiếu danh sách tài liệu của đặc tả khi tạo tệp mới | Đổi thành `docs/11-huong-dan-tich-hop.md`, sửa mọi liên kết; `10` để dành cho ASVS | `grep docs/10` chỉ còn ASVS |
 | BUG-029 | 2026-11-29 | 7 | Trang "Tài khoản của tôi" cuộn ngang ở 375 px | `scripts/dev-portal-check.py` | `Space` dọc của Ant Design bọc mỗi thẻ trong phần tử flex `min-width: auto`, nên bảng rộng kéo giãn trang; tên thiết bị rút gọn với `maxWidth: 420` | `web/src/portal.css`: `min-width: 0` cho phần tử của `Space` dọc và mục danh sách; tên thiết bị rút gọn theo bề rộng thẻ | 12 trang × 2 khổ: không cuộn ngang |
 | BUG-030 | 2026-11-29 | 1 → 7 | Bảng/danh sách rỗng hiện "No data" (tiếng Anh) dù giao diện tiếng Việt | Ảnh chụp trang Tổng quan | Gói `vi_VN` của Ant Design không có chữ cho trạng thái rỗng | `renderEmpty` của `ConfigProvider` dùng bản dịch `common.empty` của portal | Ảnh chụp lại |
+| BUG-031 | 2026-11-29 | 0 → 8 | Hợp đồng (mục 1) nói phép thử hợp đồng nằm ở `tests/BlueID.ContractTests` — dự án đó không tồn tại | Đọc lại mục 1 khi thêm lý do `blocked_by_policy` | Viết ở Phase 0 trước khi bố trí dự án thử; phép thử hợp đồng thực tế nằm trong `BlueID.IntegrationTests` | Sửa câu cho đúng chỗ thật (gọi qua HTTP như một sản phẩm và qua gói trong ứng dụng mẫu) | Đối chiếu `tests/` |
 
 ## Quan sát chưa rõ nguyên nhân
 

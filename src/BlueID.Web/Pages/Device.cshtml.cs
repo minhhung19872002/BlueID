@@ -18,7 +18,7 @@ namespace BlueID.Web.Pages;
 /// e-mail or a chat message is the classic remote phishing of this flow (RFC 8628 5.4).
 /// </summary>
 public sealed class DeviceModel(BlueIdDbContext db, OAuthTargets targets, DirectoryClaims directoryClaims, BackchannelLogoutQueue backchannel,
-    IOpenIddictScopeManager scopeManager) : PageModel
+    IOpenIddictScopeManager scopeManager, Application.Access.ConditionalAccess access, Application.Auth.SignInService signIn) : PageModel
 {
     [BindProperty(SupportsGet = true, Name = "user_code")]
     public string? UserCode { get; set; }
@@ -84,6 +84,23 @@ public sealed class DeviceModel(BlueIdDbContext db, OAuthTargets targets, Direct
         {
             // Same rules as the authorize endpoint: a refused request ends the device's wait with access_denied.
             return Forbid(new AuthenticationProperties { RedirectUri = "/device?denied=1" }, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+        }
+
+        // Conditional access for the device's application (docs/00 D23): blocked → the device is refused; a stronger sign-in
+        // needed → the person signs in again here and comes back to the same code.
+        var policy = await access.EvaluateAsync(new Application.Access.AccessContext(user, App.ClientId, HttpContext.Connection.RemoteIpAddress?.ToString(),
+            Application.Access.ClientTypes.MobileDesktop, TokenClaims.AmrOf(session), session.CreatedAt), ct);
+        if (policy.Block)
+        {
+            await signIn.LogPolicyBlockAsync(user, App.ClientId, resource, HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString(),
+                policy, ct);
+            return Forbid(new AuthenticationProperties { RedirectUri = "/device?denied=1" }, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+        }
+
+        if (!policy.Satisfied)
+        {
+            return Redirect("/login?fresh=true" + (policy.RequiredAcr is { } acr ? "&acr=" + acr : "") + "&ReturnUrl=" +
+                            Uri.EscapeDataString("/device?user_code=" + UserCode));
         }
 
         await backchannel.RecordClientAsync(session.Id, user.TenantId, user.Id, App.ClientId, ct);

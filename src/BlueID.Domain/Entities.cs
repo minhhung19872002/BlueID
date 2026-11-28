@@ -266,3 +266,36 @@ public sealed class CrossTenantPolicy : Entity
     /// <summary>jsonb { "allowed": bool }: this tenant's people going to the partner as guests.</summary>
     public string Outbound { get; set; } = "{}";
 }
+
+public enum PolicyState { Off, On, ReportOnly }
+
+/// <summary>
+/// A conditional access policy (PROMPT 6.6, policy.access_policies): when the conditions match a sign-in or a token
+/// request, the grant applies (block, MFA, phishing-resistant MFA) and the session controls.
+/// </summary>
+public sealed class AccessPolicy : Entity
+{
+    public string Name { get; set; } = "";
+    public PolicyState State { get; set; } = PolicyState.ReportOnly;
+    /// <summary>jsonb: users, applications, locations, client types, sign-in risk (docs/05 4.2).</summary>
+    public string Conditions { get; set; } = "{}";
+    /// <summary>jsonb: { block, requireMfa, requirePhishingResistant }.</summary>
+    public string Grant { get; set; } = "{}";
+    /// <summary>jsonb: { signInFrequencyHours, disableRememberDevice }.</summary>
+    public string Session { get; set; } = "{}";
+}
+
+/// <summary>A named network location (PROMPT 6.6): IP ranges, optionally trusted.</summary>
+public sealed class NamedLocation : Entity
+{
+    public string Name { get; set; } = "";
+    /// <summary>jsonb string[] of CIDR ranges (IPv4 and IPv6).</summary>
+    public string IpRanges { get; set; } = "[]";
+    public bool Trusted { get; set; }
+}
+
+/// <summary>Emergency ("break glass") accounts of a tenant: never in scope of any access policy (PROMPT 6.6).</summary>
+public sealed class EmergencyAccount : Entity
+{
+    public Guid UserId { get; set; }
+}

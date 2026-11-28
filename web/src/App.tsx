@@ -19,6 +19,7 @@ import { AuditPage, OverviewPage, ReportsPage, SignInLogsPage } from "./pages/In
 import { AppsPage } from "./pages/AppsPage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { PlatformOpsPage } from "./pages/PlatformOpsPage";
+import { AccessPage } from "./pages/AccessPage";
 import type { DisplayPrefs } from "./format";
 
 const { Header, Sider, Content } = Layout;
@@ -41,6 +42,7 @@ function Shell({ me }: { me: Me }) {
   const canLogs = me.permissions.includes("signins.read");
   const canAudit = me.permissions.includes("audit.read");
   const canApps = me.permissions.includes("apps.read");
+  const canPolicies = me.permissions.includes("policies.read");
   const items = [
     { key: "/", label: <Link to="/">{t("nav.account")}</Link> },
     { key: "/security", label: <Link to="/security">{t("nav.security")}</Link> },
@@ -50,6 +52,7 @@ function Shell({ me }: { me: Me }) {
     ...(canUsers ? [{ key: "/admin/guests", label: <Link to="/admin/guests">{t("nav.guests")}</Link> }] : []),
     ...(canUsers ? [{ key: "/admin/organisation", label: <Link to="/admin/organisation">{t("nav.organisation")}</Link> }] : []),
     ...(canApps ? [{ key: "/admin/apps", label: <Link to="/admin/apps">{t("nav.apps")}</Link> }] : []),
+    ...(canPolicies ? [{ key: "/admin/access", label: <Link to="/admin/access">{t("nav.access")}</Link> }] : []),
     ...(canLogs ? [{ key: "/admin/sign-ins", label: <Link to="/admin/sign-ins">{t("nav.sign_ins")}</Link> }] : []),
     ...(canAudit ? [{ key: "/admin/audit", label: <Link to="/admin/audit">{t("nav.audit")}</Link> }] : []),
     ...(canLogs ? [{ key: "/admin/reports", label: <Link to="/admin/reports">{t("nav.reports")}</Link> }] : []),
@@ -97,6 +100,7 @@ function Shell({ me }: { me: Me }) {
               {canTenants && <Route path="/platform/operations" element={<PlatformOpsPage me={me} prefs={prefs} />} />}
               {canUsers && <Route path="/admin/overview" element={<OverviewPage />} />}
               {canApps && <Route path="/admin/apps" element={<AppsPage me={me} prefs={prefs} />} />}
+              {canPolicies && <Route path="/admin/access" element={<AccessPage me={me} />} />}
               {canLogs && <Route path="/admin/sign-ins" element={<SignInLogsPage prefs={prefs} />} />}
               {canAudit && <Route path="/admin/audit" element={<AuditPage prefs={prefs} />} />}
               {canLogs && <Route path="/admin/reports" element={<ReportsPage me={me} prefs={prefs} />} />}

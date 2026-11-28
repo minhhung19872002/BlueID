@@ -28,7 +28,7 @@ public sealed class InternalController(BlueIdDbContext db, AppPasswords appPassw
     public async Task<IActionResult> VerifyAppPassword([FromBody] VerifyBody body, CancellationToken ct)
     {
         var product = await ProductAsync(ct);
-        var r = await appPasswords.VerifyAsync(body.Username ?? "", body.Password ?? "", body.ClientIp, product.ResourceId!.Value, ct);
+        var r = await appPasswords.VerifyAsync(body.Username ?? "", body.Password ?? "", body.ClientIp, product.ResourceId!.Value, ct, product.ClientId);
         return Ok(ApiResponses.Ok(r.Valid
             ? (object)new { valid = true, sub = r.Sub, tid = r.Tid, appPasswordId = r.AppPasswordId }
             : new { valid = false, reason = r.Reason }));

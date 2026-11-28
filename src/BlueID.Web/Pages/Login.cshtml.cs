@@ -68,7 +68,7 @@ public sealed class LoginModel(SignInService signIn, WebAuthnService webauthn, P
         _ => null,
     };
 
-    public IActionResult OnGet([FromQuery] bool reset = false, [FromQuery] bool failed = false)
+    public IActionResult OnGet([FromQuery] bool reset = false, [FromQuery] bool failed = false, [FromQuery] bool blocked = false)
     {
         // A signed-in user coming back from /connect/authorize (prompt=login, max_age, acr) or asked to sign in again
         // must sign in again; others go on.
@@ -78,7 +78,7 @@ public sealed class LoginModel(SignInService signIn, WebAuthnService webauthn, P
         }
 
         NoticeKey = reset ? "reset.done" : null;
-        ErrorKey = failed ? "login.error_invalid" : null;
+        ErrorKey = blocked ? "login.error_blocked_by_policy" : failed ? "login.error_invalid" : null;
         UserName ??= LoginHint is { Length: <= 320 } h && Identifiers.TryNormalizeAddress(h, out var hint) ? hint : null;
         return Page();
     }
@@ -111,7 +111,8 @@ public sealed class LoginModel(SignInService signIn, WebAuthnService webauthn, P
         Password = null;
         if (outcome.Status != SignInStatus.Success)
         {
-            ErrorKey = "login.error_invalid";
+            // A conditional access block is said as such (the password was right); everything else stays generic.
+            ErrorKey = signIn.LastRefusal == "blocked_by_policy" ? "login.error_blocked_by_policy" : "login.error_invalid";
             return Page();
         }
 

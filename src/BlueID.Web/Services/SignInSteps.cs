@@ -91,7 +91,7 @@ public sealed class SignInFinisher(SignInService signIn, PendingPasswordChange p
             DeviceCookie.Ensure(http), amr.Contains("mfa"), remember, clientId, ct);
         if (session is null)
         {
-            return new RedirectResult("/login?failed=1");
+            return new RedirectResult(signIn.LastRefusal == "blocked_by_policy" ? "/login?blocked=1" : "/login?failed=1");
         }
 
         var back = SafeReturnUrl(page, returnUrl);
