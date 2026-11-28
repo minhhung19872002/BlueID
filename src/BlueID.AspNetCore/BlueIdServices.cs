@@ -72,6 +72,7 @@ public static class BlueIdServiceCollectionExtensions
         services.TryAddSingleton<BlueIdTokenClient>();
         services.TryAddSingleton<IBlueIdDirectoryClient, BlueIdDirectoryClient>();
         services.TryAddSingleton<IBlueIdAppPasswords, BlueIdAppPasswords>();
+        services.TryAddSingleton<IBlueIdTokenExchange, BlueIdTokenExchange>();
         services.TryAddSingleton<BlueIdEventPoller>();
         services.AddHostedService(sp => sp.GetRequiredService<BlueIdEventPoller>());
         services.AddHttpClient(BlueIdDefaults.HttpClient).ConfigurePrimaryHttpMessageHandler(sp =>

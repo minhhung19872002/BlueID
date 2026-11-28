@@ -153,3 +153,16 @@ Chạy: `dotnet test BlueID.slnx`, `cd clients/js && npx vitest run`, `cd web &&
 | P5-13 | Máy khách danh bạ của gói | Đọc theo UPN, không thấy → null; delta vòng đầu đủ, vòng sau rỗng kèm token mới | `The_package_directory_client_reads_and_syncs_with_delta` | ✅ |
 | P5-14 | Trang `form_post` dưới CSP chặt | Không script nội tuyến; `form-action` thêm đúng origin của client | `The_form_post_response_page_works_under_the_strict_csp` (BUG-024) | ✅ |
 | P5-15 | Đầu-cuối trên trình duyệt thật | Đăng nhập mẫu qua Caddy (PAR + form_post) → khoá → mẫu ngắt < 5 s | `scripts/dev-events-check.py` PASS, 2,42 s | ✅ |
+
+## Phase 6 — Token Exchange, Device Authorization, PAR, khách mời, truy cập liên tenant
+
+Chạy: `dotnet test BlueID.slnx`.
+
+| Mã | Kịch bản | Mong đợi | Bằng chứng | |
+|---|---|---|---|---|
+| P6-01 | Token Exchange theo luật | Không luật → `invalid_target`; có luật → thẻ `aud = B`, cùng `sub`/`sid`/`tid`, `act.client_id = A`, `exp` ≤ gốc, không refresh token; phạm vi ngoài luật → `invalid_scope`; subject token không của A → `invalid_grant`; máy khách công khai bị từ chối; người bị thu hồi → `invalid_grant` | `Token_exchange_follows_the_allow_list_and_keeps_the_user_session_and_actor` | ✅ |
+| P6-02 | Luật đổi thẻ | Phạm vi không thuộc B, A = B → 400; ghi nhật ký kiểm toán | `Exchange_rules_take_only_scopes_of_the_target_and_are_audited` | ✅ |
+| P6-03 | Gói `IBlueIdTokenExchange` | Ứng dụng mẫu (`private_key_jwt`) đổi thẻ người dùng sang danh bạ, đọc được hồ sơ; phạm vi ngoài luật → lỗi | `The_package_exchanges_a_user_token_to_read_the_directory_as_that_user` | ✅ |
+| P6-04 | Device Authorization | `authorization_pending`; chưa đăng nhập → trang đăng nhập rồi quay lại; trang luôn hỏi kèm cảnh báo; cho phép → thẻ đúng người, đúng `aud`, có refresh token; mã một lần; từ chối → `access_denied`; mã sai → báo | `Device_flow_asks_the_signed_in_person_and_then_issues_tokens` | ✅ |
+| P6-05 | PAR bắt buộc | Ứng dụng `require_par`: yêu cầu thường → `invalid_request`; qua `/connect/par` → có mã | `Applications_that_require_par_cannot_use_a_plain_authorization_request` | ✅ |
+| P6-06 | Loopback, ES256 | Cổng bất kỳ trên `127.0.0.1` được, đường dẫn khác/`localhost` không; ứng dụng ES256 nhận id/access token ES256, JWKS có khoá EC, gói của sản phẩm nhận thẻ đó | `Native_apps_use_any_loopback_port_and_es256_applications_get_es256_tokens` | ✅ |

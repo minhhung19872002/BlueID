@@ -36,7 +36,8 @@ public sealed record ClientDefinition(
     bool ConformanceTestClient = false,
     bool RequirePar = false,
     bool AllowClientSecretPost = false,
-    string? ResourceIdentifier = null);
+    string? ResourceIdentifier = null,
+    string TokenSigningAlgorithm = "RS256");
 
 /// <summary>
 /// The one way to register resources and clients: BlueID's apps.* rows and OpenIddict's oauth.* rows are written in one
@@ -130,6 +131,8 @@ public sealed class ApplicationRegistry(
         row.Name = d.Name;
         row.Kind = d.Kind;
         row.FirstParty = d.FirstParty;
+        row.TokenSigningAlgorithm = d.TokenSigningAlgorithm is "RS256" or "ES256" ? d.TokenSigningAlgorithm
+            : throw new ValidationFailedException([new FieldError("tokenSigningAlgorithm", "signing_algorithm_unsupported")]);
         row.ResourceId = d.ResourceIdentifier is { } ri
             ? await db.ApiResources.IgnoreQueryFilters().Where(r => r.Identifier == ri && r.DeletedAt == null).Select(r => (Guid?)r.Id).FirstOrDefaultAsync(ct)
               ?? throw new ValidationFailedException([new FieldError("resource", "resource_not_found")])
@@ -173,6 +176,11 @@ public sealed class ApplicationRegistry(
         {
             descriptor.Permissions.UnionWith([Permissions.Endpoints.Authorization, Permissions.Endpoints.EndSession, Permissions.Endpoints.PushedAuthorization,
                 Permissions.ResponseTypes.Code]);
+        }
+
+        if (d.GrantTypes.Contains(GrantTypes.DeviceCode))
+        {
+            descriptor.Permissions.Add(Permissions.Endpoints.DeviceAuthorization);
         }
 
         foreach (var g in d.GrantTypes)

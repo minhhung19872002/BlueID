@@ -218,7 +218,7 @@ public sealed class Phase2SessionTests(StackFixture stack)
         await oauth.EnsureClientsAsync();
         var ring = stack.Web.Services.GetRequiredService<KeyRing>();
         var before = ring.Active.Kid;
-        var next = ring.Keys.Single(k => k.Status == SigningKeyStatus.Next).Kid;
+        var next = ring.Keys.Single(k => k.Status == SigningKeyStatus.Next && k.Algorithm == "RS256").Kid;
         await using (var scope = stack.WebScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
@@ -235,7 +235,7 @@ public sealed class Phase2SessionTests(StackFixture stack)
         var kids = JsonDocument.Parse(await c.GetStringAsync("/.well-known/jwks.json")).RootElement.GetProperty("keys").EnumerateArray()
             .Select(k => k.GetProperty("kid").GetString()).ToList();
         kids.Should().Contain([before, next], "the retiring key stays published for tokens it signed");
-        kids.Should().HaveCount(3, "plus the new NEXT key");
+        kids.Should().HaveCount(5, "plus the new NEXT key, and the ES256 ACTIVE and NEXT keys (docs/00 D20)");
     }
 
     [Fact]

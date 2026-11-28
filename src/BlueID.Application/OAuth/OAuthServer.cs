@@ -21,7 +21,12 @@ public static class OAuthServer
     {
         services.AddSingleton(MasterKey.Load(config));
         services.AddSingleton<KeyRing>();
-        services.AddOpenIddict().AddCore(o => o.UseEntityFrameworkCore().UseDbContext<BlueIdDbContext>().ReplaceDefaultEntities<Guid>());
+        services.AddOpenIddict().AddCore(o =>
+        {
+            o.UseEntityFrameworkCore().UseDbContext<BlueIdDbContext>().ReplaceDefaultEntities<Guid>();
+            // RFC 8252 §7.3: any port for registered loopback IP redirects (docs/05 4).
+            o.ReplaceApplicationManager(typeof(BlueIdApplicationManager<>));
+        });
         services.AddScoped<ApplicationRegistry>();
         services.AddScoped<BackchannelLogoutQueue>();
         return services;
@@ -39,6 +44,8 @@ public static class OAuthServer
             o.SetIssuer(new Uri(settings.Issuer + "/"));
             o.SetAuthorizationEndpointUris("connect/authorize")
                 .SetPushedAuthorizationEndpointUris("connect/par")
+                .SetDeviceAuthorizationEndpointUris("connect/device")
+                .SetEndUserVerificationEndpointUris("device")
                 .SetTokenEndpointUris("connect/token")
                 .SetUserInfoEndpointUris("connect/userinfo")
                 .SetEndSessionEndpointUris("connect/logout")
@@ -46,7 +53,11 @@ public static class OAuthServer
                 .SetRevocationEndpointUris("connect/revoke")
                 .SetConfigurationEndpointUris(ConfigurationPath, AuthorizationServerMetadataPath)
                 .SetJsonWebKeySetEndpointUris(JwksPath);
-            o.AllowAuthorizationCodeFlow().AllowRefreshTokenFlow().AllowClientCredentialsFlow();
+            o.AllowAuthorizationCodeFlow().AllowRefreshTokenFlow().AllowClientCredentialsFlow()
+                // docs/05 9: product → product on a user's behalf, only along exchange rules (OidcController decides).
+                .AllowTokenExchangeFlow()
+                // RFC 8628 for clients registered with the device_code grant; /device asks the person (Pages/Device).
+                .AllowDeviceAuthorizationFlow();
             o.RegisterScopes([.. ApplicationRegistry.OidcScopes]);
             o.RegisterClaims(Claims.Subject, TokenClaims.Tenant, TokenClaims.Session, TokenClaims.AccountKind, TokenClaims.HomeTenant, TokenClaims.IdentityType,
                 Claims.AuthenticationTime, Claims.AuthenticationMethodReference, Claims.AuthenticationContextReference, Claims.Name, Claims.GivenName,
@@ -67,12 +78,31 @@ public static class OAuthServer
             // while validating are never sent back to the client (the redirect URI counts as validated only afterwards).
             // OIDC Core 6.1 wants request_not_supported at the client: OidcController refuses them instead (BUG-014).
             o.RemoveEventHandler(OpenIddict.Server.OpenIddictServerHandlers.Authentication.ValidateRequestParameter.Descriptor);
-            // docs/00 D16: client_secret_post only for applications registered with it.
+            // RFC 8628 requests: same target rules as authorize; the resource travels with the device code.
+            o.AddEventHandler<ValidateDeviceAuthorizationRequestContext>(b => b.UseScopedHandler<DeviceRequestTargets>());
+            o.AddEventHandler<ProcessSignInContext>(b => b.UseSingletonHandler<DeviceRequestResources>()
+                .SetOrder(OpenIddict.Server.OpenIddictServerHandlers.ValidateSignInDemand.Descriptor.Order + 1));
+            // Token Exchange (docs/05 9): the subject token was issued to another client by design; OidcController checks
+            // that its audience is the calling product.
+            o.RemoveEventHandler(OpenIddict.Server.OpenIddictServerHandlers.Exchange.ValidateAuthorizedParty.Descriptor);
+            o.AddEventHandler(AuthorizedParty.Descriptor);
+            o.AddEventHandler<ValidateTokenContext>(b => b.UseInlineHandler(ctx =>
+            {
+                if (ctx.Transaction.Request is { GrantType: GrantTypes.TokenExchange, SubjectToken: { } subject } && ctx.Token == subject)
+                {
+                    ctx.DisablePresenterValidation = true;
+                }
+
+                return default;
+            }).SetOrder(OpenIddict.Server.OpenIddictServerHandlers.Protection.ValidatePresenters.Descriptor.Order - 1));
+            // docs/00 D20: ES256 for applications registered with it.
+            o.AddEventHandler(PerClientSigning.Descriptor);
             // BUG-024: the form_post page works under the strict CSP.
             o.AddEventHandler(FormPostResponse.Descriptor);
             // docs/00 D15: a reused refresh token also ends its BlueID session (user.sessions_revoked to products).
             o.AddEventHandler<ValidateTokenContext>(b => b.UseScopedHandler<RefreshReuseEvents>()
                 .SetOrder(OpenIddict.Server.OpenIddictServerHandlers.Protection.ValidateTokenEntry.Descriptor.Order - 1));
+            // docs/00 D16: client_secret_post only for applications registered with it.
             o.AddEventHandler<ProcessAuthenticationContext>(b => b.UseScopedHandler<ClientSecretPostGuard>()
                 .SetOrder(OpenIddict.Server.OpenIddictServerHandlers.ValidateAuthenticationDemand.Descriptor.Order + 1));
             o.AddEventHandler<HandleConfigurationRequestContext>(b => b.UseInlineHandler(ctx =>
@@ -94,6 +124,7 @@ public static class OAuthServer
             var aspnet = o.UseAspNetCore()
                 .EnableAuthorizationEndpointPassthrough()
                 .EnableTokenEndpointPassthrough()
+                .EnableEndUserVerificationEndpointPassthrough()
                 .EnableUserInfoEndpointPassthrough()
                 .EnableEndSessionEndpointPassthrough()
                 // OpenIddict decides whether an error can go back to the client; when it cannot (no valid redirect_uri,

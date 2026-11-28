@@ -236,7 +236,7 @@ thử — điều mà chính bộ kiểm thử OpenID coi là tuỳ chọn của
   chấp nhận) → RETIRED (xoá khoá riêng). Mỗi nút nạp lại 30 giây/lần; tập khoá đổi thì change token của
   `IOptionsMonitor<OpenIddictServerOptions>` kích hoạt, thẻ mới ký bằng khoá mới ngay, không khởi động lại (bài học 5;
   phép thử `Key_rotation_reaches_tokens_and_jwks_without_a_restart`). Xoay chạy một nút mỗi lần (advisory lock).
-  ES256: hợp đồng cho phép, nhưng 1.x chỉ ký RS256 (chọn thuật toán theo client: Phase 6).
+  ES256: hợp đồng cho phép; từ Phase 6 chọn theo ứng dụng (D20).
 - **Một lần là một lần** (bài học 1): `auth.used_tokens` (khoá chính `kind, value`) cho refresh token (`oi_tkn_id`) và
   `client_id:jti` của client assertion. OpenIddict không nguyên tử ở cả hai (BUG-010, BUG-011). Bên thua khi đổi refresh
   token bị coi là dùng lại: thu hồi cả authorization.
@@ -445,3 +445,26 @@ GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
   của mẫu kết thúc sau **2,42 s** (giới hạn 5 s). Lượt chạy này tìm ra BUG-024, BUG-025.
 - Portal trang bảo mật (thẻ mật khẩu ứng dụng), 1366×768 và 375×812: không cuộn ngang, 0 vi phạm CSP.
 - Bộ kiểm thử tuân thủ OpenID chạy lại sau thay đổi ở authorize (`claims`, trang `form_post`): 5 hồ sơ, **0 FAILED** (docs/07).
+
+## D20. Giao thức Phase 6: Token Exchange, Device Authorization, PAR, ES256, loopback
+
+- **Token Exchange** dùng luồng có sẵn của OpenIddict 7.9 (`AllowTokenExchangeFlow`) nhưng `OidcController` quyết định:
+  chỉ ứng dụng bí mật gắn tài nguyên A; `subject_token` phải là thẻ người dùng có `aud = A`; luật `apps.exchange_rules`
+  (A → B, phạm vi của B) do quản trị viên nền tảng đặt; kiểm lại phiên/người dùng/tenant như mọi lần đổi mã; thời hạn
+  ≤ thẻ gốc; claim `act`. Handler `Exchange.ValidateAuthorizedParty` của OpenIddict (bắt thẻ phải thuộc chính client gọi)
+  được **thay** bằng `AuthorizedParty`: giữ nguyên luật đó cho mã, refresh token, device code; bỏ cho subject token (theo
+  định nghĩa RFC 8693 là thẻ của client khác). Kiểm người trình thẻ (presenter) của subject token cũng tắt chỉ cho trường hợp
+  này. Không có `actor_token` (an toàn hơn: chỉ một kiểu uỷ quyền, dễ kiểm).
+- **Device Authorization**: `/connect/device` (OpenIddict) + trang `/device` của BlueID. Luật `resource`/phạm vi kiểm ngay
+  ở yêu cầu của thiết bị (`DeviceRequestTargets`), `resource` được chép vào principal lưu cùng mã (OpenIddict không giữ vì đã
+  tắt kiểm resource của nó). Trang `/device` **luôn hỏi**, kể cả sản phẩm Blue, kèm cảnh báo không nhập mã người khác gửi
+  (RFC 8628 §5.4); cho phép = đăng nhập principal của người đó như luồng mã (cùng `sid`, đăng xuất kênh sau ghi nhận).
+- **PAR**: OpenIddict đã có; `require_par` theo ứng dụng ánh xạ sang yêu cầu PAR của OpenIddict (Phase 2), Phase 6 thêm phép
+  thử. .NET 9+ tự dùng PAR khi discovery có endpoint (BUG-025).
+- **ES256 theo ứng dụng**: vòng khoá có ACTIVE/NEXT/RETIRING **riêng cho từng thuật toán** (RS256, ES256 P-256; chỉ mục duy
+  nhất theo thuật toán đã có từ Phase 2). Khoá RS256 ACTIVE đứng đầu nên vẫn là mặc định; `apps.applications.token_signing_algorithm`
+  = `ES256` → handler `PerClientSigning` ký id_token và access token của ứng dụng đó bằng khoá ES256 ACTIVE. Logout token và
+  SET vẫn RS256. Triển khai có sẵn được thêm khoá ES256 ở lần khởi động đầu (chưa có gì ký bằng nó nên không phải đợi 48 giờ).
+- **Loopback (RFC 8252 §7.3)**: thay `OpenIddictApplicationManager` bằng `BlueIdApplicationManager`: khớp chính xác trước;
+  nếu không, URI `http://127.0.0.1` hoặc `http://[::1]` đã đăng ký khớp mọi cổng, cùng đường dẫn và query. `localhost`
+  không được ngoại lệ (RFC 8252 §8.3).

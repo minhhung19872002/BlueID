@@ -27,7 +27,7 @@ public sealed class KeyRingServerOptions(KeyRing ring, MasterKey master)
         // ACTIVE first (it signs), then NEXT and RETIRING (published in JWKS, accepted when validating).
         foreach (var key in ring.Keys)
         {
-            options.SigningCredentials.Add(new SigningCredentials(key.Key, SecurityAlgorithms.RsaSha256));
+            options.SigningCredentials.Add(new SigningCredentials(key.Key, key.Algorithm == "ES256" ? SecurityAlgorithms.EcdsaSha256 : SecurityAlgorithms.RsaSha256));
         }
 
         // Authorization codes, refresh tokens and other server-only tokens are encrypted with a key derived from the master key.
@@ -65,6 +65,36 @@ public sealed class KeyRingRefresher(KeyRing ring, Microsoft.Extensions.Dependen
                 // Keep the keys already loaded; the next tick tries again.
                 log.LogError(ex, "Key ring refresh failed");
             }
+        }
+    }
+}
+
+/// <summary>
+/// docs/00 D20: an application registered with ES256 gets its id tokens and access tokens signed by the active ES256
+/// key; everything else stays RS256 (the first credential). Both keys are in JWKS.
+/// </summary>
+public sealed class PerClientSigning(KeyRing ring, BlueID.Infrastructure.Persistence.BlueIdDbContext db) : OpenIddict.Server.IOpenIddictServerHandler<OpenIddict.Server.OpenIddictServerEvents.GenerateTokenContext>
+{
+    public static OpenIddict.Server.OpenIddictServerHandlerDescriptor Descriptor { get; } =
+        OpenIddict.Server.OpenIddictServerHandlerDescriptor.CreateBuilder<OpenIddict.Server.OpenIddictServerEvents.GenerateTokenContext>()
+            .UseScopedHandler<PerClientSigning>()
+            .SetOrder(OpenIddict.Server.OpenIddictServerHandlers.Protection.AttachSecurityCredentials.Descriptor.Order + 1)
+            .SetType(OpenIddict.Server.OpenIddictServerHandlerType.Custom)
+            .Build();
+
+    public async ValueTask HandleAsync(OpenIddict.Server.OpenIddictServerEvents.GenerateTokenContext context)
+    {
+        if (context.TokenType is not (OpenIddict.Abstractions.OpenIddictConstants.TokenTypeIdentifiers.AccessToken or
+                OpenIddict.Abstractions.OpenIddictConstants.TokenTypeIdentifiers.IdentityToken) || string.IsNullOrEmpty(context.ClientId))
+        {
+            return;
+        }
+
+        var alg = await db.ClientApplications.IgnoreQueryFilters().Where(a => a.ClientId == context.ClientId && a.DeletedAt == null)
+            .Select(a => a.TokenSigningAlgorithm).FirstOrDefaultAsync(context.CancellationToken);
+        if (alg == "ES256")
+        {
+            context.SigningCredentials = new SigningCredentials(ring.ActiveOf("ES256").Key, SecurityAlgorithms.EcdsaSha256);
         }
     }
 }

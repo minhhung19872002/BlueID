@@ -235,5 +235,17 @@
   "error.app_passwords_too_many": "You have reached the limit of 20 app passwords. Revoke one you no longer use.",
   "error.app_password_not_found": "This app password does not exist or was already revoked.",
   "mail.event_delivery_failing.subject": "Security events are not reaching {resource}",
-  "mail.event_delivery_failing.body": "BlueID could not deliver security events to {resource} ({identifier}) at {endpoint} and has stopped retrying some of them.\n\nThe product can still fetch them by polling for 7 days. Check that its event endpoint is reachable and accepts BlueID's events."
+  "mail.event_delivery_failing.body": "BlueID could not deliver security events to {resource} ({identifier}) at {endpoint} and has stopped retrying some of them.\n\nThe product can still fetch them by polling for 7 days. Check that its event endpoint is reachable and accepts BlueID's events.",
+  "device.title": "Connect a device",
+  "device.code": "Code shown on the device",
+  "device.next": "Next",
+  "device.intro": "This application on another device asks to:",
+  "device.warning": "Only continue if you started this on your own device just now. Never type a code someone sent you.",
+  "device.done": "Done. You can return to your device.",
+  "device.denied": "The device was not connected.",
+  "device.invalid_code": "This code is not valid or has expired. Check the code on the device.",
+  "error.exchange_rule_same_resource": "A product cannot exchange tokens for itself.",
+  "error.exchange_rule_not_found": "This exchange rule does not exist.",
+  "error.scope_not_of_resource": "Every scope must belong to the target resource.",
+  "error.signing_algorithm_unsupported": "Tokens can be signed with RS256 or ES256 only."
 }

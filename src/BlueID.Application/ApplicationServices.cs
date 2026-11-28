@@ -33,6 +33,8 @@ public static class ApplicationServices
         services.AddScoped<Mail.SecurityNotices>();
         services.AddScoped<Features.Me.RecentSignIn>();
         services.AddScoped<AppPasswords>();
+        services.AddScoped<OAuth.ExchangeRules>();
+        services.AddScoped<OAuth.OAuthTargets>();
         services.AddSingleton<Events.SetFactory>();
         services.AddSingleton<Events.EventPoll>();
         services.AddScoped<Events.PlatformNotices>();

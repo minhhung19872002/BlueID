@@ -235,5 +235,17 @@
   "error.app_passwords_too_many": "Bạn đã đạt giới hạn 20 mật khẩu ứng dụng. Hãy thu hồi mật khẩu không còn dùng.",
   "error.app_password_not_found": "Mật khẩu ứng dụng này không tồn tại hoặc đã bị thu hồi.",
   "mail.event_delivery_failing.subject": "Sự kiện bảo mật không đến được {resource}",
-  "mail.event_delivery_failing.body": "BlueID không gửi được sự kiện bảo mật tới {resource} ({identifier}) tại {endpoint} và đã ngừng thử lại một số sự kiện.\n\nSản phẩm vẫn lấy được chúng bằng cách kéo (poll) trong 7 ngày. Hãy kiểm tra endpoint nhận sự kiện có truy cập được và chấp nhận sự kiện của BlueID không."
+  "mail.event_delivery_failing.body": "BlueID không gửi được sự kiện bảo mật tới {resource} ({identifier}) tại {endpoint} và đã ngừng thử lại một số sự kiện.\n\nSản phẩm vẫn lấy được chúng bằng cách kéo (poll) trong 7 ngày. Hãy kiểm tra endpoint nhận sự kiện có truy cập được và chấp nhận sự kiện của BlueID không.",
+  "device.title": "Kết nối thiết bị",
+  "device.code": "Mã hiện trên thiết bị",
+  "device.next": "Tiếp tục",
+  "device.intro": "Ứng dụng này trên một thiết bị khác xin:",
+  "device.warning": "Chỉ tiếp tục nếu chính bạn vừa bắt đầu trên thiết bị của mình. Đừng bao giờ nhập mã do người khác gửi.",
+  "device.done": "Xong. Bạn có thể quay lại thiết bị.",
+  "device.denied": "Thiết bị không được kết nối.",
+  "device.invalid_code": "Mã không hợp lệ hoặc đã hết hạn. Hãy xem lại mã trên thiết bị.",
+  "error.exchange_rule_same_resource": "Một sản phẩm không thể đổi thẻ cho chính nó.",
+  "error.exchange_rule_not_found": "Luật đổi thẻ này không tồn tại.",
+  "error.scope_not_of_resource": "Mọi phạm vi phải thuộc tài nguyên đích.",
+  "error.signing_algorithm_unsupported": "Thẻ chỉ ký được bằng RS256 hoặc ES256."
 }

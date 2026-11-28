@@ -211,3 +211,53 @@ public static class BlueIdEndpointFilters
             return await next(ctx);
         });
 }
+
+/// <summary>An access token obtained by Token Exchange, with its expiry.</summary>
+public sealed record ExchangedToken(string AccessToken, DateTimeOffset ExpiresAt);
+
+/// <summary>
+/// Token Exchange (RFC 8693, docs/05 9): call another product on behalf of the user whose access token this product
+/// received. BlueID allows it only along exchange rules set by platform administrators.
+/// </summary>
+public interface IBlueIdTokenExchange
+{
+    Task<ExchangedToken> ExchangeAsync(string userAccessToken, string targetResource, string? scope, CancellationToken ct);
+}
+
+public sealed class BlueIdTokenExchange(IOptions<BlueIdOptions> options, IHttpClientFactory http,
+    Microsoft.IdentityModel.Protocols.ConfigurationManager<Microsoft.IdentityModel.Protocols.OpenIdConnect.OpenIdConnectConfiguration> config, TimeProvider clock)
+    : IBlueIdTokenExchange
+{
+    public async Task<ExchangedToken> ExchangeAsync(string userAccessToken, string targetResource, string? scope, CancellationToken ct)
+    {
+        var o = options.Value;
+        var meta = await config.GetConfigurationAsync(ct);
+        var form = new Dictionary<string, string>
+        {
+            ["grant_type"] = "urn:ietf:params:oauth:grant-type:token-exchange",
+            ["subject_token"] = userAccessToken,
+            ["subject_token_type"] = "urn:ietf:params:oauth:token-type:access_token",
+            ["resource"] = targetResource,
+            ["client_id"] = o.ClientId ?? throw new InvalidOperationException("BlueIdOptions.ClientId is required for calls to BlueID."),
+            ["client_assertion_type"] = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+            ["client_assertion"] = BlueIdTokenClient.CreateAssertion(o, meta.Issuer),
+        };
+        if (!string.IsNullOrEmpty(scope))
+        {
+            form["scope"] = scope;
+        }
+
+        using var client = http.CreateClient(BlueIdDefaults.HttpClient);
+        using var res = await client.PostAsync(meta.TokenEndpoint, new FormUrlEncodedContent(form), ct);
+        var text = await res.Content.ReadAsStringAsync(ct);
+        if (!res.IsSuccessStatusCode)
+        {
+            // invalid_target: no exchange rule; invalid_grant: the user's token or session is no longer good.
+            throw new BlueIdException($"Token exchange refused: {(int)res.StatusCode} {text}");
+        }
+
+        var d = JsonDocument.Parse(text).RootElement;
+        var expiresIn = d.TryGetProperty("expires_in", out var e) ? e.GetInt32() : 60;
+        return new ExchangedToken(d.GetProperty("access_token").GetString()!, clock.GetUtcNow().AddSeconds(expiresIn));
+    }
+}

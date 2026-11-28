@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.4** · Ngày: 2026-11-29 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.5** · Ngày: 2026-11-29 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -125,7 +125,7 @@ Phạm vi OIDC chuẩn: `openid`, `profile`, `email`, `offline_access` (cấp re
 | Authorization Code + **PKCE `S256` bắt buộc** cho **mọi** máy khách | `plain` bị từ chối (`invalid_request`) |
 | Refresh token **xoay vòng** | Mỗi lần dùng trả refresh token mới; dùng lại token cũ → **thu hồi cả chuỗi** + sự kiện `user.sessions_revoked` (lý do `refresh_token_reuse`) |
 | Client Credentials | Chỉ máy khách bí mật; thẻ có `idtyp = app` |
-| Device Authorization (RFC 8628) | Cho máy khách được bật |
+| Device Authorization (RFC 8628) | Cho máy khách được đăng ký grant `urn:ietf:params:oauth:grant-type:device_code`. `POST /connect/device` (`client_id`, `scope`, `resource` — cùng luật mục 3.2, sai → lỗi ngay ở đây) → `device_code`, `user_code`, `verification_uri` (`{issuer}device`). Người dùng mở `/device`, đăng nhập BlueID, nhập mã, **luôn** được hỏi cho phép (cả sản phẩm Blue — chống lừa nhập mã, RFC 8628 §5.4). Thiết bị hỏi `/connect/token` với `grant_type=…device_code`: `authorization_pending` → thẻ như luồng mã (cùng kiểm phiên, người dùng, tenant); từ chối → `access_denied`; mã dùng một lần (1.5) |
 | Token Exchange (RFC 8693) | Theo danh sách cho phép (mục 9) |
 | PAR (RFC 9126) | Tuỳ chọn; ứng dụng có `require_par` thì bắt buộc |
 | `response_mode`: `query`, `form_post` | |
@@ -152,6 +152,8 @@ endpoint trong v1); `jti` dùng **một lần** (dùng lại → `invalid_client
 ### 5.1. Chung
 
 - JWT ký `RS256` (mặc định) hoặc `ES256`; tiêu đề `kid` trỏ tới JWKS. **Không** có thẻ ký `HS*`, **không** `alg: none`.
+  (1.5) Thuật toán chọn **theo ứng dụng** khi đăng ký (mặc định RS256); JWKS luôn có cả khoá RSA và EC (P-256), sản phẩm
+  phải nhận cả hai. Logout token và SET luôn RS256.
 - Access token theo **RFC 9068**: tiêu đề `typ: at+jwt`. ID token: `typ: JWT`. Logout token: `typ: logout+jwt`.
   SET: `typ: secevent+jwt`.
 - Khoá ký xoay định kỳ (90 ngày): khoá kế tiếp công bố trong JWKS **≥ 48 giờ** trước khi dùng; khoá cũ ở lại JWKS tới
@@ -195,6 +197,7 @@ Gói `BlueID.AspNetCore` làm sẵn cả 7 bước (mục 11).
 | `lic` | — | ✓ | string[] | Giấy phép của tài nguyên `aud` đã gán cho người dùng, ví dụ `["mail.standard"]` |
 | `groups` | theo `groupClaims` | theo `groupClaims` | string[] | Mã nhóm (bắc cầu qua nhóm lồng); chỉ khi tài nguyên bật |
 | `hasgroups` | | | `true` | Thay cho `groups` khi quá **200** nhóm: sản phẩm gọi `GET /directory/v1/users/{sub}/transitiveMemberOf` |
+| `act` | — | sau Token Exchange | object | (1.5) `{ "sub": "<mã ứng dụng của sản phẩm gọi>", "client_id": "<client_id của nó>" }` — sản phẩm đang hành động thay người dùng (RFC 8693 §4.1, mục 9) |
 | `xms_cc` | — | ✓ (khi máy khách khai báo) | string[] | `["cp1"]`: máy khách hỗ trợ thách thức lại (mục 7.6). Máy khách khai bằng tham số `claims={"access_token":{"xms_cc":{"values":["cp1"]}}}` |
 | `name` | `profile` | `profile` | string | Tên hiển thị (`display_name`) |
 | `given_name`, `family_name` | `profile`, khi có | — | string | Không bắt buộc, không giả định thứ tự |
@@ -514,6 +517,19 @@ xác thực máy khách của A bằng `private_key_jwt`.
   `act: { "sub": "<service principal của A>", "client_id": "<A>" }`; thời hạn không vượt thẻ gốc.
 - Người dùng bị thu hồi thì đổi thẻ bị từ chối (`invalid_grant`).
 
+Chi tiết (1.5):
+- Máy khách gọi phải là ứng dụng bí mật **gắn tài nguyên A** (mục 3.1); máy khách khác → `unauthorized_client`. Không hỗ
+  trợ `actor_token`. `subject_token` phải là access token **của người dùng** (`idtyp = user`) có `aud` = A, nếu không →
+  `invalid_grant`.
+- `scope` bỏ trống = mọi phạm vi luật cho phép; phạm vi ngoài luật → `invalid_scope`; phạm vi OIDC (`openid`…) không đổi
+  được. Trả lời: `access_token`, `issued_token_type = urn:ietf:params:oauth:token-type:access_token`, `token_type`,
+  `expires_in`; **không** có refresh token hay id_token. `exp` ≤ `exp` của thẻ gốc và ≤ 15 phút.
+- Thẻ mới mang `roles`/`lic`/`groups` của B (như mọi thẻ của B), không mang của A.
+- Luật: `GET|PUT /admin/v1/platform/exchange-rules` (`{ "from": "<identifier A>", "to": "<identifier B>", "scopes": [...] }`,
+  phạm vi phải thuộc B, A ≠ B), `DELETE /admin/v1/platform/exchange-rules/{id}`; quyền `platform.apps.write` (quản trị viên
+  nền tảng); có nhật ký kiểm toán.
+- Gói `BlueID.AspNetCore`: `IBlueIdTokenExchange.ExchangeAsync(userAccessToken, targetResource, scope)`.
+
 ---
 
 ## 10. API nội bộ `/internal/v1` (chỉ cho tài nguyên đã đăng ký)
@@ -578,6 +594,8 @@ nút); sản phẩm nhiều nút đăng ký `IBlueIdRevocations` / `IBlueIdEvent
 | `rate_limited` | 429 | Có `Retry-After` |
 | `tenant_suspended` | 403 | |
 | `confusable_name` | 422 | Tên đăng nhập/hiển thị trùng đồng hình với một tên đã có |
+| `exchange_rule_same_resource`, `scope_not_of_resource` | 400 | (1.5) Luật đổi thẻ sai |
+| `exchange_rule_not_found` | 404 | (1.5) |
 | `mixed_script_domain` | 422 | Cảnh báo tên miền trộn nhiều hệ chữ (cần xác nhận lại với `confirmMixedScript=true`) |
 | `session_not_found`, `app_password_not_found`, `resource_not_found` | 404 | (1.4) |
 | `app_passwords_disabled` | 403 | (1.4) Chính sách tenant tắt mật khẩu ứng dụng |
@@ -616,3 +634,4 @@ Băm mật khẩu Argon2id hiện có của BlueMail: xem `docs/00` D1 (kiểm �
 | 1.2 | 2026-11-28 | Thêm (Phase 3): mục 5.3.1 — bảng `amr`/`acr` theo cách đăng nhập, `acr_values` (`mfa`, `phr`) ở authorize, `urn:blueid:acr:phr` trong `acr_values_supported`. Sự kiện `user.credentials_changed` bắt đầu phát `kind` = `mfa_added` / `mfa_removed` (đã có từ 1.0). Không đổi gì sẵn có |
 | 1.3 | 2026-11-28 | Thêm/ghi rõ (Phase 4, trước khi có sản phẩm nào tích hợp): thuộc tính lọc, `not`, `orderBy`, ETag/412, xoá mềm qua API, khả năng thấy nhóm riêng của thẻ uỷ quyền, khuôn danh sách quan hệ, `membersDelta` vòng đầu và kết quả ròng, mã lỗi mới. `roles`, `lic`, `groups`/`hasgroups` bắt đầu được phát (đã có từ 1.0): `groups` là nhóm bắc cầu; `groupClaims = SECURITY` gồm nhóm bảo mật và bảo mật có thư. Không đổi gì sẵn có |
 | 1.4 | 2026-11-29 | Thêm/ghi rõ (Phase 5, trước khi có sản phẩm nào tích hợp): cách xác thực `/events/v1/poll` (thẻ có `events.poll` của ứng dụng gắn tài nguyên), sự kiện `FAILED` vẫn kéo được; hành vi `claims`/`xms_cc` ở BlueID; `PUT /internal/v1/users/{sub}/legal-hold` (phạm vi mới `internal.users.legal_hold`), người gọi `/internal/v1` phải gắn tài nguyên, giới hạn tốc độ, khuôn trả lời nhóm ở `by-address`; quy tắc mật khẩu ứng dụng; trường `appPasswordsAllowed` của chính sách MFA; mã lỗi mới. Gói `BlueID.AspNetCore` và `@blueid/client` 1.4. Không đổi gì sẵn có |
+| 1.5 | 2026-11-29 | Thêm (Phase 6, trước khi có sản phẩm nào tích hợp): Device Authorization và Token Exchange chạy thật (đã có trong 1.0, nay ghi chi tiết: trang `/device`, luật đổi thẻ và API quản trị của nó, claim `act`, trả lời không có refresh token), `grant_types_supported` thêm hai grant đó; PAR bắt buộc theo ứng dụng có phép thử; ES256 theo ứng dụng, JWKS có khoá EC; cổng loopback tuỳ ý (đã có trong 1.0) chạy thật; `IBlueIdTokenExchange` trong gói. Không đổi gì sẵn có |

@@ -52,6 +52,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<UserPhoto> UserPhotos => Set<UserPhoto>();
     public DbSet<EventDelivery> EventDeliveries => Set<EventDelivery>();
     public DbSet<AppPassword> AppPasswords => Set<AppPassword>();
+    public DbSet<ExchangeRule> ExchangeRules => Set<ExchangeRule>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -388,6 +389,11 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.HasIndex(x => new { x.Status, x.NextAttemptAt });
             e.HasIndex(x => new { x.ResourceId, x.SubjectType, x.SubjectId, x.SubjectSeq });
             e.HasIndex(x => x.Jti).IsUnique().HasDatabaseName("ux_deliveries_jti");
+        });
+        Owned<ExchangeRule>(b, "apps", "exchange_rules", e =>
+        {
+            e.Property(x => x.Scopes).HasColumnType("jsonb");
+            e.HasIndex(x => new { x.FromResourceId, x.ToResourceId }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_exchange_rules_pair");
         });
         Owned<AppPassword>(b, "auth", "app_passwords", e =>
         {

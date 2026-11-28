@@ -1,0 +1,35 @@
+@page "/device"
+@model DeviceModel
+@{
+    ViewData["Title"] = T["device.title"].Value;
+}
+<h1 id="page-title">@T["device.title"]</h1>
+@if (Model.Message is not null)
+{
+    <p id="device-message" class="@(Model.Message == "device.done" ? "notice" : "alert")" role="status">@T[Model.Message]</p>
+}
+@if (Model.App is not null)
+{
+    <p><strong><bdi>@Model.App.Name</bdi></strong></p>
+    <p>@T["device.intro"]</p>
+    <ul class="scopes">
+        @foreach (var p in Model.Permissions)
+        {
+            <li>@(p.StartsWith("consent.scope.", StringComparison.Ordinal) ? T[p].Value : p)</li>
+        }
+    </ul>
+    <p class="hint">@T["device.warning"]</p>
+    <form method="post">
+        <input type="hidden" name="user_code" value="@Model.UserCode">
+        <button type="submit" id="device-allow" name="decision" value="allow">@T["consent.allow"]</button>
+        <button type="submit" id="device-deny" name="decision" value="deny" class="secondary">@T["consent.deny"]</button>
+    </form>
+}
+else if (Model.Message is not ("device.done" or "device.denied"))
+{
+    <form method="get">
+        <label for="user_code">@T["device.code"]</label>
+        <input id="user_code" name="user_code" value="@Model.UserCode" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" required>
+        <button type="submit" id="device-next">@T["device.next"]</button>
+    </form>
+}

@@ -22,7 +22,10 @@ public sealed class Phase2Tests(StackFixture stack)
         Strings(d, "code_challenge_methods_supported").Should().Equal("S256");
         Strings(d, "response_types_supported").Should().Equal("code");
         Strings(d, "response_modes_supported").Should().BeEquivalentTo("query", "form_post");
-        Strings(d, "grant_types_supported").Should().BeEquivalentTo("authorization_code", "refresh_token", "client_credentials");
+        // Phase 6 adds Token Exchange (RFC 8693) and Device Authorization (RFC 8628); still no implicit or password.
+        Strings(d, "grant_types_supported").Should().BeEquivalentTo("authorization_code", "refresh_token", "client_credentials",
+            "urn:ietf:params:oauth:grant-type:token-exchange", "urn:ietf:params:oauth:grant-type:device_code");
+        d.GetProperty("device_authorization_endpoint").GetString().Should().EndWith("/connect/device");
         // client_secret_post is listed but accepted only from applications registered for it (docs/00 D16, tested separately).
         Strings(d, "token_endpoint_auth_methods_supported").Should().NotContain("client_secret_jwt").And.Contain(["private_key_jwt", "client_secret_basic"]);
         d.GetProperty("backchannel_logout_supported").GetBoolean().Should().BeTrue();

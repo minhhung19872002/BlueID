@@ -366,3 +366,28 @@ public sealed class AdminPoliciesController(ISender mediator) : ControllerBase
     [RequirePermission(Permissions.PoliciesWrite)]
     public async Task<ApiResponse<MfaPolicyDto>> SetMfa([FromBody] SetMfaPolicy body, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(body, ct));
 }
+
+/// <summary>Platform operators: which product may call which product on a user's behalf (Token Exchange, docs/05 9).</summary>
+[ApiController]
+[Route("admin/v1/platform/exchange-rules")]
+public sealed class PlatformExchangeRulesController(Application.OAuth.ExchangeRules rules, ICurrentUser me) : ControllerBase
+{
+    [HttpGet]
+    [RequirePermission(Permissions.PlatformAppsWrite)]
+    public async Task<ApiResponse<IReadOnlyList<Application.OAuth.ExchangeRuleDto>>> List(CancellationToken ct) => ApiResponses.Ok(await rules.ListAsync(ct));
+
+    [HttpPut]
+    [RequirePermission(Permissions.PlatformAppsWrite)]
+    public async Task<ApiResponse<Application.OAuth.ExchangeRuleDto>> Set([FromBody] RuleBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await rules.SetAsync(body.From ?? "", body.To ?? "", body.Scopes ?? [], me.Actor, ct));
+
+    [HttpDelete("{id:guid}")]
+    [RequirePermission(Permissions.PlatformAppsWrite)]
+    public async Task<ApiResponse<object?>> Remove(Guid id, CancellationToken ct)
+    {
+        await rules.RemoveAsync(id, me.Actor, ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
+    public sealed record RuleBody(string? From, string? To, IReadOnlyList<string>? Scopes);
+}

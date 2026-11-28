@@ -99,14 +99,20 @@ public sealed class Phase5Tests(StackFixture stack)
         var calls = 0;
         stack.EventTarget = new LambdaHandler(async (req, ct) =>
         {
-            if (Interlocked.Increment(ref calls) == 1)
+            // Only the first push of this test's own event fails: other tests' events may be on their way too.
+            var set = await req.Content!.ReadAsStringAsync(ct);
+            var payload = System.Text.Encoding.UTF8.GetString(Base64UrlEncoder.DecodeBytes(set.Split('.')[1]));
+            if (payload.Contains("ev.retry@", StringComparison.Ordinal) && Interlocked.Increment(ref calls) == 1)
             {
                 var busy = new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
                 busy.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(1));
                 return busy;
             }
 
-            return await new HttpMessageInvoker(sample, false).SendAsync(req, ct);
+            var copy = new HttpRequestMessage(req.Method, req.RequestUri) { Content = new StringContent(set) };
+            copy.Content.Headers.ContentType = req.Content.Headers.ContentType;
+            copy.Headers.Authorization = req.Headers.Authorization;
+            return await new HttpMessageInvoker(sample, false).SendAsync(copy, ct);
         });
         try
         {
@@ -140,7 +146,18 @@ public sealed class Phase5Tests(StackFixture stack)
             row!.Status.Should().Be(DeliveryStatus.Failed);
             row.Attempts.Should().Be(1);
             row.LastError.Should().StartWith("HTTP 400");
-            (await stack.MailToAsync(StackFixture.PlatformAdmin)).Should().Contain(m => m.Subject.Contains("Sample product", StringComparison.Ordinal));
+            // The notice is queued right after the FAILED row commits: give it a moment.
+            var noticed = false;
+            for (var i = 0; i < 50 && !noticed; i++)
+            {
+                noticed = (await stack.MailToAsync(StackFixture.PlatformAdmin)).Any(m => m.Subject.Contains("Sample product", StringComparison.Ordinal));
+                if (!noticed)
+                {
+                    await Task.Delay(100);
+                }
+            }
+
+            noticed.Should().BeTrue("platform administrators hear about failing deliveries");
         }
         finally
         {

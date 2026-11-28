@@ -29,6 +29,8 @@ public sealed class KeyRing(IServiceScopeFactory scopes, MasterKey master, TimeP
     /// <summary>Kept for validation and in JWKS after it stops signing: the longest token it may have signed (refresh tokens, 90 days) plus margin.</summary>
     public static readonly TimeSpan RetireAfter = TimeSpan.FromDays(91);
     private const long RotationLockKey = 0x426C75654944_4B52; // "BlueID" + "KR"
+    /// <summary>Every algorithm has its own ACTIVE/NEXT/RETIRING keys (docs/00 D20). RS256 is the default signer.</summary>
+    public static readonly string[] Algorithms = ["RS256", "ES256"];
 
     private volatile IReadOnlyList<LoadedKey> _keys = [];
     private CancellationTokenSource _changed = new();
@@ -36,8 +38,12 @@ public sealed class KeyRing(IServiceScopeFactory scopes, MasterKey master, TimeP
 
     public IReadOnlyList<LoadedKey> Keys => _keys;
 
-    /// <summary>The key that signs now.</summary>
-    public LoadedKey Active => _keys.FirstOrDefault(k => k.Status == SigningKeyStatus.Active) ?? throw new InvalidOperationException("No active signing key.");
+    /// <summary>The RS256 key that signs now (tokens by default, logout tokens, security events).</summary>
+    public LoadedKey Active => ActiveOf("RS256");
+
+    /// <summary>The key of an algorithm that signs now.</summary>
+    public LoadedKey ActiveOf(string algorithm) =>
+        _keys.FirstOrDefault(k => k.Status == SigningKeyStatus.Active && k.Algorithm == algorithm) ?? throw new InvalidOperationException($"No active {algorithm} signing key.");
 
     public IChangeToken GetChangeToken()
     {
@@ -55,15 +61,19 @@ public sealed class KeyRing(IServiceScopeFactory scopes, MasterKey master, TimeP
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock({0})", [RotationLockKey], ct);
         var now = clock.GetUtcNow();
-        if (!await db.SigningKeys.AnyAsync(k => k.Status == SigningKeyStatus.Active, ct))
+        foreach (var alg in Algorithms)
         {
-            db.SigningKeys.Add(NewKey(SigningKeyStatus.Active, now));
-            log.LogWarning("No active signing key: created one (first start of this deployment)");
-        }
+            if (!await db.SigningKeys.AnyAsync(k => k.Status == SigningKeyStatus.Active && k.Algorithm == alg, ct))
+            {
+                // A new algorithm on an existing deployment starts the same way: nothing signed with it yet, nothing to wait for.
+                db.SigningKeys.Add(NewKey(SigningKeyStatus.Active, now, alg));
+                log.LogWarning("No active {Algorithm} signing key: created one", alg);
+            }
 
-        if (!await db.SigningKeys.AnyAsync(k => k.Status == SigningKeyStatus.Next, ct))
-        {
-            db.SigningKeys.Add(NewKey(SigningKeyStatus.Next, now));
+            if (!await db.SigningKeys.AnyAsync(k => k.Status == SigningKeyStatus.Next && k.Algorithm == alg, ct))
+            {
+                db.SigningKeys.Add(NewKey(SigningKeyStatus.Next, now, alg));
+            }
         }
 
         await db.SaveChangesAsync(ct);
@@ -91,25 +101,28 @@ public sealed class KeyRing(IServiceScopeFactory scopes, MasterKey master, TimeP
             changed = true;
         }
 
-        var active = await db.SigningKeys.FirstOrDefaultAsync(k => k.Status == SigningKeyStatus.Active, ct);
-        var next = await db.SigningKeys.FirstOrDefaultAsync(k => k.Status == SigningKeyStatus.Next, ct);
-        if (active is not null && next is not null && active.ActivatedAt + ActiveFor <= now && next.CreatedAt + PublishBeforeUse <= now)
+        foreach (var alg in Algorithms)
         {
-            active.Status = SigningKeyStatus.Retiring;
-            active.RetireAt = now + RetireAfter;
-            await db.SaveChangesAsync(ct); // free the "one ACTIVE" slot before promoting
-            next.Status = SigningKeyStatus.Active;
-            next.ActivatedAt = now;
-            await db.SaveChangesAsync(ct);
-            log.LogInformation("Signing key rotated: {Old} retiring, {New} active", active.Kid, next.Kid);
-            next = null;
-            changed = true;
-        }
+            var active = await db.SigningKeys.FirstOrDefaultAsync(k => k.Status == SigningKeyStatus.Active && k.Algorithm == alg, ct);
+            var next = await db.SigningKeys.FirstOrDefaultAsync(k => k.Status == SigningKeyStatus.Next && k.Algorithm == alg, ct);
+            if (active is not null && next is not null && active.ActivatedAt + ActiveFor <= now && next.CreatedAt + PublishBeforeUse <= now)
+            {
+                active.Status = SigningKeyStatus.Retiring;
+                active.RetireAt = now + RetireAfter;
+                await db.SaveChangesAsync(ct); // free the "one ACTIVE" slot before promoting
+                next.Status = SigningKeyStatus.Active;
+                next.ActivatedAt = now;
+                await db.SaveChangesAsync(ct);
+                log.LogInformation("Signing key rotated: {Old} retiring, {New} active", active.Kid, next.Kid);
+                next = null;
+                changed = true;
+            }
 
-        if (next is null && !await db.SigningKeys.AnyAsync(k => k.Status == SigningKeyStatus.Next, ct))
-        {
-            db.SigningKeys.Add(NewKey(SigningKeyStatus.Next, now));
-            changed = true;
+            if (next is null && !await db.SigningKeys.AnyAsync(k => k.Status == SigningKeyStatus.Next && k.Algorithm == alg, ct))
+            {
+                db.SigningKeys.Add(NewKey(SigningKeyStatus.Next, now, alg));
+                changed = true;
+            }
         }
 
         await db.SaveChangesAsync(ct);
@@ -130,8 +143,10 @@ public sealed class KeyRing(IServiceScopeFactory scopes, MasterKey master, TimeP
         var rows = await db.SigningKeys.AsNoTracking()
             .Where(k => k.Status == SigningKeyStatus.Active || k.Status == SigningKeyStatus.Next || k.Status == SigningKeyStatus.Retiring)
             .ToListAsync(ct);
-        // ACTIVE first: OpenIddict signs with the first credential of the list (docs/00 D15).
-        var ordered = rows.OrderBy(r => r.Status switch { SigningKeyStatus.Active => 0, SigningKeyStatus.Next => 1, _ => 2 }).ThenBy(r => r.CreatedAt).ToList();
+        // The RS256 ACTIVE key first: OpenIddict signs with the first credential of the list (docs/00 D15); ES256 is chosen
+        // per application (docs/00 D20).
+        var ordered = rows.OrderBy(r => r.Algorithm == "RS256" ? 0 : 1).ThenBy(r => r.Status switch { SigningKeyStatus.Active => 0, SigningKeyStatus.Next => 1, _ => 2 })
+            .ThenBy(r => r.CreatedAt).ToList();
         var signature = string.Join('|', ordered.Select(r => r.Kid + ":" + r.Status));
         if (signature == string.Join('|', _keys.Select(k => k.Kid + ":" + k.Status)))
         {
@@ -153,30 +168,44 @@ public sealed class KeyRing(IServiceScopeFactory scopes, MasterKey master, TimeP
 
     private SecurityKey ToSecurityKey(SigningKey row)
     {
+        var pkcs8 = master.Decrypt(Purpose, row.PrivateKeyEncrypted);
+        if (row.Algorithm == "ES256")
+        {
+            var ec = ECDsa.Create();
+            ec.ImportPkcs8PrivateKey(pkcs8, out _);
+            return new ECDsaSecurityKey(ec) { KeyId = row.Kid };
+        }
+
         var rsa = RSA.Create();
-        rsa.ImportPkcs8PrivateKey(master.Decrypt(Purpose, row.PrivateKeyEncrypted), out _);
+        rsa.ImportPkcs8PrivateKey(pkcs8, out _);
         return new RsaSecurityKey(rsa) { KeyId = row.Kid };
     }
 
-    private SigningKey NewKey(SigningKeyStatus status, DateTimeOffset now)
+    private SigningKey NewKey(SigningKeyStatus status, DateTimeOffset now, string algorithm)
     {
-        using var rsa = RSA.Create(3072);
         var kid = now.ToString("yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture) + "-" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(6));
-        var p = rsa.ExportParameters(false);
-        var jwk = JsonSerializer.Serialize(new
+        byte[] pkcs8;
+        string jwk;
+        if (algorithm == "ES256")
         {
-            kty = "RSA",
-            use = "sig",
-            alg = "RS256",
-            kid,
-            n = Base64UrlEncoder.Encode(p.Modulus),
-            e = Base64UrlEncoder.Encode(p.Exponent),
-        });
+            using var ec = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            var q = ec.ExportParameters(false).Q;
+            jwk = JsonSerializer.Serialize(new { kty = "EC", use = "sig", alg = "ES256", kid, crv = "P-256", x = Base64UrlEncoder.Encode(q.X), y = Base64UrlEncoder.Encode(q.Y) });
+            pkcs8 = ec.ExportPkcs8PrivateKey();
+        }
+        else
+        {
+            using var rsa = RSA.Create(3072);
+            var p = rsa.ExportParameters(false);
+            jwk = JsonSerializer.Serialize(new { kty = "RSA", use = "sig", alg = "RS256", kid, n = Base64UrlEncoder.Encode(p.Modulus), e = Base64UrlEncoder.Encode(p.Exponent) });
+            pkcs8 = rsa.ExportPkcs8PrivateKey();
+        }
+
         return new SigningKey
         {
             Kid = kid,
-            Algorithm = "RS256",
-            PrivateKeyEncrypted = master.Encrypt(Purpose, rsa.ExportPkcs8PrivateKey()),
+            Algorithm = algorithm,
+            PrivateKeyEncrypted = master.Encrypt(Purpose, pkcs8),
             PublicJwk = jwk,
             Status = status,
             CreatedAt = now,

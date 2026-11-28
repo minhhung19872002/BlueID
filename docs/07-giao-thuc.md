@@ -22,10 +22,10 @@ Mỗi dòng: chuẩn, phase làm, trạng thái, bằng chứng. Trạng thái: 
 | WebAuthn Level 2/3, CBOR (RFC 8949), COSE (RFC 9052/9053) | 3 | ✅ | **Trình xác thực ảo của Chrome**: `scripts/dev-webauthn-check.py` PASS 9/9; `CborTests` (RFC 8949 phụ lục A), `WebAuthnVerifierTests`, `Passkey_registers_and_signs_in_…`. ES256, RS256; EdDSA chưa (D17) |
 | SET (RFC 8417), Push (RFC 8935), Poll (RFC 8936), Subject Identifiers (RFC 9493, định dạng `opaque`) | 5 | ✅ | `Phase5Tests` (P5-01…05): bên nhận là `BlueID.AspNetCore` thật trong ứng dụng mẫu; `typ secevent+jwt`, không `exp`, một sự kiện mỗi SET, lỗi `err` của RFC 8935 2.3, `ack`/`setErrs` của RFC 8936 |
 | Thách thức lại `insufficient_claims` + tham số `claims` (OIDC Core 5.5) | 5 | ✅ | P5-01, P5-10, `RevocationTests`, `clients/js` |
-| Device Authorization (RFC 8628) | 6 | ⬜ | |
-| Token Exchange (RFC 8693) | 6 | ⬜ | |
-| PAR (RFC 9126) | 6 | ⬜ | |
-| OAuth for Native Apps (RFC 8252) | 2 | 🟨 | Redirect URI scheme riêng khớp chính xác; cổng loopback tuỳ ý (RFC 8252 7.3) chưa làm — Phase 6 |
+| Device Authorization (RFC 8628) | 6 | ✅ | P6-04 `Device_flow_…` |
+| Token Exchange (RFC 8693) | 6 | ✅ | P6-01…03 (`act` theo §4.1, `issued_token_type`) |
+| PAR (RFC 9126) | 6 | ✅ | P6-05; trình duyệt thật qua PAR: `scripts/dev-events-check.py` (BUG-025) |
+| OAuth for Native Apps (RFC 8252) | 2 → 6 | ✅ | Scheme riêng khớp chính xác; cổng loopback tuỳ ý trên `127.0.0.1`/`[::1]` (§7.3), không cho `localhost` (§8.3): P6-06 |
 | SAML 2.0 SP (Web Browser SSO, Redirect + POST binding) | 9 | ⬜ | Keycloak đối chứng; mẫu XSW1–8 |
 | SCIM 2.0 (RFC 7643, 7644) | 10 | ⬜ | Máy khách SCIM độc lập |
 | SAML 2.0 IdP | 11 | ⬜ | |

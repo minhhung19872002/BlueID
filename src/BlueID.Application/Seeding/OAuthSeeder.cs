@@ -70,9 +70,9 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
             await registry.EnsureClientAsync(platform.Id, new ClientDefinition(
                 "sample-product", "Sample product", ApplicationKind.Confidential,
                 [sample + "/signin-oidc"], [sample + "/signout-callback-oidc"],
-                [GrantTypes.AuthorizationCode, GrantTypes.RefreshToken, GrantTypes.ClientCredentials],
+                [GrantTypes.AuthorizationCode, GrantTypes.RefreshToken, GrantTypes.ClientCredentials, GrantTypes.TokenExchange],
                 [api, settings.Issuer + DirectoryResourceSuffix],
-                [.. ApplicationRegistry.OidcScopes, "sample.read", "directory.read.all", "directory.delta", "events.poll", "internal.app_passwords.verify",
+                [.. ApplicationRegistry.OidcScopes, "sample.read", "directory.read", "directory.read.all", "directory.delta", "events.poll", "internal.app_passwords.verify",
                     "internal.users.lookup", "internal.sessions.read", "internal.users.legal_hold"],
                 Jwks: new JsonWebKeySet(await File.ReadAllTextAsync(jwksFile, ct)),
                 FirstParty: true, MultiTenant: true, BackchannelLogoutUri: sample + "/blueid/backchannel-logout", ResourceIdentifier: api), ct);

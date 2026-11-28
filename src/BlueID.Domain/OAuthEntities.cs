@@ -71,6 +71,8 @@ public sealed class ClientApplication : Entity
     public bool Enabled { get; set; } = true;
     /// <summary>The product resource this client belongs to: its events to poll, its app passwords to verify (docs/05 7.4, 10).</summary>
     public Guid? ResourceId { get; set; }
+    /// <summary>"RS256" (default) or "ES256": the algorithm of this application's id tokens and access tokens (docs/00 D20).</summary>
+    public string TokenSigningAlgorithm { get; set; } = "RS256";
 }
 
 /// <summary>Consent of a user (or of an administrator for the whole tenant when UserId is null).</summary>
@@ -159,4 +161,16 @@ public sealed class AppPassword : Entity
     public DateTimeOffset? LastUsedAt { get; set; }
     public string? LastUsedIp { get; set; }
     public DateTimeOffset? RevokedAt { get; set; }
+}
+
+/// <summary>
+/// Token Exchange allow-list (RFC 8693, docs/05 9): the product of <see cref="FromResourceId"/> may exchange a user's
+/// token for one of <see cref="ToResourceId"/> with at most these scopes. Configured by platform administrators.
+/// </summary>
+public sealed class ExchangeRule : Entity
+{
+    public Guid FromResourceId { get; set; }
+    public Guid ToResourceId { get; set; }
+    /// <summary>jsonb string[]: the scopes of the target resource that may be requested.</summary>
+    public string Scopes { get; set; } = "[]";
 }

@@ -24,12 +24,13 @@ namespace BlueID.Web.Controllers;
 [IgnoreAntiforgeryToken]
 public sealed class OidcController(
     BlueIdDbContext db,
-    IOpenIddictScopeManager scopeManager,
     IOpenIddictTokenManager tokenManager,
     IOpenIddictAuthorizationManager authorizationManager,
     SessionService sessions,
     BackchannelLogoutQueue backchannel,
     DirectoryClaims directoryClaims,
+    ExchangeRules exchangeRules,
+    OAuthTargets targets,
     Microsoft.AspNetCore.DataProtection.IDataProtectionProvider protection,
     TimeProvider clock) : Controller
 {
@@ -152,7 +153,8 @@ public sealed class OidcController(
             }
         }
 
-        if (request.IsAuthorizationCodeGrantType() || request.IsRefreshTokenGrantType())
+        // Device codes (RFC 8628) carry the principal /device signed in: the same checks as a code redemption.
+        if (request.IsAuthorizationCodeGrantType() || request.IsRefreshTokenGrantType() || request.IsDeviceCodeGrantType())
         {
             var stored = (await HttpContext.AuthenticateAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme)).Principal;
             // Exactly one exchange per refresh token even under truly parallel requests: the database decides; the losers
@@ -224,7 +226,94 @@ public sealed class OidcController(
                 OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
         }
 
+        if (request.IsTokenExchangeGrantType())
+        {
+            return await ExchangeAsync(request, app, ct);
+        }
+
         return Fail(Errors.UnsupportedGrantType, "The grant type is not supported.");
+    }
+
+    /// <summary>
+    /// Token Exchange (RFC 8693, docs/05 9): product A, authenticated as its own application, trades a user's access token
+    /// issued for A for one for product B, along an exchange rule. Same user, tenant, session and amr; act names A; the
+    /// lifetime never passes the original's; a revoked user or session gets nothing.
+    /// </summary>
+    private async Task<IActionResult> ExchangeAsync(OpenIddictRequest request, ClientApplication app, CancellationToken ct)
+    {
+        if (app.Kind != ApplicationKind.Confidential || app.ResourceId is not { } fromResourceId)
+        {
+            return Fail(Errors.UnauthorizedClient, "Only a product's own application exchanges tokens.");
+        }
+
+        if (request.SubjectTokenType != TokenTypeIdentifiers.AccessToken || !string.IsNullOrEmpty(request.ActorToken))
+        {
+            return Fail(Errors.InvalidRequest, "Exchange a user's access token (no actor token).");
+        }
+
+        var subject = (await HttpContext.AuthenticateAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme)).Principal;
+        var source = await db.ApiResources.IgnoreQueryFilters().AsNoTracking().FirstAsync(r => r.Id == fromResourceId, ct);
+        if (subject is null || !subject.GetAudiences().Contains(source.Identifier, StringComparer.Ordinal) || subject.GetClaim(TokenClaims.IdentityType) != "user" ||
+            !Guid.TryParse(subject.GetClaim(Claims.Subject), out var userId) || !Guid.TryParse(subject.GetClaim(TokenClaims.Session), out var sessionId))
+        {
+            return Fail(Errors.InvalidGrant, "The subject token is not a user's access token for this product.");
+        }
+
+        var scopes = request.GetScopes().ToList();
+        if (scopes.Any(s => ApplicationRegistry.OidcScopes.Contains(s, StringComparer.Ordinal)))
+        {
+            return Fail(Errors.InvalidScope, "Only the target resource's scopes can be exchanged.");
+        }
+
+        var (target, targetError) = await ValidateTargetAsync(scopes, request.GetResources(), ct);
+        if (targetError is not null)
+        {
+            return targetError;
+        }
+
+        var targetId = target is null ? (Guid?)null
+            : await db.ApiResources.IgnoreQueryFilters().Where(r => r.Identifier == target && r.DeletedAt == null).Select(r => (Guid?)r.Id).FirstOrDefaultAsync(ct);
+        var allowed = targetId is { } tid ? await exchangeRules.AllowedAsync(fromResourceId, tid, ct) : new HashSet<string>();
+        if (allowed.Count == 0)
+        {
+            return Fail(Errors.InvalidTarget, "No exchange rule allows this product to call that resource.");
+        }
+
+        if (scopes.Count == 0)
+        {
+            scopes = [.. allowed];
+        }
+        else if (scopes.Any(s => !allowed.Contains(s)))
+        {
+            return Fail(Errors.InvalidScope, "The exchange rule does not allow these scopes.");
+        }
+
+        // The same checks as every redemption: live session, active user and tenant (lesson 8).
+        var session = await db.Sessions.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(s => s.Id == sessionId && s.UserId == userId, ct);
+        var user = await db.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct);
+        if (session is null || user is null || !(await sessions.ValidateAsync(userId, sessionId, user.SecurityStamp, ct)).IsValid)
+        {
+            return Fail(Errors.InvalidGrant, "The user's session is no longer valid.");
+        }
+
+        var expires = subject.GetExpirationDate() ?? DateTimeOffset.MinValue;
+        var lifetime = new[] { expires - clock.GetUtcNow(), TimeSpan.FromMinutes(15) }.Min();
+        if (lifetime <= TimeSpan.Zero)
+        {
+            return Fail(Errors.InvalidGrant, "The subject token has expired.");
+        }
+
+        var principal = TokenClaims.ForUser(user, new TokenClaims.SessionFacts(session.Id, session.CreatedAt, TokenClaims.AmrOf(session)), scopes, target,
+            await directoryClaims.ForUserAsync(user, target, ct));
+        principal.SetClaim(TokenClaims.Actor, System.Text.Json.JsonSerializer.SerializeToElement(new Dictionary<string, string>
+        {
+            ["sub"] = app.Id.ToString("D"),
+            ["client_id"] = app.ClientId,
+        }));
+        // ForUser assigned destinations before act existed.
+        principal.SetDestinations(c => c.Type == TokenClaims.Actor ? [Destinations.AccessToken] : c.GetDestinations());
+        principal.SetAccessTokenLifetime(lifetime);
+        return SignIn(principal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     }
 
     [HttpGet("~/connect/userinfo")]
@@ -308,39 +397,8 @@ public sealed class OidcController(
     /// </summary>
     private async Task<(string? Resource, IActionResult? Error)> ValidateTargetAsync(IEnumerable<string> scopes, IEnumerable<string> resources, CancellationToken ct)
     {
-        var resourceList = resources.Distinct(StringComparer.Ordinal).ToList();
-        if (resourceList.Count > 1)
-        {
-            return (null, Fail(Errors.InvalidTarget, "Request one resource per token."));
-        }
-
-        var resource = resourceList.FirstOrDefault();
-        if (resource is not null && !await db.ApiResources.IgnoreQueryFilters().AnyAsync(r => r.Identifier == resource && r.DeletedAt == null, ct))
-        {
-            return (null, Fail(Errors.InvalidTarget, "Unknown resource."));
-        }
-
-        foreach (var scope in scopes.Where(s => !ApplicationRegistry.OidcScopes.Contains(s, StringComparer.Ordinal)))
-        {
-            var entity = await scopeManager.FindByNameAsync(scope, ct);
-            if (entity is null)
-            {
-                return (null, Fail(Errors.InvalidScope, $"Unknown scope {scope}."));
-            }
-
-            var owners = await scopeManager.GetResourcesAsync(entity, ct);
-            if (resource is null)
-            {
-                return (null, Fail(Errors.InvalidTarget, "Resource scopes need the resource parameter (RFC 8707)."));
-            }
-
-            if (!owners.Contains(resource))
-            {
-                return (null, Fail(Errors.InvalidScope, $"Scope {scope} does not belong to the requested resource."));
-            }
-        }
-
-        return (resource, null);
+        var (resource, error) = await targets.ValidateAsync(scopes, resources, ct);
+        return error is null ? (resource, null) : (null, Fail(error.Error, error.Description));
     }
 
     private async Task<bool> UseOnceAsync(string kind, string value, DateTimeOffset expiresAt, CancellationToken ct) =>

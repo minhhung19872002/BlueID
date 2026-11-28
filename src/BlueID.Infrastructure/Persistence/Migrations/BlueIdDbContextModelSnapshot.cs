@@ -586,6 +586,11 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
 
+                    b.Property<string>("TokenSigningAlgorithm")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("token_signing_algorithm");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
@@ -842,6 +847,64 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_deliveries_resource_id_subject_type_subject_id_subject_seq");
 
                     b.ToTable("deliveries", "events");
+                });
+
+            modelBuilder.Entity("BlueID.Domain.ExchangeRule", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<Guid>("FromResourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("from_resource_id");
+
+                    b.Property<string>("Scopes")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("scopes");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("ToResourceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("to_resource_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_exchange_rules");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_exchange_rules_tenant_id");
+
+                    b.HasIndex("FromResourceId", "ToResourceId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_exchange_rules_pair")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("exchange_rules", "apps");
                 });
 
             modelBuilder.Entity("BlueID.Domain.Group", b =>
