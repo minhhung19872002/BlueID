@@ -5,7 +5,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BlueID.Application.Auth;
 
-public sealed record SessionCheck(bool IsValid, Guid TenantId, Guid UserId, Guid SessionId);
+/// <summary>SupportGrantId: the session is a platform operator's support session (docs/00 D41), read from the row, never from the cookie.</summary>
+public sealed record SessionCheck(bool IsValid, Guid TenantId, Guid UserId, Guid SessionId, Guid? SupportGrantId = null);
 
 /// <summary>Browser sessions of BlueID (auth.sessions). Every request with a session cookie is checked here.</summary>
 public sealed class SessionService(BlueIdDbContext db, OAuth.BackchannelLogoutQueue backchannel, Guests.GuestAccess guests, TimeProvider clock)
@@ -44,7 +45,7 @@ public sealed class SessionService(BlueIdDbContext db, OAuth.BackchannelLogoutQu
                          join u in db.Users.IgnoreQueryFilters() on s.UserId equals u.Id
                          join t in db.Tenants.IgnoreQueryFilters() on u.TenantId equals t.Id
                          where s.Id == sessionId && s.UserId == userId
-                         select new { s.TenantId, s.RevokedAt, s.ExpiresAt, s.LastSeenAt, s.DeletedAt, s.ParentSessionId, u.Status, u.SecurityStamp, u.AccountType,
+                         select new { s.TenantId, s.RevokedAt, s.ExpiresAt, s.LastSeenAt, s.DeletedAt, s.ParentSessionId, s.SupportGrantId, u.Status, u.SecurityStamp, u.AccountType,
                              UserDeleted = u.DeletedAt, TenantStatus = t.Status })
             .AsNoTracking().FirstOrDefaultAsync(ct);
         var valid = row is not null && row.RevokedAt is null && row.DeletedAt is null && row.ExpiresAt > now && row.UserDeleted is null &&
@@ -54,8 +55,9 @@ public sealed class SessionService(BlueIdDbContext db, OAuth.BackchannelLogoutQu
         // A guest session lives as long as the home session it came from, and only while guest access holds (docs/00 D21).
         if (valid && row!.ParentSessionId is { } parentId)
         {
+            // A support session opens no guest sessions elsewhere (docs/00 D41): the other tenant granted nothing.
             valid = await db.Sessions.IgnoreQueryFilters().AsNoTracking()
-                .AnyAsync(p => p.Id == parentId && p.RevokedAt == null && p.DeletedAt == null && p.ExpiresAt > now, ct);
+                .AnyAsync(p => p.Id == parentId && p.RevokedAt == null && p.DeletedAt == null && p.ExpiresAt > now && p.SupportGrantId == null, ct);
         }
 
         if (valid && row!.AccountType == AccountType.Guest)
@@ -72,7 +74,7 @@ public sealed class SessionService(BlueIdDbContext db, OAuth.BackchannelLogoutQu
                     .SetProperty(x => x.ExpiresAt, x => x.SupportGrantId == null ? now + DefaultLifetime : x.ExpiresAt), ct);
         }
 
-        return new SessionCheck(valid, row?.TenantId ?? Guid.Empty, userId, sessionId);
+        return new SessionCheck(valid, row?.TenantId ?? Guid.Empty, userId, sessionId, row?.SupportGrantId);
     }
 
     /// <summary>

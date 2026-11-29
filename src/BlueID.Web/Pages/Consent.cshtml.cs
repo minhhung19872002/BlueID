@@ -35,7 +35,8 @@ public sealed class ConsentModel(BlueIdDbContext db, IOpenIddictScopeManager sco
             return Redirect("/login");
         }
 
-        if (decision != "allow")
+        // docs/00 D41: a support session leaves no consent behind in the person's name.
+        if (decision != "allow" || SessionCookie.SupportWriteRefused(HttpContext))
         {
             return LocalRedirect(ReturnUrl + "&" + Controllers.OidcController.DeniedMarker + "=1");
         }

@@ -155,7 +155,7 @@
   "error.confirm_slug_mismatch": "Type the organisation's short name exactly to confirm.",
   "error.tenant_has_legal_hold": "Someone in this organisation is under a legal hold: it cannot be deleted until the hold ends.",
   "error.support_ticket_invalid": "This support link is not valid any more (used, expired, or meant for someone else).",
-  "error.support_session_read_only": "A support session can look at the person's own account but not change it (password, sign-in methods, settings).",
+  "error.support_session_read_only": "A support session can look but not change anything: not the person's account (password, sign-in methods, settings), not the administration, not consents.",
   "mail.emergency_account_sign_in.subject": "Emergency account {account} signed in",
   "mail.emergency_account_sign_in.body": "Hello {name},\n\nThe emergency account {account} of your organisation just signed in. Emergency accounts are outside every conditional access policy and are meant only for when normal administrators cannot sign in.\n\nWhen: {time}\nDevice: {device}\nIP address: {ip}\n\nIf this was not expected, change the account's password now and check the audit log.",
   "mail.security_new_location.subject": "Sign-in to your account from a new network",

@@ -439,11 +439,19 @@ public sealed class OidcController(
 
         var principal = TokenClaims.ForUser(user, new TokenClaims.SessionFacts(session.Id, session.CreatedAt, TokenClaims.AmrOf(session)), scopes, target,
             await directoryClaims.ForUserAsync(user, target, ct));
-        principal.SetClaim(TokenClaims.Actor, System.Text.Json.JsonSerializer.SerializeToElement(new Dictionary<string, string>
+        var actor = new Dictionary<string, object>
         {
             ["sub"] = app.Id.ToString("D"),
             ["client_id"] = app.ClientId,
-        }));
+        };
+        if (session.SupportGrantId is { } supportGrant)
+        {
+            // The user's session is a support session (docs/00 D41): the operator stays visible as the prior actor (RFC 8693 4.1).
+            var operatorId = await db.SupportGrants.IgnoreQueryFilters().Where(g => g.Id == supportGrant).Select(g => g.OperatorId).FirstAsync(ct);
+            actor["act"] = new Dictionary<string, object> { ["sub"] = operatorId.ToString("D"), ["bid_support"] = true };
+        }
+
+        principal.SetClaim(TokenClaims.Actor, System.Text.Json.JsonSerializer.SerializeToElement(actor));
         // ForUser assigned destinations before act existed.
         principal.SetDestinations(c => c.Type == TokenClaims.Actor ? [Destinations.AccessToken] : c.GetDestinations());
         principal.SetAccessTokenLifetime(lifetime);

@@ -155,7 +155,7 @@
   "error.confirm_slug_mismatch": "Hãy gõ đúng tên ngắn của tổ chức để xác nhận.",
   "error.tenant_has_legal_hold": "Có người trong tổ chức đang bị giữ dữ liệu theo yêu cầu pháp lý: chưa xoá được cho tới khi hết hạn giữ.",
   "error.support_ticket_invalid": "Liên kết hỗ trợ này không còn dùng được (đã dùng, hết hạn hoặc dành cho người khác).",
-  "error.support_session_read_only": "Phiên hỗ trợ xem được tài khoản của người dùng nhưng không sửa được (mật khẩu, phương thức đăng nhập, cài đặt).",
+  "error.support_session_read_only": "Phiên hỗ trợ chỉ xem được, không sửa được gì: tài khoản của người dùng (mật khẩu, phương thức đăng nhập, cài đặt), phần quản trị, hay việc đồng ý.",
   "mail.emergency_account_sign_in.subject": "Tài khoản khẩn cấp {account} vừa đăng nhập",
   "mail.emergency_account_sign_in.body": "Chào {name},\n\nTài khoản khẩn cấp {account} của tổ chức bạn vừa đăng nhập. Tài khoản khẩn cấp nằm ngoài mọi chính sách truy cập có điều kiện và chỉ dùng khi quản trị viên bình thường không đăng nhập được.\n\nThời điểm: {time}\nThiết bị: {device}\nĐịa chỉ IP: {ip}\n\nNếu việc này không được dự tính, hãy đổi mật khẩu của tài khoản ngay và kiểm tra nhật ký kiểm toán.",
   "mail.security_new_location.subject": "Đăng nhập vào tài khoản của bạn từ một mạng mới",

@@ -84,6 +84,39 @@ public sealed class Phase6Tests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Token_exchange_from_a_support_session_keeps_the_operator_as_the_prior_actor()
+    {
+        // docs/05 5.3 (1.18, BUG-065): the product acts, the platform operator stays visible in act.act.
+        await EnsureProductsAsync();
+        await SetRuleAsync("b.read");
+        var user = await world.UserAsync("tx.support");
+        var original = await UserTokenForAAsync(await stack.CookieOfAsync(user.UserPrincipalName));
+        original.Status.Should().Be(HttpStatusCode.OK, original.Body.ToString());
+        var sid = Guid.Parse(OAuthHelper.Read(original.AccessToken!).GetClaim("sid").Value);
+        var operatorId = Guid.NewGuid();
+        await using (var scope = stack.WebScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BlueID.Infrastructure.Persistence.BlueIdDbContext>();
+            var grant = new SupportGrant
+            {
+                TenantId = user.TenantId, UserId = user.Id, OperatorId = operatorId, OperatorName = "op@platform.test", Reason = "exchange contract test",
+                EndsAt = DateTimeOffset.UtcNow.AddMinutes(10), TicketHash = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32),
+                TicketExpiresAt = DateTimeOffset.UtcNow,
+            };
+            db.SupportGrants.Add(grant);
+            await db.SaveChangesAsync();
+            await db.Sessions.IgnoreQueryFilters().Where(s => s.Id == sid).ExecuteUpdateAsync(u => u.SetProperty(s => s.SupportGrantId, grant.Id));
+        }
+
+        var exchanged = await ExchangeAsync(original.AccessToken!, "b.read");
+        exchanged.Status.Should().Be(HttpStatusCode.OK, exchanged.Body.ToString());
+        using var act = JsonDocument.Parse(OAuthHelper.Read(exchanged.AccessToken!).GetClaim("act").Value);
+        act.RootElement.GetProperty("client_id").GetString().Should().Be(ProductA);
+        act.RootElement.GetProperty("act").GetProperty("sub").GetString().Should().Be(operatorId.ToString("D"));
+        act.RootElement.GetProperty("act").GetProperty("bid_support").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Token_exchange_follows_the_allow_list_and_keeps_the_user_session_and_actor()
     {
         await EnsureProductsAsync();

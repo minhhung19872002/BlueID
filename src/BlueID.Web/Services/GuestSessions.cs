@@ -42,6 +42,12 @@ public sealed class GuestSessions(BlueIdDbContext db, SignInService signIn)
     /// <summary>Signs the browser in as <paramref name="guest"/> (all checks of SignInService.CompleteAsync apply); null when refused.</summary>
     public async Task<Session?> OpenAsync(HttpContext http, User guest, IReadOnlyList<string> amr, Guid? parentSessionId, CancellationToken ct)
     {
+        // docs/00 D41: a support grant covers one person of one tenant; it opens nothing in the person's other organisations.
+        if (parentSessionId is { } parent && await db.Sessions.IgnoreQueryFilters().AnyAsync(s => s.Id == parent && s.SupportGrantId != null, ct))
+        {
+            return null;
+        }
+
         var session = await signIn.CompleteAsync(guest, amr, http.Connection.RemoteIpAddress?.ToString(), http.Request.Headers.UserAgent.ToString(), null,
             amr.Contains("mfa"), false, null, ct, parentSessionId);
         if (session is not null)

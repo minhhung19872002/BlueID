@@ -8,6 +8,7 @@ using BlueID.Infrastructure.Tenancy;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -63,9 +64,15 @@ public static class SessionCookie
             {
                 var p = ctx.Principal!;
                 var hasIds = Guid.TryParse(p.FindFirstValue(BidClaims.Subject), out var uid) & Guid.TryParse(p.FindFirstValue(BidClaims.Session), out var sid);
-                var ok = hasIds &&
-                         (await ctx.HttpContext.RequestServices.GetRequiredService<SessionService>()
-                             .ValidateAsync(uid, sid, p.FindFirstValue(BidClaims.Stamp) ?? "", ctx.HttpContext.RequestAborted)).IsValid;
+                var verdict = hasIds
+                    ? await ctx.HttpContext.RequestServices.GetRequiredService<SessionService>()
+                        .ValidateAsync(uid, sid, p.FindFirstValue(BidClaims.Stamp) ?? "", ctx.HttpContext.RequestAborted)
+                    : null;
+                var ok = verdict is { IsValid: true };
+                if (ok && await SupportClaimAsync(ctx.HttpContext, (ClaimsIdentity)p.Identity!, verdict!.SupportGrantId))
+                {
+                    ctx.ShouldRenew = true;
+                }
                 if (!ok)
                 {
                     ctx.RejectPrincipal();
@@ -105,6 +112,39 @@ public static class SessionCookie
         services.AddAuthorization();
         services.AddScoped<ICurrentUser, HttpCurrentUser>();
     }
+
+    /// <summary>
+    /// The support claim follows the session row (docs/00 D41): added when the session is a support session — whichever way the cookie
+    /// was built (support start, account switcher, guest resume) — removed when it is not. True when the identity changed.
+    /// </summary>
+    private static async Task<bool> SupportClaimAsync(HttpContext http, ClaimsIdentity id, Guid? grantId)
+    {
+        var claim = id.FindFirst(BidClaims.Support);
+        if (grantId is null)
+        {
+            if (claim is null)
+            {
+                return false;
+            }
+
+            id.RemoveClaim(claim);
+            return true;
+        }
+
+        if (claim is not null)
+        {
+            return false;
+        }
+
+        var operatorName = await http.RequestServices.GetRequiredService<BlueIdDbContext>().SupportGrants.IgnoreQueryFilters()
+            .Where(g => g.Id == grantId).Select(g => g.OperatorName).FirstAsync(http.RequestAborted);
+        id.AddClaim(new Claim(BidClaims.Support, operatorName));
+        return true;
+    }
+
+    /// <summary>A support session reads; it writes nothing through BlueID's own APIs and pages (docs/00 D41).</summary>
+    public static bool SupportWriteRefused(HttpContext http) =>
+        !HttpMethods.IsGet(http.Request.Method) && !HttpMethods.IsHead(http.Request.Method) && http.User.FindFirstValue(BidClaims.Support) is not null;
 
     public static ClaimsPrincipal Principal(User user, Session session)
     {
@@ -197,6 +237,13 @@ public sealed class RequirePermissionAttribute(string permission) : Attribute, I
         if (!perms.Contains(Permission))
         {
             context.Result = new ObjectResult(ApiResponses.Error(http, "forbidden")) { StatusCode = StatusCodes.Status403Forbidden };
+            return;
+        }
+
+        // docs/00 D41: support may look at the administration, not change it (no passwords, roles, apps that outlive the grant).
+        if (SessionCookie.SupportWriteRefused(http))
+        {
+            context.Result = new ObjectResult(ApiResponses.Error(http, "support_session_read_only")) { StatusCode = StatusCodes.Status403Forbidden };
         }
     }
 }
@@ -216,7 +263,7 @@ public sealed class SelfGuardedAttribute(string reason) : Attribute, IAuthorizat
         }
 
         // docs/00 D41: support sees the person's own account but changes nothing of it (password, sign-in methods, settings).
-        if (!HttpMethods.IsGet(context.HttpContext.Request.Method) && context.HttpContext.User.FindFirstValue(BidClaims.Support) is not null)
+        if (SessionCookie.SupportWriteRefused(context.HttpContext))
         {
             context.Result = new ObjectResult(ApiResponses.Error(context.HttpContext, "support_session_read_only"))
             {

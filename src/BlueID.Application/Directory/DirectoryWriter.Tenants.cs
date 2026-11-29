@@ -100,8 +100,23 @@ public sealed partial class DirectoryWriter
             await audit.WriteAsync(Audit(actor, tenantId, "tenant.deletion_cancelled", "tenant", tenantId, null, null), ct);
             return true;
         }, ct);
-        // The suspension that came with the schedule ends with it; a suspension for another reason is the operator's to lift.
-        await SetTenantSuspendedAsync(tenantId, false, null, actor, ct);
+        // The suspension that came with the schedule ends with it; a suspension for another reason (made before the schedule, which
+        // then left it in place) is the operator's to lift: the latest tenant.suspended event says which.
+        var lastPayload = await db.Outbox.IgnoreQueryFilters().AsNoTracking()
+            .Where(o => o.TenantId == tenantId && o.EventType == "tenant.suspended").OrderByDescending(o => o.Id).Select(o => o.Payload)
+            .FirstOrDefaultAsync(ct);
+        string? lastReason = null;
+        if (lastPayload is not null)
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(lastPayload);
+            lastReason = doc.RootElement.TryGetProperty("reason", out var r) && r.ValueKind == System.Text.Json.JsonValueKind.String ? r.GetString() : null;
+        }
+
+        if (tenant.Status == TenantStatus.Suspended && lastReason == "deletion_scheduled")
+        {
+            await SetTenantSuspendedAsync(tenantId, false, null, actor, ct);
+        }
+
         return await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstAsync(t => t.Id == tenantId, ct);
     }
 

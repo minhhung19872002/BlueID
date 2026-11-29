@@ -966,3 +966,9 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
   → 403 `support_session_read_only`. Đánh giá lại truy cập có điều kiện cho trang BlueID bỏ qua phiên hỗ trợ (hạn đã cố định, người
   điều hành đã tự xác thực ở tenant nền tảng); **ứng dụng** của sản phẩm vẫn theo chính sách của tenant (một chính sách đòi MFA sẽ chặn
   phiên hỗ trợ ở ứng dụng đó — an toàn hơn).
+- Bổ sung sau rà soát bảo mật 2026-11-30 (BUG-065): phiên hỗ trợ là **chỉ đọc ở mọi nơi của BlueID** — cả `/admin/v1` (người được
+  hỗ trợ là quản trị viên thì người điều hành vẫn chỉ xem: không đặt mật khẩu, gán vai trò, đăng ký ứng dụng có bí mật — những thứ sống
+  quá hạn vé) và trang đồng ý (không để lại đồng ý dưới tên người dùng). Dấu "phiên hỗ trợ" lấy từ **dòng phiên** (`support_grant_id`)
+  ở mỗi lần kiểm cookie, không tin cookie (chuyển tài khoản/về tenant nhà dựng lại cookie). Phiên hỗ trợ không mở phiên khách sang
+  tenant khác (tenant đó không cấp gì). Token Exchange từ phiên hỗ trợ giữ người điều hành ở `act.act` (RFC 8693 §4.1).
+

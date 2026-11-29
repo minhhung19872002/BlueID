@@ -61,7 +61,11 @@ public sealed class TenantLifecycleHandlers(BlueIdDbContext db, IDirectoryWriter
 /// </summary>
 public sealed class TenantExport(BlueIdDbContext db, TimeProvider clock)
 {
-    private static readonly string[] SecretWords = ["hash", "secret", "key", "token", "password", "private", "ciphertext", "encrypted", "nonce", "salt"];
+    private static readonly string[] SecretWords =
+        ["hash", "secret", "key", "token", "password", "private", "ciphertext", "encrypted", "nonce", "salt", "pfx", "stamp", "credential"];
+
+    /// <summary>Tables left out whole: the outgoing mail queue (encrypted bodies with links and codes), nothing of the tenant's to keep.</summary>
+    private static readonly HashSet<string> SkippedTables = new(StringComparer.Ordinal) { "auth.mail_messages" };
 
     public static bool IsSecret(string column) => SecretWords.Any(w => column.Contains(w, StringComparison.OrdinalIgnoreCase));
 
@@ -90,7 +94,7 @@ public sealed class TenantExport(BlueIdDbContext db, TimeProvider clock)
             await connection.OpenAsync(ct);
         }
 
-        foreach (var table in columns.GroupBy(c => (c.SchemaName, c.TableName)))
+        foreach (var table in columns.GroupBy(c => (c.SchemaName, c.TableName)).Where(t => !SkippedTables.Contains(t.Key.SchemaName + "." + t.Key.TableName)))
         {
             var kept = table.Select(c => c.ColumnName).Where(c => !IsSecret(c)).ToList();
             json.WriteStartArray(table.Key.SchemaName + "." + table.Key.TableName);
@@ -146,7 +150,7 @@ public sealed class TenantExport(BlueIdDbContext db, TimeProvider clock)
                 try
                 {
                     using var doc = JsonDocument.Parse(s);
-                    doc.RootElement.WriteTo(json);
+                    WriteWithoutSecrets(json, doc.RootElement);
                 }
                 catch (JsonException)
                 {
@@ -155,6 +159,36 @@ public sealed class TenantExport(BlueIdDbContext db, TimeProvider clock)
 
                 break;
             default: json.WriteStringValue(Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture)); break;
+        }
+    }
+
+    /// <summary>A jsonb value without the properties whose names look secret, at any depth (an IdP's encrypted client secret).</summary>
+    private static void WriteWithoutSecrets(Utf8JsonWriter json, JsonElement e)
+    {
+        switch (e.ValueKind)
+        {
+            case JsonValueKind.Object:
+                json.WriteStartObject();
+                foreach (var p in e.EnumerateObject().Where(p => !IsSecret(p.Name)))
+                {
+                    json.WritePropertyName(p.Name);
+                    WriteWithoutSecrets(json, p.Value);
+                }
+
+                json.WriteEndObject();
+                break;
+            case JsonValueKind.Array:
+                json.WriteStartArray();
+                foreach (var item in e.EnumerateArray())
+                {
+                    WriteWithoutSecrets(json, item);
+                }
+
+                json.WriteEndArray();
+                break;
+            default:
+                e.WriteTo(json);
+                break;
         }
     }
 
