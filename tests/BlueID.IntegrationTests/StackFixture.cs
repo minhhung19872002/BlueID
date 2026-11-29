@@ -101,6 +101,8 @@ public sealed class StackFixture : IAsyncLifetime
             ["BID_SMTP_HOST"] = "localhost",
             ["BID_SMTP_FROM"] = "no-reply@platform.test",
             ["BID_SMTP_SECURITY"] = "none",
+            // Conditional access on every portal request (production: every 5 minutes per cookie, SessionAccessCheck).
+            ["BID_ACCESS_RECHECK_SECONDS"] = "0",
         };
         foreach (var (k, v) in env)
         {

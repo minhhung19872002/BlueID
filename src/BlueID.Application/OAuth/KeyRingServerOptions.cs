@@ -48,6 +48,9 @@ public sealed class KeyRingRefresher(KeyRing ring, Microsoft.Extensions.Dependen
     /// </summary>
     public static readonly TimeSpan TokenRowsKept = TimeSpan.FromDays(TokenLifetimes.MaxRefreshDays + 1);
 
+    /// <summary>Ended (revoked or expired) browser sessions stay this long — visible in "my sessions" and to investigations — then go.</summary>
+    public static readonly TimeSpan EndedSessionsKept = TimeSpan.FromDays(30);
+
     /// <summary>
     /// Hourly housekeeping (docs/00 D27): single-use records whose token has expired, token rows older than
     /// <see cref="TokenRowsKept"/> that are expired, redeemed, revoked or belong to an invalid authorization, and ad-hoc
@@ -61,6 +64,16 @@ public sealed class KeyRingRefresher(KeyRing ring, Microsoft.Extensions.Dependen
         var before = DateTimeOffset.UtcNow - TokenRowsKept;
         await services.GetRequiredService<OpenIddict.Abstractions.IOpenIddictTokenManager>().PruneAsync(before, ct);
         await services.GetRequiredService<OpenIddict.Abstractions.IOpenIddictAuthorizationManager>().PruneAsync(before, ct);
+        // PROMPT (worker: "dọn phiên"): sessions that ended long ago, with the rows kept per session (clients that used it, finished
+        // back-channel logout deliveries). Nothing can use them any more: SessionService refuses ended and expired sessions.
+        var sessionsBefore = DateTimeOffset.UtcNow - EndedSessionsKept;
+        await db.Database.ExecuteSqlAsync($"""
+            WITH gone AS (
+                DELETE FROM auth.sessions WHERE revoked_at < {sessionsBefore} OR expires_at < {sessionsBefore} RETURNING id),
+            clients AS (
+                DELETE FROM auth.session_clients WHERE session_id IN (SELECT id FROM gone))
+            DELETE FROM auth.logout_deliveries WHERE session_id IN (SELECT id FROM gone) AND status <> 'PENDING'
+            """, ct);
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

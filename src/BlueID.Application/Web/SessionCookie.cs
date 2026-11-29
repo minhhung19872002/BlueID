@@ -21,6 +21,8 @@ public static class BidClaims
     public const string Tenant = "tid";
     public const string Session = "sid";
     public const string Stamp = "bid_stamp";
+    /// <summary>When conditional access last passed for this cookie (Unix seconds, <see cref="Access.SessionAccessCheck"/>).</summary>
+    public const string AccessCheckedAt = "bid_cat";
 }
 
 /// <summary>
@@ -58,15 +60,38 @@ public static class SessionCookie
             o.Events.OnValidatePrincipal = async ctx =>
             {
                 var p = ctx.Principal!;
-                var ok = Guid.TryParse(p.FindFirstValue(BidClaims.Subject), out var uid) &&
-                         Guid.TryParse(p.FindFirstValue(BidClaims.Session), out var sid) &&
+                var hasIds = Guid.TryParse(p.FindFirstValue(BidClaims.Subject), out var uid) & Guid.TryParse(p.FindFirstValue(BidClaims.Session), out var sid);
+                var ok = hasIds &&
                          (await ctx.HttpContext.RequestServices.GetRequiredService<SessionService>()
                              .ValidateAsync(uid, sid, p.FindFirstValue(BidClaims.Stamp) ?? "", ctx.HttpContext.RequestAborted)).IsValid;
                 if (!ok)
                 {
                     ctx.RejectPrincipal();
                     await ctx.HttpContext.SignOutAsync(Scheme);
+                    return;
                 }
+
+                // Conditional access again for BlueID's own pages, at most every Interval per cookie (SessionAccessCheck).
+                var check = ctx.HttpContext.RequestServices.GetRequiredService<Access.SessionAccessCheck>();
+                var now = DateTimeOffset.UtcNow;
+                var checkedAt = long.TryParse(p.FindFirstValue(BidClaims.AccessCheckedAt), out var at) ? DateTimeOffset.FromUnixTimeSeconds(at) : DateTimeOffset.MinValue;
+                if (now - checkedAt < check.Interval)
+                {
+                    return;
+                }
+
+                if (!await check.AllowedAsync(uid, sid, ctx.HttpContext.Connection.RemoteIpAddress?.ToString(),
+                        ctx.HttpContext.Request.Headers.UserAgent.ToString(), ctx.HttpContext.RequestAborted))
+                {
+                    ctx.RejectPrincipal();
+                    await ctx.HttpContext.SignOutAsync(Scheme);
+                    return;
+                }
+
+                var id = (ClaimsIdentity)p.Identity!;
+                id.FindAll(BidClaims.AccessCheckedAt).ToList().ForEach(c => id.RemoveClaim(c));
+                id.AddClaim(new Claim(BidClaims.AccessCheckedAt, now.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                ctx.ShouldRenew = true;
             };
             if (isApi)
             {
@@ -86,6 +111,8 @@ public static class SessionCookie
         id.AddClaim(new Claim(BidClaims.Tenant, user.TenantId.ToString("D")));
         id.AddClaim(new Claim(BidClaims.Session, session.Id.ToString("D")));
         id.AddClaim(new Claim(BidClaims.Stamp, user.SecurityStamp));
+        // The sign-in itself evaluated conditional access.
+        id.AddClaim(new Claim(BidClaims.AccessCheckedAt, DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture)));
         return new ClaimsPrincipal(id);
     }
 }

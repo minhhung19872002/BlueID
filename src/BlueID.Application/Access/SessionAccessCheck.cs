@@ -1,0 +1,37 @@
+using BlueID.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+
+namespace BlueID.Application.Access;
+
+/// <summary>
+/// Conditional access for BlueID's own pages after the sign-in (PROMPT 6.6 "thời lượng phiên", docs/05 5.4 "phiên trình duyệt theo
+/// chính sách truy cập"): the browser session is evaluated again for the application "blueid" — at most every
+/// <see cref="Interval"/> per cookie — so a sign-in frequency, a new block or a new MFA requirement reaches the portal as it reaches
+/// applications at refresh (lesson 8: same rule, every way in). A refusal ends the cookie; the person signs in again.
+/// </summary>
+public sealed class SessionAccessCheck(BlueIdDbContext db, ConditionalAccess access, Auth.SignInService signIn, IConfiguration config)
+{
+    /// <summary>BID_ACCESS_RECHECK_SECONDS (default 300; tests use 0 = every request).</summary>
+    public TimeSpan Interval => TimeSpan.FromSeconds(int.TryParse(config["BID_ACCESS_RECHECK_SECONDS"], out var s) && s >= 0 ? s : 300);
+
+    public async Task<bool> AllowedAsync(Guid userId, Guid sessionId, string? ip, string? userAgent, CancellationToken ct)
+    {
+        var user = await db.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct);
+        var session = await db.Sessions.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(s => s.Id == sessionId && s.UserId == userId, ct);
+        if (user is null || session is null)
+        {
+            return false;
+        }
+
+        var decision = await access.EvaluateAsync(new AccessContext(user, AccessApps.BlueId, ip, ClientTypes.Browser, OAuth.TokenClaims.AmrOf(session),
+            session.CreatedAt), ct, riskWithoutPolicies: false);
+        if (decision.Satisfied)
+        {
+            return true;
+        }
+
+        await signIn.LogPolicyBlockAsync(user, AccessApps.BlueId, null, ip, userAgent, decision, ct);
+        return false;
+    }
+}

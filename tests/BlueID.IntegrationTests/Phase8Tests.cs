@@ -202,6 +202,32 @@ public sealed class Phase8Tests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_sign_in_frequency_for_blueid_ends_an_old_portal_session_too()
+    {
+        // PROMPT 6.6 / docs/05 5.4: the browser session follows the access policies after the sign-in, not only applications.
+        await ClearPoliciesAsync();
+        var admin = await AdminAsync();
+        var person = await PersonAsync("portal.freq");
+        var cookie = await stack.CookieOfAsync(person.UserPrincipalName);
+        (await stack.ApiAsync(cookie, HttpMethod.Get, "/me/v1")).Status.Should().Be(HttpStatusCode.OK);
+        try
+        {
+            (await SaveAsync(admin, Policy("Portal every hour", "ON", new { include = new { users = new[] { person.Id } } }, new { include = new[] { "blueid" } }, new { },
+                new { signInFrequencyHours = 1 }))).Status.Should().Be(HttpStatusCode.OK);
+            (await stack.ApiAsync(cookie, HttpMethod.Get, "/me/v1")).Status.Should().Be(HttpStatusCode.OK, "a fresh session is within the hour");
+            await new DirectoryWorld(stack).DbAsync(db => db.Sessions.IgnoreQueryFilters().Where(s => s.UserId == person.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.CreatedAt, DateTimeOffset.UtcNow.AddHours(-2))));
+            (await stack.ApiAsync(cookie, HttpMethod.Get, "/me/v1")).Status.Should().Be(HttpStatusCode.Unauthorized, "two hours old: sign in again");
+            (await new DirectoryWorld(stack).DbAsync(db => db.SignInLogs.IgnoreQueryFilters().AsNoTracking()
+                .AnyAsync(l => l.UserId == person.Id && l.Result == SignInResult.Blocked && l.ClientId == "blueid"))).Should().BeTrue("refusals are logged like every way in");
+        }
+        finally
+        {
+            await ClearPoliciesAsync();
+        }
+    }
+
+    [Fact]
     public async Task Named_locations_and_what_if_explain_which_policy_applies()
     {
         await ClearPoliciesAsync();

@@ -40,6 +40,7 @@ public static class ApplicationServices
         services.AddScoped<Guests.Invitations>();
         services.AddScoped<OAuth.ConsentTokens>();
         services.AddScoped<Access.ConditionalAccess>();
+        services.AddScoped<Access.SessionAccessCheck>();
         services.AddScoped<Federation.FederatedSignIn>();
         services.AddScoped<Scim.ScimService>();
         services.AddScoped<Provisioning.ProvisioningAuth>();
