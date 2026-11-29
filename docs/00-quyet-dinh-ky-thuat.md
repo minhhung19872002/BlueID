@@ -790,7 +790,7 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
   biến `BID_RESOURCE_*`: cùng mức tin cậy với cấu hình máy chủ, không có API nào một tenant chạm tới được. Không làm API quản trị
   nền tảng cho việc này (thêm bề mặt tấn công cho việc vài lần trong đời một sản phẩm).
 - Mỗi mục: `clientId`, `name`, `resource` (phải là một tài nguyên `BID_RESOURCE_*` đã bật), `redirectUris`,
-  `postLogoutRedirectUris`, `backchannelLogoutUri`, `eventEndpoint` (+ `eventBearerToken`) — gắn vào tài nguyên của sản phẩm —, và
+  `postLogoutRedirectUris`, `backchannelLogoutUri`, `eventEndpoint` (+ `eventBearerToken`, `eventTypes`: tên loại hay mẫu `user.*`) — gắn vào tài nguyên của sản phẩm —, và
   đúng một trong `jwks` / `jwksFile` (chỉ khoá công khai; khoá riêng nằm ở sản phẩm). **Chỉ `private_key_jwt`**, không có bí mật
   chung. Quyền như ứng dụng mẫu: code, refresh, client credentials, token exchange; phạm vi OIDC + phạm vi của tài nguyên mình +
   `directory.*`, `events.poll`, `internal.*`.

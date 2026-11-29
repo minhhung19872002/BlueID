@@ -822,7 +822,9 @@ public sealed partial class DirectoryWriter(
                 WHERE r.deleted_at IS NULL AND r.events_enabled
                   AND ({resourceId}::uuid IS NULL OR r.id = {resourceId}::uuid)
                   AND (r.tenant_id = {tenantId} OR r.tenant_id IN (SELECT id FROM tenant.tenants WHERE type = 'PLATFORM'))
-                  AND (jsonb_array_length(r.event_types) = 0 OR r.event_types ? {eventType})
+                  AND (jsonb_array_length(r.event_types) = 0 OR r.event_types ? {eventType}
+                       OR EXISTS (SELECT 1 FROM jsonb_array_elements_text(r.event_types) p
+                                  WHERE right(p, 2) = '.*' AND starts_with({eventType}, left(p, -1))))
                 """, ct);
             return;
         }

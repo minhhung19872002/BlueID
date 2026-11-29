@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace BlueID.UnitTests;
 
@@ -67,7 +68,11 @@ public sealed class InternalTlsTests : IDisposable
     {
         var port = FreePort();
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
+        // The image sets ASPNETCORE_HTTP_PORTS=8080 (deploy/docker/blueid.Dockerfile): internal TLS replaces it without a warning.
+        builder.WebHost.UseSetting("http_ports", "8080");
         builder.Configuration.AddInMemoryCollection(Full(("BID_INTERNAL_TLS_PORT", port.ToString())));
+        var logs = new Collected();
+        builder.Logging.AddProvider(logs);
         InternalTls.Configure(builder);
         await using var app = builder.Build();
         app.MapGet("/health", (HttpContext http) => http.Connection.ClientCertificate?.Subject ?? "plain");
@@ -94,9 +99,33 @@ public sealed class InternalTlsTests : IDisposable
         }
 
         await app.StopAsync();
+        logs.Messages.Should().NotContain(m => m.Contains("Overriding address", StringComparison.Ordinal));
     }
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
+
+    private sealed class Collected : ILoggerProvider, ILogger
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<string> Messages { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) => this;
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => logLevel >= LogLevel.Warning;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (IsEnabled(logLevel))
+            {
+                Messages.Enqueue(formatter(state, exception));
+            }
+        }
+
+        public void Dispose()
+        {
+        }
+    }
 
     private HttpClient Client(X509Certificate2? clientCertificate)
     {

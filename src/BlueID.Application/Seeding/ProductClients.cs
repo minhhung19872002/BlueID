@@ -18,8 +18,13 @@ public sealed record ProductClient(
     JsonWebKeySet Jwks,
     string? BackchannelLogoutUri,
     string? EventEndpoint,
-    string? EventBearerToken)
+    string? EventBearerToken,
+    IReadOnlyList<string> EventTypes)
 {
+    /// <summary>An event type of docs/05 7.2 ("user.disabled") or a prefix pattern of whole segments ("user.*").</summary>
+    private static readonly System.Text.RegularExpressions.Regex EventTypePattern =
+        new(@"^[a-z][a-z_]*(\.[a-z][a-z_]*)*(\.\*)?$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
@@ -72,8 +77,13 @@ public sealed record ProductClient(
                 }
             }
 
+            if ((e.EventTypes ?? []).FirstOrDefault(t => !EventTypePattern.IsMatch(t)) is { } badType)
+            {
+                throw new InvalidOperationException($"BID_PRODUCT_CLIENTS_FILE: {clientId} has an invalid event type \"{badType}\" (\"user.disabled\" or \"user.*\").");
+            }
+
             result.Add(new ProductClient(clientId, Required(e.Name, "name"), Required(e.Resource, "resource"), e.RedirectUris ?? [],
-                e.PostLogoutRedirectUris ?? [], jwks, e.BackchannelLogoutUri, e.EventEndpoint, e.EventBearerToken));
+                e.PostLogoutRedirectUris ?? [], jwks, e.BackchannelLogoutUri, e.EventEndpoint, e.EventBearerToken, e.EventTypes ?? []));
         }
 
         var duplicate = result.GroupBy(c => c.ClientId, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1)
@@ -96,5 +106,6 @@ public sealed record ProductClient(
         string? JwksFile,
         string? BackchannelLogoutUri,
         string? EventEndpoint,
-        string? EventBearerToken);
+        string? EventBearerToken,
+        IReadOnlyList<string>? EventTypes);
 }

@@ -116,7 +116,8 @@ Hai phần (hợp đồng mục 3.1): **tài nguyên** (định danh = `aud` c�
    ]
    ```
 
-   `redirectUris` so khớp **nguyên văn** (hợp đồng 4); `eventEndpoint` (tuỳ chọn, thêm `eventBearerToken` nếu endpoint đòi bearer)
+   `redirectUris` so khớp **nguyên văn** (hợp đồng 4); `eventEndpoint` (tuỳ chọn, thêm `eventBearerToken` nếu endpoint đòi bearer,
+   `eventTypes` như `["user.*", "group.*"]` để chỉ nhận một phần — bỏ trống là mọi loại, hợp đồng 7.1)
    và `backchannelLogoutUri` (tuỳ chọn) là nơi BlueID gọi tới. Trường lạ, khoá riêng trong JWKS, tài nguyên chưa bật → BlueID.Web
    **không khởi động** và nói lý do (D36).
 

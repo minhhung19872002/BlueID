@@ -108,6 +108,11 @@ public sealed class InternalTls
             return;
         }
 
+        // The listeners below replace ASPNETCORE_HTTP_PORTS / URLS of the image (8080 on every interface): clear them so Kestrel
+        // neither binds them nor warns at every start that it overrides them.
+        builder.WebHost.UseSetting(WebHostDefaults.HttpPortsKey, string.Empty);
+        builder.WebHost.UseSetting(WebHostDefaults.HttpsPortsKey, string.Empty);
+        builder.WebHost.UseSetting(WebHostDefaults.ServerUrlsKey, string.Empty);
         builder.WebHost.ConfigureKestrel(k =>
         {
             k.Listen(IPAddress.Loopback, LoopbackHttpPort);

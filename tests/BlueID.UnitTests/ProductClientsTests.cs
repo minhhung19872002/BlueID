@@ -16,11 +16,12 @@ public sealed class ProductClientsTests : IDisposable
             [{ "clientId": "bluedrive", "name": "BlueDrive", "resource": "https://api.drive.example.com",
                "redirectUris": ["https://drive.example.com/signin-oidc"], "jwksFile": "drive.jwks.json",
                "backchannelLogoutUri": "https://drive.example.com/blueid/backchannel-logout",
-               "eventEndpoint": "https://api.drive.example.com/blueid/events" }]
+               "eventEndpoint": "https://api.drive.example.com/blueid/events", "eventTypes": ["user.*", "group.member_added"] }]
             """));
         clients.Should().ContainSingle();
         clients[0].Jwks.Keys.Should().ContainSingle(k => k.Kid == "k1");
         clients[0].PostLogoutRedirectUris.Should().BeEmpty();
+        clients[0].EventTypes.Should().Equal("user.*", "group.member_added");
     }
 
     [Theory]
@@ -30,6 +31,8 @@ public sealed class ProductClientsTests : IDisposable
     [InlineData("""[{ "clientId": "x", "resource": "https://api.x", "jwks": KEYS }]""", "\"name\" is required")]
     [InlineData("""[{ "clientId": "x", "name": "X", "resource": "https://api.x", "jwks": KEYS, "redirectUris": ["javascript:alert(1)"] }]""", "invalid URI")]
     [InlineData("""[{ "clientId": "x", "name": "X", "resource": "https://api.x", "jwks": KEYS, "clientSecret": "s" }]""", "not a valid list")]
+    [InlineData("""[{ "clientId": "x", "name": "X", "resource": "https://api.x", "jwks": KEYS, "eventTypes": ["user*"] }]""", "invalid event type")]
+    [InlineData("""[{ "clientId": "x", "name": "X", "resource": "https://api.x", "jwks": KEYS, "eventTypes": ["*"] }]""", "invalid event type")]
     [InlineData("""[{ "clientId": "x", "name": "X", "resource": "https://api.x", "jwks": KEYS }, { "clientId": "x", "name": "Y", "resource": "https://api.y", "jwks": KEYS }]""", "appears twice")]
     public void A_wrong_file_is_refused_with_the_reason(string json, string reason) =>
         ((Action)(() => ProductClient.Load(allowPlainHttp: true, path: Write(json.Replace("KEYS", PublicJwks, StringComparison.Ordinal)))))

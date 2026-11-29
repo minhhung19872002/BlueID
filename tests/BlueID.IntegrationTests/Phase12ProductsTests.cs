@@ -99,6 +99,36 @@ public sealed class Phase12ProductsTests(StackFixture stack)
         app.FirstParty.Should().BeTrue();
     }
 
+    [Fact]
+    public async Task Event_type_patterns_of_a_resource_choose_its_deliveries_with_prefix_wildcards()
+    {
+        await using var scope = stack.WebScope();
+        var sp = scope.ServiceProvider;
+        var db = sp.GetRequiredService<Infrastructure.Persistence.BlueIdDbContext>();
+        var platform = db.IgnoreQueryFiltersFirst(TenantType.Platform);
+        var acme = db.IgnoreQueryFiltersBySlug("acme");
+        var registry = sp.GetRequiredService<ApplicationRegistry>();
+        // Poll-only resources (events on, no push endpoint), one per pattern of docs/05 3.1.
+        async Task<Guid> Resource(string name, params string[] types) => (await registry.EnsureResourceAsync(platform,
+            new ResourceDefinition($"https://api.{name}.events.test", name, [new($"{name}.read", "Read")], EventsEnabled: true, EventTypes: types), default)).Id;
+        var users = await Resource("evuser", "user.*");
+        var groups = await Resource("evgroup", "group.*");
+        var disabledOnly = await Resource("evdisabled", "user.disabled");
+        var similar = await Resource("evsimilar", "use.*");
+
+        var writer = sp.GetRequiredService<BlueID.Application.Directory.IDirectoryWriter>();
+        var person = await writer.CreateUserAsync(acme, new BlueID.Application.Directory.NewUser($"events-{Guid.NewGuid():N}@acme.test", "Events Wildcard"),
+            BlueID.Application.Directory.Actor.System, default);
+        await writer.SetUserEnabledAsync(acme, person.Id, false, "admin_action", BlueID.Application.Directory.Actor.System, default);
+
+        async Task<int> Deliveries(Guid resource) =>
+            await db.EventDeliveries.IgnoreQueryFilters().CountAsync(d => d.ResourceId == resource && d.SubjectId == person.Id);
+        (await Deliveries(users)).Should().Be(2, "user.created and user.disabled both match user.*");
+        (await Deliveries(disabledOnly)).Should().Be(1);
+        (await Deliveries(groups)).Should().Be(0);
+        (await Deliveries(similar)).Should().Be(0, "a pattern matches whole name segments: use.* is not user.*");
+    }
+
     private static string Assertion(RSA key) => new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
     {
         Issuer = "bluedrive", Audience = StackFixture.Issuer, Expires = DateTime.UtcNow.AddMinutes(2), TokenType = "client-authentication+jwt",
