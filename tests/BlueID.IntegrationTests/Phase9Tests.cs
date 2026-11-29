@@ -312,13 +312,13 @@ public sealed partial class Phase9Tests(StackFixture stack)
         private static HttpResponseMessage Json(object o) => new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(o), Encoding.UTF8, "application/json") };
     }
 
-    private static string IdToken(string sub, string email, string nonce, RSA? key = null, string aud = "blueid") =>
+    private static string IdToken(string sub, string email, string nonce, RSA? key = null, string aud = "blueid", bool emailVerified = true) =>
         new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
             Issuer = OidcAuthority,
             Audience = aud,
             Expires = DateTime.UtcNow.AddMinutes(5),
-            Claims = new Dictionary<string, object> { ["sub"] = sub, ["email"] = email, ["nonce"] = nonce, ["name"] = "Kenji Sato" },
+            Claims = new Dictionary<string, object> { ["sub"] = sub, ["email"] = email, ["email_verified"] = emailVerified, ["nonce"] = nonce, ["name"] = "Kenji Sato" },
             SigningCredentials = new SigningCredentials(new RsaSecurityKey(key ?? OidcKey) { KeyId = "k1" }, SecurityAlgorithms.RsaSha256),
         });
 
@@ -373,6 +373,14 @@ public sealed partial class Phase9Tests(StackFixture stack)
                     token = bad;
                     Refused(await c.GetAsync($"/federation/oidc/callback?code=abc&state={state}"));
                 }
+            }
+
+            // An email the IdP has not verified names nobody (BUG-085): a self-registered account could claim the CEO's address.
+            token = _ => IdToken("kenji-other-sub", "kenji@" + OidcDomain, nonce, emailVerified: false);
+            var (cu, stateU) = await StartAsync();
+            using (cu)
+            {
+                Refused(await cu.GetAsync($"/federation/oidc/callback?code=abc&state={stateU}"));
             }
 
             // No JIT on this provider: an unknown person is refused, and a wrong state never reaches the IdP.

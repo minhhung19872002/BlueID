@@ -1003,4 +1003,10 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
   lời, dài hơn tối thiểu 400 ms của tên không tồn tại — đo thời gian có thể đoán một tên là người đồng bộ. Không đệm được cho khớp (thời
   gian tác tử thay đổi, đệm tới hạn chờ 12 giây làm hỏng trải nghiệm); che bằng giới hạn 300 lượt/phút mỗi địa chỉ và thử thách khi dò
   nhiều tài khoản (D12).
+- **Liên kết đăng nhập vào (rà soát cùng ngày, BUG-083..085)**: tên miền đã giao cho IdP của tổ chức không đăng nhập bằng **bất kỳ**
+  thông tin xác thực nào của BlueID — mật khẩu, passkey, mật khẩu ứng dụng (kiểm mật khẩu ứng dụng trả `federated_domain`, hợp đồng
+  1.18): tổ chức khoá người ở IdP và tin vào điều đó; ứng dụng thư của họ dùng OAuth. Một danh tính đã liên kết chỉ đăng nhập được khi
+  tên miền **hiện tại** của người đó vẫn giao cho đúng IdP ấy. Tên mặc định từ OIDC: `email` chỉ khi `email_verified` là true, rồi
+  `upn`; không bao giờ `preferred_username` (nhiều IdP cho người dùng tự đặt). Quản trị viên tin IdP của mình thì ánh xạ rõ claim
+  khác (`attributeMapping.userPrincipalName`, ví dụ Entra ID: `preferred_username` hoặc `upn`).
 

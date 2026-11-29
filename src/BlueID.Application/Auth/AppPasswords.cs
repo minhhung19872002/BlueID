@@ -110,6 +110,12 @@ public sealed class AppPasswords(BlueIdDbContext db, MasterKey master, PolicyRea
             return new AppPasswordCheck(false, null, null, null, "invalid");
         }
 
+        // docs/00 D42 (BUG-083): a federated domain's people are switched off at their IdP; an app password would outlive that.
+        if (await signIn.IsFederatedDomainAsync(user, ct))
+        {
+            return new AppPasswordCheck(false, null, null, null, "federated_domain");
+        }
+
         if (!(await policies.MfaAsync(user.TenantId, ct)).AppPasswordsAllowed)
         {
             return new AppPasswordCheck(false, null, null, null, "disabled_by_policy");

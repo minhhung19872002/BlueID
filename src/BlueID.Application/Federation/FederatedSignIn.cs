@@ -71,11 +71,26 @@ public sealed class FederatedSignIn(BlueIdDbContext db, IDirectoryWriter writer,
                             select u).AsNoTracking().FirstOrDefaultAsync(ct);
         if (linked is not null)
         {
+            // A link holds only while the person's domain is still sent to this provider (BUG-084): moving the domain to another IdP, back to
+            // passwords, or renaming the person into another domain ends what this provider can speak for.
+            var linkedDomain = Identifiers.DomainOf(linked.UserPrincipalName);
+            if (!await db.Domains.IgnoreQueryFilters().AnyAsync(d => d.Domain == linkedDomain && d.FederationId == provider.Id && d.TenantId == provider.TenantId &&
+                                                                     d.VerifiedAt != null && d.DeletedAt == null, ct))
+            {
+                throw new FederationException("federated_domain_mismatch");
+            }
+
             return linked;
         }
 
         var map = JsonSerializer.Deserialize<AttributeMapping>(provider.AttributeMapping, Json) ?? new AttributeMapping();
-        var asserted = identity.Attribute(map.UserPrincipalName ?? "email") ?? identity.Attribute("upn") ?? identity.Attribute("preferred_username");
+        // Default names (BUG-085): an OIDC "email" only when the IdP says it is verified, then "upn"; never preferred_username, which many IdPs let
+        // people choose. An administrator who trusts their IdP's other claim maps it explicitly.
+        var asserted = map.UserPrincipalName is { Length: > 0 } mapped
+            ? identity.Attribute(mapped)
+            : (provider.Type == IdentityProviderType.Saml || string.Equals(identity.Attribute("email_verified"), "true", StringComparison.OrdinalIgnoreCase)
+                  ? identity.Attribute("email")
+                  : null) ?? identity.Attribute("upn");
         if (asserted is null || !Identifiers.TryNormalizeAddress(asserted, out var upn))
         {
             throw new FederationException("federated_name_missing");

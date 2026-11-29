@@ -165,6 +165,12 @@ public sealed class LoginModel(SignInService signIn, WebAuthnService webauthn, P
         try
         {
             var (user, result) = await webauthn.AuthenticateAsync(State ?? "", Credential ?? "", null, ct);
+            // A federated domain signs in only at its IdP (BUG-083): a passkey enrolled before (or besides) federation does not bypass it.
+            if (await signIn.IsFederatedDomainAsync(user, ct))
+            {
+                throw new WebAuthnException("federated_domain");
+            }
+
             var amr = SignInFinisher.Combine(result.Amr, []);
             return await finisher.FinishAsync(new PageContextLike(HttpContext, Url.IsLocalUrl), user, amr, false, ReturnUrl, false, null, ct);
         }

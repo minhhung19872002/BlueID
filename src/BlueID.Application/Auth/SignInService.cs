@@ -193,6 +193,12 @@ public sealed class SignInService(
         CancellationToken ct) =>
         amr.Contains("mfa") ? (SignInNext.Done, false) : await DecideAsync(user, deviceHash, ip, null, ct);
 
+    /// <summary>
+    /// Whether the person's domain is sent to the organisation's IdP (PROMPT 6.9): then no BlueID credential signs them in — password,
+    /// passkey or app password (BUG-083) — only the IdP, which is where the organisation switches people off.
+    /// </summary>
+    public Task<bool> IsFederatedDomainAsync(User user, CancellationToken ct) => FederatedDomainAsync(user, ct);
+
     private async Task<bool> FederatedDomainAsync(User user, CancellationToken ct)
     {
         var domain = Identifiers.DomainOf(user.UserPrincipalName);

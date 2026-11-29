@@ -22,7 +22,12 @@ Cổng quản trị: `https://<BlueID>/portal/` (mục quản trị hiện theo 
 
 Đăng nhập liên kết → thêm nhà cung cấp SAML 2.0 (dán metadata) hoặc OpenID Connect (issuer, client ID, secret) → khai địa chỉ của
 BlueID ở IdP (trang hiện sẵn: redirect URI, entity ID, ACS) → chọn tên miền **Đăng nhập bằng** IdP đó. Tuỳ chọn: tạo tài khoản lần
-đầu (JIT), tin MFA của IdP. Tên miền đã chuyển không nhận mật khẩu BlueID nữa.
+đầu (JIT), tin MFA của IdP. Tên miền đã chuyển không nhận mật khẩu, passkey hay mật khẩu ứng dụng của BlueID nữa — khoá người ở IdP
+là đủ (ứng dụng thư của họ dùng OAuth).
+
+Tên đăng nhập lấy từ IdP OIDC theo mặc định: `email` khi IdP báo đã xác minh (`email_verified`), nếu không thì `upn`. IdP không gửi
+`email_verified` (ví dụ Entra ID) thì khai rõ claim mang tên đăng nhập ở ô **Tên đăng nhập** của phần ánh xạ (`upn` hoặc
+`preferred_username`) — chỉ làm vậy khi người dùng không tự đổi được giá trị đó ở IdP.
 
 ## Cấp phát (đưa người dùng vào từ hệ thống của bạn)
 
