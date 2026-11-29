@@ -43,7 +43,7 @@ Mục tiêu PROMPT 7: ASVS mức 2. Bảng theo chương; mỗi dòng gom các y
 |---|---|---|---|
 | 3.1.1 | Không lộ token phiên trong URL | ✅ | Cookie; PAR/`form_post` cho sản phẩm (BUG-024) |
 | 3.2.1–3.2.3 | Token phiên mới khi đăng nhập, ngẫu nhiên đủ, lưu an toàn | ✅ | Phiên mới mỗi lần đăng nhập; cookie `__Host-`, `HttpOnly`, `Secure`, `SameSite=Lax` (Phase 1 trial) |
-| 3.3.1–3.3.4 | Đăng xuất/hết hạn huỷ phiên phía máy chủ, xem/kết thúc phiên khác | ✅ | Phiên ở `auth.sessions`, kiểm mỗi yêu cầu; `/me/v1/sessions`; back-channel logout (conformance) |
+| 3.3.1–3.3.4 | Đăng xuất/hết hạn huỷ phiên phía máy chủ, xem/kết thúc phiên khác | ✅ | Phiên ở `auth.sessions`, kiểm mỗi yêu cầu; `/me/v1/sessions`; back-channel logout (conformance); tần suất đăng nhập lại của chính sách áp cho cả trang BlueID, phiên kết thúc được dọn sau 30 ngày (BUG-054); thời hạn thẻ cấu hình theo tenant/tài nguyên (BUG-050) |
 | 3.4.1–3.4.5 | Thuộc tính cookie | ✅ | Như 3.2 |
 | 3.5.1–3.5.3 | Token không trạng thái được ký, kiểm, thu hồi | ✅ | JWT ký RS256/ES256, `aud` bắt buộc, thu hồi liên tục bằng SET (< 5 giây, P5) |
 | 3.7.1 | Xác thực lại trước thao tác nhạy cảm | ✅ | `acr_values`, `max_age`, `prompt=login` (mốc BUG-009) |
@@ -80,7 +80,7 @@ Mục tiêu PROMPT 7: ASVS mức 2. Bảng theo chương; mỗi dòng gom các y
 | ASVS | Yêu cầu | | Bằng chứng / ghi chú |
 |---|---|---|---|
 | 7.1.1–7.1.4 | Không ghi bí mật, ghi đủ sự kiện an ninh | ✅ | Không ghi mật khẩu/OTP/token (quy tắc, nhật ký tác tử Connect kiểm trong `dev-connect-check.py`); nhật ký đăng nhập và kiểm toán |
-| 7.2.1–7.2.2 | Ghi mọi quyết định xác thực và kiểm soát truy cập | ✅ | `auth.sign_in_logs` (kể cả chính sách nào chặn), kiểm toán mọi ghi danh bạ |
+| 7.2.1–7.2.2 | Ghi mọi quyết định xác thực và kiểm soát truy cập | ✅ | `auth.sign_in_logs` (kể cả chính sách nào chặn, cả khi kiểm lại phiên của trang BlueID — BUG-054), kiểm toán mọi ghi danh bạ; đăng nhập của quản trị viên vào chuỗi kiểm toán (`admin.signed_in`, BUG-053); phiên hỗ trợ ghi tên người điều hành (D41) |
 | 7.3.1–7.3.4 | Bảo vệ nhật ký | ✅ | Nhật ký kiểm toán chuỗi băm (Phase 1), chỉ ghi thêm |
 | 7.4.1–7.4.3 | Thông báo lỗi chung, không lộ chi tiết | ✅ | `ErrorHandlingMiddleware`, trang đăng nhập báo lỗi chung (kể cả khi tác tử chuyển tiếp vắng, D25) |
 
@@ -159,6 +159,13 @@ Ranh giới tin cậy: (1) trình duyệt ↔ Caddy (Internet); (2) sản phẩm
 | **E** nâng quyền | Gọi endpoint không có kiểm quyền | Mọi endpoint khai báo quyền (phép thử quét) | `Every_api_endpoint_states_its_guard` |
 | E | SSRF qua URL do quản trị viên tenant nhập | `OutboundGuard` chặn địa chỉ nội bộ lúc kết nối | `OutboundGuardTests` |
 | E | Khách / quản trị viên đơn vị vượt phạm vi | Khách chỉ thấy hồ sơ mình; `AdminReach` theo đơn vị tổ chức | P4, P6 |
+| S | Người điều hành nền tảng đăng nhập hộ (hỗ trợ) bị lạm dụng hoặc vé lộ | Vé 256 bit một lần, 2 phút, chỉ mở trong trình duyệt của chính người điều hành đã xin; lý do bắt buộc; hạn cố định không trượt; thư cho quản trị viên tenant và người được hỗ trợ; thẻ mang `act` + `amr support`; `/me/v1` chỉ đọc | D41, P12-28 |
+| S | Câu hỏi tình trạng tenant giả danh BlueID tới sản phẩm | JWT do BlueID ký (JWKS), `typ blueid-status+jwt`, `aud` = tài nguyên, `tid` khớp đường dẫn, sống ≤ 2 phút | D39, docs/05 7.7 |
+| R | Người điều hành chối việc đăng nhập hộ / xoá / xuất | Kiểm toán ở tenant và nền tảng (`support.granted`, `support.session_opened`, `tenant.deletion_scheduled`, `tenant.exported`); mọi thao tác trong phiên hỗ trợ ghi tên `support: <người điều hành>` | D40, D41 |
+| I | Tệp xuất dữ liệu tenant lộ bí mật | Bỏ mọi cột có tên chứa hash/secret/key/token/password/private/ciphertext/encrypted/nonce/salt; chỉ người điều hành nền tảng; ghi kiểm toán | D40, P12-29 |
+| I | Dữ liệu tenant còn sót sau khi kết thúc | Xoá mọi bảng có `tenant_id` trong một giao dịch, thẻ/uỷ quyền OAuth, payload sự kiện cũ mất trường cá nhân; `tenant.deleted` để sản phẩm xoá phần của họ | D40, P12-29 |
+| E | Ứng dụng nhiều tenant của bên thứ ba vào tenant chưa đồng ý dùng | Liên kết theo tenant (`apps.tenant_links`) kiểm ở authorize và làm mới; chặn tự đồng ý theo chính sách tenant | BUG-058, BUG-063 |
+| E | Giấy phép còn hiệu lực sau khi gói hết hạn | Giấy phép chỉ tính khi gói còn sống; hết hạn phát `user.license_changed` | D37, BUG-055 |
 
 ## Còn lại (theo dõi)
 
