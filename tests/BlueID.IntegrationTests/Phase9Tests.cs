@@ -330,6 +330,8 @@ public sealed partial class Phase9Tests(StackFixture stack)
         {
             await scope.ServiceProvider.GetRequiredService<IDirectoryWriter>().CreateUserAsync(tenant,
                 new NewUser("kenji@" + OidcDomain, "Kenji Sato", Password: StackFixture.UserPassword), Actor.System, default);
+            await scope.ServiceProvider.GetRequiredService<IDirectoryWriter>().CreateUserAsync(tenant,
+                new NewUser("ceo@" + OidcDomain, "The Chief", Password: StackFixture.UserPassword), Actor.System, default);
         }
 
         string nonce = "";
@@ -376,7 +378,7 @@ public sealed partial class Phase9Tests(StackFixture stack)
             }
 
             // An email the IdP has not verified names nobody (BUG-085): a self-registered account could claim the CEO's address.
-            token = _ => IdToken("kenji-other-sub", "kenji@" + OidcDomain, nonce, emailVerified: false);
+            token = _ => IdToken("attacker-sub", "ceo@" + OidcDomain, nonce, emailVerified: false);
             var (cu, stateU) = await StartAsync();
             using (cu)
             {
@@ -400,6 +402,8 @@ public sealed partial class Phase9Tests(StackFixture stack)
         await using var check = stack.WebScope();
         var db = check.ServiceProvider.GetRequiredService<BlueIdDbContext>();
         (await db.Users.IgnoreQueryFilters().AnyAsync(u => u.UserPrincipalName == "nobody@" + OidcDomain)).Should().BeFalse();
+        var ceo = await db.Users.IgnoreQueryFilters().SingleAsync(u => u.UserPrincipalName == "ceo@" + OidcDomain);
+        (await db.FederatedIdentities.IgnoreQueryFilters().AnyAsync(f => f.UserId == ceo.Id)).Should().BeFalse("an unverified email links nobody");
         var kenji = await db.Users.IgnoreQueryFilters().SingleAsync(u => u.UserPrincipalName == "kenji@" + OidcDomain);
         (await db.FederatedIdentities.IgnoreQueryFilters().SingleAsync(f => f.UserId == kenji.Id)).Subject.Should().Be("kenji-sub");
     }
