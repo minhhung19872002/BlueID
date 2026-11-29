@@ -19,12 +19,17 @@ namespace BlueID.Application.Features.Admin;
 // (people's and the administrator's for the whole tenant), and the tenant's own settings.
 
 public sealed record TenantAppDto(Guid Id, string ClientId, string Name, string Kind, bool Enabled, IReadOnlyList<string> RedirectUris, IReadOnlyList<string> Scopes,
-    DateTimeOffset? SecretExpiresAt, DateTimeOffset CreatedAt);
+    DateTimeOffset? SecretExpiresAt, DateTimeOffset CreatedAt, bool RequirePar = false, string TokenSigningAlgorithm = "RS256");
 
 public sealed record ListTenantApps : IRequest<IReadOnlyList<TenantAppDto>>;
 
 /// <summary>Kind: "confidential" (a server; gets a secret) or "public" (SPA, mobile, desktop; PKCE only).</summary>
-public sealed record RegisterApp(string Name, string Kind, IReadOnlyList<string> RedirectUris, IReadOnlyList<string> Scopes, int SecretDays = 365)
+/// <summary>
+/// RequirePar: authorization requests only through PAR (RFC 9126, PROMPT 2.6 "PAR bắt buộc cho ứng dụng nhạy cảm"); TokenSigningAlgorithm: RS256
+/// (default) or ES256 for the application's ID tokens and access tokens (docs/00 D21 PerClientSigning). Fixed at registration.
+/// </summary>
+public sealed record RegisterApp(string Name, string Kind, IReadOnlyList<string> RedirectUris, IReadOnlyList<string> Scopes, int SecretDays = 365,
+    bool RequirePar = false, string? TokenSigningAlgorithm = null)
     : IRequest<RegisteredApp>;
 
 /// <summary>The secret is shown once.</summary>
@@ -87,13 +92,20 @@ public sealed class AppHandlers(BlueIdDbContext db, ICurrentUser me, Application
             throw new ValidationFailedException([new FieldError("redirectUris", "redirect_uri_invalid")]);
         }
 
+        var algorithm = r.TokenSigningAlgorithm ?? "RS256";
+        if (algorithm is not ("RS256" or "ES256"))
+        {
+            throw new ValidationFailedException([new FieldError("tokenSigningAlgorithm", "token_alg_invalid")]);
+        }
+
         var resources = await ResourcesOfAsync(r.Scopes ?? [], ct);
         var clientId = "app-" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
         var secret = kind == ApplicationKind.Confidential ? Base64Url.Encode(RandomNumberGenerator.GetBytes(32)) : null;
         var row = await registry.EnsureClientAsync(me.TenantId, new ClientDefinition(clientId, name, kind, r.RedirectUris, [],
             [GrantTypes.AuthorizationCode, GrantTypes.RefreshToken], resources, [.. r.Scopes ?? []], ClientSecret: secret,
-            SecretExpiresAt: secret is null ? null : clock.GetUtcNow().AddDays(SecretDays(r.SecretDays)), Publisher: await TenantNameAsync(ct)), ct);
-        await AuditAsync("app.registered", row.Id, new { clientId, name, kind = r.Kind, r.RedirectUris, r.Scopes }, ct);
+            SecretExpiresAt: secret is null ? null : clock.GetUtcNow().AddDays(SecretDays(r.SecretDays)), Publisher: await TenantNameAsync(ct),
+            RequirePar: r.RequirePar, TokenSigningAlgorithm: algorithm), ct);
+        await AuditAsync("app.registered", row.Id, new { clientId, name, kind = r.Kind, r.RedirectUris, r.Scopes, r.RequirePar, algorithm }, ct);
         return new RegisteredApp(await DtoAsync(row, ct), secret);
     }
 
@@ -210,7 +222,8 @@ public sealed class AppHandlers(BlueIdDbContext db, ICurrentUser me, Application
                 .Select(p => p[Permissions.Prefixes.Scope.Length..]));
         }
 
-        return new TenantAppDto(a.Id, a.ClientId, a.Name, EnumConversions.ToUpperName(a.Kind).ToLowerInvariant(), a.Enabled, redirects, scopes, a.SecretExpiresAt, a.CreatedAt);
+        return new TenantAppDto(a.Id, a.ClientId, a.Name, EnumConversions.ToUpperName(a.Kind).ToLowerInvariant(), a.Enabled, redirects, scopes, a.SecretExpiresAt, a.CreatedAt,
+            a.RequirePar, a.TokenSigningAlgorithm);
     }
 
     private async Task AuditAsync(string action, Guid id, object value, CancellationToken ct)

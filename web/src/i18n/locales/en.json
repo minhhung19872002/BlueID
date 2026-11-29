@@ -488,7 +488,10 @@
     "redirects": "Redirect URIs (one per line)",
     "secret_days": "Secret valid for (days)",
     "secret": "Client secret",
-    "secret_once": "Copy it now: it is shown only once."
+    "secret_once": "Copy it now: it is shown only once.",
+    "token_alg": "Token signature",
+    "token_alg_help": "ES256 tokens are smaller and faster to check; choose it when the application supports it.",
+    "require_par": "Authorization requests only through PAR (recommended for sensitive applications)"
   },
   "settings": {
     "title": "Settings",

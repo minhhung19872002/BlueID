@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Card, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from "antd";
+import { App, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type Me } from "../api/client";
 import { formatDateTime, type DisplayPrefs } from "../format";
@@ -35,13 +35,13 @@ export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
   const onError = (e: unknown) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed"));
   const apps = useQuery({ queryKey: ["apps"], queryFn: () => api<TenantApp[]>("/admin/v1/applications") });
   const consents = useQuery({ queryKey: ["consents"], queryFn: () => api<Consent[]>("/admin/v1/consents") });
-  const [draft, setDraft] = useState<{ name: string; kind: string; redirect: string; scopes: string; days: number } | null>(null);
+  const [draft, setDraft] = useState<{ name: string; kind: string; redirect: string; scopes: string; days: number; par?: boolean; alg?: string } | null>(null);
   const [secret, setSecret] = useState<string | null>(null);
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ["apps"] }), qc.invalidateQueries({ queryKey: ["consents"] })]);
   const register = useMutation({
     mutationFn: (d: NonNullable<typeof draft>) => api<{ clientSecret: string | null }>("/admin/v1/applications", {
       method: "POST",
-      body: { name: d.name, kind: d.kind, redirectUris: d.redirect.split(/\s+/).filter(Boolean), scopes: d.scopes.split(/\s+/).filter(Boolean), secretDays: d.days },
+      body: { name: d.name, kind: d.kind, redirectUris: d.redirect.split(/\s+/).filter(Boolean), scopes: d.scopes.split(/\s+/).filter(Boolean), secretDays: d.days, requirePar: !!d.par, tokenSigningAlgorithm: d.alg ?? "RS256" },
     }),
     onSuccess: async (r) => { setDraft(null); setSecret(r.clientSecret); await refresh(); },
     onError,
@@ -114,6 +114,10 @@ export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
             {draft.kind === "confidential" && (
               <Form.Item label={t("apps.secret_days")} htmlFor="app-days"><InputNumber id="app-days" min={1} max={730} value={draft.days} onChange={(v) => setDraft({ ...draft, days: v ?? 365 })} /></Form.Item>
             )}
+              <Form.Item label={t("apps.token_alg")} htmlFor="app-alg" extra={t("apps.token_alg_help")}>
+                <Select id="app-alg" style={{ maxWidth: 200 }} value={draft.alg ?? "RS256"} onChange={(v: string) => setDraft({ ...draft, alg: v })} options={[{ value: "RS256", label: "RS256" }, { value: "ES256", label: "ES256" }]} />
+              </Form.Item>
+              <Checkbox checked={!!draft.par} onChange={(e) => setDraft({ ...draft, par: e.target.checked })}>{t("apps.require_par")}</Checkbox>
           </Form>
         )}
       </Modal>

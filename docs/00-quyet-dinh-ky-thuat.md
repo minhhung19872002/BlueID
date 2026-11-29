@@ -794,6 +794,7 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
   đúng một trong `jwks` / `jwksFile` (chỉ khoá công khai; khoá riêng nằm ở sản phẩm). **Chỉ `private_key_jwt`**, không có bí mật
   chung. Quyền như ứng dụng mẫu: code, refresh, client credentials, token exchange; phạm vi OIDC + phạm vi của tài nguyên mình +
   `directory.*`, `events.poll`, `internal.*`.
+- Tuỳ chọn `requirePar` (chỉ nhận yêu cầu đẩy, RFC 9126) và `tokenSigningAlgorithm` (`RS256` mặc định, `ES256`), như ứng dụng do tenant đăng ký.
 - URI chỉ `https://`; `http://` chỉ khi môi trường không phải Production (Development/Testing), cùng quy tắc với liên kết IdP (Z3).
 - Thời hạn thẻ của tài nguyên sản phẩm (`accessTokenMinutes`, `refreshTokenDays`, docs/05 5.4): chính sách tenant và tài nguyên
   cùng có giá trị thì **giá trị ngắn hơn** được dùng — mỗi bên chỉ làm ngắn đi điều bên kia cho phép (an toàn hơn "tài nguyên ghi đè").

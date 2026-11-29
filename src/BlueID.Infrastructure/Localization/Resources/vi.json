@@ -244,6 +244,7 @@
   "error.partner_is_self": "Tên miền này thuộc chính tổ chức của bạn.",
   "error.tenant_suspended": "Tổ chức đang bị tạm ngừng.",
   "error.subscription_trial_needs_end": "Gói dùng thử cần ngày hết hạn.",
+  "error.token_alg_invalid": "Thuật toán ký thẻ phải là RS256 hoặc ES256.",
   "error.tenant_not_found": "Không tìm thấy tổ chức.",
   "error.platform_tenant_not_suspendable": "Không thể tạm ngừng tổ chức nền tảng.",
   "error.reason_too_long": "Lý do tối đa 200 ký tự.",

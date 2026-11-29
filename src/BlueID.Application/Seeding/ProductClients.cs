@@ -21,7 +21,9 @@ public sealed record ProductClient(
     string? EventBearerToken,
     IReadOnlyList<string> EventTypes,
     int? AccessTokenMinutes,
-    int? RefreshTokenDays)
+    int? RefreshTokenDays,
+    bool RequirePar,
+    string TokenSigningAlgorithm)
 {
     /// <summary>An event type of docs/05 7.2 ("user.disabled") or a prefix pattern of whole segments ("user.*").</summary>
     private static readonly System.Text.RegularExpressions.Regex EventTypePattern =
@@ -90,6 +92,11 @@ public sealed record ProductClient(
                     $"refreshTokenDays {OAuth.TokenLifetimes.MinRefreshDays}–{OAuth.TokenLifetimes.MaxRefreshDays}).");
             }
 
+            if (e.TokenSigningAlgorithm is not (null or "RS256" or "ES256"))
+            {
+                throw new InvalidOperationException($"BID_PRODUCT_CLIENTS_FILE: {clientId} has tokenSigningAlgorithm \"{e.TokenSigningAlgorithm}\" (RS256 or ES256).");
+            }
+
             if ((e.EventTypes ?? []).FirstOrDefault(t => !EventTypePattern.IsMatch(t)) is { } badType)
             {
                 throw new InvalidOperationException($"BID_PRODUCT_CLIENTS_FILE: {clientId} has an invalid event type \"{badType}\" (\"user.disabled\" or \"user.*\").");
@@ -97,7 +104,7 @@ public sealed record ProductClient(
 
             result.Add(new ProductClient(clientId, Required(e.Name, "name"), Required(e.Resource, "resource"), e.RedirectUris ?? [],
                 e.PostLogoutRedirectUris ?? [], jwks, e.BackchannelLogoutUri, e.EventEndpoint, e.EventBearerToken, e.EventTypes ?? [],
-                e.AccessTokenMinutes, e.RefreshTokenDays));
+                e.AccessTokenMinutes, e.RefreshTokenDays, e.RequirePar ?? false, e.TokenSigningAlgorithm ?? "RS256"));
         }
 
         var duplicate = result.GroupBy(c => c.ClientId, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1)
@@ -123,5 +130,7 @@ public sealed record ProductClient(
         string? EventBearerToken,
         IReadOnlyList<string>? EventTypes,
         int? AccessTokenMinutes,
-        int? RefreshTokenDays);
+        int? RefreshTokenDays,
+        bool? RequirePar,
+        string? TokenSigningAlgorithm);
 }

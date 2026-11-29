@@ -488,7 +488,10 @@
     "redirects": "Redirect URI (mỗi dòng một)",
     "secret_days": "Bí mật hiệu lực (ngày)",
     "secret": "Bí mật ứng dụng",
-    "secret_once": "Sao chép ngay: bí mật chỉ hiện một lần."
+    "secret_once": "Sao chép ngay: bí mật chỉ hiện một lần.",
+    "token_alg": "Chữ ký thẻ",
+    "token_alg_help": "Thẻ ES256 nhỏ hơn và kiểm nhanh hơn; chọn khi ứng dụng hỗ trợ.",
+    "require_par": "Yêu cầu đăng nhập chỉ qua PAR (nên bật cho ứng dụng nhạy cảm)"
   },
   "settings": {
     "title": "Cài đặt",

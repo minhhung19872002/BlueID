@@ -136,7 +136,8 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
                 [GrantTypes.AuthorizationCode, GrantTypes.RefreshToken, GrantTypes.ClientCredentials, GrantTypes.TokenExchange],
                 [c.Resource, directory],
                 [.. ApplicationRegistry.OidcScopes, .. resource.Scopes.Select(s => s.Value), .. ProductClientDirectoryScopes],
-                Jwks: c.Jwks, FirstParty: true, MultiTenant: true, BackchannelLogoutUri: c.BackchannelLogoutUri, ResourceIdentifier: c.Resource), ct);
+                Jwks: c.Jwks, FirstParty: true, MultiTenant: true, BackchannelLogoutUri: c.BackchannelLogoutUri, ResourceIdentifier: c.Resource,
+                RequirePar: c.RequirePar, TokenSigningAlgorithm: c.TokenSigningAlgorithm), ct);
         }
     }
 
