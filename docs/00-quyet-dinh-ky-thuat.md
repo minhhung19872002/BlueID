@@ -727,7 +727,7 @@ GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
     transaction có sẵn bằng một `SAVEPOINT` (transaction con, mã riêng), thêm 2 lượt đi-về mỗi lần lưu. Tắt `AutoSavepointsEnabled` khi
     mở transaction cấp thẻ (lỗi nào cũng phải huỷ cả lần cấp): mọi dòng cùng một `xmin`, test kiểm đúng điều đó. Lượt refresh cũng bỏ
     câu đếm đăng nhập thất bại (mức rủi ro) khi tenant không có chính sách nào — ở đó không có gì dùng tới nó và nó không được ghi
-    log. Chưa đo lại: lần đo bị Claude Code dừng vì máy thiếu bộ nhớ.
+    log. Đo lại (CSDL mới, hai lần): **374 / 351 lượt/giây**, 60 000/60 000 đúng, p95 453 ms.
   - **Quyết định** (theo chỉ thị 2026-11-25 "chọn phương án an toàn hơn"): **không** đổi cách ký access token (RS256, khoá 3072 bit —
     D15) và **không** bỏ trường nào khỏi phản hồi refresh để đạt 500/giây. Mục tiêu còn mở: 330–360 lượt/giây đo trên máy 8 nhân dùng
     chung (CPU 96 %, cùng k6 và Caddy TLS); phải đo lại trên máy 8 nhân riêng với bộ tạo tải ở máy khác trước khi kết luận.
