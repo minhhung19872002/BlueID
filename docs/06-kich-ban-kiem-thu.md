@@ -272,6 +272,7 @@ Chạy: `dotnet test BlueID.slnx`; SP thật: `python scripts/dev-saml-idp-check
 | P12-17 | Loại khoá được phép (AAGUID) | Danh sách chỉ lưu được với attestation packed; khoá có attestation hợp lệ ngoài danh sách bị từ chối có lý do; khoá trong danh sách đăng ký được | `Only_listed_authenticator_models_register_and_the_list_needs_verified_attestation` | ✅ |
 | P12-18 | Cài đặt liên tenant theo đối tác (portal) | Thêm đối tác bằng tên miền đã xác minh, sửa, gỡ; tên miền lạ 404, của chính mình bị từ chối | `A_partner_is_named_by_its_verified_domain_and_removed_again`; trang Khách | ✅ |
 | P12-19 | **Fuzz** (PROMPT 10): CBOR/WebAuthn, SAML, SCIM filter, JWT (SET) | Mọi đầu vào hỏng kết thúc bằng lời từ chối của chính bộ đọc, không ngoại lệ khác, không chấp nhận sai | `FuzzTests` (CBOR 20 000, WebAuthn 5 000, SET 2 000), `SamlTests.Edited_responses…` (3 000), `ScimTests.Random_filters…` (5 000); hạt cố định, `BID_FUZZ_SCALE`/`BID_FUZZ_SEED` để chạy sâu hơn; tìm ra BUG-043…045 | ✅ |
+| P12-20 | Thông báo đăng nhập từ mạng mới (PROMPT 3) | Mạng (/24, /48) chưa gặp trong 90 ngày → thư; cùng mạng, lần đầu tiên, hay đã có thư thiết bị mới → không | `Phase12LocationTests` | ✅ |
 | P12-10 | **Nghiệm thu: `docker compose up -d` có dữ liệu mẫu** | Hệ thống đầy đủ khoẻ, đăng nhập tài khoản mẫu qua Caddy | Image `blueid/server` + `deploy/docker-compose.yml` (`BID_SEED_SAMPLE_DATA=true`): 6 container khoẻ, `dev-smoke-login.py` PASS 10/10 | ✅ |
 
 Refresh của ứng dụng công khai (SPA, không bí mật): `python tests/perf/prepare.py public`, rồi k6 với `-e PUBLIC=1`.

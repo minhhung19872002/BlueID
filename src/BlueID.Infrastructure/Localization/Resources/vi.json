@@ -137,6 +137,8 @@
   "mail.password_reset.body": "Có người yêu cầu đặt lại mật khẩu của {account}. Để chọn mật khẩu mới, hãy mở liên kết này trong vòng {minutes} phút:\n\n{link}\n\nNếu không phải bạn, hãy bỏ qua thư này: mật khẩu của bạn vẫn giữ nguyên.",
   "mail.emergency_account_sign_in.subject": "Tài khoản khẩn cấp {account} vừa đăng nhập",
   "mail.emergency_account_sign_in.body": "Chào {name},\n\nTài khoản khẩn cấp {account} của tổ chức bạn vừa đăng nhập. Tài khoản khẩn cấp nằm ngoài mọi chính sách truy cập có điều kiện và chỉ dùng khi quản trị viên bình thường không đăng nhập được.\n\nThời điểm: {time}\nThiết bị: {device}\nĐịa chỉ IP: {ip}\n\nNếu việc này không được dự tính, hãy đổi mật khẩu của tài khoản ngay và kiểm tra nhật ký kiểm toán.",
+  "mail.security_new_location.subject": "Đăng nhập vào tài khoản của bạn từ một mạng mới",
+  "mail.security_new_location.body": "Chào {name},\n\nTài khoản {account} vừa được dùng để đăng nhập từ một mạng mà 90 ngày qua chưa từng đăng nhập.\n\nThời điểm: {time}\nMạng: {network}\nĐịa chỉ IP: {ip}\nThiết bị: {device}\n\nNếu đó là bạn thì không cần làm gì. Nếu không, hãy đổi mật khẩu ngay và kiểm tra các phương thức đăng nhập.",
   "mail.security_new_sign_in.subject": "Có lượt đăng nhập mới vào tài khoản của bạn",
   "mail.security_new_sign_in.body": "Chào {name},\n\nTài khoản {account} vừa được dùng để đăng nhập từ một thiết bị chưa từng thấy.\n\nThời điểm: {time}\nThiết bị: {device}\nĐịa chỉ IP: {ip}\n\nNếu là bạn, không cần làm gì. Nếu không, hãy đổi mật khẩu ngay và xem lại các phương thức đăng nhập.",
   "mail.security_password_changed.subject": "Mật khẩu của bạn đã được đổi",

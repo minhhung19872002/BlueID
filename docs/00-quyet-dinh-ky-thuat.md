@@ -337,8 +337,7 @@ gửi; `MailSender` (dịch vụ nền của Web, `FOR UPDATE SKIP LOCKED`, th�
 (STARTTLS, SMTPUTF8) — **không dùng MailKit** vì kéo BouncyCastle (thư viện mật mã ngoài, trái nguyên tắc mục 1); cổng 465
 (TLS ngầm) vì thế không hỗ trợ, dùng 587. Hangfire (đặc tả mục 1) chưa cần ở Phase 3; đã quyết ở D30 (không dùng: hàng đợi PostgreSQL của BlueID)
 (Phase 5). Thông báo bảo mật: thiết bị mới (không gửi ở lần đăng nhập đầu tiên đời tài khoản), đổi mật khẩu, thêm/bớt
-phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 giờ của người nhận. **"Vị trí mới" chưa làm**: cần nguồn
-GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
+phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 giờ của người nhận. "Vị trí mới": D32 (theo mạng, không GeoIP).
 
 **Hệ quả.** Hợp đồng 1.2 (chỉ thêm). Sự kiện `user.credentials_changed` phát `mfa_added`/`mfa_removed`. Thiết lập mới:
 `BID_SMTP_HOST`, `BID_SMTP_PORT`, `BID_SMTP_SECURITY` (`starttls`|`none` — `none` chỉ dev/test), `BID_SMTP_USER`,
@@ -732,6 +731,15 @@ GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
   với lỗi kiểm (`passkey_invalid`, không nói lý do) vì họ cần dùng khoá khác. Khoá đã đăng ký trước đó không bị gỡ.
 - Không có FIDO MDS (cần mạng, D17): quản trị viên tự nhập AAGUID của loại khoá công ty phát. Portal: trang Cài đặt (chọn attestation,
   danh sách AAGUID).
+
+## D32. "Vị trí mới" không cần GeoIP (Phase 12, PROMPT 3)
+
+- Không có nguồn GeoIP ngoại tuyến được phép đóng gói (cần giấy phép, cập nhật hằng tháng, và đặc tả cấm gọi dịch vụ ngoài): "vị trí" là
+  **mạng** của lần đăng nhập — IPv4 /24, IPv6 /48 (địa chỉ IPv4 ánh xạ tính như IPv4). Thư "đăng nhập từ một mạng mới" khi không lần đăng
+  nhập thành công nào trong 90 ngày (tối đa 500 dòng gần nhất của `auth.sign_in_logs`) đến từ mạng đó.
+- Không gửi ở lần đăng nhập đầu tiên của tài khoản, và không gửi chồng lên thư "thiết bị mới" của cùng lần đó: một lần đăng nhập, tối đa
+  một thư. Không bảng mới: nhật ký đăng nhập đã có địa chỉ (và được ẩn danh khi xoá vĩnh viễn, P12-01).
+- Quốc gia/thành phố và rủi ro theo uy tín địa chỉ vẫn cần nguồn ngoài (D23): ngoài phạm vi.
 
 ## Bằng chứng Phase 12 (2026-11-29)
 

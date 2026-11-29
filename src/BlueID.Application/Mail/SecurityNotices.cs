@@ -16,6 +16,9 @@ public sealed class SecurityNotices(BlueIdDbContext db, MailQueue queue, TimePro
     public Task NewSignInAsync(User user, string? ip, string? userAgent, CancellationToken ct) =>
         SendAsync(user, "security_new_sign_in", ct, ("ip", ip ?? "-"), ("device", Device(userAgent)));
 
+    public Task NewLocationAsync(User user, string ip, string network, string? userAgent, CancellationToken ct) =>
+        SendAsync(user, "security_new_location", ct, ("ip", ip), ("network", network), ("device", Device(userAgent)));
+
     public Task PasswordChangedAsync(User user, CancellationToken ct) => SendAsync(user, "security_password_changed", ct);
 
     public Task MfaAddedAsync(User user, MfaMethodType type, CancellationToken ct) => SendAsync(user, "security_mfa_added", ct, ("method", type));

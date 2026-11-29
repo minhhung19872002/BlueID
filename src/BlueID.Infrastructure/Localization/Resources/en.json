@@ -137,6 +137,8 @@
   "mail.password_reset.body": "Someone asked to reset the password of {account}. To choose a new password, open this link within {minutes} minutes:\n\n{link}\n\nIf it was not you, ignore this message: your password stays as it is.",
   "mail.emergency_account_sign_in.subject": "Emergency account {account} signed in",
   "mail.emergency_account_sign_in.body": "Hello {name},\n\nThe emergency account {account} of your organisation just signed in. Emergency accounts are outside every conditional access policy and are meant only for when normal administrators cannot sign in.\n\nWhen: {time}\nDevice: {device}\nIP address: {ip}\n\nIf this was not expected, change the account's password now and check the audit log.",
+  "mail.security_new_location.subject": "Sign-in to your account from a new network",
+  "mail.security_new_location.body": "Hello {name},\n\nYour account {account} was just used to sign in from a network it has not signed in from in the last 90 days.\n\nWhen: {time}\nNetwork: {network}\nIP address: {ip}\nDevice: {device}\n\nIf this was you, there is nothing to do. If not, change your password now and review your sign-in methods.",
   "mail.security_new_sign_in.subject": "New sign-in to your account",
   "mail.security_new_sign_in.body": "Hello {name},\n\nYour account {account} was just used to sign in from a device we have not seen before.\n\nWhen: {time}\nDevice: {device}\nIP address: {ip}\n\nIf this was you, there is nothing to do. If not, change your password now and review your sign-in methods.",
   "mail.security_password_changed.subject": "Your password was changed",

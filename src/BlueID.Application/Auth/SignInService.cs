@@ -267,6 +267,7 @@ public sealed class SignInService(
         await db.Users.IgnoreQueryFilters().Where(u => u.Id == user.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.LastSignInAt, now), ct);
         user.LastSignInAt = now;
         var session = await sessions.CreateAsync(fresh, amr, ip, userAgent, ct, parentSessionId);
+        var deviceNotified = false;
         if (deviceHash is not null)
         {
             var policy = await policies.MfaAsync(user.TenantId, ct);
@@ -283,7 +284,15 @@ public sealed class SignInService(
             if (isNew[0] && !firstSignIn)
             {
                 await notices.NewSignInAsync(fresh, ip, userAgent, ct);
+                deviceNotified = true;
             }
+        }
+
+        // PROMPT 3 "vị trí mới" without a GeoIP source (docs/00 D32): a network (/24, /48) none of the last 90 days' successful
+        // sign-ins came from. One mail per sign-in at most: a new device already says it.
+        if (!firstSignIn && !deviceNotified && NetworkOf(ip) is { } network && !await KnownNetworkAsync(user.Id, network, now, ct))
+        {
+            await notices.NewLocationAsync(fresh, ip!, network, userAgent, ct);
         }
 
         await LogAsync(user.UserPrincipalName, clientId, null, ip, userAgent, fresh, tenant, Domain.SignInResult.Success, null, mfaUsed, ct, decision.ToLogJson());
@@ -334,6 +343,34 @@ public sealed class SignInService(
                 db.Entry(row).State = EntityState.Detached;
             }
         }
+    }
+
+    /// <summary>The network a sign-in comes from: IPv4 /24, IPv6 /48 (IPv4-mapped addresses as IPv4); null when unknown.</summary>
+    public static string? NetworkOf(string? ip)
+    {
+        if (!System.Net.IPAddress.TryParse(ip, out var a))
+        {
+            return null;
+        }
+
+        a = a.IsIPv4MappedToIPv6 ? a.MapToIPv4() : a;
+        var bytes = a.GetAddressBytes();
+        var prefix = bytes.Length == 4 ? 24 : 48;
+        for (var i = prefix / 8; i < bytes.Length; i++)
+        {
+            bytes[i] = 0;
+        }
+
+        return new System.Net.IPAddress(bytes) + "/" + prefix;
+    }
+
+    private async Task<bool> KnownNetworkAsync(Guid userId, string network, DateTimeOffset now, CancellationToken ct)
+    {
+        var since = now.AddDays(-90);
+        var ips = await db.SignInLogs.IgnoreQueryFilters().AsNoTracking()
+            .Where(l => l.UserId == userId && l.Result == Domain.SignInResult.Success && l.OccurredAt > since && l.Ip != null)
+            .OrderByDescending(l => l.Id).Select(l => l.Ip).Take(500).Distinct().ToListAsync(ct);
+        return ips.Any(i => NetworkOf(i) == network);
     }
 
     private async Task LogAsync(string attempted, string? clientId, string? resource, string? ip, string? userAgent, User? user, Tenant? tenant,
