@@ -129,6 +129,35 @@ public sealed class Phase12ProductsTests(StackFixture stack)
         (await Deliveries(similar)).Should().Be(0, "a pattern matches whole name segments: use.* is not user.*");
     }
 
+    [Fact]
+    public async Task A_platform_product_hears_every_tenant_and_a_tenant_resource_only_its_own()
+    {
+        await using var scope = stack.WebScope();
+        var sp = scope.ServiceProvider;
+        var db = sp.GetRequiredService<Infrastructure.Persistence.BlueIdDbContext>();
+        var platform = db.IgnoreQueryFiltersFirst(TenantType.Platform);
+        var acme = db.IgnoreQueryFiltersBySlug("acme");
+        var bluemail = db.IgnoreQueryFiltersBySlug("bluemail");
+        var registry = sp.GetRequiredService<ApplicationRegistry>();
+        var product = (await registry.EnsureResourceAsync(platform, new ResourceDefinition("https://api.evplatform.events.test", "Platform product",
+            [new("evplatform.read", "Read")], EventsEnabled: true), default)).Id;
+        var acmeOwn = (await registry.EnsureResourceAsync(acme, new ResourceDefinition("https://api.evacme.events.test", "Acme's own API",
+            [new("evacme.read", "Read")], EventsEnabled: true), default)).Id;
+
+        var writer = sp.GetRequiredService<BlueID.Application.Directory.IDirectoryWriter>();
+        var inAcme = await writer.CreateUserAsync(acme, new BlueID.Application.Directory.NewUser($"scope-{Guid.NewGuid():N}@acme.test", "Scope A"),
+            BlueID.Application.Directory.Actor.System, default);
+        var inBluemail = await writer.CreateUserAsync(bluemail, new BlueID.Application.Directory.NewUser($"scope-{Guid.NewGuid():N}@bluemail.test", "Scope B"),
+            BlueID.Application.Directory.Actor.System, default);
+
+        async Task<int> Deliveries(Guid resource, Guid subject) =>
+            await db.EventDeliveries.IgnoreQueryFilters().CountAsync(d => d.ResourceId == resource && d.SubjectId == subject);
+        (await Deliveries(product, inAcme.Id)).Should().Be(1);
+        (await Deliveries(product, inBluemail.Id)).Should().Be(1, "a platform product serves every tenant (PROMPT 2.4, docs/05 7.1)");
+        (await Deliveries(acmeOwn, inAcme.Id)).Should().Be(1);
+        (await Deliveries(acmeOwn, inBluemail.Id)).Should().Be(0, "a tenant's own resource never hears of another tenant's people");
+    }
+
     private static string Assertion(RSA key) => new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
     {
         Issuer = "bluedrive", Audience = StackFixture.Issuer, Expires = DateTime.UtcNow.AddMinutes(2), TokenType = "client-authentication+jwt",
