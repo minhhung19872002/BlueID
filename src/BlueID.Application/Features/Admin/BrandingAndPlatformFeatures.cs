@@ -14,7 +14,11 @@ namespace BlueID.Application.Features.Admin;
 
 public sealed record GetBranding : IRequest<TenantBranding>;
 
-public sealed record SetBranding(string? DisplayName, string? AccentColor, string? SignInMessage) : IRequest<TenantBranding>;
+public sealed record SetBranding(string? DisplayName, string? AccentColor, string? SignInMessage, string? TermsUrl = null, string? PrivacyUrl = null)
+    : IRequest<TenantBranding>;
+
+/// <summary>ImageBase64 (PNG or JPEG) null removes the background.</summary>
+public sealed record SetBackground(string? ImageBase64) : IRequest<TenantBranding>;
 
 /// <summary>PngBase64 null removes the logo.</summary>
 public sealed record SetLogo(string? PngBase64) : IRequest<TenantBranding>;
@@ -37,13 +41,37 @@ public sealed record ListSigningKeys : IRequest<IReadOnlyList<SigningKeyDto>>;
 public sealed record RotateSigningKey(string Algorithm) : IRequest<IReadOnlyList<SigningKeyDto>>;
 
 public sealed class BrandingHandlers(BlueIdDbContext db, ICurrentUser me, IDirectoryWriter writer)
-    : IRequestHandler<GetBranding, TenantBranding>, IRequestHandler<SetBranding, TenantBranding>, IRequestHandler<SetLogo, TenantBranding>
+    : IRequestHandler<GetBranding, TenantBranding>, IRequestHandler<SetBranding, TenantBranding>, IRequestHandler<SetLogo, TenantBranding>,
+      IRequestHandler<SetBackground, TenantBranding>
 {
     public async Task<TenantBranding> Handle(GetBranding r, CancellationToken ct) =>
         TenantBranding.Parse(await db.Tenants.AsNoTracking().Where(t => t.Id == me.TenantId).Select(t => t.Branding).FirstAsync(ct));
 
     public Task<TenantBranding> Handle(SetBranding r, CancellationToken ct) =>
-        writer.SetBrandingAsync(me.TenantId, r.DisplayName, r.AccentColor, r.SignInMessage, me.Actor, ct);
+        writer.SetBrandingAsync(me.TenantId, r.DisplayName, r.AccentColor, r.SignInMessage, me.Actor, ct, r.TermsUrl, r.PrivacyUrl);
+
+    public Task<TenantBranding> Handle(SetBackground r, CancellationToken ct)
+    {
+        byte[]? image = null;
+        if (r.ImageBase64 is { } b64)
+        {
+            if (b64.Length > (DirectoryWriter.BackgroundMaxBytes * 4 / 3) + 8)
+            {
+                throw new ValidationFailedException([new FieldError("background", "branding_background_invalid")]);
+            }
+
+            try
+            {
+                image = Convert.FromBase64String(b64);
+            }
+            catch (FormatException)
+            {
+                throw new ValidationFailedException([new FieldError("background", "branding_background_invalid")]);
+            }
+        }
+
+        return writer.SetBackgroundAsync(me.TenantId, image, me.Actor, ct);
+    }
 
     public Task<TenantBranding> Handle(SetLogo r, CancellationToken ct)
     {

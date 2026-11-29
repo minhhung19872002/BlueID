@@ -8,10 +8,11 @@ using Microsoft.EntityFrameworkCore;
 namespace BlueID.Application.Directory;
 
 /// <summary>
-/// A tenant's branding (PROMPT 6.8): the name and message on its sign-in pages, an accent colour, and whether it has a
-/// logo. LogoVersion changes with every new logo (cache-busting, ETag).
+/// A tenant's branding (PROMPT 6.1, 6.8): the name and message on its sign-in pages, an accent colour, whether it has a logo and a
+/// background picture, and links to its terms of use and privacy notice. The versions change with every new picture (cache-busting).
 /// </summary>
-public sealed record TenantBranding(string? DisplayName, string? AccentColor, string? SignInMessage, int LogoVersion = 0, bool HasLogo = false)
+public sealed record TenantBranding(string? DisplayName, string? AccentColor, string? SignInMessage, int LogoVersion = 0, bool HasLogo = false,
+    string? TermsUrl = null, string? PrivacyUrl = null, int BackgroundVersion = 0, bool HasBackground = false)
 {
     public static readonly TenantBranding None = new(null, null, null);
 
@@ -44,7 +45,11 @@ public sealed record TenantBranding(string? DisplayName, string? AccentColor, st
 
 public partial interface IDirectoryWriter
 {
-    Task<TenantBranding> SetBrandingAsync(Guid tenantId, string? displayName, string? accentColor, string? signInMessage, Actor actor, CancellationToken ct);
+    Task<TenantBranding> SetBrandingAsync(Guid tenantId, string? displayName, string? accentColor, string? signInMessage, Actor actor, CancellationToken ct,
+        string? termsUrl = null, string? privacyUrl = null);
+
+    /// <summary>The sign-in pages' background: PNG or JPEG, 320–4096 px a side, at most 1 MB; null removes it.</summary>
+    Task<TenantBranding> SetBackgroundAsync(Guid tenantId, byte[]? image, Actor actor, CancellationToken ct);
 
     /// <summary>A PNG logo (16–1024 px a side, at most 256 KB), or null to remove it.</summary>
     Task<TenantBranding> SetLogoAsync(Guid tenantId, byte[]? png, Actor actor, CancellationToken ct);
@@ -54,7 +59,10 @@ public sealed partial class DirectoryWriter
 {
     public const int LogoMaxBytes = 256 * 1024;
 
-    public async Task<TenantBranding> SetBrandingAsync(Guid tenantId, string? displayName, string? accentColor, string? signInMessage, Actor actor, CancellationToken ct)
+    public const int BackgroundMaxBytes = 1024 * 1024;
+
+    public async Task<TenantBranding> SetBrandingAsync(Guid tenantId, string? displayName, string? accentColor, string? signInMessage, Actor actor, CancellationToken ct,
+        string? termsUrl = null, string? privacyUrl = null)
     {
         var tenant = await db.Tenants.IgnoreQueryFilters().FirstOrDefaultAsync(t => t.Id == tenantId && t.DeletedAt == null, ct) ?? throw AppException.NotFound("tenant_not_found");
         var errors = new List<FieldError>();
@@ -81,6 +89,26 @@ public sealed partial class DirectoryWriter
             errors.Add(new FieldError("signInMessage", "branding_message_invalid"));
         }
 
+        // Links shown under the sign-in form: https only, absolute, no credentials in them.
+        string? Link(string? url, string field)
+        {
+            if (Blank(url))
+            {
+                return null;
+            }
+
+            var trimmed = url!.Trim();
+            if (trimmed.Length > 2048 || !Uri.TryCreate(trimmed, UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps || !string.IsNullOrEmpty(u.UserInfo))
+            {
+                errors.Add(new FieldError(field, "branding_link_invalid"));
+                return null;
+            }
+
+            return u.AbsoluteUri;
+        }
+
+        var terms = Link(termsUrl, "termsUrl");
+        var privacy = Link(privacyUrl, "privacyUrl");
         if (errors.Count > 0)
         {
             throw new ValidationFailedException(errors);
@@ -89,7 +117,7 @@ public sealed partial class DirectoryWriter
         return await InTransactionAsync(async () =>
         {
             var before = TenantBranding.Parse(tenant.Branding);
-            var after = before with { DisplayName = name, AccentColor = colour, SignInMessage = message };
+            var after = before with { DisplayName = name, AccentColor = colour, SignInMessage = message, TermsUrl = terms, PrivacyUrl = privacy };
             tenant.Branding = JsonSerializer.Serialize(after, TenantBranding.JsonOptions);
             await db.SaveChangesAsync(ct);
             await audit.WriteAsync(Audit(actor, tenantId, "tenant.branding_changed", "tenant", tenantId, before, after), ct);
@@ -112,7 +140,7 @@ public sealed partial class DirectoryWriter
 
         return await InTransactionAsync(async () =>
         {
-            await db.TenantLogos.IgnoreQueryFilters().Where(l => l.TenantId == tenantId && l.DeletedAt == null)
+            await db.TenantLogos.IgnoreQueryFilters().Where(l => l.TenantId == tenantId && l.Purpose == "logo" && l.DeletedAt == null)
                 .ExecuteUpdateAsync(l => l.SetProperty(x => x.DeletedAt, clock.GetUtcNow()), ct);
             if (png is not null)
             {
@@ -124,6 +152,42 @@ public sealed partial class DirectoryWriter
             tenant.Branding = JsonSerializer.Serialize(after, TenantBranding.JsonOptions);
             await db.SaveChangesAsync(ct);
             await audit.WriteAsync(Audit(actor, tenantId, png is null ? "tenant.logo_removed" : "tenant.logo_set", "tenant", tenantId, null, new { bytes = png?.Length }), ct);
+            return after;
+        }, ct);
+    }
+
+    public async Task<TenantBranding> SetBackgroundAsync(Guid tenantId, byte[]? image, Actor actor, CancellationToken ct)
+    {
+        var tenant = await db.Tenants.IgnoreQueryFilters().FirstOrDefaultAsync(t => t.Id == tenantId && t.DeletedAt == null, ct) ?? throw AppException.NotFound("tenant_not_found");
+        string? type = null;
+        if (image is not null)
+        {
+            // Header only, never decoded (docs/00 D18).
+            var probe = ImageProbe.Probe(image);
+            if (image.Length > BackgroundMaxBytes || probe is not { } p || p.ContentType is not ("image/png" or "image/jpeg") ||
+                p.Width is < 320 or > 4096 || p.Height is < 320 or > 4096)
+            {
+                throw new ValidationFailedException([new FieldError("background", "branding_background_invalid")]);
+            }
+
+            type = p.ContentType;
+        }
+
+        return await InTransactionAsync(async () =>
+        {
+            await db.TenantLogos.IgnoreQueryFilters().Where(l => l.TenantId == tenantId && l.Purpose == "background" && l.DeletedAt == null)
+                .ExecuteUpdateAsync(l => l.SetProperty(x => x.DeletedAt, clock.GetUtcNow()), ct);
+            if (image is not null)
+            {
+                db.TenantLogos.Add(new TenantLogo { TenantId = tenantId, Purpose = "background", ContentType = type!, Content = image });
+            }
+
+            var before = TenantBranding.Parse(tenant.Branding);
+            var after = before with { BackgroundVersion = before.BackgroundVersion + 1, HasBackground = image is not null };
+            tenant.Branding = JsonSerializer.Serialize(after, TenantBranding.JsonOptions);
+            await db.SaveChangesAsync(ct);
+            await audit.WriteAsync(Audit(actor, tenantId, image is null ? "tenant.background_removed" : "tenant.background_set", "tenant", tenantId, null,
+                new { bytes = image?.Length }), ct);
             return after;
         }, ct);
     }

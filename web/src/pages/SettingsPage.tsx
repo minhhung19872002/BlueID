@@ -20,6 +20,10 @@ interface Branding {
   signInMessage: string | null;
   logoVersion: number;
   hasLogo: boolean;
+  termsUrl: string | null;
+  privacyUrl: string | null;
+  backgroundVersion: number;
+  hasBackground: boolean;
 }
 
 interface PasswordPolicy {
@@ -75,11 +79,18 @@ export function SettingsPage({ me }: { me: Me }) {
     onSuccess: async (_, x) => { saved(); await qc.invalidateQueries({ queryKey: x.key }); },
     onError,
   });
-  const upload = async (file: File) => {
+  const base64 = async (file: File) => {
     const bytes = new Uint8Array(await file.arrayBuffer());
     let bin = "";
     bytes.forEach((x) => (bin += String.fromCharCode(x)));
-    call.mutate({ path: "/admin/v1/branding/logo", method: "PUT", body: { png: btoa(bin) }, key: ["branding"] });
+    return btoa(bin);
+  };
+  const upload = async (file: File) => {
+    call.mutate({ path: "/admin/v1/branding/logo", method: "PUT", body: { png: await base64(file) }, key: ["branding"] });
+    return false;
+  };
+  const uploadBackground = async (file: File) => {
+    call.mutate({ path: "/admin/v1/branding/background", method: "PUT", body: { image: await base64(file) }, key: ["branding"] });
     return false;
   };
   const writeTenant = can("tenant.settings.write");
@@ -110,12 +121,21 @@ export function SettingsPage({ me }: { me: Me }) {
             <Form.Item label={t("settings.brand_name")} htmlFor="brand-name-input"><Input id="brand-name-input" value={b.displayName ?? ""} onChange={(e) => setB({ ...b, displayName: e.target.value })} maxLength={100} /></Form.Item>
             <Form.Item label={t("settings.accent")} htmlFor="brand-accent" extra={t("settings.accent_hint")}><Input id="brand-accent" value={b.accentColor ?? ""} placeholder="#0b57d0" onChange={(e) => setB({ ...b, accentColor: e.target.value })} maxLength={7} style={{ maxWidth: 160 }} /></Form.Item>
             <Form.Item label={t("settings.message")} htmlFor="brand-message-input"><Input.TextArea id="brand-message-input" rows={2} value={b.signInMessage ?? ""} onChange={(e) => setB({ ...b, signInMessage: e.target.value })} maxLength={500} /></Form.Item>
+            <Form.Item label={t("settings.terms_url")} htmlFor="brand-terms" extra={t("settings.link_help")}>
+              <Input id="brand-terms" type="url" maxLength={2048} value={b.termsUrl ?? ""} onChange={(e) => setB({ ...b, termsUrl: e.target.value || null })} placeholder="https://" />
+            </Form.Item>
+            <Form.Item label={t("settings.privacy_url")} htmlFor="brand-privacy">
+              <Input id="brand-privacy" type="url" maxLength={2048} value={b.privacyUrl ?? ""} onChange={(e) => setB({ ...b, privacyUrl: e.target.value || null })} placeholder="https://" />
+            </Form.Item>
             <Space wrap>
-              <Button onClick={() => call.mutate({ path: "/admin/v1/branding", method: "PUT", body: { displayName: b.displayName, accentColor: b.accentColor, signInMessage: b.signInMessage }, key: ["branding"] })}>{t("common.save")}</Button>
+              <Button onClick={() => call.mutate({ path: "/admin/v1/branding", method: "PUT", body: { displayName: b.displayName, accentColor: b.accentColor, signInMessage: b.signInMessage, termsUrl: b.termsUrl, privacyUrl: b.privacyUrl }, key: ["branding"] })}>{t("common.save")}</Button>
               <Upload accept="image/png" showUploadList={false} beforeUpload={upload}><Button>{t("settings.logo")}</Button></Upload>
               {b.hasLogo && <Button danger onClick={() => call.mutate({ path: "/admin/v1/branding/logo", method: "DELETE", key: ["branding"] })}>{t("settings.logo_remove")}</Button>}
+              <Upload accept="image/png,image/jpeg" showUploadList={false} beforeUpload={uploadBackground}><Button>{t("settings.background")}</Button></Upload>
+              {b.hasBackground && <Button danger onClick={() => call.mutate({ path: "/admin/v1/branding/background", method: "DELETE", key: ["branding"] })}>{t("settings.background_remove")}</Button>}
             </Space>
-            {b.hasLogo && <img src={`/branding/${tenant.data?.id}/logo?v=${b.logoVersion}`} alt={t("settings.logo")} width={64} height={64} style={{ display: "block", marginTop: 12, objectFit: "contain" }} />}
+            {b.hasBackground && tenant.data && <img src={`/branding/${tenant.data.id}/background?v=${b.backgroundVersion}`} alt={t("settings.background")} width={240} height={135} style={{ display: "block", marginTop: 12, objectFit: "cover" }} />}
+            {b.hasLogo && tenant.data && <img src={`/branding/${tenant.data.id}/logo?v=${b.logoVersion}`} alt={t("settings.logo")} width={64} height={64} style={{ display: "block", marginTop: 12, objectFit: "contain" }} />}
           </Form>
         </Card>
       )}

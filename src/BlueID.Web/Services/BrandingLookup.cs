@@ -41,6 +41,26 @@ public sealed class BrandingLookup(BlueIdDbContext db)
     /// The stylesheet of an accent colour (contrast ≥ 4.5 with white is checked when it is saved). Light scheme only: the
     /// dark scheme keeps BlueID's colours, whose contrast on the dark card is known.
     /// </summary>
-    public static string ThemeCss(string accent) =>
-        $"@media not (prefers-color-scheme: dark){{:root{{--bid-primary:{accent};--bid-primary-text:#ffffff}}}}";
+    /// <summary>The tenant's accent colour and background picture; empty when the tenant has neither.</summary>
+    public static string ThemeCss(Guid tenantId, TenantBranding b)
+    {
+        var css = new System.Text.StringBuilder();
+        if (b.AccentColor is { } accent)
+        {
+            css.Append($"@media not (prefers-color-scheme: dark){{:root{{--bid-primary:{accent};--bid-primary-text:#ffffff}}}}");
+        }
+
+        if (b.HasBackground)
+        {
+            // Served by BlueID itself (CSP img-src 'self'); the card keeps its own background, so text stays readable.
+            css.Append($"body{{background:#1f2937 url(/branding/{tenantId:D}/background?v={b.BackgroundVersion}) center/cover no-repeat fixed}}");
+            // Text outside the card (language and legal links) sits on a plate, not on the picture (WCAG 1.4.3).
+            css.Append(".foot{background:rgba(255,255,255,.94);border-radius:8px;padding:6px 14px}");
+        }
+
+        return css.ToString();
+    }
+
+    /// <summary>Changes whenever the stylesheet would (the link's cache-busting value).</summary>
+    public static string ThemeVersion(TenantBranding b) => $"{b.AccentColor}-{b.BackgroundVersion}-{b.HasBackground}";
 }

@@ -1,4 +1,9 @@
 {
+  "layout.legal": "Điều khoản và quyền riêng tư",
+  "layout.terms": "Điều khoản sử dụng",
+  "layout.privacy": "Quyền riêng tư",
+  "error.branding_link_invalid": "Liên kết phải là địa chỉ https:// đầy đủ.",
+  "error.branding_background_invalid": "Ảnh nền phải là PNG hoặc JPEG, mỗi cạnh 320 tới 4096 điểm ảnh, tối đa 1 MB.",
   "layout.language": "Ngôn ngữ",
   "login.title": "Đăng nhập",
   "login.user_name": "Email hoặc tên đăng nhập",

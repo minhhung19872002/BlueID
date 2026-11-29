@@ -31,6 +31,19 @@ public sealed class AdminBrandingController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<TenantBranding>> RemoveLogo(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new SetLogo(null), ct));
 
     public sealed record LogoBody(string? Png);
+
+    /// <summary>The sign-in pages' background picture (PNG or JPEG, ≤ 1 MB).</summary>
+    [HttpPut("background")]
+    [RequirePermission(Permissions.TenantSettingsWrite)]
+    [RequestSizeLimit(1536 * 1024)]
+    public async Task<ApiResponse<TenantBranding>> SetBackground([FromBody] BackgroundBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new SetBackground(body.Image ?? ""), ct));
+
+    [HttpDelete("background")]
+    [RequirePermission(Permissions.TenantSettingsWrite)]
+    public async Task<ApiResponse<TenantBranding>> RemoveBackground(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new SetBackground(null), ct));
+
+    public sealed record BackgroundBody(string? Image);
 }
 
 /// <summary>Platform operators (PROMPT 6.8): products, health of event delivery, signing keys.</summary>

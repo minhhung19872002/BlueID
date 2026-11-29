@@ -18,7 +18,7 @@ public sealed class BrandingController(BlueIdDbContext db) : Controller
     public async Task<IActionResult> Logo(Guid tenantId, CancellationToken ct)
     {
         var logo = await db.TenantLogos.IgnoreQueryFilters().AsNoTracking()
-            .Where(l => l.TenantId == tenantId && l.DeletedAt == null).Select(l => new { l.Id, l.Content, l.ContentType }).FirstOrDefaultAsync(ct);
+            .Where(l => l.TenantId == tenantId && l.Purpose == "logo" && l.DeletedAt == null).Select(l => new { l.Id, l.Content, l.ContentType }).FirstOrDefaultAsync(ct);
         if (logo is null)
         {
             return NotFound();
@@ -30,16 +30,33 @@ public sealed class BrandingController(BlueIdDbContext db) : Controller
         return Request.Headers.IfNoneMatch == etag ? StatusCode(StatusCodes.Status304NotModified) : File(logo.Content, logo.ContentType);
     }
 
+    [HttpGet("~/branding/{tenantId:guid}/background")]
+    public async Task<IActionResult> Background(Guid tenantId, CancellationToken ct)
+    {
+        var picture = await db.TenantLogos.IgnoreQueryFilters().AsNoTracking()
+            .Where(l => l.TenantId == tenantId && l.Purpose == "background" && l.DeletedAt == null).Select(l => new { l.Id, l.Content, l.ContentType }).FirstOrDefaultAsync(ct);
+        if (picture is null)
+        {
+            return NotFound();
+        }
+
+        var etag = "\"" + picture.Id.ToString("N") + "\"";
+        Response.Headers.ETag = etag;
+        Response.Headers.CacheControl = "public, max-age=300";
+        return Request.Headers.IfNoneMatch == etag ? StatusCode(StatusCodes.Status304NotModified) : File(picture.Content, picture.ContentType);
+    }
+
     [HttpGet("~/branding/{tenantId:guid}/theme.css")]
     public async Task<IActionResult> Theme(Guid tenantId, CancellationToken ct)
     {
         var json = await db.Tenants.IgnoreQueryFilters().AsNoTracking().Where(t => t.Id == tenantId && t.DeletedAt == null).Select(t => t.Branding).FirstOrDefaultAsync(ct);
-        if (json is null || TenantBranding.Parse(json).AccentColor is not { } accent)
+        var css = json is null ? "" : BrandingLookup.ThemeCss(tenantId, TenantBranding.Parse(json));
+        if (css.Length == 0)
         {
             return NotFound();
         }
 
         Response.Headers.CacheControl = "public, max-age=300";
-        return Content(BrandingLookup.ThemeCss(accent), "text/css; charset=utf-8");
+        return Content(css, "text/css; charset=utf-8");
     }
 }

@@ -24,9 +24,9 @@
         @* A new navigation, not a form redirect: the sign-in page's form-action 'self' would block the IdP (BUG-032). *@
         <meta http-equiv="refresh" content="0;url=@refresh">
     }
-    @if (brand?.Branding.AccentColor is not null)
+    @if (brand is not null && (brand.Branding.AccentColor is not null || brand.Branding.HasBackground))
     {
-        <link rel="stylesheet" href="/branding/@brand.TenantId/theme.css?v=@Uri.EscapeDataString(brand.Branding.AccentColor)">
+        <link rel="stylesheet" href="/branding/@brand.TenantId/theme.css?v=@Uri.EscapeDataString(BlueID.Web.Services.BrandingLookup.ThemeVersion(brand.Branding))">
     }
 </head>
 <body>
@@ -50,6 +50,19 @@
         @RenderBody()
     </section>
     <footer class="foot">
+        @if (brand is not null && (brand.Branding.TermsUrl is not null || brand.Branding.PrivacyUrl is not null))
+        {
+            <nav aria-label="@T["layout.legal"]" id="brand-legal">
+                @if (brand.Branding.TermsUrl is { } terms)
+                {
+                    <a href="@terms" rel="noopener noreferrer" id="brand-terms">@T["layout.terms"]</a>
+                }
+                @if (brand.Branding.PrivacyUrl is { } privacy)
+                {
+                    <a href="@privacy" rel="noopener noreferrer" id="brand-privacy">@T["layout.privacy"]</a>
+                }
+            </nav>
+        }
         <nav aria-label="@T["layout.language"]">
             <a href="@LangLink("en")" lang="en" hreflang="en" aria-current="@(lang == "en" ? "true" : null)">English</a>
             <a href="@LangLink("vi")" lang="vi" hreflang="vi" aria-current="@(lang == "vi" ? "true" : null)">Tiếng Việt</a>

@@ -530,7 +530,12 @@
     "allowed_aaguids": "Loại khoá được phép (AAGUID)",
     "allowed_aaguids_help": "Mỗi dòng một AAGUID; để trống = mọi loại có attestation hợp lệ.",
     "users_may_consent": "Người dùng được tự đồng ý cho ứng dụng",
-    "users_may_consent_help": "Tắt: ứng dụng của nhà phát hành khác chỉ dùng được sau khi quản trị viên đồng ý cho cả tổ chức (Ứng dụng → Đồng ý)."
+    "users_may_consent_help": "Tắt: ứng dụng của nhà phát hành khác chỉ dùng được sau khi quản trị viên đồng ý cho cả tổ chức (Ứng dụng → Đồng ý).",
+    "terms_url": "Liên kết điều khoản sử dụng",
+    "privacy_url": "Liên kết quyền riêng tư",
+    "link_help": "Địa chỉ https:// đầy đủ; hiện dưới khung đăng nhập.",
+    "background": "Ảnh nền (PNG hoặc JPEG)",
+    "background_remove": "Bỏ ảnh nền"
   },
   "platform": {
     "title": "Vận hành",

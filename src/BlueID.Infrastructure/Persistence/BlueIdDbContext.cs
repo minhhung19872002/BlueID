@@ -509,7 +509,8 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
         Owned<TenantLogo>(b, "tenant", "logos", e =>
         {
             e.Property(x => x.ContentType).HasMaxLength(32);
-            e.HasIndex(x => x.TenantId).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_logos_tenant");
+            e.Property(x => x.Purpose).HasMaxLength(16);
+            e.HasIndex(x => new { x.TenantId, x.Purpose }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_logos_tenant_purpose");
         });
         Owned<CrossTenantPolicy>(b, "policy", "cross_tenant", e =>
         {

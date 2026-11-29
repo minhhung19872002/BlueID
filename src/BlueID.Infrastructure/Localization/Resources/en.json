@@ -1,4 +1,9 @@
 {
+  "layout.legal": "Terms and privacy",
+  "layout.terms": "Terms of use",
+  "layout.privacy": "Privacy",
+  "error.branding_link_invalid": "The link must be a full https:// address.",
+  "error.branding_background_invalid": "The background must be a PNG or JPEG picture of 320 to 4096 pixels a side, at most 1 MB.",
   "layout.language": "Language",
   "login.title": "Sign in",
   "login.user_name": "Email or user name",

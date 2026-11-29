@@ -182,7 +182,14 @@ public sealed class Phase7Tests(StackFixture stack)
         var tenant = await world.TenantAsync();
         (await stack.ApiAsync(admin, HttpMethod.Put, "/admin/v1/branding", new { displayName = "Dir Corp", accentColor = "#ffee00" })).Body
             .GetProperty("errors")[0].GetProperty("code").GetString().Should().Be("branding_color_contrast");
-        Data(await stack.ApiAsync(admin, HttpMethod.Put, "/admin/v1/branding", new { displayName = "Dir Corp", accentColor = "#0b4f2a", signInMessage = "Use your work account." }));
+        (await stack.ApiAsync(admin, HttpMethod.Put, "/admin/v1/branding", new { displayName = "Dir Corp", accentColor = "#0b4f2a", termsUrl = "http://dir.test/terms" })).Body
+            .GetProperty("errors")[0].GetProperty("code").GetString().Should().Be("branding_link_invalid", "https only");
+        Data(await stack.ApiAsync(admin, HttpMethod.Put, "/admin/v1/branding", new { displayName = "Dir Corp", accentColor = "#0b4f2a", signInMessage = "Use your work account.",
+            termsUrl = "https://dir.test/terms", privacyUrl = "https://dir.test/privacy" }));
+        (await stack.ApiAsync(admin, HttpMethod.Put, "/admin/v1/branding/background", new { image = Convert.ToBase64String(Png(100, 100)) })).Status
+            .Should().Be(HttpStatusCode.BadRequest, "a background is at least 320 pixels a side");
+        Data(await stack.ApiAsync(admin, HttpMethod.Put, "/admin/v1/branding/background", new { image = Convert.ToBase64String(Png(1600, 900)) }))
+            .GetProperty("hasBackground").GetBoolean().Should().BeTrue();
         Data(await stack.ApiAsync(admin, HttpMethod.Put, "/admin/v1/branding/logo", new { png = Convert.ToBase64String(Png(64, 64)) })).GetProperty("hasLogo").GetBoolean()
             .Should().BeTrue();
         (await stack.ApiAsync(admin, HttpMethod.Put, "/admin/v1/branding/logo", new { png = Convert.ToBase64String(Png(4000, 10)) })).Status
@@ -194,13 +201,20 @@ public sealed class Phase7Tests(StackFixture stack)
         await browser.GetAsync("/login?ui_locales=en");
         browser.Html.Should().NotContain("Dir Corp");
         await browser.PostAsync("/login?handler=Name&ui_locales=en", ("UserName", DirectoryWorld.Admin));
-        browser.Html.Should().Contain("Dir Corp").And.Contain("Use your work account.").And.Contain($"/branding/{tenant}/theme.css").And.Contain($"/branding/{tenant}/logo");
+        browser.Html.Should().Contain("Dir Corp").And.Contain("Use your work account.").And.Contain($"/branding/{tenant}/theme.css").And.Contain($"/branding/{tenant}/logo")
+            .And.Contain("href=\"https://dir.test/terms\"").And.Contain("href=\"https://dir.test/privacy\"");
         await browser.GetAsync("/login?ui_locales=en&login_hint=" + Uri.EscapeDataString("someone@acme.test"));
         browser.Html.Should().NotContain("Dir Corp");
 
         using var web = stack.Web.CreateClient();
         var css = await web.GetStringAsync($"/branding/{tenant}/theme.css");
-        css.Should().Contain("--bid-primary:#0b4f2a");
+        css.Should().Contain("--bid-primary:#0b4f2a").And.Contain($"/branding/{tenant}/background");
+        var background = await web.GetAsync($"/branding/{tenant}/background");
+        background.Content.Headers.ContentType!.MediaType.Should().Be("image/png");
+        // Logo and background are kept apart: the background is the 1600-pixel picture, the logo the 64-pixel one.
+        System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian((await background.Content.ReadAsByteArrayAsync()).AsSpan(16, 4)).Should().Be(1600);
+        System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian((await (await web.GetAsync($"/branding/{tenant}/logo")).Content.ReadAsByteArrayAsync()).AsSpan(16, 4))
+            .Should().Be(64);
         var logo = await web.GetAsync($"/branding/{tenant}/logo");
         logo.Content.Headers.ContentType!.MediaType.Should().Be("image/png");
         (await web.GetAsync($"/branding/{Guid.NewGuid()}/logo")).StatusCode.Should().Be(HttpStatusCode.NotFound);

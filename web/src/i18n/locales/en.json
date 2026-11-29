@@ -530,7 +530,12 @@
     "allowed_aaguids": "Allowed authenticator models (AAGUID)",
     "allowed_aaguids_help": "One AAGUID per line; empty = any model whose attestation verifies.",
     "users_may_consent": "People may approve applications themselves",
-    "users_may_consent_help": "Off: an application of another publisher can be used only after an administrator approves it for the whole organisation (Applications → Consents)."
+    "users_may_consent_help": "Off: an application of another publisher can be used only after an administrator approves it for the whole organisation (Applications → Consents).",
+    "terms_url": "Terms of use link",
+    "privacy_url": "Privacy notice link",
+    "link_help": "A full https:// address; shown under the sign-in form.",
+    "background": "Background picture (PNG or JPEG)",
+    "background_remove": "Remove the background"
   },
   "platform": {
     "title": "Operations",

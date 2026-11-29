@@ -3513,6 +3513,12 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deleted_at");
 
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("purpose");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
@@ -3529,8 +3535,11 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasName("pk_logos");
 
                     b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_logos_tenant_id");
+
+                    b.HasIndex("TenantId", "Purpose")
                         .IsUnique()
-                        .HasDatabaseName("ux_logos_tenant")
+                        .HasDatabaseName("ux_logos_tenant_purpose")
                         .HasFilter("deleted_at IS NULL");
 
                     b.ToTable("logos", "tenant");
