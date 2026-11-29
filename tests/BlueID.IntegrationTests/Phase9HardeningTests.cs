@@ -88,14 +88,16 @@ public sealed partial class Phase9Tests
         var local = "reset." + Guid.NewGuid().ToString("N")[..6];
         await using (var scope = stack.WebScope())
         {
-            var u = await scope.ServiceProvider.GetRequiredService<IDirectoryWriter>().CreateUserAsync(tenant, new NewUser(local + "@" + SamlDomain, "Reset Person"),
-                Actor.System, default);
-            await scope.ServiceProvider.GetRequiredService<BlueIdDbContext>().Users.IgnoreQueryFilters().Where(x => x.Id == u.Id)
-                .ExecuteUpdateAsync(x => x.SetProperty(v => v.Mail, local + "@mailbox.example"));
+            var w = scope.ServiceProvider.GetRequiredService<IDirectoryWriter>();
+            await w.CreateUserAsync(tenant, new NewUser(local + "@" + SamlDomain, "Reset Person"), Actor.System, default);
+            await w.CreateUserAsync(tenant, new NewUser(local + "@" + AdminDomain, "Control Person", Password: StackFixture.UserPassword), Actor.System, default);
+            var reset = scope.ServiceProvider.GetRequiredService<PasswordResetService>();
             // BUG-093: the password lives at the organisation's IdP; a BlueID password would wait for the IdP to be switched off.
-            await scope.ServiceProvider.GetRequiredService<PasswordResetService>().RequestAsync(local + "@" + SamlDomain, default);
+            await reset.RequestAsync(local + "@" + SamlDomain, default);
+            await reset.RequestAsync(local + "@" + AdminDomain, default);
         }
 
-        (await stack.MailToAsync(local + "@mailbox.example")).Should().BeEmpty();
+        (await stack.MailToAsync(local + "@" + SamlDomain)).Should().BeEmpty();
+        (await stack.MailToAsync(local + "@" + AdminDomain)).Should().NotBeEmpty("control: a domain that keeps BlueID passwords gets the mail");
     }
 }
