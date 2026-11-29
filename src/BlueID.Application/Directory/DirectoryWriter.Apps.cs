@@ -191,6 +191,12 @@ public sealed partial class DirectoryWriter
                 db.OutboundProvisionings.Add(row);
             }
 
+            // BUG-077: the stored token is the application's secret; it is never sent to an address it was not given for.
+            if (tokenCiphertext is null && row.TargetUrl.Length > 0 && !string.Equals(row.TargetUrl, targetUrl, StringComparison.Ordinal))
+            {
+                throw new ValidationFailedException([new FieldError("token", "outbound_token_required_for_new_url")]);
+            }
+
             row.TargetUrl = targetUrl;
             row.Enabled = enabled;
             if (tokenCiphertext is not null)

@@ -980,3 +980,18 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
   điều hành còn đứng đó**: tài khoản ở tenant nền tảng còn hoạt động và còn vai trò có `platform.tenants.write` — khoá, xoá hoặc gỡ vai trò
   người điều hành là phiên hỗ trợ của họ hết ngay ở yêu cầu kế tiếp; xoá hẳn người điều hành (quyền bị xoá theo) cũng vậy, không lỗi.
 
+## D42. SAML IdP và SCIM ra sau rà soát bảo mật (Phase 12, 2026-11-30)
+
+- **Phiên hỗ trợ không đăng nhập vào ứng dụng SAML** (BUG-074): assertion không có chỗ nói "người điều hành đang thao tác" như `act`
+  của OIDC, và phiên của ứng dụng sống quá hạn vé → `/oauth-error?error=saml_support_session`. Ứng dụng OIDC vẫn được (thẻ mang `act`).
+- **Đăng nhập lại cho SAML** (BUG-075): ForceAuthn, tần suất đăng nhập, nâng mức xác thực đưa người đã đăng nhập tới
+  `/login?fresh=true` (như `/device`), không vòng lặp `/continue` ↔ `/login`.
+- **Xoá hẳn người dùng chờ ứng dụng** (BUG-076): còn tài khoản đang hoạt động ở ứng dụng có cấp phát SCIM bật → 409
+  `user_still_provisioned`; lượt chạy kế tiếp (≤ 5 phút) tắt tài khoản đó vì người đã bị xoá, rồi mới xoá hẳn (việc xoá tự động thử lại
+  ở lượt sau). Cấp phát đã tắt/xoá thì không chặn (không lượt nào tắt được nữa — quyết định của quản trị viên).
+- **Token SCIM theo địa chỉ** (BUG-077): đổi `targetUrl` mà không nhập lại token → 400 `outbound_token_required_for_new_url`.
+- **Chấp nhận rủi ro**: AuthnRequest không ký, và đăng nhập do IdP khởi xướng (`/saml/{t}/apps/{id}/start`) là GET — một trang khác
+  có thể khiến trình duyệt đã đăng nhập đăng nhập vào ứng dụng (login CSRF). Assertion chỉ bao giờ tới ACS đã đăng ký (so khớp chính
+  xác), ứng dụng phải được gán; đó cũng là hành vi chuẩn của IdP-initiated SSO. Ứng dụng cần chặn điều này thì dùng luồng do SP khởi
+  xướng và kiểm `InResponseTo`.
+

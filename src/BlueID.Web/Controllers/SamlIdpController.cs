@@ -128,6 +128,13 @@ public sealed class SamlIdpController(
                 return Error("saml_wrong_organisation");
             }
 
+            // docs/00 D41 (BUG-074): an assertion cannot say that a platform operator acts, and the application's own session would
+            // outlive the grant — a support session signs in to no SAML application.
+            if (session!.SupportGrantId is not null)
+            {
+                return Error("saml_support_session");
+            }
+
             var decision = await access.EvaluateAsync(new AccessContext(user, app.EntityId, HttpContext.Connection.RemoteIpAddress?.ToString(), ClientTypes.Browser,
                 TokenClaims.AmrOf(session!), session!.CreatedAt), ct);
             if (decision.Block)
@@ -150,7 +157,8 @@ public sealed class SamlIdpController(
         }
 
         var resume = $"/saml/{tenantId}/continue?p=" + Uri.EscapeDataString(Protector.Protect(JsonSerializer.Serialize(pending), clock.GetUtcNow().AddMinutes(10)));
-        var login = "/login?ReturnUrl=" + Uri.EscapeDataString(resume);
+        // A signed-in user who must sign in again (ForceAuthn, sign-in frequency, step-up) gets the form, not a bounce back (BUG-075).
+        var login = (valid ? "/login?fresh=true&ReturnUrl=" : "/login?ReturnUrl=") + Uri.EscapeDataString(resume);
         if (acr is not null)
         {
             login += "&acr=" + acr;

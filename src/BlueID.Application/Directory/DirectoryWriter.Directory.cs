@@ -378,6 +378,17 @@ public sealed partial class DirectoryWriter
         var user = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == userId && u.TenantId == tenantId && u.DeletedAt != null, ct)
                    ?? throw AppException.NotFound("user_not_found");
         var held = user.LegalHoldUntil is { } hold && hold > clock.GetUtcNow();
+        // BUG-076: an account still active at an application with live outbound provisioning is switched off by the next run (the
+        // person is deleted); purging first would forget its remote id and leave it active there for good. The automatic purge
+        // retries on its next pass.
+        if (await (from o in db.ProvisionedObjects.IgnoreQueryFilters()
+                   join p in db.OutboundProvisionings.IgnoreQueryFilters() on o.ProvisioningId equals p.Id
+                   where o.UserId == userId && o.Active && o.DeletedAt == null && p.Enabled && p.DeletedAt == null
+                   select o.Id).AnyAsync(ct))
+        {
+            throw AppException.Conflict("user_still_provisioned");
+        }
+
         await InTransactionAsync(async () =>
         {
             await LockTenantAsync(tenantId, ct);
@@ -401,7 +412,7 @@ public sealed partial class DirectoryWriter
             await db.Users.IgnoreQueryFilters().Where(x => x.ManagerId == userId).ExecuteUpdateAsync(x => x.SetProperty(v => v.ManagerId, (Guid?)null), ct);
             await db.AppPasswords.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             // Later phases' traces of the person (docs/00 D27): federated links, pass-through checks, application assignments,
-            // what was pushed to applications (already switched off there when the account was deleted), emergency access.
+            // what was pushed to applications (switched off there before a purge is allowed, BUG-076), emergency access.
             await db.FederatedIdentities.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             await db.PassThroughRequests.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             await db.AppAssignments.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);

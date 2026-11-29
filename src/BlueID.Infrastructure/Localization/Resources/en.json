@@ -399,5 +399,8 @@
   "error.outbound_token_required": "A token for the application's SCIM endpoint is required.",
   "error.outbound_exists": "The application already has SCIM provisioning.",
   "error.outbound_not_found": "The application has no SCIM provisioning.",
-  "error.outbound_invalid": "The SCIM address of the application must be an https URL."
+  "error.outbound_invalid": "The SCIM address of the application must be an https URL.",
+  "error.user_still_provisioned": "This person is still active in an application that receives accounts from BlueID. The next provisioning run switches the account off there (within a few minutes); purge after that.",
+  "error.outbound_token_required_for_new_url": "Enter the token again when you change the address: the stored token is only sent to the address it was given for.",
+  "oauth_error.saml_support_session": "A support session does not sign in to SAML applications: the application could not tell that an operator is acting."
 }

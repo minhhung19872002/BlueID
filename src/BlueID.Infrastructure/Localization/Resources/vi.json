@@ -399,5 +399,8 @@
   "error.outbound_token_required": "Cần token cho endpoint SCIM của ứng dụng.",
   "error.outbound_exists": "Ứng dụng đã có cấp phát SCIM.",
   "error.outbound_not_found": "Ứng dụng chưa có cấp phát SCIM.",
-  "error.outbound_invalid": "Địa chỉ SCIM của ứng dụng phải là URL https."
+  "error.outbound_invalid": "Địa chỉ SCIM của ứng dụng phải là URL https.",
+  "error.user_still_provisioned": "Người này còn hoạt động trong một ứng dụng nhận tài khoản từ BlueID. Lượt cấp phát kế tiếp sẽ tắt tài khoản ở đó (trong vài phút); hãy xoá hẳn sau đó.",
+  "error.outbound_token_required_for_new_url": "Hãy nhập lại token khi đổi địa chỉ: token đã lưu chỉ được gửi tới địa chỉ mà nó được cấp cho.",
+  "oauth_error.saml_support_session": "Phiên hỗ trợ không đăng nhập vào ứng dụng SAML: ứng dụng không thể biết đó là người điều hành đang thao tác."
 }
