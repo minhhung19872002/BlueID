@@ -134,7 +134,8 @@ Hai phần (hợp đồng mục 3.1): **tài nguyên** (định danh = `aud` c�
    ```
 
 Production làm giống hệt: `BID_RESOURCE_DRIVE=https://api.drive.<domain>` và `BID_PRODUCT_CLIENTS_FILE` trỏ vào tệp gắn vào các bản
-web (`deploy/docker-compose.yml`, `docs/04`), với URI `https://` thật của sản phẩm.
+web (`deploy/docker-compose.yml`, `docs/04`), với URI `https://` thật của sản phẩm — ở Production BlueID không khởi động nếu tệp có
+URI `http://` (dev chạy `ASPNETCORE_ENVIRONMENT=Development` nên `http://localhost` dùng được).
 
 ## 5. Tài khoản mẫu
 

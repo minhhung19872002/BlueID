@@ -794,7 +794,8 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
   đúng một trong `jwks` / `jwksFile` (chỉ khoá công khai; khoá riêng nằm ở sản phẩm). **Chỉ `private_key_jwt`**, không có bí mật
   chung. Quyền như ứng dụng mẫu: code, refresh, client credentials, token exchange; phạm vi OIDC + phạm vi của tài nguyên mình +
   `directory.*`, `events.poll`, `internal.*`.
-- Tệp sai (trường lạ, thiếu trường, URI không tuyệt đối, khoá riêng trong JWKS, trùng `clientId` hay tài nguyên, tài nguyên chưa
+- URI chỉ `https://`; `http://` chỉ khi môi trường không phải Production (Development/Testing), cùng quy tắc với liên kết IdP (Z3).
+- Tệp sai (trường lạ, thiếu trường, URI không tuyệt đối hoặc `http://` ở Production, khoá riêng trong JWKS, trùng `clientId` hay tài nguyên, tài nguyên chưa
   bật) → **không khởi động**, kèm lý do. Chạy lại là đồng bộ (idempotent); bỏ một mục khỏi tệp không xoá ứng dụng (xoá ở cổng quản
   trị, có nhật ký).
 

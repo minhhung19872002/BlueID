@@ -12,7 +12,7 @@ public sealed class ProductClientsTests : IDisposable
     public void A_valid_file_is_read_with_jwks_from_a_neighbouring_file()
     {
         File.WriteAllText(Path.Combine(_dir, "drive.jwks.json"), PublicJwks);
-        var clients = ProductClient.Load(Write("""
+        var clients = ProductClient.Load(allowPlainHttp: true, path: Write("""
             [{ "clientId": "bluedrive", "name": "BlueDrive", "resource": "https://api.drive.example.com",
                "redirectUris": ["https://drive.example.com/signin-oidc"], "jwksFile": "drive.jwks.json",
                "backchannelLogoutUri": "https://drive.example.com/blueid/backchannel-logout",
@@ -32,8 +32,18 @@ public sealed class ProductClientsTests : IDisposable
     [InlineData("""[{ "clientId": "x", "name": "X", "resource": "https://api.x", "jwks": KEYS, "clientSecret": "s" }]""", "not a valid list")]
     [InlineData("""[{ "clientId": "x", "name": "X", "resource": "https://api.x", "jwks": KEYS }, { "clientId": "x", "name": "Y", "resource": "https://api.y", "jwks": KEYS }]""", "appears twice")]
     public void A_wrong_file_is_refused_with_the_reason(string json, string reason) =>
-        ((Action)(() => ProductClient.Load(Write(json.Replace("KEYS", PublicJwks, StringComparison.Ordinal)))))
+        ((Action)(() => ProductClient.Load(allowPlainHttp: true, path: Write(json.Replace("KEYS", PublicJwks, StringComparison.Ordinal)))))
             .Should().Throw<InvalidOperationException>().WithMessage("*" + reason + "*");
+
+    [Fact]
+    public void Production_takes_https_uris_only()
+    {
+        var file = Write("""
+            [{ "clientId": "x", "name": "X", "resource": "https://api.x", "jwks": KEYS, "eventEndpoint": "http://x.example.com/blueid/events" }]
+            """.Replace("KEYS", PublicJwks, StringComparison.Ordinal));
+        ProductClient.Load(file, allowPlainHttp: true).Should().ContainSingle();
+        ((Action)(() => ProductClient.Load(file, allowPlainHttp: false))).Should().Throw<InvalidOperationException>().WithMessage("*https)*");
+    }
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 

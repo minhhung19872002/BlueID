@@ -5,6 +5,7 @@ using BlueID.Infrastructure.Configuration;
 using BlueID.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using static OpenIddict.Abstractions.OpenIddictConstants;
@@ -17,7 +18,7 @@ namespace BlueID.Application.Seeding;
 /// conformance-suite tenant and clients only with BID_CONFORMANCE_MODE=true (docs/00 D14). Idempotent.
 /// </summary>
 public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry, IDirectoryWriter writer, BidSettings settings, IConfiguration config,
-    ILogger<OAuthSeeder> log)
+    ILogger<OAuthSeeder> log, IHostEnvironment env)
 {
     public const string DirectoryResourceSuffix = "/directory";
 
@@ -99,7 +100,7 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
 
     private async Task SeedProductsAsync(Guid platformId, CancellationToken ct)
     {
-        var clients = config["BID_PRODUCT_CLIENTS_FILE"] is { Length: > 0 } file ? ProductClient.Load(file) : [];
+        var clients = config["BID_PRODUCT_CLIENTS_FILE"] is { Length: > 0 } file ? ProductClient.Load(file, allowPlainHttp: !env.IsProduction()) : [];
         var resources = new Dictionary<string, ResourceDefinition>(StringComparer.Ordinal);
         foreach (var (variable, define) in Products)
         {

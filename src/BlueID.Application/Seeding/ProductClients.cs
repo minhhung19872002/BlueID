@@ -25,8 +25,11 @@ public sealed record ProductClient(
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
     };
 
-    /// <summary>Reads the file; jwksFile paths are relative to the file itself.</summary>
-    public static IReadOnlyList<ProductClient> Load(string path)
+    /// <summary>
+    /// Reads the file; jwksFile paths are relative to the file itself. URIs are https only; plain http only when
+    /// <paramref name="allowPlainHttp"/> (Development/Testing, like the federation rule of docs/00 Z3).
+    /// </summary>
+    public static IReadOnlyList<ProductClient> Load(string path, bool allowPlainHttp)
     {
         var full = Path.GetFullPath(path);
         Entry[] entries;
@@ -63,9 +66,9 @@ public sealed record ProductClient(
             foreach (var uri in (e.RedirectUris ?? []).Concat(e.PostLogoutRedirectUris ?? [])
                          .Concat(new[] { e.BackchannelLogoutUri, e.EventEndpoint }.OfType<string>()))
             {
-                if (!Uri.TryCreate(uri, UriKind.Absolute, out var u) || u.Scheme is not ("https" or "http") || !string.IsNullOrEmpty(u.Fragment))
+                if (!Uri.TryCreate(uri, UriKind.Absolute, out var u) || !(u.Scheme == Uri.UriSchemeHttps || (allowPlainHttp && u.Scheme == Uri.UriSchemeHttp)) || !string.IsNullOrEmpty(u.Fragment))
                 {
-                    throw new InvalidOperationException($"BID_PRODUCT_CLIENTS_FILE: {clientId} has an invalid URI \"{uri}\".");
+                    throw new InvalidOperationException($"BID_PRODUCT_CLIENTS_FILE: {clientId} has an invalid URI \"{uri}\" (absolute, no fragment, https{(allowPlainHttp ? " or http" : "")}).");
                 }
             }
 
