@@ -752,6 +752,22 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
   `/login?fresh=true`. OIDC `prompt=select_account` (OIDC Core 3.1.2.1) dẫn tới trang này một lần (dấu `bid_sa` chống vòng lặp, kể cả với PAR).
 - **Đăng xuất BlueID đăng xuất mọi tài khoản của trình duyệt** (trang `/logout` và RP-Initiated Logout): an toàn hơn trên máy dùng chung.
 
+## D34. TLS giữa Caddy và các bản web/api (Phase 12, ASVS 1.9.1–1.9.2)
+
+- Khi các bản web/api nằm trên máy khác Caddy, đường Caddy → nút đi qua mạng thật: phải **mã hoá và xác thực hai chiều**. Chọn
+  **mTLS bằng CA nội bộ riêng** (không dùng CA công cộng, không dùng kho tin cậy của máy): nút chỉ nhận kết nối có chứng chỉ máy khách
+  do đúng CA đó ký (`clientAuth`, còn hạn, gốc chuỗi phải *chính là* CA đã cấu hình — cùng tên khác khoá bị từ chối); Caddy chỉ tin
+  chứng chỉ nút do CA đó ký với tên `blueid-node` (`tls_server_name`, nên địa chỉ nút đổi không phải cấp lại chứng chỉ).
+- Cấu hình (`Application/Web/InternalTls.cs`): `BID_INTERNAL_TLS_CERT`, `BID_INTERNAL_TLS_KEY` (PEM), `BID_INTERNAL_TLS_CLIENT_CA`,
+  `BID_INTERNAL_TLS_PORT` (8443). Thiếu một trong ba tệp khi đã đặt chứng chỉ → **không khởi động** (không lặng lẽ chạy HTTP). Khi bật,
+  Kestrel nghe HTTPS (TLS 1.2/1.3) trên mọi giao diện và HTTP **chỉ trên 127.0.0.1:8080** cho kiểm sức khoẻ của container.
+- Triển khai: `scripts/ops/internal-tls.sh <thư mục>` (ECDSA P-256, CA 10 năm, chứng chỉ 825 ngày), lớp phủ
+  `deploy/docker-compose.internal-tls.yml` (gắn tệp, `BID_UPSTREAM_PORT=8443`, `BID_UPSTREAM_TRANSPORT=tls` cho Caddy chọn
+  `deploy/caddy/upstream-tls.caddy`). `ca.key` cất ngoài máy chạy. Không có CRL: thu hồi = thay CA và cấp lại (`docs/03`).
+- Không cần ở compose một máy (mạng nội bộ Docker); bật cũng được. Không dùng cho worker (không nhận yêu cầu từ Caddy).
+- PostgreSQL trên máy khác: `SSL Mode=VerifyFull` (đã có, `docs/04`). Valkey trên máy khác: `BID_VALKEY=…,ssl=true,sslHost=<tên>`
+  (StackExchange.Redis); chỉ chứa bộ đếm giới hạn tốc độ.
+
 ## Bằng chứng Phase 12 (2026-11-29)
 
 - Phép thử: xoá vĩnh viễn không để lại dấu (quét toàn CSDL), xuất dữ liệu đủ, đẩy SCIM song song không tạo trùng.

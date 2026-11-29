@@ -7,7 +7,7 @@
 # every second, so a copy that starts draining (SIGTERM → 503) or is still starting gets no new requests; a request that still
 # fails to reach one is retried on another, body included (≤ 1 MB, the SCIM limit). docs/00 D27, BUG-038.
 (upstreams) {
-	to {args[0]}-a:8080 {args[0]}-b:8080
+	to {args[0]}-a:{$BID_UPSTREAM_PORT:8080} {args[0]}-b:{$BID_UPSTREAM_PORT:8080}
 	lb_policy round_robin
 	lb_try_duration 10s
 	lb_try_interval 250ms
@@ -18,8 +18,11 @@
 	health_passes 2
 	fail_duration 5s
 	max_fails 2
+	# Plain HTTP on the compose network, or TLS with client certificates when the copies run on other machines
+	# (deploy/docker-compose.internal-tls.yml, docs/00 D34).
 	transport http {
 		dial_timeout 1s
+		import upstream-{$BID_UPSTREAM_TRANSPORT:plain}.caddy
 	}
 }
 

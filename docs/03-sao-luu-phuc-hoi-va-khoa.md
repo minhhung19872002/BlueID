@@ -57,6 +57,11 @@ delta từ đầu (`/directory/v1/.../delta` không có token).
   đang lưu JWKS sẽ từ chối thẻ mới). Sau khi xoay vì lộ khoá: đặt `Retired` cho khoá cũ và yêu cầu sản phẩm tải lại JWKS.
 - Chứng chỉ ký SAML của từng tenant (ứng dụng doanh nghiệp): 3 năm; xoay ở trang Ứng dụng doanh nghiệp, chứng chỉ cũ còn trong
   metadata 30 ngày — báo các ứng dụng SAML nạp lại metadata trong thời gian đó.
+- Chứng chỉ TLS nội bộ Caddy ↔ web/api (D34, khi bật): 825 ngày. Gia hạn: chạy lại `scripts/ops/internal-tls.sh <thư mục>` (giữ `ca.key`
+  cũ trong thư mục đó thì CA giữ nguyên, chỉ cấp lại `node.*`, `caddy.*`), rồi khởi động lại **từng bản** web/api (Caddy bỏ qua bản đang
+  khởi động) và cuối cùng Caddy. Lộ `ca.key` hoặc khoá của một nút: xoá cả thư mục, tạo CA mới, thay tệp trên mọi máy rồi khởi động lại —
+  không có danh sách thu hồi, chứng chỉ của CA cũ hết tác dụng khi không còn ai tin CA đó. Ghi lịch gia hạn trước ngày hết hạn
+  (`openssl x509 -enddate -noout -in node.crt`).
 
 ## 5. Mất khoá chủ
 

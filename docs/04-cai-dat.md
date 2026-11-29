@@ -41,6 +41,12 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d
 - **PostgreSQL trên máy khác** (nhiều máy): bật TLS và kiểm chứng chỉ máy chủ bằng chuỗi kết nối đầy đủ thay cho `BID_DB_HOST`…:
   `BID_DB_CONNECTION=Host=db.internal;Database=blueid;Username=blueid;Password=…;SSL Mode=VerifyFull;Root Certificate=/run/secrets/db-ca.crt`
   (gắn tệp CA vào container). Trong compose một máy, PostgreSQL chỉ nằm trên mạng nội bộ của Docker.
+- **Web/api trên máy khác Caddy** (D34): mTLS bằng CA nội bộ. Một lần: `sh scripts/ops/internal-tls.sh deploy/internal-tls`
+  (chạy bằng root để `node.key` thuộc nhóm 10001 của image), cất `ca.key` ra ngoài; rồi
+  `docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.internal-tls.yml --env-file deploy/.env up -d`. Các bản nghe
+  8443 (bắt buộc chứng chỉ máy khách của CA nội bộ) và `127.0.0.1:8080` (kiểm sức khoẻ). Trên nhiều máy: chép `ca.crt`, `node.crt`,
+  `node.key` vào mỗi máy chạy web/api, đặt `BID_INTERNAL_TLS_*` như trong tệp lớp phủ, và ghi địa chỉ các nút vào dòng `to` của
+  `deploy/caddy/Caddyfile` (tên trong chứng chỉ là `blueid-node`, không phụ thuộc địa chỉ). Valkey trên máy khác: thêm `ssl=true` vào `BID_VALKEY`.
 - Nâng cấp không gián đoạn: build image mới, `docker compose up -d` thay từng bản (migration chỉ **thêm**: không sửa migration đã
   phát hành, quy tắc dự án) — bản cũ và bản mới chạy chung được trong lúc thay.
 - Theo dõi: `/health` (sống), `/health/ready` (CSDL + không đang đóng); nhật ký JSON (Serilog) ra stdout.

@@ -14,7 +14,7 @@ Mục tiêu PROMPT 7: ASVS mức 2. Bảng theo chương; mỗi dòng gom các y
 | 1.5.1–1.5.4 | Định nghĩa tin cậy dữ liệu vào, mã hoá ra | ✅ | `InputFilterMiddleware` (U+0000, UTF-8 hỏng), Razor mã hoá đầu ra, JSON chuẩn |
 | 1.6.1–1.6.4 | Quản lý khoá mật mã có chính sách | ✅ | Khoá chủ (môi trường), khoá ký xoay 48 giờ công bố trước (D15), chứng chỉ SAML riêng tenant (D26), `docs/03` |
 | 1.8.1–1.8.2 | Phân loại dữ liệu nhạy cảm | ✅ | Bí mật mã hoá theo mục đích (`MasterKey.Encrypt(purpose)`), mật khẩu/bí mật ứng dụng/token cấp phát chỉ lưu băm |
-| 1.9.1–1.9.2 | Giao tiếp giữa thành phần được mã hoá và xác thực | ◐ | Ngoài vào: TLS (Caddy). PostgreSQL trên máy khác: TLS có kiểm chứng chỉ qua `BID_DB_CONNECTION` (`SSL Mode=VerifyFull`, `docs/04`); compose một máy: mạng nội bộ Docker, không TLS. Caddy ↔ web/api vẫn HTTP trong mạng nội bộ |
+| 1.9.1–1.9.2 | Giao tiếp giữa thành phần được mã hoá và xác thực | ◐ | Ngoài vào: TLS (Caddy). Caddy ↔ web/api trên máy khác: mTLS bằng CA nội bộ (D34, `InternalTlsTests` qua Kestrel thật; bản production thử với `deploy/docker-compose.internal-tls.yml`, P12-22). PostgreSQL trên máy khác: `SSL Mode=VerifyFull` (`docs/04`); Valkey: `ssl=true`. Compose một máy: mạng nội bộ Docker (mTLS bật được). Còn thiếu: lượt dừng/bật bản qua mTLS chưa sạch (OBS-003) |
 | 1.11.1–1.11.3 | Logic nghiệp vụ không tranh chấp | ✅ | "Một …" là ràng buộc duy nhất ở CSDL; phép thử thật song song (bài học 1); khoá tư vấn cho việc nền nhiều nút (D27) |
 | 1.14.1–1.14.6 | Tách thành phần, cấu hình build | ✅ | Image không chứa SDK, không có gói thừa; `Directory.Packages.props` khoá phiên bản; `docs/09` liệt kê gói (phép thử) |
 
@@ -162,5 +162,5 @@ Ranh giới tin cậy: (1) trình duyệt ↔ Caddy (Internet); (2) sản phẩm
 
 ## Còn lại (theo dõi)
 
-1. **1.9.x** TLS giữa Caddy và web/api khi chúng nằm trên các máy khác nhau (PostgreSQL đã có cấu hình TLS, `docs/04`).
+1. **1.9.x** mTLS Caddy ↔ web/api đã có (D34) nhưng lượt dừng/bật bản qua mTLS còn lỗi bắt tay phía trước (OBS-003).
 2. **6.4.x** HSM/KMS (ngoài phạm vi theo PROMPT 7).

@@ -19,6 +19,8 @@ var testing = builder.Environment.IsEnvironment("Testing");
 var plainHttpAllowed = testing || builder.Environment.IsDevelopment();
 
 builder.AddBlueIdLogging(settings, "api");
+// Proxy-to-node TLS with client certificates when the proxy is on another machine (docs/00 D34).
+InternalTls.Configure(builder);
 builder.Services.AddBlueIdInfrastructure(settings);
 builder.Services.AddBlueIdApplication();
 builder.Services.AddBlueIdOAuthCore(builder.Configuration);

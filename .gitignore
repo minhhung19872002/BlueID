@@ -25,3 +25,6 @@ src/BlueID.Web/wwwroot/portal/
 *.tsbuildinfo
 deploy/dev/sample/caddy-root.crt
 tests/perf/out/
+
+# Internal CA and keys of proxy-to-node TLS (scripts/ops/internal-tls.sh)
+deploy/internal-tls/

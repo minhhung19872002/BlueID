@@ -1,0 +1,6 @@
+# Upstream transport across machines (docs/00 D34): the node certificate must chain to the internal CA and name blueid-node;
+# Caddy proves itself with its client certificate (scripts/ops/internal-tls.sh).
+tls
+tls_trust_pool file /run/internal-tls/ca.crt
+tls_client_auth /run/internal-tls/caddy.crt /run/internal-tls/caddy.key
+tls_server_name blueid-node

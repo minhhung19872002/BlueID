@@ -1,0 +1,28 @@
+# TLS with client certificates between Caddy and every web/api copy (docs/00 D34, docs/04 3, ASVS 1.9.1–1.9.2).
+# Needed when the copies run on other machines than the proxy; on one machine it costs little and is allowed too.
+#   sh scripts/ops/internal-tls.sh deploy/internal-tls        (once; keep ca.key offline afterwards)
+#   docker compose -f deploy/docker-compose.yml -f deploy/docker-compose.internal-tls.yml --env-file deploy/.env up -d
+# The copies then listen on 8443 (HTTPS, client certificate of the internal CA required) and on 127.0.0.1:8080 only (health check).
+x-internal-tls: &tls
+  environment:
+    BID_INTERNAL_TLS_CERT: /run/internal-tls/node.crt
+    BID_INTERNAL_TLS_KEY: /run/internal-tls/node.key
+    BID_INTERNAL_TLS_CLIENT_CA: /run/internal-tls/ca.crt
+  volumes:
+    - ${BID_INTERNAL_TLS_DIR:-./internal-tls}/ca.crt:/run/internal-tls/ca.crt:ro
+    - ${BID_INTERNAL_TLS_DIR:-./internal-tls}/node.crt:/run/internal-tls/node.crt:ro
+    - ${BID_INTERNAL_TLS_DIR:-./internal-tls}/node.key:/run/internal-tls/node.key:ro
+
+services:
+  web-a: *tls
+  web-b: *tls
+  api-a: *tls
+  api-b: *tls
+  caddy:
+    environment:
+      BID_UPSTREAM_PORT: "8443"
+      BID_UPSTREAM_TRANSPORT: tls
+    volumes:
+      - ${BID_INTERNAL_TLS_DIR:-./internal-tls}/ca.crt:/run/internal-tls/ca.crt:ro
+      - ${BID_INTERNAL_TLS_DIR:-./internal-tls}/caddy.crt:/run/internal-tls/caddy.crt:ro
+      - ${BID_INTERNAL_TLS_DIR:-./internal-tls}/caddy.key:/run/internal-tls/caddy.key:ro
