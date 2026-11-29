@@ -24,6 +24,7 @@ namespace BlueID.Web.Controllers;
 [IgnoreAntiforgeryToken]
 public sealed class OidcController(
     BlueIdDbContext db,
+    TokenLifetimes lifetimes,
     IOpenIddictTokenManager tokenManager,
     IOpenIddictAuthorizationManager authorizationManager,
     SessionService sessions,
@@ -276,6 +277,10 @@ public sealed class OidcController(
             {
                 principal.SetClaim(TokenClaims.ClientType, kept);
             }
+
+            // docs/05 5.4: lifetimes of the tenant and the resource (the 90-day cap from the sign-in is checked above).
+            var life = await lifetimes.ForAsync(user.TenantId, resource, ct);
+            principal.SetAccessTokenLifetime(life.Access).SetRefreshTokenLifetime(life.Refresh);
             return SignIn(principal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
         }
 
@@ -305,8 +310,9 @@ public sealed class OidcController(
                 return Fail(Errors.InvalidTarget, "Client credentials need a resource and only that resource's scopes.");
             }
 
-            return SignIn(TokenClaims.ForApplication(app, scopes, resource, await directoryClaims.RolesForApplicationAsync(app, resource, ct)),
-                OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+            var appPrincipal = TokenClaims.ForApplication(app, scopes, resource, await directoryClaims.RolesForApplicationAsync(app, resource, ct));
+            appPrincipal.SetAccessTokenLifetime((await lifetimes.ForAsync(app.TenantId, resource, ct)).Access);
+            return SignIn(appPrincipal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
         }
 
         if (request.IsTokenExchangeGrantType())
@@ -380,7 +386,8 @@ public sealed class OidcController(
         }
 
         var expires = subject.GetExpirationDate() ?? DateTimeOffset.MinValue;
-        var lifetime = new[] { expires - clock.GetUtcNow(), TimeSpan.FromMinutes(15) }.Min();
+        // Never beyond the subject token or 15 minutes (docs/05 9), shorter still when the tenant or the target resource says so (5.4).
+        var lifetime = new[] { expires - clock.GetUtcNow(), TimeSpan.FromMinutes(15), (await lifetimes.ForAsync(user.TenantId, target, ct)).Access }.Min();
         if (lifetime <= TimeSpan.Zero)
         {
             return Fail(Errors.InvalidGrant, "The subject token has expired.");

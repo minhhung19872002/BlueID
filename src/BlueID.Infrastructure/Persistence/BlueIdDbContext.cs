@@ -41,6 +41,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<KnownDevice> KnownDevices => Set<KnownDevice>();
     public DbSet<PasswordPolicy> PasswordPolicies => Set<PasswordPolicy>();
     public DbSet<MfaPolicy> MfaPolicies => Set<MfaPolicy>();
+    public DbSet<TokenPolicy> TokenPolicies => Set<TokenPolicy>();
     public DbSet<MailMessage> MailMessages => Set<MailMessage>();
     public DbSet<Group> Groups => Set<Group>();
     public DbSet<GroupMember> GroupMembers => Set<GroupMember>();
@@ -331,6 +332,15 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.PasskeyAttestation).UpperEnum().HasMaxLength(16);
             e.Property(x => x.AllowedAaguids).HasDefaultValueSql("'{}'::uuid[]");
             e.HasIndex(x => x.TenantId, "ux_mfa_policies_tenant").IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_mfa_policies_tenant");
+        });
+        Owned<TokenPolicy>(b, "policy", "token_policies", e =>
+        {
+            e.HasIndex(x => x.TenantId, "ux_token_policies_tenant").IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_token_policies_tenant");
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("ck_token_policies_access", "access_token_minutes IS NULL OR access_token_minutes BETWEEN 5 AND 60");
+                t.HasCheckConstraint("ck_token_policies_refresh", "refresh_token_days IS NULL OR refresh_token_days BETWEEN 1 AND 90");
+            });
         });
 
         b.Entity<AuditLog>(e =>

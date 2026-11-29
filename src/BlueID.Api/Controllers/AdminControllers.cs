@@ -378,6 +378,14 @@ public sealed class AdminPoliciesController(ISender mediator) : ControllerBase
     [HttpPut("mfa")]
     [RequirePermission(Permissions.PoliciesWrite)]
     public async Task<ApiResponse<MfaPolicyDto>> SetMfa([FromBody] SetMfaPolicy body, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(body, ct));
+
+    [HttpGet("tokens")]
+    [RequirePermission(Permissions.PoliciesRead)]
+    public async Task<ApiResponse<TokenPolicyDto>> GetTokens(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetTokenPolicy(), ct));
+
+    [HttpPut("tokens")]
+    [RequirePermission(Permissions.PoliciesWrite)]
+    public async Task<ApiResponse<TokenPolicyDto>> SetTokens([FromBody] SetTokenPolicy body, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(body, ct));
 }
 
 /// <summary>Platform operators: which product may call which product on a user's behalf (Token Exchange, docs/05 9).</summary>

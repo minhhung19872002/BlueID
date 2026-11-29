@@ -19,7 +19,9 @@ public sealed record ProductClient(
     string? BackchannelLogoutUri,
     string? EventEndpoint,
     string? EventBearerToken,
-    IReadOnlyList<string> EventTypes)
+    IReadOnlyList<string> EventTypes,
+    int? AccessTokenMinutes,
+    int? RefreshTokenDays)
 {
     /// <summary>An event type of docs/05 7.2 ("user.disabled") or a prefix pattern of whole segments ("user.*").</summary>
     private static readonly System.Text.RegularExpressions.Regex EventTypePattern =
@@ -77,13 +79,25 @@ public sealed record ProductClient(
                 }
             }
 
+            try
+            {
+                OAuth.TokenLifetimes.Check(e.AccessTokenMinutes, e.RefreshTokenDays);
+            }
+            catch (Common.ValidationFailedException)
+            {
+                throw new InvalidOperationException($"BID_PRODUCT_CLIENTS_FILE: {clientId} has token lifetimes outside docs/05 5.4 " +
+                    $"(accessTokenMinutes {OAuth.TokenLifetimes.MinAccessMinutes}–{OAuth.TokenLifetimes.MaxAccessMinutes}, " +
+                    $"refreshTokenDays {OAuth.TokenLifetimes.MinRefreshDays}–{OAuth.TokenLifetimes.MaxRefreshDays}).");
+            }
+
             if ((e.EventTypes ?? []).FirstOrDefault(t => !EventTypePattern.IsMatch(t)) is { } badType)
             {
                 throw new InvalidOperationException($"BID_PRODUCT_CLIENTS_FILE: {clientId} has an invalid event type \"{badType}\" (\"user.disabled\" or \"user.*\").");
             }
 
             result.Add(new ProductClient(clientId, Required(e.Name, "name"), Required(e.Resource, "resource"), e.RedirectUris ?? [],
-                e.PostLogoutRedirectUris ?? [], jwks, e.BackchannelLogoutUri, e.EventEndpoint, e.EventBearerToken, e.EventTypes ?? []));
+                e.PostLogoutRedirectUris ?? [], jwks, e.BackchannelLogoutUri, e.EventEndpoint, e.EventBearerToken, e.EventTypes ?? [],
+                e.AccessTokenMinutes, e.RefreshTokenDays));
         }
 
         var duplicate = result.GroupBy(c => c.ClientId, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1)
@@ -107,5 +121,7 @@ public sealed record ProductClient(
         string? BackchannelLogoutUri,
         string? EventEndpoint,
         string? EventBearerToken,
-        IReadOnlyList<string>? EventTypes);
+        IReadOnlyList<string>? EventTypes,
+        int? AccessTokenMinutes,
+        int? RefreshTokenDays);
 }

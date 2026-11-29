@@ -121,7 +121,15 @@ public sealed class RequireScopeAttribute(params string[] scopes) : Attribute, I
 
         var db = http.RequestServices.GetRequiredService<BlueIdDbContext>();
         var now = DateTimeOffset.UtcNow;
-        var tenantOk = await db.Tenants.IgnoreQueryFilters().AnyAsync(t => t.Id == tid && (t.Status == TenantStatus.Active || t.Status == TenantStatus.Trial), http.RequestAborted);
+        var tenantStatus = await db.Tenants.IgnoreQueryFilters().Where(t => t.Id == tid).Select(t => (TenantStatus?)t.Status).FirstOrDefaultAsync(http.RequestAborted);
+        if (tenantStatus == TenantStatus.Suspended)
+        {
+            // docs/05 12: the product learns why (and that it is the organisation, not the token), instead of a bare 401.
+            context.Result = new ObjectResult(ApiResponses.Error(http, "tenant_suspended")) { StatusCode = StatusCodes.Status403Forbidden };
+            return;
+        }
+
+        var tenantOk = tenantStatus is TenantStatus.Active or TenantStatus.Trial;
         bool ok;
         DirectoryCaller caller;
         if (p.FindFirstValue("idtyp") == "app")

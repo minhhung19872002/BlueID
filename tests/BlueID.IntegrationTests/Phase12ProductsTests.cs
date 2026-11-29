@@ -158,6 +158,72 @@ public sealed class Phase12ProductsTests(StackFixture stack)
         (await Deliveries(acmeOwn, inBluemail.Id)).Should().Be(0, "a tenant's own resource never hears of another tenant's people");
     }
 
+    [Fact]
+    public async Task Token_lifetimes_follow_the_tenant_policy_and_the_resource_whichever_is_shorter()
+    {
+        var oauth = new OAuthHelper(stack);
+        await oauth.EnsureClientsAsync();
+        var admin = await stack.CookieOfAsync("admin@acme.test");
+        (await stack.ApiAsync(admin, HttpMethod.Put, "/admin/v1/policies/tokens", new { accessTokenMinutes = 120 })).Status
+            .Should().Be(HttpStatusCode.BadRequest, "docs/05 5.4: 5–60 minutes");
+        try
+        {
+            var (set, body) = await stack.ApiAsync(admin, HttpMethod.Put, "/admin/v1/policies/tokens", new { accessTokenMinutes = 7, refreshTokenDays = 3 });
+            set.Should().Be(HttpStatusCode.OK, body.ToString());
+            body.GetProperty("data").GetProperty("accessTokenMinutes").GetInt32().Should().Be(7);
+
+            var cookie = await stack.CookieOfAsync("admin@acme.test");
+            var tokens = await oauth.SignInAndGetTokensAsync(cookie);
+            tokens.Status.Should().Be(HttpStatusCode.OK, tokens.Body.ToString());
+            tokens.Body.GetProperty("expires_in").GetInt32().Should().BeInRange(7 * 60 - 5, 7 * 60);
+            var at = OAuthHelper.Read(tokens.AccessToken!);
+            (at.ValidTo - at.IssuedAt).Should().Be(TimeSpan.FromMinutes(7));
+
+            // The refresh token row: 3 days without use instead of 14.
+            await using (var scope = stack.WebScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<Infrastructure.Persistence.BlueIdDbContext>();
+                var refresh = await db.Set<OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreToken<Guid>>().AsNoTracking()
+                    .Where(t => t.Type == "urn:ietf:params:oauth:token-type:refresh_token").OrderByDescending(t => t.CreationDate).FirstAsync();
+                (refresh.ExpirationDate - refresh.CreationDate).Should().Be(TimeSpan.FromDays(3));
+            }
+
+            // A refresh reads the policy again (lesson 5): back to the default once the policy is cleared.
+            (await stack.ApiAsync(admin, HttpMethod.Put, "/admin/v1/policies/tokens", new { accessTokenMinutes = (int?)null, refreshTokenDays = (int?)null })).Status
+                .Should().Be(HttpStatusCode.OK);
+            var refreshed = await oauth.TokenAsync(new Dictionary<string, string>
+            {
+                ["grant_type"] = "refresh_token", ["refresh_token"] = tokens.RefreshToken!, ["client_id"] = "t-spa",
+            });
+            refreshed.Status.Should().Be(HttpStatusCode.OK, refreshed.Body.ToString());
+            refreshed.Body.GetProperty("expires_in").GetInt32().Should().BeInRange(15 * 60 - 5, 15 * 60);
+        }
+        finally
+        {
+            await stack.ApiAsync(admin, HttpMethod.Put, "/admin/v1/policies/tokens", new { accessTokenMinutes = (int?)null, refreshTokenDays = (int?)null });
+        }
+
+        // The resource side: Api2 asks for 6 minutes; the platform tenant (t-conf's) has no policy, so 6 it is.
+        await using (var scope = stack.WebScope())
+        {
+            var sp = scope.ServiceProvider;
+            var platform = sp.GetRequiredService<Infrastructure.Persistence.BlueIdDbContext>().IgnoreQueryFiltersFirst(TenantType.Platform);
+            var registry = sp.GetRequiredService<ApplicationRegistry>();
+            await registry.EnsureResourceAsync(platform, new ResourceDefinition(OAuthHelper.Api2, "Other API", [new("o.read", "Read other data")], AccessTokenMinutes: 6), default);
+            try
+            {
+                var app = await oauth.TokenAsync(new Dictionary<string, string> { ["grant_type"] = "client_credentials", ["scope"] = "o.read", ["resource"] = OAuthHelper.Api2 },
+                    ("t-conf", OAuthHelper.Secret));
+                app.Status.Should().Be(HttpStatusCode.OK, app.Body.ToString());
+                app.Body.GetProperty("expires_in").GetInt32().Should().BeInRange(6 * 60 - 5, 6 * 60);
+            }
+            finally
+            {
+                await registry.EnsureResourceAsync(platform, new ResourceDefinition(OAuthHelper.Api2, "Other API", [new("o.read", "Read other data")]), default);
+            }
+        }
+    }
+
     private static string Assertion(RSA key) => new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
     {
         Issuer = "bluedrive", Audience = StackFixture.Issuer, Expires = DateTime.UtcNow.AddMinutes(2), TokenType = "client-authentication+jwt",

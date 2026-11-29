@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.16** · Ngày: 2026-11-29 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.17** · Ngày: 2026-11-29 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -376,6 +376,12 @@ Ví dụ access token của BlueMail (đã giải mã):
 | Mã thiết bị | 10 phút | |
 | Phiên trình duyệt BlueID | theo chính sách truy cập (mặc định 14 ngày trượt) | |
 
+Cấu hình (1.17): tenant — `GET|PUT /admin/v1/policies/tokens` `{ "accessTokenMinutes": 5–60|null, "refreshTokenDays": 1–90|null }`
+(quyền `policies.read`/`policies.write`; `null` = mặc định; ngoài giới hạn → 400 `policy_value_out_of_range`); tài nguyên — người
+vận hành khai cùng hai trường cho sản phẩm trong `BID_PRODUCT_CLIENTS_FILE` (D36). Khi cả hai có giá trị, **giá trị ngắn hơn** được
+dùng. Đọc lại ở mỗi lần cấp thẻ (kể cả làm mới). Thẻ ứng dụng (client credentials) theo tenant của ứng dụng; thẻ đổi (mục 9) không
+quá 15 phút và không quá thẻ gốc. Sản phẩm **KHÔNG ĐƯỢC** giả định thời hạn cố định: đọc `expires_in`/`exp`.
+
 Đổi mật khẩu, khoá tài khoản, thu hồi phiên, xoá người dùng → **mọi refresh token và phiên** của người đó mất hiệu lực
 ngay; access token đang cầm bị sản phẩm từ chối qua sự kiện (mục 7).
 
@@ -689,7 +695,7 @@ mới (`app_passwords_disabled`).
 | `BlueID.AspNetCore` (NuGet nội bộ) | Sản phẩm .NET | `services.AddBlueId(o => { o.Issuer; o.Resource; o.ClientId; o.PrivateKeyPem; })`: kiểm thẻ theo 5.2, `[RequireScope]`, `[RequireRole]`, `[RequireLicense]`, endpoint nhận SET (`app.MapBlueIdEvents("/blueid/events")`) gọi `IBlueIdEventHandler`, đệm thu hồi + trả lỗi 7.6, `IBlueIdDirectoryClient` (có delta), `IBlueIdTokenExchange`, kiểm mật khẩu ứng dụng |
 | `@blueid/client` (npm) | SPA/PWA không có BFF | Authorization Code + PKCE, làm mới thẻ, xử lý `insufficient_claims` |
 
-Phiên bản gói đi theo phiên bản hợp đồng: gói `MAJOR.MINOR.x` = hợp đồng `MAJOR.MINOR` (hiện 1.16.x), phát hành lên GitHub Packages khi đẩy thẻ `v*` (`docs/11` mục 6). `IBlueIdTokenExchange` có cùng lúc với Token Exchange ở máy chủ
+Phiên bản gói đi theo phiên bản hợp đồng: gói `MAJOR.MINOR.x` = hợp đồng `MAJOR.MINOR` (hiện 1.17.x), phát hành lên GitHub Packages khi đẩy thẻ `v*` (`docs/11` mục 6). `IBlueIdTokenExchange` có cùng lúc với Token Exchange ở máy chủ
 (Phase 6); trước đó gói chưa có. Mặc định của `BlueID.AspNetCore`: đệm thu hồi và chống trùng `jti` trong bộ nhớ (một
 nút); sản phẩm nhiều nút đăng ký `IBlueIdRevocations` / `IBlueIdEventStore` dùng chung. `@blueid/client` luôn khai
 `xms_cc = cp1`. Cách dùng: `docs/11-huong-dan-tich-hop.md`.
@@ -780,6 +786,7 @@ Băm mật khẩu Argon2id hiện có của BlueMail: xem `docs/00` D1 (kiểm �
 | 1.4 | 2026-11-29 | Thêm/ghi rõ (Phase 5, trước khi có sản phẩm nào tích hợp): cách xác thực `/events/v1/poll` (thẻ có `events.poll` của ứng dụng gắn tài nguyên), sự kiện `FAILED` vẫn kéo được; hành vi `claims`/`xms_cc` ở BlueID; `PUT /internal/v1/users/{sub}/legal-hold` (phạm vi mới `internal.users.legal_hold`), người gọi `/internal/v1` phải gắn tài nguyên, giới hạn tốc độ, khuôn trả lời nhóm ở `by-address`; quy tắc mật khẩu ứng dụng; trường `appPasswordsAllowed` của chính sách MFA; mã lỗi mới. Gói `BlueID.AspNetCore` và `@blueid/client` 1.4. Không đổi gì sẵn có |
 | 1.5 | 2026-11-29 | Thêm (Phase 6, trước khi có sản phẩm nào tích hợp): Device Authorization và Token Exchange chạy thật (đã có trong 1.0, nay ghi chi tiết: trang `/device`, luật đổi thẻ và API quản trị của nó, claim `act`, trả lời không có refresh token), `grant_types_supported` thêm hai grant đó; PAR bắt buộc theo ứng dụng có phép thử; ES256 theo ứng dụng, JWKS có khoá EC; cổng loopback tuỳ ý (đã có trong 1.0) chạy thật; `IBlueIdTokenExchange` trong gói. Khách mời và nhiều tổ chức (mục 4.1): tham số `bid_tenant`, phiên khách gắn phiên gốc, giới hạn danh bạ của khách, API khách mời và cài đặt liên tenant, mã lỗi mới. Không đổi gì sẵn có |
 | 1.6 | 2026-11-29 | Ghi rõ (Phase 7): `app.consent_revoked` bắt đầu được phát (đã có từ 1.0) và việc rút đồng ý dừng refresh token ngay; bí mật của ứng dụng có hạn dùng — bí mật hết hạn bị từ chối như bí mật sai (`invalid_client`); mã lỗi mới của API quản trị. Không đổi gì sẵn có |
+| 1.17 | 2026-11-29 | Thêm (Phase 12): `GET|PUT /admin/v1/policies/tokens` và thời hạn theo tài nguyên (mục 5.4, đã hứa từ 1.0 nhưng chưa làm — BUG-050). Sửa cho đúng hợp đồng: phản hồi 429 `rate_limited` có `Retry-After` (BUG-048); thẻ của tenant đang tạm ngừng gọi `/directory/v1` nhận 403 `tenant_suspended` thay vì 401 (BUG-049). Phép thử: `Phase12ProductsTests.Token_lifetimes_…`, `RateLimitResponseTests`, `Phase12TenantSuspendTests`. Không đổi gì sẵn có |
 | 1.16 | 2026-11-29 | Thêm (Phase 12): tài nguyên BlueDrive (`drive.read`, `drive.write`, giấy phép `drive.standard`, vai trò `Drive.Admin`) và BlueSite (`site.read`, `site.write`, `site.manage`, `site.standard`, `Site.Admin`) đăng ký sẵn như BlueMail/BlueChat; bảng tài nguyên đăng ký sẵn ở mục 3.1; ứng dụng first-party của sản phẩm khai qua `BID_PRODUCT_CLIENTS_FILE` (D36). Ghi rõ mục 7.1: nghĩa của mẫu `eventTypes` (`user.*`), đã có trong ví dụ từ 1.0 nhưng chưa được làm (BUG-046); bỏ điều kiện "tenant đã bật dịch vụ" chưa từng tồn tại — sản phẩm nền tảng nhận sự kiện của mọi tenant như đặc tả (BUG-047). Phép thử: `Phase12ProductsTests`. Không đổi gì sẵn có |
 | 1.15 | 2026-11-29 | Thêm (Phase 12): `prompt=select_account` (OIDC Core 3.1.2.1) mở trang chọn tài khoản của BlueID; đăng xuất (RP-Initiated Logout) kết thúc mọi tài khoản đang đăng nhập trên trình duyệt đó. Không đổi gì sẵn có |
 | 1.14 | 2026-11-29 | Thêm (Phase 12): `PUT /admin/v1/policies/cross-tenant` nhận `partnerDomain` (một tên miền đã xác minh của đối tác) thay cho `partnerTenantId`; mã lỗi `partner_not_found` (404), `partner_is_self`. Không đổi gì sẵn có |

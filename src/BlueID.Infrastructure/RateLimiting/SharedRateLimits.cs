@@ -101,7 +101,9 @@ internal sealed class SharedFixedWindowLimiter(SharedCounter counter, string key
             return await _local.AcquireAsync(permitCount, cancellationToken);
         }
 
-        return count <= permitLimit ? Lease.Granted : Lease.Denied;
+        // Denied until the next window starts (Retry-After, docs/05 12).
+        return count <= permitLimit ? Lease.Granted
+            : Lease.DeniedFor(TimeSpan.FromMilliseconds((slot + 1) * (long)window.TotalMilliseconds - clock.GetUtcNow().ToUnixTimeMilliseconds()));
     }
 
     protected override void Dispose(bool disposing)
@@ -114,19 +116,21 @@ internal sealed class SharedFixedWindowLimiter(SharedCounter counter, string key
         base.Dispose(disposing);
     }
 
-    private sealed class Lease(bool acquired) : RateLimitLease
+    private sealed class Lease(bool acquired, TimeSpan? retryAfter = null) : RateLimitLease
     {
         public static readonly Lease Granted = new(true);
         public static readonly Lease Denied = new(false);
 
+        public static Lease DeniedFor(TimeSpan retryAfter) => new(false, retryAfter);
+
         public override bool IsAcquired => acquired;
 
-        public override IEnumerable<string> MetadataNames => [];
+        public override IEnumerable<string> MetadataNames => retryAfter is null ? [] : [MetadataName.RetryAfter.Name];
 
         public override bool TryGetMetadata(string metadataName, out object? metadata)
         {
-            metadata = null;
-            return false;
+            metadata = retryAfter is { } r && metadataName == MetadataName.RetryAfter.Name ? r : null;
+            return metadata is not null;
         }
     }
 }

@@ -17,6 +17,17 @@ public sealed record ApiError(string Code, string? Field, string Message);
 
 public static class ApiResponses
 {
+    /// <summary>
+    /// 429 rate_limited with Retry-After (docs/05 12): the limiter's own wait when it knows one, else one window of the shared limits
+    /// (a minute). Whole seconds, at least 1.
+    /// </summary>
+    public static Task WriteRateLimitedAsync(Microsoft.AspNetCore.RateLimiting.OnRejectedContext context)
+    {
+        var wait = context.Lease.TryGetMetadata(System.Threading.RateLimiting.MetadataName.RetryAfter, out var r) ? r : TimeSpan.FromMinutes(1);
+        context.HttpContext.Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
+        return WriteErrorAsync(context.HttpContext, HttpStatusCode.TooManyRequests, "rate_limited");
+    }
+
     public static ApiResponse<T> Ok<T>(T data) => new(true, data, null, []);
 
     public static ApiResponse<object> Error(HttpContext http, string code, IReadOnlyDictionary<string, object?>? args = null, IReadOnlyList<FieldError>? fields = null)

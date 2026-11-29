@@ -17,7 +17,8 @@ public sealed record AppRoleDefinition(string Value, string DisplayName);
 
 public sealed record ResourceDefinition(string Identifier, string Name, IReadOnlyList<ResourceScope> Scopes, IReadOnlyList<string>? LicenseSkus = null,
     string? EventEndpoint = null, IReadOnlyList<AppRoleDefinition>? AppRoles = null, GroupClaims GroupClaims = GroupClaims.None,
-    bool EventsEnabled = false, IReadOnlyList<string>? EventTypes = null, string? EventBearerToken = null);
+    bool EventsEnabled = false, IReadOnlyList<string>? EventTypes = null, string? EventBearerToken = null,
+    int? AccessTokenMinutes = null, int? RefreshTokenDays = null);
 
 public sealed record ClientDefinition(
     string ClientId,
@@ -81,6 +82,8 @@ public sealed class ApplicationRegistry(
         row.EventEndpoint = d.EventEndpoint;
         row.EventsEnabled = d.EventsEnabled || d.EventEndpoint is not null;
         row.EventTypes = JsonSerializer.Serialize(d.EventTypes ?? []);
+        // docs/05 5.4: the resource may shorten token lifetimes (TokenLifetimes takes the shorter of tenant and resource).
+        row.TokenLifetimeOverrides = TokenLifetimes.Overrides(d.AccessTokenMinutes, d.RefreshTokenDays);
         row.EventAuth = d.EventBearerToken is { } bearer ? Events.EventAuth.Bearer(bearer, master) : "{}";
         foreach (var s in d.Scopes)
         {

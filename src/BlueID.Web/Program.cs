@@ -87,7 +87,7 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy(WebRateLimits.SignIn, http => BlueID.Infrastructure.RateLimiting.SharedCounter.FixedWindow(
         http.RequestServices.GetRequiredService<BlueID.Infrastructure.RateLimiting.SharedCounter>(), WebRateLimits.SignIn,
         http.Connection.RemoteIpAddress?.ToString() ?? "unknown", signInLimit, TimeSpan.FromMinutes(1)));
-    o.OnRejected = (ctx, _) => new ValueTask(ApiResponses.WriteErrorAsync(ctx.HttpContext, HttpStatusCode.TooManyRequests, "rate_limited"));
+    o.OnRejected = (ctx, _) => new ValueTask(ApiResponses.WriteRateLimitedAsync(ctx));
 });
 
 if (!settings.ServesHttp)

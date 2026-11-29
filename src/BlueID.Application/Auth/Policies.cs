@@ -23,6 +23,10 @@ public sealed class PolicyReader(BlueIdDbContext db)
     public async Task<MfaPolicy> MfaAsync(Guid tenantId, CancellationToken ct) =>
         await db.MfaPolicies.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(p => p.TenantId == tenantId && p.DeletedAt == null, ct)
         ?? new MfaPolicy { TenantId = tenantId };
+
+    public async Task<TokenPolicy> TokenAsync(Guid tenantId, CancellationToken ct) =>
+        await db.TokenPolicies.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(p => p.TenantId == tenantId && p.DeletedAt == null, ct)
+        ?? new TokenPolicy { TenantId = tenantId };
 }
 
 /// <summary>

@@ -795,6 +795,8 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
   chung. Quyền như ứng dụng mẫu: code, refresh, client credentials, token exchange; phạm vi OIDC + phạm vi của tài nguyên mình +
   `directory.*`, `events.poll`, `internal.*`.
 - URI chỉ `https://`; `http://` chỉ khi môi trường không phải Production (Development/Testing), cùng quy tắc với liên kết IdP (Z3).
+- Thời hạn thẻ của tài nguyên sản phẩm (`accessTokenMinutes`, `refreshTokenDays`, docs/05 5.4): chính sách tenant và tài nguyên
+  cùng có giá trị thì **giá trị ngắn hơn** được dùng — mỗi bên chỉ làm ngắn đi điều bên kia cho phép (an toàn hơn "tài nguyên ghi đè").
 - Tệp sai (trường lạ, thiếu trường, URI không tuyệt đối hoặc `http://` ở Production, khoá riêng trong JWKS, trùng `clientId` hay tài nguyên, tài nguyên chưa
   bật) → **không khởi động**, kèm lý do. Chạy lại là đồng bộ (idempotent); bỏ một mục khỏi tệp không xoá ứng dụng (xoá ở cổng quản
   trị, có nhật ký).

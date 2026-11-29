@@ -37,6 +37,14 @@ interface MfaPolicy {
   allowedAaguids: string[];
 }
 
+/** docs/05 5.4: null = the default lifetime. */
+interface TokenPolicy {
+  accessTokenMinutes: number | null;
+  refreshTokenDays: number | null;
+  defaultAccessTokenMinutes: number;
+  defaultRefreshTokenDays: number;
+}
+
 /** PROMPT 6.8: tenant settings, branding, password and MFA policies (they take effect at the next sign-in: lesson 5). */
 export function SettingsPage({ me }: { me: Me }) {
   const { t } = useTranslation();
@@ -53,6 +61,9 @@ export function SettingsPage({ me }: { me: Me }) {
   const [b, setB] = useState<Branding | null>(null);
   const [p, setP] = useState<PasswordPolicy | null>(null);
   const [m, setM] = useState<MfaPolicy | null>(null);
+  const tokens = useQuery({ queryKey: ["policy", "tokens"], queryFn: () => api<TokenPolicy>("/admin/v1/policies/tokens"), enabled: can("policies.read") });
+  const [tp, setTp] = useState<TokenPolicy | null>(null);
+  useEffect(() => { if (tokens.data) setTp(tokens.data); }, [tokens.data]);
   useEffect(() => { if (tenant.data) setTs(tenant.data); }, [tenant.data]);
   useEffect(() => { if (branding.data) setB(branding.data); }, [branding.data]);
   useEffect(() => { if (pw.data) setP(pw.data); }, [pw.data]);
@@ -136,6 +147,23 @@ export function SettingsPage({ me }: { me: Me }) {
               </Form.Item>
             )}
             <Button onClick={() => call.mutate({ path: "/admin/v1/policies/mfa", method: "PUT", body: m, key: ["policy", "mfa"] })}>{t("common.save")}</Button>
+          </Form>
+        </Card>
+      )}
+      {tp && (
+        <Card title={t("settings.token_policy")}>
+          <Form layout="vertical" disabled={!can("policies.write")}>
+            <Typography.Paragraph type="secondary">{t("settings.token_policy_help")}</Typography.Paragraph>
+            <Form.Item label={t("settings.access_minutes")} htmlFor="tok-access" extra={t("settings.default_is", { value: tp.defaultAccessTokenMinutes })}>
+              <InputNumber id="tok-access" min={5} max={60} value={tp.accessTokenMinutes} placeholder={String(tp.defaultAccessTokenMinutes)}
+                onChange={(v) => setTp({ ...tp, accessTokenMinutes: v ?? null })} />
+            </Form.Item>
+            <Form.Item label={t("settings.refresh_days")} htmlFor="tok-refresh" extra={t("settings.default_is", { value: tp.defaultRefreshTokenDays })}>
+              <InputNumber id="tok-refresh" min={1} max={90} value={tp.refreshTokenDays} placeholder={String(tp.defaultRefreshTokenDays)}
+                onChange={(v) => setTp({ ...tp, refreshTokenDays: v ?? null })} />
+            </Form.Item>
+            <Button onClick={() => call.mutate({ path: "/admin/v1/policies/tokens", method: "PUT",
+              body: { accessTokenMinutes: tp.accessTokenMinutes, refreshTokenDays: tp.refreshTokenDays }, key: ["policy", "tokens"] })}>{t("common.save")}</Button>
           </Form>
         </Card>
       )}

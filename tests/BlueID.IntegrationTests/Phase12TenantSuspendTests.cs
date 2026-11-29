@@ -49,6 +49,32 @@ public sealed class Phase12TenantSuspendTests(StackFixture stack)
         var tokens = await oauth.SignInAndGetTokensAsync(cookie);
         tokens.RefreshToken.Should().NotBeNullOrEmpty();
 
+        // An application of the tenant holds a directory token from before the suspension (docs/05 12: then 403 tenant_suspended).
+        var appId = "sus-app-" + slug;
+        await using (var scope = stack.WebScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<BlueID.Application.OAuth.ApplicationRegistry>().EnsureClientAsync(tenantId,
+                new BlueID.Application.OAuth.ClientDefinition(appId, "Suspended org app", ApplicationKind.Confidential, [], [],
+                    [OpenIddict.Abstractions.OpenIddictConstants.GrantTypes.ClientCredentials], [DirectoryWorld.DirectoryResource], ["directory.read.all"],
+                    ClientSecret: OAuthHelper.Secret), default);
+        }
+
+        var appToken = await oauth.TokenAsync(new Dictionary<string, string>
+        {
+            ["grant_type"] = "client_credentials", ["scope"] = "directory.read.all", ["resource"] = DirectoryWorld.DirectoryResource,
+        }, (appId, OAuthHelper.Secret));
+        appToken.Status.Should().Be(HttpStatusCode.OK, appToken.Body.ToString());
+        async Task<(HttpStatusCode Status, string Body)> DirectoryCallAsync()
+        {
+            using var api = stack.Api.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
+            using var req = new HttpRequestMessage(HttpMethod.Get, "/directory/v1/users?top=1");
+            req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", appToken.AccessToken);
+            var res = await api.SendAsync(req);
+            return (res.StatusCode, await res.Content.ReadAsStringAsync());
+        }
+
+        (await DirectoryCallAsync()).Status.Should().Be(HttpStatusCode.OK);
+
         // Only platform operators, never the platform tenant itself.
         var acme = await stack.CookieOfAsync("admin@acme.test");
         (await stack.ApiAsync(acme, HttpMethod.Post, $"/admin/v1/platform/tenants/{tenantId}/suspend", new { reason = "x" })).Status.Should().Be(HttpStatusCode.Forbidden);
@@ -65,6 +91,9 @@ public sealed class Phase12TenantSuspendTests(StackFixture stack)
         var (suspended, after) = await stack.ApiAsync(platform, HttpMethod.Post, $"/admin/v1/platform/tenants/{tenantId}/suspend", new { reason = "billing" });
         suspended.Should().Be(HttpStatusCode.OK, after.ToString());
         after.GetProperty("data").GetProperty("status").GetString().Should().BeOneOf("Suspended", "SUSPENDED");
+        var whileSuspended = await DirectoryCallAsync();
+        whileSuspended.Status.Should().Be(HttpStatusCode.Forbidden);
+        whileSuspended.Body.Should().Contain("\"tenant_suspended\"");
 
         await using (var scope = stack.WebScope())
         {

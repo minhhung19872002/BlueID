@@ -110,7 +110,11 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
                 // The product's events are configured with its application (one file for the product's whole registration).
                 if (clients.FirstOrDefault(c => c.Resource == identifier) is { } owner)
                 {
-                    d = d with { EventEndpoint = owner.EventEndpoint, EventBearerToken = owner.EventBearerToken, EventTypes = owner.EventTypes };
+                    d = d with
+                    {
+                        EventEndpoint = owner.EventEndpoint, EventBearerToken = owner.EventBearerToken, EventTypes = owner.EventTypes,
+                        AccessTokenMinutes = owner.AccessTokenMinutes, RefreshTokenDays = owner.RefreshTokenDays,
+                    };
                 }
 
                 await registry.EnsureResourceAsync(platformId, d, ct);

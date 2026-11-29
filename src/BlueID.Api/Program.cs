@@ -36,7 +36,7 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy(BlueID.Api.Controllers.InternalLimits.PerClient, http => BlueID.Infrastructure.RateLimiting.SharedCounter.FixedWindow(
         http.RequestServices.GetRequiredService<BlueID.Infrastructure.RateLimiting.SharedCounter>(), BlueID.Api.Controllers.InternalLimits.PerClient,
         ClientOf(http.Request.Headers.Authorization.ToString()), internalLimit, TimeSpan.FromMinutes(1)));
-    o.OnRejected = (ctx, _) => new ValueTask(ApiResponses.WriteErrorAsync(ctx.HttpContext, HttpStatusCode.TooManyRequests, "rate_limited"));
+    o.OnRejected = (ctx, _) => new ValueTask(ApiResponses.WriteRateLimitedAsync(ctx));
 });
 builder.Services.AddControllers()
     .AddJsonOptions(o => WebJson.Configure(o.JsonSerializerOptions))

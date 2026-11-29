@@ -43,6 +43,32 @@ public sealed class SharedRateLimitTests : IAsyncLifetime
         System.Threading.RateLimiting.PartitionedRateLimiter.Create<string, string>(ip => SharedCounter.FixedWindow(counter, policy, ip, 5, TimeSpan.FromMinutes(1)));
 
     [Fact]
+    public async Task A_refused_request_learns_when_to_come_back_shared_or_not()
+    {
+        var endpoint = $"{_valkey.Hostname}:{_valkey.GetMappedPublicPort(6379)}";
+        await using var valkey = await ConnectionMultiplexer.ConnectAsync(endpoint);
+        foreach (var counter in new[] { new SharedCounter(valkey, NullLogger<SharedCounter>.Instance, TimeProvider.System),
+                     new SharedCounter(null, NullLogger<SharedCounter>.Instance, TimeProvider.System) })
+        {
+            using var node = Node(counter, "test-" + Guid.NewGuid().ToString("N"));
+            (await GrantedAsync(node, 5)).Should().Be(5);
+            var lease = node.AttemptAcquire("203.0.113.7");
+            if (!lease.IsAcquired)
+            {
+                lease.Dispose();
+                lease = await node.AcquireAsync("203.0.113.7");
+            }
+
+            using (lease)
+            {
+                lease.IsAcquired.Should().BeFalse();
+                lease.TryGetMetadata(System.Threading.RateLimiting.MetadataName.RetryAfter, out var wait).Should().BeTrue("docs/05 12: 429 has Retry-After");
+                wait.Should().BeGreaterThan(TimeSpan.Zero).And.BeLessThanOrEqualTo(TimeSpan.FromMinutes(1));
+            }
+        }
+    }
+
+    [Fact]
     public async Task Two_copies_share_one_limit_through_valkey()
     {
         var endpoint = $"{_valkey.Hostname}:{_valkey.GetMappedPublicPort(6379)}";

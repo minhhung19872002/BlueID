@@ -93,6 +93,8 @@ public partial interface IDirectoryWriter
     Task<PasswordPolicy> SetPasswordPolicyAsync(Guid tenantId, PasswordPolicy values, Actor actor, CancellationToken ct);
 
     Task<MfaPolicy> SetMfaPolicyAsync(Guid tenantId, MfaPolicy values, Actor actor, CancellationToken ct);
+
+    Task<TokenPolicy> SetTokenPolicyAsync(Guid tenantId, int? accessTokenMinutes, int? refreshTokenDays, Actor actor, CancellationToken ct);
 }
 
 public sealed partial class DirectoryWriter(
@@ -679,6 +681,28 @@ public sealed partial class DirectoryWriter(
 
             await audit.WriteAsync(Audit(actor, tenantId, "policy.mfa_changed", "mfa_policy", row.Id, before,
                 new { row.Required, row.EmailOtpAllowed, row.RememberDeviceDays, Attestation = EnumConversions.ToUpperName(row.PasskeyAttestation), row.AppPasswordsAllowed, row.AllowedAaguids }), ct);
+            return row;
+        }, ct);
+    }
+
+    public async Task<TokenPolicy> SetTokenPolicyAsync(Guid tenantId, int? accessTokenMinutes, int? refreshTokenDays, Actor actor, CancellationToken ct)
+    {
+        OAuth.TokenLifetimes.Check(accessTokenMinutes, refreshTokenDays);
+        return await InTransactionAsync(async () =>
+        {
+            var row = await db.TokenPolicies.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.TenantId == tenantId && p.DeletedAt == null, ct);
+            object? before = row is null ? null : new { row.AccessTokenMinutes, row.RefreshTokenDays };
+            if (row is null)
+            {
+                row = new TokenPolicy { TenantId = tenantId };
+                db.TokenPolicies.Add(row);
+            }
+
+            row.AccessTokenMinutes = accessTokenMinutes;
+            row.RefreshTokenDays = refreshTokenDays;
+            await SaveUniqueAsync(ct, ("ux_token_policies_tenant", "conflict"));
+            await audit.WriteAsync(Audit(actor, tenantId, "policy.tokens_changed", "token_policy", row.Id, before,
+                new { row.AccessTokenMinutes, row.RefreshTokenDays }), ct);
             return row;
         }, ct);
     }

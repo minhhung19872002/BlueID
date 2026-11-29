@@ -3448,6 +3448,64 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.ToTable("tenant_sequences", "directory");
                 });
 
+            modelBuilder.Entity("BlueID.Domain.TokenPolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int?>("AccessTokenMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("access_token_minutes");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<int?>("RefreshTokenDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("refresh_token_days");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_token_policies");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_token_policies_tenant_id");
+
+                    b.HasIndex(new[] { "TenantId" }, "ux_token_policies_tenant")
+                        .IsUnique()
+                        .HasDatabaseName("ux_token_policies_tenant")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("token_policies", "policy", t =>
+                        {
+                            t.HasCheckConstraint("ck_token_policies_access", "access_token_minutes IS NULL OR access_token_minutes BETWEEN 5 AND 60");
+
+                            t.HasCheckConstraint("ck_token_policies_refresh", "refresh_token_days IS NULL OR refresh_token_days BETWEEN 1 AND 90");
+                        });
+                });
+
             modelBuilder.Entity("BlueID.Domain.UsedToken", b =>
                 {
                     b.Property<string>("Kind")

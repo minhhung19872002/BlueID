@@ -112,6 +112,18 @@ public sealed class MfaPolicy : Entity
     public List<Guid> AllowedAaguids { get; set; } = [];
 }
 
+/// <summary>
+/// Token lifetimes of a tenant (PROMPT 2.3 "cấu hình theo tenant", docs/05 5.4). Absent row or null = the defaults; a resource may
+/// set its own (apps.resources.token_lifetime_overrides) and the shorter of the two wins.
+/// </summary>
+public sealed class TokenPolicy : Entity
+{
+    /// <summary>Access token lifetime, 5–60 minutes.</summary>
+    public int? AccessTokenMinutes { get; set; }
+    /// <summary>Refresh token lifetime without use (sliding), 1–90 days; never beyond 90 days from the sign-in.</summary>
+    public int? RefreshTokenDays { get; set; }
+}
+
 public enum MailStatus { Pending, Sent, Failed }
 
 /// <summary>

@@ -70,3 +70,25 @@ public sealed class SetMfaPolicyHandler(IDirectoryWriter writer, ICurrentUser me
         }, me.Actor, ct));
     }
 }
+
+/// <summary>Token lifetimes of the tenant (docs/05 5.4): null = the default (15 minutes, 14 days).</summary>
+public sealed record TokenPolicyDto(int? AccessTokenMinutes, int? RefreshTokenDays, int DefaultAccessTokenMinutes, int DefaultRefreshTokenDays)
+{
+    public static TokenPolicyDto From(TokenPolicy p) => new(p.AccessTokenMinutes, p.RefreshTokenDays,
+        (int)BlueID.Application.OAuth.TokenLifetimes.DefaultAccess.TotalMinutes, (int)BlueID.Application.OAuth.TokenLifetimes.DefaultRefresh.TotalDays);
+}
+
+public sealed record GetTokenPolicy : IRequest<TokenPolicyDto>;
+
+public sealed class GetTokenPolicyHandler(PolicyReader policies, ICurrentUser me) : IRequestHandler<GetTokenPolicy, TokenPolicyDto>
+{
+    public async Task<TokenPolicyDto> Handle(GetTokenPolicy r, CancellationToken ct) => TokenPolicyDto.From(await policies.TokenAsync(me.TenantId, ct));
+}
+
+public sealed record SetTokenPolicy(int? AccessTokenMinutes, int? RefreshTokenDays) : IRequest<TokenPolicyDto>;
+
+public sealed class SetTokenPolicyHandler(IDirectoryWriter writer, ICurrentUser me) : IRequestHandler<SetTokenPolicy, TokenPolicyDto>
+{
+    public async Task<TokenPolicyDto> Handle(SetTokenPolicy r, CancellationToken ct) =>
+        TokenPolicyDto.From(await writer.SetTokenPolicyAsync(me.TenantId, r.AccessTokenMinutes, r.RefreshTokenDays, me.Actor, ct));
+}
