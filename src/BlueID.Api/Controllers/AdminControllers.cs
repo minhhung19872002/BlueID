@@ -343,6 +343,19 @@ public sealed class PlatformTenantsController(ISender mediator) : ControllerBase
         ApiResponses.Ok(await mediator.Send(new SetTenantSubscription(id, sku, body.Seats, body.ValidTo), ct));
 
     public sealed record SubscriptionBody(int Seats, DateTimeOffset? ValidTo);
+
+    /// <summary>Every session of the tenant ends; sign-in, refresh and its applications' tokens are refused until resumed.</summary>
+    [HttpPost("{id:guid}/suspend")]
+    [RequirePermission(Permissions.PlatformTenantsWrite)]
+    public async Task<ApiResponse<TenantDto>> Suspend(Guid id, [FromBody] SuspendBody? body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new SetTenantSuspended(id, true, body?.Reason), ct));
+
+    [HttpPost("{id:guid}/resume")]
+    [RequirePermission(Permissions.PlatformTenantsWrite)]
+    public async Task<ApiResponse<TenantDto>> Resume(Guid id, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new SetTenantSuspended(id, false, null), ct));
+
+    public sealed record SuspendBody(string? Reason);
 }
 
 /// <summary>Password and second-factor policy of the administrator's tenant (read at every sign-in: lesson 5).</summary>

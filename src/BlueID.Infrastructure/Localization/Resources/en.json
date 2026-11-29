@@ -219,6 +219,8 @@
   "error.resource_not_found": "Resource not found.",
   "error.role_not_assigned": "This role is not assigned.",
   "error.tenant_not_found": "Organisation not found.",
+  "error.platform_tenant_not_suspendable": "The platform organisation cannot be suspended.",
+  "error.reason_too_long": "Use at most 200 characters for the reason.",
   "error.usage_location_invalid": "Use a two-letter country code, for example VN.",
   "error.user_restore_window_passed": "The 30 days to restore this person have passed.",
   "error.bulk_action_invalid": "Unknown bulk action.",

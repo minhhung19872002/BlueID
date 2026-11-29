@@ -66,3 +66,17 @@ internal static class PlatformGuard
         }
     }
 }
+
+/// <summary>Suspends or resumes a customer tenant (platform operators; docs/05 7.2 tenant.suspended / tenant.resumed).</summary>
+public sealed record SetTenantSuspended(Guid TenantId, bool Suspended, string? Reason) : IRequest<TenantDto>;
+
+public sealed class SetTenantSuspendedHandler(BlueIdDbContext db, IDirectoryWriter writer, ICurrentUser me, ISender mediator)
+    : IRequestHandler<SetTenantSuspended, TenantDto>
+{
+    public async Task<TenantDto> Handle(SetTenantSuspended r, CancellationToken ct)
+    {
+        await PlatformGuard.EnsureAsync(db, me, ct);
+        await writer.SetTenantSuspendedAsync(r.TenantId, r.Suspended, r.Reason, me.Actor, ct);
+        return (await mediator.Send(new ListTenants(), ct)).Single(t => t.Id == r.TenantId);
+    }
+}

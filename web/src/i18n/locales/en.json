@@ -149,7 +149,20 @@
     "type_customer": "Customer",
     "domains": "Domains",
     "users": "Users",
-    "locale": "Language"
+    "locale": "Language",
+    "status": "Status",
+    "status_active": "Active",
+    "status_trial": "Trial",
+    "status_suspended": "Suspended",
+    "status_deleted": "Deleted",
+    "suspend": "Suspend",
+    "resume": "Resume",
+    "resume_confirm": "Resume this tenant? Its people can sign in again.",
+    "suspend_title": "Suspend {{name}}",
+    "suspend_explain": "Everyone in this tenant is signed out at once; signing in, token refresh and its applications' tokens are refused until it is resumed. Products are told (tenant.suspended).",
+    "reason": "Reason (optional, up to 200 characters)",
+    "suspended_done": "Tenant suspended.",
+    "resumed_done": "Tenant resumed."
   },
   "security": {
     "title": "Sign-in and security",

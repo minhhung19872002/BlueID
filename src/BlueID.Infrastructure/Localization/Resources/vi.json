@@ -219,6 +219,8 @@
   "error.resource_not_found": "Không tìm thấy tài nguyên.",
   "error.role_not_assigned": "Vai trò này chưa được gán.",
   "error.tenant_not_found": "Không tìm thấy tổ chức.",
+  "error.platform_tenant_not_suspendable": "Không thể tạm ngừng tổ chức nền tảng.",
+  "error.reason_too_long": "Lý do tối đa 200 ký tự.",
   "error.usage_location_invalid": "Hãy dùng mã quốc gia hai chữ cái, ví dụ VN.",
   "error.user_restore_window_passed": "Đã quá 30 ngày để khôi phục người này.",
   "error.bulk_action_invalid": "Thao tác hàng loạt không hợp lệ.",

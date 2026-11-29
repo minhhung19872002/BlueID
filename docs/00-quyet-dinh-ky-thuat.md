@@ -679,6 +679,20 @@ GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
   tải, không phải đường ghi của sản phẩm), k6 trong container (`tests/perf`). Máy đo là máy phát triển (không phải máy 8 nhân/16 GB
   chốt ở Phase 0): số đo là cận dưới, ghi kèm cấu hình máy.
 
+## D28. Tạm ngừng / mở lại tenant (Phase 12, PROMPT 3.2)
+
+- Người điều hành nền tảng (`platform.tenants.write`): `POST /admin/v1/platform/tenants/{id}/suspend` (`{ "reason"? }`, ≤ 200 ký tự,
+  mặc định `admin_action`) và `…/resume`; portal trang Tenants. Tenant nền tảng không tạm ngừng được (`platform_tenant_not_suspendable`).
+  Làm lại một lần nữa không đổi gì (không phát sự kiện thứ hai).
+- Ghi qua `IDirectoryWriter.SetTenantSuspendedAsync` (một transaction): trạng thái, `change_log` + outbox `tenant.suspended` `{ reason }`
+  hoặc `tenant.resumed` `{}` (docs/05 7.2 — sự kiện đã công bố từ 1.0, nay mới được phát), kiểm toán. Khi tạm ngừng mọi phiên của tenant
+  kết thúc (`tenant_suspended`), kèm phiên khách mở ra từ chúng, và đăng xuất kênh sau; không phát `user.sessions_revoked` cho từng
+  người (một tenant có thể có 100 000 người): `tenant.suspended` đã bảo sản phẩm từ chối mọi thẻ có `tid` đó.
+- Bị từ chối khi tạm ngừng: đăng nhập (`tenant_inactive`, như trước), làm mới thẻ và mã (kiểm phiên), thẻ client credentials của ứng dụng
+  thuộc tenant (`unauthorized_client`, mới), SCIM/agent của tenant (401 như mọi bên gọi bị từ chối, mới), mật khẩu ứng dụng (như trước).
+- Mở lại → `ACTIVE`. Một tenant dùng thử bị tạm ngừng rồi mở lại không còn là dùng thử (không thêm cột chỉ để nhớ trạng thái cũ; người
+  điều hành đặt lại nếu cần).
+
 ## Bằng chứng Phase 12 (2026-11-29)
 
 - Phép thử: xoá vĩnh viễn không để lại dấu (quét toàn CSDL), xuất dữ liệu đủ, đẩy SCIM song song không tạo trùng.

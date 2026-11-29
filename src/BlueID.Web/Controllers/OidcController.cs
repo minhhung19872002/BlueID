@@ -280,6 +280,13 @@ public sealed class OidcController(
                 return Fail(Errors.UnauthorizedClient, "Only confidential applications act as themselves.");
             }
 
+            // An application of a suspended tenant gets no tokens of its own either (docs/05 7.2 tenant.suspended).
+            if (!await db.Tenants.IgnoreQueryFilters().AnyAsync(t => t.Id == app.TenantId && t.DeletedAt == null &&
+                    (t.Status == TenantStatus.Active || t.Status == TenantStatus.Trial), ct))
+            {
+                return Fail(Errors.UnauthorizedClient, "The organisation of this application is suspended.");
+            }
+
             var scopes = request.GetScopes().ToList();
             var (resource, targetError) = await ValidateTargetAsync(scopes, request.GetResources(), ct);
             if (targetError is not null)

@@ -49,7 +49,9 @@ public sealed class ProvisioningAuth(BlueIdDbContext db, BidSettings settings, T
         var client = credential.StartsWith(TokenPrefix, StringComparison.Ordinal)
             ? area == "scim/v2" ? await ByTokenAsync(tenantId, credential, ct) : null
             : await ByAgentJwtAsync(http, tenantId, area, credential, body, ct);
-        if (client is null)
+        // Nothing is provisioned into a suspended tenant (refused like any other caller: never says why).
+        if (client is null || !await db.Tenants.IgnoreQueryFilters().AnyAsync(t => t.Id == client.TenantId && t.DeletedAt == null &&
+                (t.Status == TenantStatus.Active || t.Status == TenantStatus.Trial), ct))
         {
             return (null, body);
         }

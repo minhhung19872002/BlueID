@@ -65,6 +65,12 @@ public partial interface IDirectoryWriter
     Task<int> RevokeSessionsAsync(Guid tenantId, Guid userId, IReadOnlyList<Guid>? sessionIds, string reason, Actor actor, CancellationToken ct);
 
     /// <summary>
+    /// Suspends a customer tenant (every session of its people ends, products hear tenant.suspended and refuse its tokens) or
+    /// resumes it (tenant.resumed). The platform tenant cannot be suspended. Idempotent.
+    /// </summary>
+    Task SetTenantSuspendedAsync(Guid tenantId, bool suspended, string? reason, Actor actor, CancellationToken ct);
+
+    /// <summary>
     /// Sets a new password: every session ends and the security stamp changes (PROMPT 6.2); raises
     /// user.credentials_changed (kind = password). Returns the user with the new stamp.
     /// </summary>
@@ -349,6 +355,80 @@ public sealed partial class DirectoryWriter(
             await audit.WriteAsync(Audit(actor, tenantId, "admin_role.assigned", "user", userId, null, new { role = roleCode }), ct);
             return true;
         }, ct);
+    }
+
+    public async Task SetTenantSuspendedAsync(Guid tenantId, bool suspended, string? reason, Actor actor, CancellationToken ct)
+    {
+        var tenant = await db.Tenants.IgnoreQueryFilters().FirstOrDefaultAsync(t => t.Id == tenantId && t.DeletedAt == null, ct) ?? throw AppException.NotFound("tenant_not_found");
+        if (tenant.Type == TenantType.Platform)
+        {
+            throw AppException.Unprocessable("platform_tenant_not_suspendable");
+        }
+
+        if ((tenant.Status == TenantStatus.Suspended) == suspended)
+        {
+            return;
+        }
+
+        var why = string.IsNullOrWhiteSpace(reason) ? "admin_action" : reason.Trim();
+        if (suspended && why.Length > 200)
+        {
+            throw new ValidationFailedException([new FieldError("reason", "reason_too_long")]);
+        }
+
+        await InTransactionAsync(async () =>
+        {
+            var before = tenant.Status;
+            // A resumed tenant is ACTIVE (a trial suspended and resumed is no longer a trial: docs/00 D28).
+            tenant.Status = suspended ? TenantStatus.Suspended : TenantStatus.Active;
+            await db.SaveChangesAsync(ct);
+            if (suspended)
+            {
+                await EndTenantSessionsAsync(tenantId, "tenant_suspended", ct);
+            }
+
+            await ChangeAsync(tenantId, "tenant", tenantId, suspended ? "suspended" : "resumed", suspended ? new { reason = why } : new { }, ct,
+                suspended ? "tenant.suspended" : "tenant.resumed");
+            await audit.WriteAsync(Audit(actor, tenantId, suspended ? "tenant.suspended" : "tenant.resumed", "tenant", tenantId, new { status = before.ToString() },
+                new { status = tenant.Status.ToString(), reason = suspended ? why : null }), ct);
+            return true;
+        }, ct);
+    }
+
+    /// <summary>
+    /// Ends every session in the tenant — its people's, and guest sessions opened from them in other tenants — and queues
+    /// back-channel logout. No per-person event: tenant.suspended tells products to refuse every token of the tenant.
+    /// </summary>
+    private async Task EndTenantSessionsAsync(Guid tenantId, string reason, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var ids = await db.Sessions.IgnoreQueryFilters().Where(x => x.TenantId == tenantId && x.RevokedAt == null).Select(x => x.Id).ToListAsync(ct);
+        if (ids.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var chunk in ids.Chunk(1000))
+        {
+            await db.Sessions.IgnoreQueryFilters().Where(x => chunk.Contains(x.Id))
+                .ExecuteUpdateAsync(x => x.SetProperty(v => v.RevokedAt, now).SetProperty(v => v.RevokeReason, reason), ct);
+            await backchannel.EnqueueAsync(chunk, ct);
+            var children = await db.Sessions.IgnoreQueryFilters()
+                .Where(x => x.ParentSessionId != null && chunk.Contains(x.ParentSessionId.Value) && x.RevokedAt == null)
+                .Select(x => new { x.Id, x.UserId, x.TenantId }).ToListAsync(ct);
+            if (children.Count > 0)
+            {
+                var childIds = children.Select(c => c.Id).ToList();
+                await db.Sessions.IgnoreQueryFilters().Where(x => childIds.Contains(x.Id))
+                    .ExecuteUpdateAsync(x => x.SetProperty(v => v.RevokedAt, now).SetProperty(v => v.RevokeReason, reason), ct);
+                await backchannel.EnqueueAsync(childIds, ct);
+                foreach (var g in children.GroupBy(c => (c.TenantId, c.UserId)))
+                {
+                    await ChangeAsync(g.Key.TenantId, "user", g.Key.UserId, "sessions_revoked", new { reason, sessionIds = g.Select(c => c.Id).ToList() }, ct,
+                        "user.sessions_revoked");
+                }
+            }
+        }
     }
 
     public async Task<int> RevokeSessionsAsync(Guid tenantId, Guid userId, IReadOnlyList<Guid>? sessionIds, string reason, Actor actor, CancellationToken ct)

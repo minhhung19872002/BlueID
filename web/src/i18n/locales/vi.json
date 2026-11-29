@@ -149,7 +149,20 @@
     "type_customer": "Khách hàng",
     "domains": "Tên miền",
     "users": "Người dùng",
-    "locale": "Ngôn ngữ"
+    "locale": "Ngôn ngữ",
+    "status": "Trạng thái",
+    "status_active": "Đang hoạt động",
+    "status_trial": "Dùng thử",
+    "status_suspended": "Tạm ngừng",
+    "status_deleted": "Đã xoá",
+    "suspend": "Tạm ngừng",
+    "resume": "Mở lại",
+    "resume_confirm": "Mở lại tenant này? Người dùng của nó đăng nhập được trở lại.",
+    "suspend_title": "Tạm ngừng {{name}}",
+    "suspend_explain": "Mọi người trong tenant bị đăng xuất ngay; đăng nhập, làm mới thẻ và thẻ của các ứng dụng của tenant bị từ chối cho tới khi mở lại. Các sản phẩm được báo (tenant.suspended).",
+    "reason": "Lý do (không bắt buộc, tối đa 200 ký tự)",
+    "suspended_done": "Đã tạm ngừng tenant.",
+    "resumed_done": "Đã mở lại tenant."
   },
   "security": {
     "title": "Đăng nhập và bảo mật",

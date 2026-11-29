@@ -57,5 +57,6 @@ Nhật ký đăng nhập (kết quả, lý do, chính sách), nhật ký kiểm 
 
 ## Quản trị nền tảng
 
-Tenant (tạo, tạm ngưng), sản phẩm đã đăng ký và sức khoẻ giao sự kiện, khoá ký (xoay khi khoá kế tiếp đã công bố ≥ 48 giờ). Vận hành
+Tenant (tạo, tạm ngừng / mở lại ở trang Tenants: tạm ngừng đăng xuất mọi người của tenant ngay, từ chối đăng nhập, làm mới thẻ, thẻ
+của các ứng dụng và đồng bộ SCIM của tenant cho tới khi mở lại; các sản phẩm nhận `tenant.suspended`), sản phẩm đã đăng ký và sức khoẻ giao sự kiện, khoá ký (xoay khi khoá kế tiếp đã công bố ≥ 48 giờ). Vận hành
 máy chủ: `docs/04`; sao lưu, khoá chủ: `docs/03`.
