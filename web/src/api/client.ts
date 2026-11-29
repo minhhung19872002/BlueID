@@ -53,7 +53,9 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
   }
   const env = (await res.json().catch(() => null)) as Envelope<T> | null;
   if (!res.ok || !env || !env.success) {
-    throw new ApiFailure(res.status, env?.errors ?? [], env?.message ?? res.statusText);
+    // Field errors say what is wrong with which value (slug_reserved, …); the envelope message is only the general "check the fields".
+    const fieldMessages = (env?.errors ?? []).filter((e) => e.field && e.message).map((e) => e.message);
+    throw new ApiFailure(res.status, env?.errors ?? [], fieldMessages.length > 0 ? fieldMessages.join(" ") : env?.message ?? res.statusText);
   }
   return env.data as T;
 }

@@ -20,15 +20,21 @@ public sealed class SupportPageFilter : IAsyncPageFilter
     /// <summary>Pages whose POST acts for the signed-in person (consent, device approval, accepting an invitation, opening a guest session).</summary>
     public static readonly IReadOnlySet<string> PersonPages = new HashSet<string>(StringComparer.Ordinal)
     {
-        "/Consent", "/Device", "/Invite", "/SwitchTenant",
+        "/Device", "/Invite", "/SwitchTenant",
     };
+
+    /// <summary>
+    /// Pages that refuse support writes themselves in a way the protocol needs: the consent page turns any answer into a denial and
+    /// sends it back to the application (access_denied at its redirect URI), where a bare 403 would leave the sign-in hanging.
+    /// </summary>
+    public static readonly IReadOnlySet<string> SelfGuardedPages = new HashSet<string>(StringComparer.Ordinal) { "/Consent" };
 
     public Task OnPageHandlerSelectionAsync(PageHandlerSelectedContext context) => Task.CompletedTask;
 
     public async Task OnPageHandlerExecutionAsync(PageHandlerExecutingContext context, PageHandlerExecutionDelegate next)
     {
         var page = context.ActionDescriptor.ViewEnginePath;
-        if (SessionCookie.SupportWriteRefused(context.HttpContext) && !SignInPages.Contains(page))
+        if (SessionCookie.SupportWriteRefused(context.HttpContext) && !SignInPages.Contains(page) && !SelfGuardedPages.Contains(page))
         {
             context.Result = new ContentResult
             {

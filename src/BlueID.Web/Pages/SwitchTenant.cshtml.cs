@@ -33,7 +33,17 @@ public sealed class SwitchTenantModel(BlueIdDbContext db, GuestSessions guestSes
     public string? Message { get; private set; }
     public bool CodeStep { get; private set; }
 
-    public async Task<IActionResult> OnGetAsync(CancellationToken ct) => await RunAsync(null, ct);
+    public async Task<IActionResult> OnGetAsync(CancellationToken ct)
+    {
+        // docs/00 D41: a support session opens nothing in the person's other organisations — not even a code sent to their mailbox.
+        if (User.FindFirst(Application.Web.BidClaims.Support) is not null)
+        {
+            Message = "switch.refused";
+            return Page();
+        }
+
+        return await RunAsync(null, ct);
+    }
 
     public async Task<IActionResult> OnPostAsync(CancellationToken ct) => await RunAsync(Code ?? "", ct);
 

@@ -82,8 +82,9 @@ public sealed class Phase12SupportHardeningTests(StackFixture stack)
         pages.Should().NotBeEmpty();
         foreach (var page in pages)
         {
-            (BlueID.Web.Services.SupportPageFilter.SignInPages.Contains(page) ^ BlueID.Web.Services.SupportPageFilter.PersonPages.Contains(page))
-                .Should().BeTrue($"{page} must be in exactly one list of SupportPageFilter");
+            new[] { BlueID.Web.Services.SupportPageFilter.SignInPages, BlueID.Web.Services.SupportPageFilter.PersonPages,
+                    BlueID.Web.Services.SupportPageFilter.SelfGuardedPages }
+                .Count(list => list.Contains(page)).Should().Be(1, $"{page} must be in exactly one list of SupportPageFilter");
         }
     }
 
@@ -105,6 +106,14 @@ public sealed class Phase12SupportHardeningTests(StackFixture stack)
         await browser.GetAsync("/accounts?ui_locales=en");
         await browser.PostAsync("/invite?handler=Accept&ui_locales=en&code=x", ("Code", "x"));
         browser.Status.Should().Be(HttpStatusCode.Forbidden);
+        // The consent page is not cut off with a 403: it turns any answer into a denial for the application itself.
+        await browser.GetAsync("/accounts?ui_locales=en");
+        await browser.PostAsync("/consent?ui_locales=en", ("decision", "deny"), ("ReturnUrl", "/connect/authorize?client_id=none"));
+        browser.Status.Should().Be(HttpStatusCode.Redirect);
+        // Switching organisations stops at once: no guest code is mailed in the person's name.
+        await browser.GetAsync("/switch?ui_locales=en&tenant=" + tenant.Id);
+        browser.Status.Should().Be(HttpStatusCode.OK);
+        browser.Html.Should().Contain("cannot work in this organisation", "the refusal is shown");
         // Moving between the browser's accounts still works.
         await browser.GetAsync("/accounts?ui_locales=en");
         browser.Status.Should().Be(HttpStatusCode.OK);

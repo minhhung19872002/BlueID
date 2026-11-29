@@ -103,6 +103,25 @@ with sync_playwright() as p:
     page.evaluate("""async () => (await fetch('/me/v1/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-BlueID-CSRF': '1' },
         body: JSON.stringify({ locale: 'vi' }) })).status""")
 
+    # 0. A slug the service uses itself is refused with a message that says why (BUG-071; field errors reach the portal).
+    page.goto(BASE + "/portal/platform/tenants")
+    page.get_by_role("button", name="Tenant mới").click()
+    page.fill("#w-name", "Công ty www")
+    page.fill("#w-slug", "www")
+    page.get_by_role("button", name="Tiếp").click()
+    page.fill("#w-domain", "www-reserved.example")
+    page.get_by_role("button", name="Tiếp").click()
+    page.fill("#w-admin-name", "Quản Trị www")
+    page.fill("#w-admin-mail", "owner.www@contact.test")
+    page.get_by_role("button", name="Tiếp").click()
+    page.get_by_role("button", name="Tạo tenant").click()
+    page.wait_for_selector("text=dành cho chính dịch vụ", timeout=15000)
+    check(True, "the slug www is refused and the message says it belongs to the service")
+    shot(page, "p12-wizard-reserved")
+    page.keyboard.press("Escape")
+    # The browser logs the refused request (400) itself; that one is expected here.
+    problems[:] = [p for p in problems if "status of 400" not in p]
+
     # 1. The wizard.
     slug = "wiz" + uuid.uuid4().hex[:6]
     contact = f"owner.{slug}@contact.test"
