@@ -42,10 +42,15 @@ public sealed class GetTenantDetailHandler(BlueIdDbContext db, ICurrentUser me, 
             await users.LongCountAsync(u => u.AccountType == AccountType.Guest, ct),
             await users.LongCountAsync(u => u.Status != UserStatus.Active, ct));
         var audit = db.AuditLogs.IgnoreQueryFilters().AsNoTracking().Where(a => a.TenantId == r.TenantId);
-        static TenantAuditDto Dto(AuditLog a) => new(a.OccurredAt, a.Action, a.ActorName, a.Result, a.NewValue);
-        var suspensions = (await audit.Where(a => a.Action == "tenant.suspended" || a.Action == "tenant.resumed")
-            .OrderByDescending(a => a.Id).Take(50).ToListAsync(ct)).Select(Dto).ToList();
-        var recent = (await audit.OrderByDescending(a => a.Id).Take(50).ToListAsync(ct)).Select(Dto).ToList();
+        var suspensionRows = await audit.Where(a => a.Action == "tenant.suspended" || a.Action == "tenant.resumed").OrderByDescending(a => a.Id).Take(50).ToListAsync(ct);
+        var recentRows = await audit.OrderByDescending(a => a.Id).Take(50).ToListAsync(ct);
+        // The trail keeps the actor's id; the page names them (operators included) unless the row already carries a name (support).
+        var actorIds = suspensionRows.Concat(recentRows).Where(a => a.ActorId != null).Select(a => a.ActorId!.Value).Distinct().ToList();
+        var names = await db.Users.IgnoreQueryFilters().Where(u => actorIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.UserPrincipalName, ct);
+        TenantAuditDto Dto(AuditLog a) => new(a.OccurredAt, a.Action,
+            a.ActorName ?? (a.ActorId is { } id && names.TryGetValue(id, out var n) ? n : null), a.Result, a.NewValue);
+        var suspensions = suspensionRows.Select(Dto).ToList();
+        var recent = recentRows.Select(Dto).ToList();
         return new TenantDetailDto(tenant, domains, counts, await EntitlementHandlers.ForTenantAsync(db, licensing, clock, r.TenantId, ct),
             suspensions, recent, row.DeletionScheduledFor);
     }
@@ -126,5 +131,39 @@ public sealed class GetTenantProductStatusHandler(BlueIdDbContext db, ICurrentUs
             log.LogInformation("Tenant status of {Resource} not reported: {Error}", resource, e.GetType().Name);
             return notReported;
         }
+    }
+}
+
+/// <summary>What the tenant wizard and subscription editor offer (docs/00 D38): data regions, SKUs with their product, platform domain.</summary>
+public sealed record PlatformCatalogDto(IReadOnlyList<string> DataRegions, string? PlatformDomain, IReadOnlyList<SkuDto> Skus);
+
+public sealed record SkuDto(string Sku, string Product);
+
+public sealed record GetPlatformCatalog : IRequest<PlatformCatalogDto>;
+
+public sealed class GetPlatformCatalogHandler(BlueIdDbContext db, ICurrentUser me, Microsoft.Extensions.Configuration.IConfiguration config)
+    : IRequestHandler<GetPlatformCatalog, PlatformCatalogDto>
+{
+    public async Task<PlatformCatalogDto> Handle(GetPlatformCatalog r, CancellationToken ct)
+    {
+        await PlatformGuard.EnsureAsync(db, me, ct);
+        var resources = await db.ApiResources.IgnoreQueryFilters().AsNoTracking().Where(x => x.DeletedAt == null).OrderBy(x => x.Name)
+            .Select(x => new { x.Name, x.LicenseSkus }).ToListAsync(ct);
+        var skus = resources.SelectMany(x => (System.Text.Json.JsonSerializer.Deserialize<string[]>(x.LicenseSkus) ?? []).Select(s => new SkuDto(s, x.Name)))
+            .OrderBy(s => s.Sku, StringComparer.Ordinal).ToList();
+        return new PlatformCatalogDto(CreateTenantHandler.Regions(config), config["BID_PLATFORM_DOMAIN"], skus);
+    }
+}
+
+/// <summary>People of a tenant for a platform operator (the support picker, docs/00 D41): search, first 20.</summary>
+public sealed record SearchTenantUsers(Guid TenantId, string? Search) : IRequest<Page<BlueID.Application.Directory.DirectoryUserDto>>;
+
+public sealed class SearchTenantUsersHandler(BlueIdDbContext db, ICurrentUser me, DirectoryQueries queries)
+    : IRequestHandler<SearchTenantUsers, Page<BlueID.Application.Directory.DirectoryUserDto>>
+{
+    public async Task<Page<BlueID.Application.Directory.DirectoryUserDto>> Handle(SearchTenantUsers r, CancellationToken ct)
+    {
+        await PlatformGuard.EnsureAsync(db, me, ct);
+        return await queries.UsersAsync(r.TenantId, null, r.Search, "displayName", 20, null, false, null, ct);
     }
 }

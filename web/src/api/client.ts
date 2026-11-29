@@ -117,6 +117,44 @@ export interface Tenant {
   defaultTimeZone: string;
   domains: string[];
   users: number;
+  dataRegion: string;
+  domainVerification?: { domain: string; verified: boolean; txtName: string; txtValue: string } | null;
+  invitationSentTo?: string | null;
+}
+
+/** Platform operators' tenant page (docs/00 D39). */
+export interface TenantDetail {
+  tenant: Tenant;
+  domains: { domain: string; verified: boolean; isDefault: boolean; txtName: string; txtValue: string }[];
+  users: { members: number; guests: number; disabled: number };
+  subscriptions: Subscription[];
+  suspensions: TenantAuditEntry[];
+  audit: TenantAuditEntry[];
+  deletionScheduledFor: string | null;
+}
+
+export interface TenantAuditEntry {
+  at: string;
+  action: string;
+  actor: string | null;
+  result: string;
+  detail: string | null;
+}
+
+/** docs/05 7.7: what one product says about a tenant. */
+export interface ProductTenantStatus {
+  resource: string;
+  name: string;
+  state: "reported" | "not_reported";
+  provisioned: boolean | null;
+  activeUsers: number | null;
+  storageBytes: number | null;
+}
+
+export interface PlatformCatalog {
+  dataRegions: string[];
+  platformDomain: string | null;
+  skus: { sku: string; product: string }[];
 }
 
 // ---------------- Directory (Phase 4, docs/05 8.3) ----------------
@@ -194,6 +232,8 @@ export interface Subscription {
   used: number;
   validTo: string | null;
   status: string;
+  isTrial?: boolean;
+  expiresSoon?: boolean;
 }
 
 export interface Resource {

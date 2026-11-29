@@ -60,3 +60,23 @@ Nhật ký đăng nhập (kết quả, lý do, chính sách), nhật ký kiểm 
 Tenant (tạo, tạm ngừng / mở lại ở trang Tenants: tạm ngừng đăng xuất mọi người của tenant ngay, từ chối đăng nhập, làm mới thẻ, thẻ
 của các ứng dụng và đồng bộ SCIM của tenant cho tới khi mở lại; các sản phẩm nhận `tenant.suspended`), sản phẩm đã đăng ký và sức khoẻ giao sự kiện, khoá ký (xoay khi khoá kế tiếp đã công bố ≥ 48 giờ). Vận hành
 máy chủ: `docs/04`; sao lưu, khoá chủ: `docs/03`.
+
+### Quản trị tenant (người điều hành nền tảng)
+
+- **Tạo tenant** — Tenants → *Tenant mới*: tổ chức (tên, tên ngắn, ngôn ngữ, múi giờ, vùng dữ liệu), tên miền chính, quản trị viên đầu
+  tiên. Tenant có ngay tên miền ban đầu `{tên ngắn}.{tên miền nền tảng}` (đã xác minh); tên miền chính chờ bản ghi TXT hiện ở bước cuối
+  (gửi cho tổ chức). Quản trị viên đầu tiên đăng nhập bằng tên ở tên miền ban đầu; thư mời tới địa chỉ liên hệ có liên kết đặt mật khẩu
+  (7 ngày, một lần). Không ai trên nền tảng biết mật khẩu đó.
+- **Gói** — trang tenant → *Thêm gói* / *Sửa / gia hạn*: SKU, số ghế, ngày hết hạn, dùng thử (bắt buộc có ngày hết hạn). Ghế đã dùng /
+  đã mua hiện ở cả trang tenant và trang Tổ chức của quản trị viên tenant. 14 ngày trước khi hết hạn: một thư cho quản trị viên toàn cục
+  của tenant và người điều hành, nhãn "sắp hết hạn" ở cả hai trang. Hết hạn: người có giấy phép mất sản phẩm ngay (thẻ không còn SKU,
+  sản phẩm nhận `user.license_changed`); việc gán được giữ — gia hạn là có lại.
+- **Trang tenant** — tên miền và bản ghi TXT, số người, gói, tình trạng ở từng sản phẩm (sản phẩm chưa có endpoint tình trạng thì
+  "không báo"), lịch sử tạm ngừng, kiểm toán gần đây.
+- **Đăng nhập hộ (hỗ trợ)** — chọn người, ghi lý do (≥ 10 ký tự, gửi cho quản trị viên của tenant và chính người đó), số phút (5–120).
+  Trình duyệt chuyển sang người đó tới hết giờ; phiên của bạn vẫn ở danh sách tài khoản (`/accounts`) để chuyển về. Không đổi được mật
+  khẩu, phương thức đăng nhập, cài đặt của người đó; mọi thao tác ghi kiểm toán là "support: <bạn>".
+- **Kết thúc tenant** — *Xuất toàn bộ dữ liệu* (JSON, không có cột bí mật) trước; *Xoá tenant*: gõ lại tên ngắn, lý do, thời gian chờ
+  7–90 ngày. Tenant tạm ngừng ngay; hết thời gian chờ thì mọi dữ liệu của tenant bị xoá hẳn và các sản phẩm nhận `tenant.deleted` để xoá
+  dữ liệu của họ. Trước hạn có thể *Huỷ việc xoá*. Có người đang bị giữ dữ liệu pháp lý thì không xoá được.
+- Kiểm trên dev bằng trình duyệt thật: `python scripts/dev-tenant-admin-check.py [thư mục ảnh]`.

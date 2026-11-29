@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Card, Input, Popconfirm, Select, Space, Table, Tag, Tree, Typography } from "antd";
+import { Alert, App, Button, Card, Input, Popconfirm, Select, Space, Table, Tag, Tree, Typography } from "antd";
+import { formatDateTime, type DisplayPrefs } from "../format";
 import { useTranslation } from "react-i18next";
 import {
   api, ApiFailure, type AdminRoleAssignment, type AppRoleAssignment, type DirectoryUser, type Domain, type Group, type Me, type OrgUnit, type Page,
@@ -16,7 +17,7 @@ interface TreeNode {
 const adminRoles = ["GLOBAL_ADMIN", "USER_ADMIN", "GROUPS_ADMIN", "HELPDESK_ADMIN", "SECURITY_ADMIN", "SECURITY_READER", "APP_ADMIN", "BILLING_ADMIN", "AUDIT_READER", "GUEST_INVITER"];
 
 /** Organisation settings: domains (TXT verification), org units, licences, administrator and application roles. */
-export function OrganisationPage({ me }: { me: Me }) {
+export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
   const { t } = useTranslation();
   const { message } = App.useApp();
   const qc = useQueryClient();
@@ -108,11 +109,16 @@ export function OrganisationPage({ me }: { me: Me }) {
 
       {can("licenses.read") && (
         <Card title={t("org.licenses")}>
+          {(subs.data ?? []).some((s) => s.expiresSoon) && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message={t("org.subscription_expiring")} />}
           <Table<Subscription> rowKey="sku" dataSource={subs.data ?? []} pagination={false} style={{ overflowX: "auto" }}
             columns={[
               { title: "SKU", dataIndex: "sku", render: (v: string) => <Tag>{v}</Tag> },
               { title: t("org.product"), dataIndex: "resource", render: (v: string | null) => v ?? "—" },
               { title: t("org.seats"), render: (_, s) => `${s.used} / ${s.seats}` },
+              {
+                title: t("org.valid_to"), dataIndex: "validTo",
+                render: (v: string | null, s) => <>{v ? formatDateTime(v, prefs) : "—"} {s.isTrial && <Tag color="blue">{t("tenants.trial")}</Tag>} {s.expiresSoon && <Tag color="orange">{t("tenants.expires_soon")}</Tag>}</>,
+              },
               { title: t("org.status"), dataIndex: "status" },
             ]} />
         </Card>

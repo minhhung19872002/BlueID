@@ -177,3 +177,9 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Optional mTLS Caddy ↔ web/api: `docker-compose.internal-tls.yml` + `scripts/ops/internal-tls.sh` (D34); real checks `scripts/ops/internal-tls-check.sh`, HA from inside the network `scripts/ops/ha-check-in-network.sh` (OBS-003).
 - Token lifetimes: only through `OAuth/TokenLifetimes.ForAsync` (tenant `policy.token_policies` + resource overrides, shorter wins) at every
   issue in `OidcController`; a new way to issue tokens must call it too.
+- Platform tenant administration (D37–D41): subscriptions over time `Directory/SubscriptionMonitor` (licences count only with a live
+  subscription — `Licensing.EffectiveAsync`), wizard `Features/Tenants/TenantFeatures.cs` (initial domain `{slug}.{BID_PLATFORM_DOMAIN}`,
+  `BID_DATA_REGIONS`), tenant page + product status `TenantDetailFeatures.cs` (client `blueid-product-status`, docs/05 7.7), support sessions
+  and purge `DirectoryWriter.Tenants.cs`, `TenantPurger`, `Web/Controllers/SupportController.cs`. Real-browser check:
+  `python scripts/dev-tenant-admin-check.py` (resets the dev operator's password by mail if needed).
+- Array claims (amr, roles, lic, groups, xms_cc) go through `TokenClaims.SetArray` (JSON_ARRAY, BUG-056); read them with `TokenClaims.HasValue`.

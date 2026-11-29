@@ -320,6 +320,16 @@ public sealed class AdminTenantController(ISender mediator) : ControllerBase
     public sealed record OrgUnitPatch(string? Name, Guid? ParentId, bool MoveToRoot = false);
 }
 
+/// <summary>Platform operators: what the tenant wizard and the subscription editor can choose from.</summary>
+[ApiController]
+[Route("admin/v1/platform/catalog")]
+public sealed class PlatformCatalogController(ISender mediator) : ControllerBase
+{
+    [HttpGet]
+    [RequirePermission(Permissions.PlatformTenantsRead)]
+    public async Task<ApiResponse<PlatformCatalogDto>> Get(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetPlatformCatalog(), ct));
+}
+
 /// <summary>Platform operators: tenants of the whole service and their subscriptions.</summary>
 [ApiController]
 [Route("admin/v1/platform/tenants")]
@@ -361,6 +371,12 @@ public sealed class PlatformTenantsController(ISender mediator) : ControllerBase
     [HttpGet("{id:guid}")]
     [RequirePermission(Permissions.PlatformTenantsRead)]
     public async Task<ApiResponse<TenantDetailDto>> Detail(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetTenantDetail(id), ct));
+
+    /// <summary>People of the tenant, for choosing whom support signs in as (docs/00 D41).</summary>
+    [HttpGet("{id:guid}/users")]
+    [RequirePermission(Permissions.PlatformTenantsRead)]
+    public async Task<ApiResponse<Page<BlueID.Application.Directory.DirectoryUserDto>>> Users(Guid id, [FromQuery] string? search, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new SearchTenantUsers(id, search), ct));
 
     /// <summary>What each product says about the tenant (docs/05 7.7); "not_reported" when it has no answer.</summary>
     [HttpGet("{id:guid}/products")]

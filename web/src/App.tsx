@@ -14,6 +14,7 @@ import { GroupsPage } from "./pages/GroupsPage";
 import { OrganisationPage } from "./pages/OrganisationPage";
 import { UsersPage } from "./pages/UsersPage";
 import { TenantsPage } from "./pages/TenantsPage";
+import { TenantDetailPage } from "./pages/TenantDetailPage";
 import { GuestsPage } from "./pages/GuestsPage";
 import { AuditPage, OverviewPage, ReportsPage, SignInLogsPage } from "./pages/InsightPages";
 import { AppsPage } from "./pages/AppsPage";
@@ -101,8 +102,9 @@ function Shell({ me }: { me: Me }) {
               {canUsers && <Route path="/admin/users" element={<UsersPage me={me} prefs={prefs} />} />}
               {canGroups && <Route path="/admin/groups" element={<GroupsPage me={me} />} />}
               {canUsers && <Route path="/admin/guests" element={<GuestsPage me={me} prefs={prefs} />} />}
-              {canUsers && <Route path="/admin/organisation" element={<OrganisationPage me={me} />} />}
+              {canUsers && <Route path="/admin/organisation" element={<OrganisationPage me={me} prefs={prefs} />} />}
               {canTenants && <Route path="/platform/tenants" element={<TenantsPage />} />}
+              {canTenants && <Route path="/platform/tenants/:id" element={<TenantDetailPage prefs={prefs} />} />}
               {canTenants && <Route path="/platform/operations" element={<PlatformOpsPage me={me} prefs={prefs} />} />}
               {canUsers && <Route path="/admin/overview" element={<OverviewPage />} />}
               {canApps && <Route path="/admin/apps" element={<AppsPage me={me} prefs={prefs} />} />}
