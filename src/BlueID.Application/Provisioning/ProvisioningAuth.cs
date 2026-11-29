@@ -110,7 +110,10 @@ public sealed class ProvisioningAuth(BlueIdDbContext db, BidSettings settings, T
             ClockSkew = TimeSpan.FromSeconds(30),
         });
         if (!result.IsValid || result.SecurityToken is not JsonWebToken valid || valid.Subject != client.Id.ToString() ||
-            valid.ValidTo - valid.IssuedAt > MaxLifetime + TimeSpan.FromSeconds(1))
+            valid.ValidTo - valid.IssuedAt > MaxLifetime + TimeSpan.FromSeconds(1) ||
+            // Measured against now, not only iat (BUG-081): a token minted with iat and exp far in the future is refused.
+            valid.IssuedAt == DateTime.MinValue || valid.IssuedAt > clock.GetUtcNow().UtcDateTime + TimeSpan.FromSeconds(30) ||
+            valid.ValidTo > clock.GetUtcNow().UtcDateTime + MaxLifetime + TimeSpan.FromSeconds(30))
         {
             return null;
         }

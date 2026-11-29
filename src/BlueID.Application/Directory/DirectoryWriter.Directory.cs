@@ -329,6 +329,7 @@ public sealed partial class DirectoryWriter
     public async Task DeleteUserAsync(Guid tenantId, Guid userId, Actor actor, CancellationToken ct)
     {
         var user = await FindUserAsync(tenantId, userId, ct);
+        await EnsureNotLastGlobalAdminAsync(tenantId, userId, ct);
         await InTransactionAsync(async () =>
         {
             var now = clock.GetUtcNow();
@@ -1307,6 +1308,23 @@ public sealed partial class DirectoryWriter
             await audit.WriteAsync(Audit(actor, tenantId, "admin_role.assigned", "user", userId, null, new { role = roleCode, scope = scope.ToString(), orgUnitId }), ct);
             return true;
         }, ct);
+    }
+
+    /// <summary>
+    /// A tenant never loses its last usable global administrator (BUG-078): deleting or disabling the person who is the only active
+    /// holder is refused, whoever asks — an administrator, SCIM or the Connect agent.
+    /// </summary>
+    private async Task EnsureNotLastGlobalAdminAsync(Guid tenantId, Guid userId, CancellationToken ct)
+    {
+        var holders = await (from a in db.AdminRoleAssignments.IgnoreQueryFilters()
+                             join u in db.Users.IgnoreQueryFilters() on a.UserId equals u.Id
+                             where a.TenantId == tenantId && a.RoleCode == Security.AdminRoles.GlobalAdmin && a.Scope == AdminScope.Tenant &&
+                                   a.DeletedAt == null && u.DeletedAt == null && u.Status == UserStatus.Active
+                             select u.Id).Distinct().ToListAsync(ct);
+        if (holders.Contains(userId) && holders.Count <= 1)
+        {
+            throw AppException.Conflict("last_global_admin");
+        }
     }
 
     public async Task RemoveAdminRoleAsync(Guid tenantId, Guid assignmentId, Actor actor, CancellationToken ct)

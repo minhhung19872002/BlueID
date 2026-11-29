@@ -126,7 +126,7 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
                 await writer.SetManagerAsync(c.TenantId, user.Id, m, c.Actor, ct);
             }
 
-            if (!input.Active)
+            if (input.Active == false)
             {
                 await writer.SetUserEnabledAsync(c.TenantId, user.Id, false, "sync", c.Actor, ct);
             }
@@ -181,7 +181,7 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
     }
 
     private sealed record UserInput(string UserName, string DisplayName, string? GivenName, string? FamilyName, string? Title, string? Department, string? Locale,
-        string? TimeZone, string? ExternalId, bool Active, string? Mobile, string? WorkPhone, string? EmployeeNumber, Guid? Manager);
+        string? TimeZone, string? ExternalId, bool? Active, string? Mobile, string? WorkPhone, string? EmployeeNumber, Guid? Manager);
 
     private static UserInput ReadUser(JsonObject o, bool patching = false)
     {
@@ -248,7 +248,8 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
         }
         return new UserInput(userName.Trim(), display.Trim(), given, family, Str(o, "title"), ext is null ? null : Str(ext, "department"),
             locale, tz, Str(o, "externalId"),
-            Bool(Get(o, "active")) ?? true, mobile, work, ext is null ? null : Str(ext, "employeeNumber"), manager);
+            // Absent "active" leaves the account as it is (BUG-079): a PUT of other attributes never re-enables a disabled person.
+            Bool(Get(o, "active")), mobile, work, ext is null ? null : Str(ext, "employeeNumber"), manager);
     }
 
     private async Task SaveUserAsync(ScimCaller c, User user, UserInput input, CancellationToken ct)
@@ -275,7 +276,10 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
                 await writer.SetManagerAsync(c.TenantId, user.Id, manager, c.Actor, ct);
             }
 
-            await writer.SetUserEnabledAsync(c.TenantId, user.Id, input.Active, "sync", c.Actor, ct);
+            if (input.Active is { } active)
+            {
+                await writer.SetUserEnabledAsync(c.TenantId, user.Id, active, "sync", c.Actor, ct);
+            }
             return true;
         });
     }
@@ -298,7 +302,7 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
         var list = new List<JsonObject>();
         foreach (var g in rows)
         {
-            list.Add(ScimResources.Project(ScimResources.Group(g, baseUrl, withMembers ? await MembersAsync(g.Id, ct) : null), attributes, excluded));
+            list.Add(ScimResources.Project(ScimResources.Group(g, baseUrl, withMembers ? await MembersAsync(c, g.Id, ct) : null), attributes, excluded));
         }
 
         return ScimResources.List(list, total, start);
@@ -307,7 +311,7 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
     public async Task<JsonObject> GetGroupAsync(ScimCaller c, string baseUrl, Guid id, string? attributes, string? excluded, CancellationToken ct)
     {
         var g = await GroupAsync(c, id, ct);
-        return ScimResources.Project(ScimResources.Group(g, baseUrl, WantsMembers(attributes, excluded) ? await MembersAsync(id, ct) : null), attributes, excluded);
+        return ScimResources.Project(ScimResources.Group(g, baseUrl, WantsMembers(attributes, excluded) ? await MembersAsync(c, id, ct) : null), attributes, excluded);
     }
 
     public async Task<JsonObject> CreateGroupAsync(ScimCaller c, string baseUrl, JsonElement body, CancellationToken ct)
@@ -320,7 +324,7 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
             await writer.ChangeMembersAsync(c.TenantId, g.Id, users, groups, [], c.Actor, ct);
             return true;
         });
-        return ScimResources.Group(await GroupAsync(c, g.Id, ct), baseUrl, await MembersAsync(g.Id, ct));
+        return ScimResources.Group(await GroupAsync(c, g.Id, ct), baseUrl, await MembersAsync(c, g.Id, ct));
     }
 
     public async Task<JsonObject> ReplaceGroupAsync(ScimCaller c, string baseUrl, Guid id, JsonElement body, CancellationToken ct)
@@ -332,13 +336,13 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
         }
 
         await SaveGroupAsync(c, g, ReadGroup(JsonNode.Parse(body.GetRawText())!.AsObject()), ct);
-        return ScimResources.Group(await GroupAsync(c, id, ct), baseUrl, await MembersAsync(id, ct));
+        return ScimResources.Group(await GroupAsync(c, id, ct), baseUrl, await MembersAsync(c, id, ct));
     }
 
     public async Task<JsonObject?> PatchGroupAsync(ScimCaller c, string baseUrl, Guid id, JsonElement body, CancellationToken ct)
     {
         var g = await GroupAsync(c, id, ct);
-        var doc = ScimResources.Group(g, baseUrl, await MembersAsync(id, ct));
+        var doc = ScimResources.Group(g, baseUrl, await MembersAsync(c, id, ct));
         ScimPatch.Apply(doc, body);
         await SaveGroupAsync(c, g, ReadGroup(doc, patching: true), ct);
         // RFC 7644 3.5.2: 204 is allowed; big groups are not sent back after every membership change.
@@ -362,16 +366,20 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
     private async Task<Group> GroupAsync(ScimCaller c, Guid id, CancellationToken ct) =>
         await Groups(c).AsNoTracking().FirstOrDefaultAsync(g => g.Id == id, ct) ?? throw ScimException.NotFound($"Group {id} not found.");
 
-    private async Task<IReadOnlyList<(Guid, string, bool)>> MembersAsync(Guid groupId, CancellationToken ct)
+    /// <summary>
+    /// The members this client may see: its own users and groups only (BUG-082). People an administrator added by hand, guests and
+    /// other sources' objects are neither shown (names) nor touched by a PUT/PATCH of the group.
+    /// </summary>
+    private async Task<IReadOnlyList<(Guid, string, bool)>> MembersAsync(ScimCaller c, Guid groupId, CancellationToken ct)
     {
         var users = await (from m in db.GroupMembers.IgnoreQueryFilters()
-                           join u in db.Users.IgnoreQueryFilters() on m.MemberUserId equals u.Id
-                           where m.GroupId == groupId && m.DeletedAt == null && u.DeletedAt == null
+                           join u in Users(c) on m.MemberUserId equals u.Id
+                           where m.GroupId == groupId && m.DeletedAt == null
                            orderby u.Id
                            select new { u.Id, u.DisplayName }).ToListAsync(ct);
         var groups = await (from m in db.GroupMembers.IgnoreQueryFilters()
-                            join g in db.Groups.IgnoreQueryFilters() on m.MemberGroupId equals g.Id
-                            where m.GroupId == groupId && m.DeletedAt == null && g.DeletedAt == null
+                            join g in Groups(c) on m.MemberGroupId equals g.Id
+                            where m.GroupId == groupId && m.DeletedAt == null
                             orderby g.Id
                             select new { g.Id, g.DisplayName }).ToListAsync(ct);
         return [.. users.Select(u => (u.Id, u.DisplayName, false)), .. groups.Select(g => (g.Id, g.DisplayName, true))];
@@ -462,8 +470,8 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
     private async Task SaveGroupAsync(ScimCaller c, Group g, GroupInput input, CancellationToken ct)
     {
         var (users, groups) = await ResolveMembersAsync(c, input, ct);
-        var current = await db.GroupMembers.IgnoreQueryFilters().Where(m => m.GroupId == g.Id && m.DeletedAt == null)
-            .Select(m => m.MemberUserId ?? m.MemberGroupId!.Value).ToListAsync(ct);
+        // Only this client's own members can be removed by it; the others stay (BUG-082).
+        var current = (await MembersAsync(c, g.Id, ct)).Select(m => m.Item1).ToList();
         var wanted = users.Concat(groups).ToHashSet();
         await Translate(async () =>
         {

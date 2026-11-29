@@ -61,6 +61,9 @@ public sealed class KeyRingRefresher(KeyRing ring, Microsoft.Extensions.Dependen
     {
         var db = services.GetRequiredService<Infrastructure.Persistence.BlueIdDbContext>();
         await db.UsedTokens.Where(u => u.ExpiresAt < DateTimeOffset.UtcNow).ExecuteDeleteAsync(ct);
+        // Pass-through requests past their answer time (a node that stopped mid-wait): never leave an encrypted password behind (BUG-080).
+        await db.PassThroughRequests.IgnoreQueryFilters().Where(r => r.ExpiresAt < DateTimeOffset.UtcNow && r.Ciphertext != null)
+            .ExecuteUpdateAsync(r => r.SetProperty(x => x.State, Domain.PassThroughState.Failed).SetProperty(x => x.Ciphertext, (byte[]?)null), ct);
         var before = DateTimeOffset.UtcNow - TokenRowsKept;
         await services.GetRequiredService<OpenIddict.Abstractions.IOpenIddictTokenManager>().PruneAsync(before, ct);
         await services.GetRequiredService<OpenIddict.Abstractions.IOpenIddictAuthorizationManager>().PruneAsync(before, ct);

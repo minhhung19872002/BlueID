@@ -54,24 +54,33 @@ public sealed class PassThrough(BlueIdDbContext db, TimeProvider clock)
         db.Entry(request).State = EntityState.Detached;
 
         var deadline = now + AnswerWithin;
-        while (clock.GetUtcNow() < deadline)
+        try
         {
-            await Task.Delay(TimeSpan.FromMilliseconds(150), ct);
-            var state = await db.PassThroughRequests.IgnoreQueryFilters().Where(r => r.Id == request.Id).Select(r => r.State).FirstAsync(ct);
-            if (state is PassThroughState.Valid or PassThroughState.Invalid)
+            while (clock.GetUtcNow() < deadline)
             {
-                return state == PassThroughState.Valid;
+                await Task.Delay(TimeSpan.FromMilliseconds(150), ct);
+                var state = await db.PassThroughRequests.IgnoreQueryFilters().Where(r => r.Id == request.Id).Select(r => r.State).FirstAsync(ct);
+                if (state is PassThroughState.Valid or PassThroughState.Invalid)
+                {
+                    return state == PassThroughState.Valid;
+                }
+
+                if (state == PassThroughState.Failed)
+                {
+                    return null;
+                }
             }
 
-            if (state == PassThroughState.Failed)
-            {
-                return null;
-            }
+            return null;
         }
-
-        await db.PassThroughRequests.IgnoreQueryFilters().Where(r => r.Id == request.Id && (r.State == PassThroughState.Pending || r.State == PassThroughState.Claimed))
-            .ExecuteUpdateAsync(r => r.SetProperty(x => x.State, PassThroughState.Failed).SetProperty(x => x.Ciphertext, (byte[]?)null), ct);
-        return null;
+        finally
+        {
+            // However the wait ends — no answer, or the browser gone (cancelled) — an unclaimed or unanswered request is closed and its
+            // encrypted password erased (docs/00 D25, BUG-080). Not cancellable: the erase must happen.
+            await db.PassThroughRequests.IgnoreQueryFilters()
+                .Where(r => r.Id == request.Id && (r.State == PassThroughState.Pending || r.State == PassThroughState.Claimed))
+                .ExecuteUpdateAsync(r => r.SetProperty(x => x.State, PassThroughState.Failed).SetProperty(x => x.Ciphertext, (byte[]?)null), CancellationToken.None);
+        }
     }
 
     public static string Encrypt(string publicJwk, Guid requestId, string userName, string password)

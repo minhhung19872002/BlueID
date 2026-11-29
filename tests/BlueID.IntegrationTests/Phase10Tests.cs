@@ -17,7 +17,7 @@ namespace BlueID.IntegrationTests;
 
 /// <summary>Phase 10 (docs/06 P10): SCIM 2.0 server, Connect agent requests, pass-through authentication.</summary>
 [Collection(StackCollection.Name)]
-public sealed class Phase10Tests(StackFixture stack)
+public sealed partial class Phase10Tests(StackFixture stack)
 {
     private const string Domain = "scim.test";
     private const string Admin = "owner@scim.test";

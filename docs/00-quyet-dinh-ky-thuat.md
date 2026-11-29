@@ -994,4 +994,13 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
   có thể khiến trình duyệt đã đăng nhập đăng nhập vào ứng dụng (login CSRF). Assertion chỉ bao giờ tới ACS đã đăng ký (so khớp chính
   xác), ứng dụng phải được gán; đó cũng là hành vi chuẩn của IdP-initiated SSO. Ứng dụng cần chặn điều này thì dùng luồng do SP khởi
   xướng và kiểm `InResponseTo`.
+- **Cấp phát vào (rà soát cùng ngày, BUG-078..082)**: không xoá/khoá được quản trị viên toàn cục **còn hoạt động** cuối cùng, dù ai yêu
+  cầu (quản trị viên, SCIM, Connect) → 409 `last_global_admin`; SCIM PUT không có `active` giữ nguyên trạng thái (khoá do quản trị viên
+  không bị PUT bật lại — muốn bật thì nguồn gửi `active: true`, nguồn cấp phát vẫn là nơi quyết định); chờ tác tử xác thực chuyển tiếp
+  kết thúc bằng cách nào cũng xoá bản mã mật khẩu, dọn hằng giờ quét các yêu cầu quá hạn; JWT tác tử bị từ chối khi `iat`/`exp` ở tương
+  lai quá 30 giây so với hiện tại; SCIM chỉ thấy và chỉ gỡ thành viên nhóm thuộc nguồn của mình.
+- **Rủi ro còn lại (chấp nhận)**: với tenant dùng xác thực chuyển tiếp, thời gian trả lời của một người LDAP_SYNC gồm thời gian tác tử trả
+  lời, dài hơn tối thiểu 400 ms của tên không tồn tại — đo thời gian có thể đoán một tên là người đồng bộ. Không đệm được cho khớp (thời
+  gian tác tử thay đổi, đệm tới hạn chờ 12 giây làm hỏng trải nghiệm); che bằng giới hạn 300 lượt/phút mỗi địa chỉ và thử thách khi dò
+  nhiều tài khoản (D12).
 

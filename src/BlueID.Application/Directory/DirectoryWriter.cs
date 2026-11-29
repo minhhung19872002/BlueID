@@ -326,6 +326,11 @@ public sealed partial class DirectoryWriter(
     {
         var user = await FindUserAsync(tenantId, userId, ct);
         var target = enabled ? UserStatus.Active : UserStatus.Disabled;
+        if (!enabled && user.Status == UserStatus.Active)
+        {
+            await EnsureNotLastGlobalAdminAsync(tenantId, userId, ct);
+        }
+
         if (user.Status == target)
         {
             return;
