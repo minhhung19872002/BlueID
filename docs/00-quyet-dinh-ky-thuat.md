@@ -679,7 +679,11 @@ GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
 - Sao lưu/phục hồi thật: `scripts/ops/backup-restore-check.py` 6/6 PASS (`docs/03` mục 6).
 - k6 (Release, CSDL đo 100 055 người): API danh bạ p95 71 ms (mục tiêu < 200); trang đăng nhập p95 2,8 ms (< 300); chống dò đạt.
 - **Chưa đạt**: refresh 219–277 lượt/giây, rồi **311** sau khi đọc ứng dụng của `client_id` một lần mỗi yêu cầu (`ClientLookup`:
-  trước đó bốn chỗ trên đường cấp thẻ mỗi chỗ một truy vấn) — mục tiêu ≥ 500. Lấy mẫu CPU khi chạy: PostgreSQL ~5 nhân, web ~7 nhân ở ~220 lượt/giây,
+  trước đó bốn chỗ trên đường cấp thẻ mỗi chỗ một truy vấn) — mục tiêu ≥ 500. Đã loại trừ (đo, không đổi): băm bí mật client
+  (client công khai PKCE cũng 315/giây), ghi log Information của OpenIddict (302/giây khi tắt), pool kết nối (100 → 227/giây, tệ
+  hơn 50). Ảnh SQL sạch một lượt: ~16 câu lệnh, 6 transaction, 3 dòng token ghi mới. Chi phí ~30 ms CPU web + ~23 ms CPU CSDL mỗi
+  lượt ⇒ máy 8 nhân ≈ 150 lượt/giây; muốn 500 phải giảm ~3 lần — cần hồ sơ CPU (`dotnet-trace`) của tiến trình web để biết phần
+  30 ms nằm ở đâu (máy đo dùng chung 16 luồng với các dự án khác, chưa đủ tách bạch). Lấy mẫu CPU khi chạy: PostgreSQL ~5 nhân, web ~7 nhân ở ~220 lượt/giây,
   tức ~23 ms CPU CSDL và ~30 ms CPU web mỗi lượt — giới hạn bởi CPU (không phải fsync); mỗi lượt ghi 3 dòng token, đổi trạng thái
   token cũ, đọc phiên/người dùng/chính sách/ứng dụng. Hướng làm: bỏ lưu id token, gom truy vấn ứng dụng/chính sách vào bộ nhớ đệm
   ngắn hạn có làm mất hiệu lực, đo lại trên máy riêng theo chuẩn Phase 0.

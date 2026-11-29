@@ -5,8 +5,10 @@ import { check } from 'k6';
 import encoding from 'k6/encoding';
 
 const base = __ENV.BASE || 'http://host.docker.internal:5190';
-const tokens = JSON.parse(open('/perf/out/tokens.json'));
-const basic = 'Basic ' + encoding.b64encode(`${tokens.client_id}:${tokens.client_secret}`);
+// PUBLIC=1: a public application's chains (no client secret), tests/perf/prepare.py public.
+const publicClient = __ENV.PUBLIC === '1';
+const tokens = JSON.parse(open(publicClient ? '/perf/out/tokens-public.json' : '/perf/out/tokens.json'));
+const basic = publicClient ? null : 'Basic ' + encoding.b64encode(`${tokens.client_id}:${tokens.client_secret}`);
 // CHAINS = how many chains (virtual users), OFFSET = first chain: a chain is spent by one run (it rotates).
 const offset = parseInt(__ENV.OFFSET || '0', 10);
 const chains = parseInt(__ENV.CHAINS || String(tokens.refresh.length), 10);
@@ -18,8 +20,9 @@ export const options = {
 let current = null;
 export default function () {
   if (current === null) current = tokens.refresh[offset + __VU - 1];
-  const r = http.post(`${base}/connect/token`, { grant_type: 'refresh_token', refresh_token: current },
-    { headers: { Authorization: basic }, tags: { name: 'refresh' } });
+  const body = { grant_type: 'refresh_token', refresh_token: current };
+  if (publicClient) body.client_id = tokens.client_id;
+  const r = http.post(`${base}/connect/token`, body, { headers: basic ? { Authorization: basic } : {}, tags: { name: 'refresh' } });
   const ok = check(r, { 'new tokens': (x) => x.status === 200 && x.json('refresh_token') !== undefined });
   if (ok) current = r.json('refresh_token');
 }

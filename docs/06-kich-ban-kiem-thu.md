@@ -261,6 +261,7 @@ Chạy: `dotnet test BlueID.slnx`; SP thật: `python scripts/dev-saml-idp-check
 | P12-08 | Cấp thẻ qua refresh | ≥ 500 lượt/giây | k6 `tests/perf/refresh.js`: 219–277 lượt/giây, sau khi gộp lượt đọc ứng dụng trong một yêu cầu (`ClientLookup`) **311 lượt/giây**, 100 % đúng — **chưa đạt** trên máy đo | ◐ |
 | P12-09 | Sẵn sàng cao (2 web + 2 api) | Dừng một bản web rồi một bản api giữa lúc có tải: không yêu cầu nào lỗi | `scripts/ha-check.py` — **chưa chạy**: build image production bị dừng vì máy thiếu bộ nhớ (mục "Còn lại") | ⬜ |
 
+Refresh của ứng dụng công khai (SPA, không bí mật): `python tests/perf/prepare.py public`, rồi k6 với `-e PUBLIC=1`.
 Chạy đo: `python tests/perf/prepare.py` (CSDL đo từ bản sao lưu dev, acme 100 055 người, web/api Release 5190/5191), rồi
 `docker run --rm -v "$PWD/tests/perf:/perf" grafana/k6:1.4.2 run /perf/<kịch bản>.js`, cuối cùng `python tests/perf/prepare.py stop`.
 Máy đo: máy phát triển 16 luồng / 32 GB, cùng lúc chạy PostgreSQL, Keycloak, OpenLDAP, bộ kiểm thử tuân thủ… trong Docker Desktop.

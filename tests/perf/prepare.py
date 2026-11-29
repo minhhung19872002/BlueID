@@ -121,6 +121,28 @@ def wait(url, seconds=300):
     return False
 
 
+if len(sys.argv) > 1 and sys.argv[1] == "public":
+    # Refresh chains of a PUBLIC application (SPA / native app: PKCE, no client secret) on the running measurement stack.
+    admin = sign_in("admin@acme.test", env("BID_SEED_USER_PASSWORD"))
+    csrf = {"X-BlueID-CSRF": "1", "Content-Type": "application/json"}
+    s, _, body = call(admin, API + "/admin/v1/applications", json.dumps({"name": "Perf public app", "kind": "public",
+                      "redirectUris": ["https://perf-public.example/cb"], "scopes": ["openid", "offline_access"]}).encode(), csrf)
+    if s not in (200, 201):
+        raise SystemExit(f"register public app: {s} {body[:300]}")
+    app = json.loads(body)["data"]["app"]
+    s, _, body = call(admin, API + "/admin/v1/consents", json.dumps({"applicationId": app["id"], "scopes": ["openid", "offline_access"]}).encode(), csrf)
+    if s != 200:
+        raise SystemExit(f"admin consent: {s} {body[:300]}")
+    chains = []
+    for _ in range(100):
+        code, verifier = code_for(admin, app["clientId"], "https://perf-public.example/cb", "openid offline_access")
+        chains.append(token({"grant_type": "authorization_code", "code": code, "redirect_uri": "https://perf-public.example/cb", "code_verifier": verifier,
+                             "client_id": app["clientId"]})["refresh_token"])
+    with open(os.path.join(OUT, "tokens-public.json"), "w", encoding="utf-8") as f:
+        json.dump({"client_id": app["clientId"], "refresh": chains}, f)
+    print("public chains written: 100")
+    sys.exit(0)
+
 os.makedirs(OUT, exist_ok=True)
 stop()
 subprocess.run(["sh", "scripts/ops/backup.sh", "blueid-dev-postgres-1", env("BID_DB_USER"), env("BID_DB_NAME"), ".cache/backups"], cwd=ROOT,
