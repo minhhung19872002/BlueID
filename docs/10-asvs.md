@@ -159,12 +159,14 @@ Ranh giới tin cậy: (1) trình duyệt ↔ Caddy (Internet); (2) sản phẩm
 | **E** nâng quyền | Gọi endpoint không có kiểm quyền | Mọi endpoint khai báo quyền (phép thử quét) | `Every_api_endpoint_states_its_guard` |
 | E | SSRF qua URL do quản trị viên tenant nhập | `OutboundGuard` chặn địa chỉ nội bộ lúc kết nối | `OutboundGuardTests` |
 | E | Khách / quản trị viên đơn vị vượt phạm vi | Khách chỉ thấy hồ sơ mình; `AdminReach` theo đơn vị tổ chức | P4, P6 |
-| S | Người điều hành nền tảng đăng nhập hộ (hỗ trợ) bị lạm dụng hoặc vé lộ | Vé 256 bit một lần, 2 phút, chỉ mở trong trình duyệt của chính người điều hành đã xin; lý do bắt buộc; hạn cố định không trượt; thư cho quản trị viên tenant và người được hỗ trợ; thẻ mang `act` + `amr support`; chỉ đọc ở `/me/v1`, `/admin/v1`, trang đồng ý — dấu lấy từ dòng phiên; không mở phiên khách sang tenant khác (BUG-065) | D41, P12-28 |
+| S | Người điều hành nền tảng đăng nhập hộ (hỗ trợ) bị lạm dụng hoặc vé lộ | Vé 256 bit một lần, 2 phút, chỉ mở trong trình duyệt của chính người điều hành đã xin; lý do bắt buộc; hạn cố định không trượt; thư cho quản trị viên tenant và người được hỗ trợ; thẻ mang `act` + `amr support`; chỉ đọc ở `/me/v1`, `/admin/v1` và mọi trang (`SupportPageFilter`, trang mới phải được xếp loại; trang đồng ý tự từ chối về ứng dụng) — dấu lấy từ dòng phiên; không mở phiên khách sang tenant khác; phiên hết ngay khi người điều hành bị khoá/xoá/mất vai trò (BUG-065, 068, 069, 073) | D41, P12-28 |
 | S | Câu hỏi tình trạng tenant giả danh BlueID tới sản phẩm | JWT do BlueID ký (JWKS), `typ blueid-status+jwt`, `aud` = tài nguyên, `tid` khớp đường dẫn, sống ≤ 2 phút | D39, docs/05 7.7 |
 | R | Người điều hành chối việc đăng nhập hộ / xoá / xuất | Kiểm toán ở tenant và nền tảng (`support.granted`, `support.session_opened`, `tenant.deletion_scheduled`, `tenant.exported`); mọi thao tác trong phiên hỗ trợ ghi tên `support: <người điều hành>` | D40, D41 |
 | I | Tệp xuất dữ liệu tenant lộ bí mật | Bỏ mọi cột và thuộc tính jsonb có tên chứa hash/secret/key/token/password/private/ciphertext/encrypted/nonce/salt/pfx/stamp/credential, bỏ hàng đợi thư (BUG-066); chỉ người điều hành nền tảng; ghi kiểm toán | D40, P12-29 |
 | I | Dữ liệu tenant còn sót sau khi kết thúc | Xoá mọi bảng có `tenant_id` trong một giao dịch, thẻ/uỷ quyền OAuth, payload sự kiện cũ mất trường cá nhân; `tenant.deleted` để sản phẩm xoá phần của họ | D40, P12-29 |
 | E | Ứng dụng nhiều tenant của bên thứ ba vào tenant chưa đồng ý dùng | Liên kết theo tenant (`apps.tenant_links`) kiểm ở authorize và làm mới; chặn tự đồng ý theo chính sách tenant | BUG-058, BUG-063 |
+| T | Ghi đồng thời làm mất thay đổi (thương hiệu, luật Token Exchange) | Khoá tư vấn theo tenant/cặp trong transaction, đọc lại trước khi ghi; phép thử song song thật | BUG-070 |
+| S | Tenant chiếm tên máy của dịch vụ qua tên miền ban đầu đã xác minh | Slug dành riêng + nhãn issuer → `slug_reserved` | BUG-071 |
 | E | Giấy phép còn hiệu lực sau khi gói hết hạn | Giấy phép chỉ tính khi gói còn sống; hết hạn phát `user.license_changed` | D37, BUG-055 |
 
 ## Còn lại (theo dõi)
