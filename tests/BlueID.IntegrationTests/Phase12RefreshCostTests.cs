@@ -82,8 +82,9 @@ public sealed class Phase12RefreshCostTests(StackFixture stack)
     }
 
     /// <summary>
-    /// Measured 2026-11-30: 18 before, 15 after loading session + person + tenant in one query and licences in one UNION. Raising it
-    /// needs a reason in docs/06 P12-08.
+    /// Measured 2026-11-30 (resource without SKUs): 18 before; 15 after loading session + person + tenant in one query and licences in
+    /// one UNION; 13 after groups + roles in one query and no licence read for a resource without SKUs (14 for one with SKUs).
+    /// Raising it needs a reason in docs/06 P12-08.
     /// </summary>
-    private const int Budget = 15;
+    private const int Budget = 13;
 }

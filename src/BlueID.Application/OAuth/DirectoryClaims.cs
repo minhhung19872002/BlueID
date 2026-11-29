@@ -35,13 +35,12 @@ public sealed class DirectoryClaims(BlueIdDbContext db, GroupGraph graph, Licens
             return ResourceFacts.None;
         }
 
-        var groups = await graph.GroupsOfUserAsync(user.Id, ct);
-        var roles = await db.AppRoleAssignments.IgnoreQueryFilters()
-            .Where(a => a.ResourceId == resource.Id && a.TenantId == user.TenantId && a.DeletedAt == null &&
-                        (a.UserId == user.Id || (a.GroupId != null && groups.Contains(a.GroupId.Value))))
-            .Select(a => a.Role).Distinct().OrderBy(r => r).ToListAsync(ct);
+        var (groups, roles) = await graph.GroupsAndRolesOfUserAsync(user.Id, user.TenantId, resource.Id, ct);
         var skus = (JsonSerializer.Deserialize<string[]>(resource.LicenseSkus) ?? []).ToHashSet(StringComparer.Ordinal);
-        var lic = (await licensing.EffectiveAsync([user.Id], ct))[user.Id].Where(skus.Contains).Order(StringComparer.Ordinal).ToList();
+        // A resource without SKUs carries an empty lic whatever the user holds: no need to read the licences.
+        var lic = skus.Count == 0
+            ? []
+            : (await licensing.EffectiveAsync([user.Id], ct))[user.Id].Where(skus.Contains).Order(StringComparer.Ordinal).ToList();
 
         IReadOnlyList<string>? groupClaim = null;
         var hasGroups = false;
