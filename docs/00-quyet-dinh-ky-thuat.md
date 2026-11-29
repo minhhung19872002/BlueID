@@ -711,11 +711,16 @@ GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
   - **Id token không có dòng trong `oauth.tokens`** (`IdentityTokenWithoutEntry`): id token không gửi tới API, không thu hồi được,
     chỉ đọc lại làm `id_token_hint` (chữ ký, audience, hạn là đủ; test đăng xuất vẫn đạt). Phản hồi refresh vẫn có `id_token`
     (hợp đồng không đổi). Mỗi lượt còn 2 dòng mới thay vì 3 → **294 lượt/giây**, 53 041/53 041 đúng, p95 518 ms (100 VU).
-  - Chi phí còn lại mỗi lượt ≈ 25 ms CPU web + 14 ms CPU CSDL (luồng logic). Một chữ ký RSA-3072 ≈ 2 ms (openssl speed), 2 chữ
+  - **Thẻ chỉ BlueID đọc ký bằng HMAC-SHA256** (`OAuth/ServerOnlyTokenSigning.cs`: refresh token, mã cấp quyền, device/user code,
+    request token; khoá 256 bit dẫn xuất từ khoá chủ, mục đích `openiddict-signing-internal`, không nằm trong `SigningCredentials` nên
+    không vào JWKS và không bao giờ ký access/id token; khi kiểm chỉ thêm khoá này cho các loại thẻ đó; thẻ ký RSA cũ vẫn hợp lệ).
+    Các thẻ này vốn đã được mã hoá bằng khoá dẫn xuất từ khoá chủ — chữ ký RSA bên trong không ai ngoài BlueID kiểm. Kết quả:
+    **352 lượt/giây**, 60 000/60 000 đúng, p95 434 ms (100 VU).
+  - Chi phí trước bước HMAC mỗi lượt ≈ 25 ms CPU web + 14 ms CPU CSDL (luồng logic). Một chữ ký RSA-3072 ≈ 2 ms (openssl speed), 2 chữ
     ký bất đối xứng mỗi lượt là bắt buộc (access token cho sản phẩm kiểm bằng JWKS, id token cho client). Hồ sơ CPU của tiến trình
     web trên bản Release chưa lấy được: lần chuẩn bị bị Claude Code dừng vì máy thiếu bộ nhớ (một tiến trình build Rust của dự án
-    khác giữ 4,7 GB). **Mục tiêu 500/giây vẫn chưa đạt** (294 trên máy 8 nhân dùng chung); bước kế: hồ sơ `dotnet-trace report topN`
-    của web dưới tải, rồi ký refresh token/mã bằng HMAC (chỉ BlueID đọc chúng), đo trên máy 8 nhân không chạy gì khác.
+    khác giữ 4,7 GB). **Mục tiêu 500/giây vẫn chưa đạt** (352 trên máy 8 nhân dùng chung, sau bước HMAC); bước kế: hồ sơ
+    `dotnet-trace report topN` của web dưới tải, đo trên máy 8 nhân không chạy gì khác.
 - **Nghiệm thu `docker compose up -d`** (image `blueid/server` build thật, project `blueid-trial`, dữ liệu mẫu): 6 container khoẻ, hai
   bản web khởi động cùng lúc không xung đột (khoá tư vấn), `dev-smoke-login.py` qua Caddy **PASS 10/10** (acme 45 người mẫu).
 - **Sẵn sàng cao thật** (`scripts/ha-check.py`, 60 giây tải: đăng nhập, khám phá OIDC, API bằng phiên; dừng rồi bật `web-a`, rồi

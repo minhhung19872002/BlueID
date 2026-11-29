@@ -189,6 +189,12 @@ public sealed class Phase2NegativeTests(StackFixture stack)
         var t1 = await oauth.RefreshAsync(t0.RefreshToken!);
         t1.Status.Should().Be(HttpStatusCode.OK);
         t1.IdToken.Should().NotBeNullOrEmpty("the response keeps its id_token (contract)");
+        // Refresh tokens and codes are HMAC-signed inside their encryption; what products and clients verify stays asymmetric,
+        // and the HMAC key is never published.
+        new JsonWebToken(t1.AccessToken!).Alg.Should().Be("RS256");
+        new JsonWebToken(t1.IdToken!).Alg.Should().Be("RS256");
+        var jwks = await stack.Web.CreateClient().GetStringAsync("/.well-known/jwks.json");
+        jwks.Should().NotContain("\"oct\"").And.NotContain("int-1");
 
         // The collection runs one test at a time: the newest refresh token row is this chain's.
         await using var conn = new Npgsql.NpgsqlConnection(stack.ConnectionString);
@@ -211,6 +217,7 @@ public sealed class Phase2NegativeTests(StackFixture stack)
             """)).Should().Be(1);
         (await Scalar($"SELECT count(*) FROM oauth.tokens WHERE authorization_id = {Chain} AND type IN ('{Urn}access_token', '{Rt}') AND status = 'valid'"))
             .Should().BeGreaterThanOrEqualTo(2);
+        (await oauth.RefreshAsync(t1.RefreshToken!)).Status.Should().Be(HttpStatusCode.OK, "an HMAC-signed refresh token validates");
     }
 
     [Fact]

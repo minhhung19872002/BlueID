@@ -29,6 +29,7 @@ public static class OAuthServer
         });
         services.AddScoped<ApplicationRegistry>();
         services.AddScoped<BackchannelLogoutQueue>();
+        services.AddSingleton<ServerOnlyTokenSigning>();
         return services;
     }
 
@@ -100,6 +101,8 @@ public static class OAuthServer
             o.AddEventHandler(TokenIssueTransaction.BeginDescriptor);
             o.AddEventHandler(TokenIssueTransaction.CommitDescriptor);
             o.AddEventHandler(IdentityTokenWithoutEntry.Descriptor);
+            o.AddEventHandler(ServerOnlyTokenSigning.SignDescriptor);
+            o.AddEventHandler(ServerOnlyTokenSigning.ValidateDescriptor);
             // BUG-024: the form_post page works under the strict CSP.
             o.AddEventHandler(FormPostResponse.Descriptor);
             // docs/00 D15: a reused refresh token also ends its BlueID session (user.sessions_revoked to products).
