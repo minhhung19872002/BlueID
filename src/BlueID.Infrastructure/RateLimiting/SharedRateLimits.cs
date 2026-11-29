@@ -83,7 +83,9 @@ internal sealed class SharedFixedWindowLimiter(SharedCounter counter, string key
 
     public override RateLimiterStatistics? GetStatistics() => _local.GetStatistics();
 
-    protected override RateLimitLease AttemptAcquireCore(int permitCount) => _local.AttemptAcquire(permitCount);
+    // The rate-limiting middleware tries the synchronous path first and goes async only when it is refused: with Valkey the
+    // synchronous answer is always "not here", so every request is counted in Valkey (counting locally first was the bug).
+    protected override RateLimitLease AttemptAcquireCore(int permitCount) => counter.Shared ? Lease.Denied : _local.AttemptAcquire(permitCount);
 
     protected override async ValueTask<RateLimitLease> AcquireAsyncCore(int permitCount, CancellationToken cancellationToken)
     {

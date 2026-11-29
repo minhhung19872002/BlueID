@@ -24,8 +24,16 @@ public sealed class SharedRateLimitTests : IAsyncLifetime
         var granted = 0;
         for (var i = 0; i < attempts; i++)
         {
-            using var lease = await limiter.AcquireAsync("203.0.113.7");
+            // As Microsoft.AspNetCore.RateLimiting does: the synchronous attempt first, the asynchronous one when refused.
+            var lease = limiter.AttemptAcquire("203.0.113.7");
+            if (!lease.IsAcquired)
+            {
+                lease.Dispose();
+                lease = await limiter.AcquireAsync("203.0.113.7");
+            }
+
             granted += lease.IsAcquired ? 1 : 0;
+            lease.Dispose();
         }
 
         return granted;

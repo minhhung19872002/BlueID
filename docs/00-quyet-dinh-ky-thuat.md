@@ -705,6 +705,8 @@ GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
 - Phiên và bộ đệm (PROMPT 1 "bộ đệm, giới hạn tốc độ, phiên"): phiên ở `auth.sessions` (PostgreSQL) — thu hồi, liệt kê, xoá vĩnh viễn và
   sao lưu cần nó bền và trong cùng transaction với thư mục; không có bộ đệm dữ liệu chung nào cần (đọc lại mỗi yêu cầu là quy tắc của bài
   học 5). Valkey chỉ giữ bộ đếm tốc độ.
+- Đã thử thật (bản production 2 web + worker + Valkey, sau BUG-041): 400 `GET /login` từ một địa chỉ trong một cửa sổ → 300 được, 100
+  nhận 429 (bộ đếm Valkey 400); worker chỉ trả `/health` (`GET /login` → 404); `dev-smoke-login.py` PASS.
 
 ## D30. Worker và việc nền (Phase 12, PROMPT 1, 2 và 9)
 
