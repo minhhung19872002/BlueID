@@ -174,4 +174,4 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   git-ignored except the example, `dev-run.sh` adds it when present). Keys: `scripts/dev-product-key.py`, real check `scripts/dev-product-check.py`.
 - Packages: `.github/workflows/release-packages.yml` on tags `v<contract MAJOR.MINOR>.<patch>` (D35); keep the csproj/package.json version on the
   contract version. Other products' dev setup: docs/12.
-- Optional mTLS Caddy ↔ web/api: `docker-compose.internal-tls.yml` + `scripts/ops/internal-tls.sh` (D34, OBS-003 still open).
+- Optional mTLS Caddy ↔ web/api: `docker-compose.internal-tls.yml` + `scripts/ops/internal-tls.sh` (D34); real checks `scripts/ops/internal-tls-check.sh`, HA from inside the network `scripts/ops/ha-check-in-network.sh` (OBS-003).
