@@ -61,7 +61,7 @@ Mục tiêu PROMPT 7: ASVS mức 2. Bảng theo chương; mỗi dòng gom các y
 | ASVS | Yêu cầu | | Bằng chứng / ghi chú |
 |---|---|---|---|
 | 5.1.1–5.1.5 | Kiểm dữ liệu vào theo danh sách cho phép, chuyển hướng an toàn | ✅ | Redirect URI khớp chính xác (phép thử âm), `SafeReturnUrl` chỉ đường dẫn nội bộ |
-| 5.2.1–5.2.8 | Làm sạch, chống SSRF | ◐ | URL IdP khách/ứng dụng chỉ https (http chỉ ngoài Production), không theo chuyển hướng, có thời hạn; **chưa** chặn địa chỉ nội bộ (IP riêng) cho URL do quản trị viên tenant nhập — rủi ro thấp (chỉ quản trị viên tenant, không trả nội dung về) nhưng ghi lại để làm |
+| 5.2.1–5.2.8 | Làm sạch, chống SSRF | ✅ | URL IdP khách/ứng dụng chỉ https (http chỉ ngoài Production), không theo chuyển hướng, có thời hạn; kết nối tới URL do quản trị viên tenant nhập bị chặn nếu địa chỉ phân giải ra là nội bộ (loopback, mạng riêng, link-local, CGNAT…), kiểm **lúc kết nối** (chống DNS rebinding); mạng nội bộ hợp lệ của bản cài tại chỗ mở bằng `BID_OUTBOUND_ALLOWED_NETWORKS` (`OutboundGuard`, `OutboundGuardTests`) |
 | 5.3.1–5.3.10 | Mã hoá đầu ra, chống tiêm (SQL, LDAP, XML, JSON) | ✅ | EF tham số hoá; bộ lọc danh bạ/SCIM thành cây biểu thức; lọc LDAP thoát theo RFC 4515 (Connect); XML cấm DTD/resolver (SAML, D24/D26) |
 | 5.4.1–5.4.3 | An toàn bộ nhớ | N/A | .NET quản lý bộ nhớ |
 | 5.5.1–5.5.4 | Giải tuần tự an toàn | ✅ | Chỉ JSON có kiểu; XML không DTD; giới hạn kích thước (SCIM 1 MB, SAML 256 KB) |
@@ -137,7 +137,6 @@ Mục tiêu PROMPT 7: ASVS mức 2. Bảng theo chương; mỗi dòng gom các y
 
 ## Còn lại (theo dõi)
 
-1. **5.2.6 SSRF**: chặn địa chỉ nội bộ cho URL do quản trị viên tenant nhập (IdP khách, đích đẩy SCIM).
-2. **1.1.x** mô hình đe doạ STRIDE thành tài liệu riêng.
-3. **1.9.x** TLS giữa các thành phần bên trong (Postgres) cho triển khai nhiều máy.
-4. **6.4.x** HSM/KMS (ngoài phạm vi theo PROMPT 7).
+1. **1.1.x** mô hình đe doạ STRIDE thành tài liệu riêng.
+2. **1.9.x** TLS giữa các thành phần bên trong (Postgres) cho triển khai nhiều máy.
+3. **6.4.x** HSM/KMS (ngoài phạm vi theo PROMPT 7).

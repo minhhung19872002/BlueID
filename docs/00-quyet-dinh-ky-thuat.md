@@ -668,6 +668,9 @@ GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
   pháp lý: an ninh), và mã đối tượng trong luồng sự kiện/delta (sự kiện "đã xoá" cuối cùng phải tới được sản phẩm). Phép thử quét
   **mọi** cột uuid và mọi cột văn bản/jsonb của CSDL — bảng thêm sau này tự được kiểm.
 - **Xuất dữ liệu của tôi**: thêm liên kết IdP và ứng dụng được gán.
+- **Chống SSRF** (ASVS 5.2.6): HttpClient tới URL do quản trị viên tenant nhập (OIDC RP tới IdP khách, đẩy SCIM) phân giải tên và từ chối
+  địa chỉ nội bộ ngay lúc kết nối (`OutboundGuard`); bản cài tại chỗ mở mạng nội bộ bằng `BID_OUTBOUND_ALLOWED_NETWORKS`. Đích do quản
+  trị viên **nền tảng** đăng ký (đẩy sự kiện, đăng xuất kênh sau tới sản phẩm Blue) không bị chặn: sản phẩm thường ở mạng nội bộ.
 - **Sao lưu**: `pg_dump` định dạng custom + `pg_restore --list` + SHA-256; phục hồi luôn vào CSDL mới; khoá chủ để riêng (`docs/03`).
 - **Đo hiệu năng**: bản Release trên CSDL đo riêng (phục hồi từ bản sao lưu dev, tenant acme nhân lên 100 000 người bằng SQL — dữ liệu
   tải, không phải đường ghi của sản phẩm), k6 trong container (`tests/perf`). Máy đo là máy phát triển (không phải máy 8 nhân/16 GB
@@ -683,7 +686,11 @@ GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
   (client công khai PKCE cũng 315/giây), ghi log Information của OpenIddict (302/giây khi tắt), pool kết nối (100 → 227/giây, tệ
   hơn 50). Ảnh SQL sạch một lượt: ~16 câu lệnh, 6 transaction, 3 dòng token ghi mới. Chi phí ~30 ms CPU web + ~23 ms CPU CSDL mỗi
   lượt ⇒ máy 8 nhân ≈ 150 lượt/giây; muốn 500 phải giảm ~3 lần — cần hồ sơ CPU (`dotnet-trace`) của tiến trình web để biết phần
-  30 ms nằm ở đâu (máy đo dùng chung 16 luồng với các dự án khác, chưa đủ tách bạch). Lấy mẫu CPU khi chạy: PostgreSQL ~5 nhân, web ~7 nhân ở ~220 lượt/giây,
+  30 ms nằm ở đâu (máy đo dùng chung 16 luồng với các dự án khác, chưa đủ tách bạch). Hồ sơ `dotnet-trace` (lấy mẫu theo thời gian
+  thực, có tải): phần việc CPU lớn nhất là ký JWT RSA (`AsymmetricSignatureProvider.Sign`, 3 chữ ký mỗi lượt: access, id, refresh —
+  khoá RSA 3072 bit theo D15), kế đến là ghi dòng token (`CreateTokenEntry` → `SaveChangesAsync`); không có chờ đồng bộ trên đường xử lý
+  yêu cầu. Không bỏ `id_token` khỏi phản hồi refresh (OIDC Core 12.2 cho phép, nhưng bỏ một trường là thay đổi phá vỡ theo mục 1
+  của hợp đồng), không hạ cỡ khoá: hướng đạt mục tiêu là nhiều nút web (đã có) và CSDL trên máy riêng; đo lại khi có máy chuẩn. Lấy mẫu CPU khi chạy: PostgreSQL ~5 nhân, web ~7 nhân ở ~220 lượt/giây,
   tức ~23 ms CPU CSDL và ~30 ms CPU web mỗi lượt — giới hạn bởi CPU (không phải fsync); mỗi lượt ghi 3 dòng token, đổi trạng thái
   token cũ, đọc phiên/người dùng/chính sách/ứng dụng. Hướng làm: bỏ lưu id token, gom truy vấn ứng dụng/chính sách vào bộ nhớ đệm
   ngắn hạn có làm mất hiệu lực, đo lại trên máy riêng theo chuẩn Phase 0.

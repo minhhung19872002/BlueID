@@ -157,12 +157,14 @@ public static class OAuthServer
 #pragma warning restore CA5359
             }, devHosts));
         // Customers' identity providers (PROMPT 6.9): discovery, JWKS and token requests.
+        // URLs typed by tenant administrators: no internal addresses (SSRF guard, docs/00 D27).
+        var allowedNetworks = Infrastructure.Net.OutboundGuard.ParseAllowed(settings.OutboundAllowedNetworks);
         services.AddHttpClient(Federation.OidcFederation.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(10))
-            .ConfigurePrimaryHttpMessageHandler(() => WithDevHosts(new SocketsHttpHandler { AllowAutoRedirect = false }, devHosts));
+            .ConfigurePrimaryHttpMessageHandler(() => Guarded(new SocketsHttpHandler { AllowAutoRedirect = false }, devHosts, allowedNetworks));
         services.AddSingleton<Federation.OidcFederation>();
         // Third-party applications (PROMPT 6.11): pushing assigned people into them over SCIM.
         services.AddHttpClient(Apps.OutboundScim.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30))
-            .ConfigurePrimaryHttpMessageHandler(() => WithDevHosts(new SocketsHttpHandler { AllowAutoRedirect = false }, devHosts));
+            .ConfigurePrimaryHttpMessageHandler(() => Guarded(new SocketsHttpHandler { AllowAutoRedirect = false }, devHosts, allowedNetworks));
         services.AddSingleton<Apps.OutboundScim>();
         services.AddHostedService(sp => sp.GetRequiredService<Apps.OutboundScim>());
         // Security events (PROMPT 2.4): pushed by the Web nodes, like back-channel logout.
@@ -171,6 +173,12 @@ public static class OAuthServer
         services.AddHttpClient(Events.EventPusher.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15))
             .ConfigurePrimaryHttpMessageHandler(() => WithDevHosts(new SocketsHttpHandler { AllowAutoRedirect = false }, devHosts));
         return services;
+    }
+
+    private static SocketsHttpHandler Guarded(SocketsHttpHandler h, string? devHosts, IReadOnlyList<System.Net.IPNetwork> allowed)
+    {
+        Infrastructure.Net.OutboundGuard.Apply(h, Infrastructure.Net.DevHosts.Parse(devHosts), allowed);
+        return h;
     }
 
     private static SocketsHttpHandler WithDevHosts(SocketsHttpHandler h, string? devHosts)

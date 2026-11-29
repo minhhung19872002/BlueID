@@ -7,7 +7,8 @@ public sealed record BidSettings(
     string DbConnection,
     int DbMaxPool,
     string Issuer,
-    string[] TrustedProxies)
+    string[] TrustedProxies,
+    string? OutboundAllowedNetworks = null)
 {
     public static BidSettings Load(IConfiguration c)
     {
@@ -34,7 +35,9 @@ public sealed record BidSettings(
             int.TryParse(c["BID_DB_MAX_POOL"], out var pool) ? pool : 50,
             issuer,
             (c["BID_TRUSTED_PROXIES"] ?? "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.1/32,::1/128")
-                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+            // Internal networks a tenant-supplied URL may reach (on-premises IdPs), docs/00 D27; read by OutboundGuard.
+            c["BID_OUTBOUND_ALLOWED_NETWORKS"]);
     }
 
     private static string Required(IConfiguration c, string key) =>
