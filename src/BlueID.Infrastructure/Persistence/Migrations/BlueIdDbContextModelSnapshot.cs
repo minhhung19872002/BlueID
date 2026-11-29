@@ -3385,6 +3385,10 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("updated_by");
 
+                    b.Property<bool>("UsersMayConsent")
+                        .HasColumnType("boolean")
+                        .HasColumnName("users_may_consent");
+
                     b.HasKey("Id")
                         .HasName("pk_tenants");
 

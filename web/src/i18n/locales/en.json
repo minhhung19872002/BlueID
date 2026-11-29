@@ -524,7 +524,9 @@
     "attestation_none": "Any authenticator (none)",
     "attestation_packed": "Verified attestation required (packed)",
     "allowed_aaguids": "Allowed authenticator models (AAGUID)",
-    "allowed_aaguids_help": "One AAGUID per line; empty = any model whose attestation verifies."
+    "allowed_aaguids_help": "One AAGUID per line; empty = any model whose attestation verifies.",
+    "users_may_consent": "People may approve applications themselves",
+    "users_may_consent_help": "Off: an application of another publisher can be used only after an administrator approves it for the whole organisation (Applications → Consents)."
   },
   "platform": {
     "title": "Operations",

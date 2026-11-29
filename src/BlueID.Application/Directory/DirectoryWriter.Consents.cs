@@ -79,12 +79,14 @@ public sealed partial class DirectoryWriter
 public partial interface IDirectoryWriter
 {
     /// <summary>The tenant's name, default language and time zone (PROMPT 6.8 tenant settings); null leaves a value as it is.</summary>
-    Task<Tenant> UpdateTenantAsync(Guid tenantId, string? name, string? defaultLocale, string? defaultTimeZone, Actor actor, CancellationToken ct);
+    Task<Tenant> UpdateTenantAsync(Guid tenantId, string? name, string? defaultLocale, string? defaultTimeZone, Actor actor, CancellationToken ct,
+        bool? usersMayConsent = null);
 }
 
 public sealed partial class DirectoryWriter
 {
-    public async Task<Tenant> UpdateTenantAsync(Guid tenantId, string? name, string? defaultLocale, string? defaultTimeZone, Actor actor, CancellationToken ct)
+    public async Task<Tenant> UpdateTenantAsync(Guid tenantId, string? name, string? defaultLocale, string? defaultTimeZone, Actor actor, CancellationToken ct,
+        bool? usersMayConsent = null)
     {
         var tenant = await db.Tenants.IgnoreQueryFilters().FirstOrDefaultAsync(t => t.Id == tenantId && t.DeletedAt == null, ct) ?? throw AppException.NotFound("tenant_not_found");
         var errors = new List<FieldError>();
@@ -111,13 +113,14 @@ public sealed partial class DirectoryWriter
 
         return await InTransactionAsync(async () =>
         {
-            var before = new { tenant.Name, tenant.DefaultLocale, tenant.DefaultTimeZone };
+            var before = new { tenant.Name, tenant.DefaultLocale, tenant.DefaultTimeZone, tenant.UsersMayConsent };
             tenant.Name = cleanName ?? tenant.Name;
             tenant.DefaultLocale = defaultLocale ?? tenant.DefaultLocale;
             tenant.DefaultTimeZone = defaultTimeZone ?? tenant.DefaultTimeZone;
+            tenant.UsersMayConsent = usersMayConsent ?? tenant.UsersMayConsent;
             await db.SaveChangesAsync(ct);
             await audit.WriteAsync(Audit(actor, tenantId, "tenant.settings_changed", "tenant", tenantId, before,
-                new { tenant.Name, tenant.DefaultLocale, tenant.DefaultTimeZone }), ct);
+                new { tenant.Name, tenant.DefaultLocale, tenant.DefaultTimeZone, tenant.UsersMayConsent }), ct);
             return tenant;
         }, ct);
     }

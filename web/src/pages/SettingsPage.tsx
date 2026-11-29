@@ -10,6 +10,8 @@ interface TenantSettings {
   name: string;
   defaultLocale: string;
   defaultTimeZone: string;
+  /** PROMPT 6.5: people may consent themselves to applications that are not first-party. */
+  usersMayConsent: boolean;
 }
 
 interface Branding {
@@ -95,7 +97,10 @@ export function SettingsPage({ me }: { me: Me }) {
             <Form.Item label={t("account.time_zone")} htmlFor="org-tz">
               <Select id="org-tz" showSearch value={ts.defaultTimeZone} onChange={(v: string) => setTs({ ...ts, defaultTimeZone: v })} options={timeZones().map((z) => ({ value: z, label: z }))} />
             </Form.Item>
-            <Button onClick={() => call.mutate({ path: "/admin/v1/tenant", method: "PATCH", body: { name: ts.name, defaultLocale: ts.defaultLocale, defaultTimeZone: ts.defaultTimeZone }, key: ["tenant"] })}>{t("common.save")}</Button>
+            <Form.Item extra={t("settings.users_may_consent_help")}>
+              <Checkbox checked={ts.usersMayConsent} onChange={(e) => setTs({ ...ts, usersMayConsent: e.target.checked })}>{t("settings.users_may_consent")}</Checkbox>
+            </Form.Item>
+            <Button onClick={() => call.mutate({ path: "/admin/v1/tenant", method: "PATCH", body: { name: ts.name, defaultLocale: ts.defaultLocale, defaultTimeZone: ts.defaultTimeZone, usersMayConsent: ts.usersMayConsent }, key: ["tenant"] })}>{t("common.save")}</Button>
           </Form>
         </Card>
       )}

@@ -42,6 +42,12 @@ public sealed class ConsentModel(BlueIdDbContext db, IOpenIddictScopeManager sco
 
         var userId = Guid.Parse(cookie.Principal!.FindFirstValue(BidClaims.Subject)!);
         var tenantId = Guid.Parse(cookie.Principal!.FindFirstValue(BidClaims.Tenant)!);
+        // The page is never reached when the tenant forbids it (OidcController); a direct POST is refused the same way.
+        if (!await db.Tenants.IgnoreQueryFilters().Where(t => t.Id == tenantId).Select(t => t.UsersMayConsent).FirstAsync(ct))
+        {
+            return LocalRedirect(ReturnUrl + "&" + Controllers.OidcController.DeniedMarker + "=1");
+        }
+
         var scopes = Permissions.Select(p => p.Scope).ToHashSet(StringComparer.Ordinal);
         var existing = await db.Consents.IgnoreQueryFilters()
             .FirstOrDefaultAsync(c => c.ApplicationId == App!.Id && c.TenantId == tenantId && c.UserId == userId && c.RevokedAt == null && c.DeletedAt == null, ct);

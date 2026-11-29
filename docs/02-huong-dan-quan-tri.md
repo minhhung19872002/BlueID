@@ -80,3 +80,7 @@ máy chủ: `docs/04`; sao lưu, khoá chủ: `docs/03`.
   7–90 ngày. Tenant tạm ngừng ngay; hết thời gian chờ thì mọi dữ liệu của tenant bị xoá hẳn và các sản phẩm nhận `tenant.deleted` để xoá
   dữ liệu của họ. Trước hạn có thể *Huỷ việc xoá*. Có người đang bị giữ dữ liệu pháp lý thì không xoá được.
 - Kiểm trên dev bằng trình duyệt thật: `python scripts/dev-tenant-admin-check.py [thư mục ảnh]`.
+
+**Đồng ý cho ứng dụng** — Cài đặt → Tổ chức → *Người dùng được tự đồng ý cho ứng dụng*. Tắt: ứng dụng của nhà phát hành khác chỉ dùng
+được sau khi quản trị viên đồng ý cho cả tổ chức (Ứng dụng → Đồng ý); người dùng gặp lỗi "access_denied" ở ứng dụng thay vì trang đồng ý.
+Sản phẩm Blue (first-party) không bị ảnh hưởng.

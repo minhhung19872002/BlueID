@@ -164,12 +164,19 @@ public sealed class OidcController(
         if (!app.FirstParty)
         {
             var granted = await GrantedScopesAsync(app, user, ct);
-            var needsConsent = request.HasPromptValue(PromptValues.Consent) || !scopes.All(granted.Contains);
+            // PROMPT 6.5: a tenant can keep people from consenting themselves; then only an administrator's consent lets the app in.
+            var usersMayConsent = await db.Tenants.IgnoreQueryFilters().Where(t => t.Id == user.TenantId).Select(t => t.UsersMayConsent).FirstAsync(ct);
+            var needsConsent = !scopes.All(granted.Contains) || (usersMayConsent && request.HasPromptValue(PromptValues.Consent));
             if (needsConsent)
             {
                 if (request.HasPromptValue(PromptValues.None))
                 {
                     return Fail(Errors.ConsentRequired, "The user has not consented.");
+                }
+
+                if (!usersMayConsent)
+                {
+                    return Fail(Errors.AccessDenied, "An administrator of the organisation must approve this application first.");
                 }
 
                 return Redirect("/consent?ReturnUrl=" + Uri.EscapeDataString(AuthorizeUrlWithout(PromptValues.Consent)));

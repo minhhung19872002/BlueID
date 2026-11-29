@@ -29,6 +29,11 @@ public sealed class Tenant : Entity
     public string DefaultLocale { get; set; } = "en";
     public string DefaultTimeZone { get; set; } = "UTC";
     public string DataRegion { get; set; } = "default";
+    /// <summary>
+    /// People may consent themselves to applications that are not first-party (PROMPT 6.5). Off: only an administrator's consent for the
+    /// whole tenant lets such an application in.
+    /// </summary>
+    public bool UsersMayConsent { get; set; } = true;
     /// <summary>The tenant's data is purged at this time (docs/00 D40); until then it is suspended and the deletion can be cancelled.</summary>
     public DateTimeOffset? DeletionScheduledFor { get; set; }
     /// <summary>jsonb: logo, colours, background, sign-in text, terms/privacy links.</summary>
