@@ -693,6 +693,19 @@ GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
 - Mở lại → `ACTIVE`. Một tenant dùng thử bị tạm ngừng rồi mở lại không còn là dùng thử (không thêm cột chỉ để nhớ trạng thái cũ; người
   điều hành đặt lại nếu cần).
 
+## D29. Valkey: giới hạn tốc độ dùng chung giữa các bản (Phase 12, PROMPT 1 và 9)
+
+- Trước đây giới hạn theo địa chỉ (đăng nhập 300/phút, `/internal/v1` theo ứng dụng 6 000/phút) đếm trong bộ nhớ từng bản: với 2 bản
+  web sau Caddy, một địa chỉ thực tế được gấp đôi. Nay mỗi cửa sổ cố định là một bộ đếm Valkey (`INCR`, hết hạn sau hai cửa sổ;
+  `Infrastructure/RateLimiting/SharedRateLimits.cs`), khoá `bid:rl:{chính sách}:{phân vùng}:{số cửa sổ}`; mọi bản đếm chung.
+- `BID_VALKEY` (cú pháp StackExchange.Redis) — compose production có dịch vụ `valkey` (8.1.12, có mật khẩu `BID_VALKEY_PASSWORD`,
+  không lưu xuống đĩa: bộ đếm không cần giữ qua khởi động lại). Không đặt (dev, kiểm thử) → đếm trong bộ nhớ như cũ.
+- Valkey không tới được → bản đó tự giới hạn bằng cửa sổ trong bộ nhớ của nó và ghi cảnh báo (tối đa mỗi phút một lần), **không** bỏ giới
+  hạn và không chặn mọi đăng nhập: chống dò mật khẩu chính vẫn là khoá mềm theo tài khoản lưu trong PostgreSQL (D12), vốn đã dùng chung.
+- Phiên và bộ đệm (PROMPT 1 "bộ đệm, giới hạn tốc độ, phiên"): phiên ở `auth.sessions` (PostgreSQL) — thu hồi, liệt kê, xoá vĩnh viễn và
+  sao lưu cần nó bền và trong cùng transaction với thư mục; không có bộ đệm dữ liệu chung nào cần (đọc lại mỗi yêu cầu là quy tắc của bài
+  học 5). Valkey chỉ giữ bộ đếm tốc độ.
+
 ## Bằng chứng Phase 12 (2026-11-29)
 
 - Phép thử: xoá vĩnh viễn không để lại dấu (quét toàn CSDL), xuất dữ liệu đủ, đẩy SCIM song song không tạo trùng.

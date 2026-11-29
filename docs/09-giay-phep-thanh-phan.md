@@ -35,6 +35,7 @@ Mọi gói NuGet/npm và image phải có ở đây trước khi dùng (từ Pha
 | FluentValidation | 12.2.0 | Apache-2.0 | Validation |
 | FluentValidation.DependencyInjectionExtensions | 12.2.0 | Apache-2.0 | Validation DI |
 | Serilog.AspNetCore | 10.0.0 | Apache-2.0 | JSON logs |
+| StackExchange.Redis | 3.4.35 | MIT | Máy khách Valkey: giới hạn tốc độ dùng chung giữa các bản web/api (docs/00 D29) |
 | Swashbuckle.AspNetCore | 10.3.1 | MIT | OpenAPI |
 | OpenIddict.AspNetCore | 7.9.0 | Apache-2.0 | Lõi máy chủ OAuth 2.0 / OIDC (đặc tả mục 1) |
 | OpenIddict.EntityFrameworkCore | 7.9.0 | Apache-2.0 | Lưu ứng dụng, uỷ quyền, thẻ của OpenIddict (schema `oauth`) |

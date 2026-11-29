@@ -72,17 +72,15 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
         o.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(cidr));
     }
 });
+BlueID.Infrastructure.RateLimiting.SharedCounter.Register(builder.Services, builder.Configuration);
 builder.Services.AddRateLimiter(o =>
 {
-    o.AddPolicy(WebRateLimits.SignIn, http => RateLimitPartition.GetFixedWindowLimiter(
-        http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        // Per client IP, generous: whole offices sign in from one NAT address (BUG-012). Guessing is stopped by the
-        // per-account soft lockout (docs/00 D12), not by this.
-        _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = testing ? 10_000 : int.TryParse(builder.Configuration["BID_SIGNIN_IP_LIMIT_PER_MINUTE"], out var perMinute) ? perMinute : 300,
-            Window = TimeSpan.FromMinutes(1),
-        }));
+    // Per client IP, generous: whole offices sign in from one NAT address (BUG-012). Guessing is stopped by the per-account
+    // soft lockout (docs/00 D12), not by this. Counted in Valkey across every web copy (D29).
+    var signInLimit = testing ? 10_000 : int.TryParse(builder.Configuration["BID_SIGNIN_IP_LIMIT_PER_MINUTE"], out var perMinute) ? perMinute : 300;
+    o.AddPolicy(WebRateLimits.SignIn, http => BlueID.Infrastructure.RateLimiting.SharedCounter.FixedWindow(
+        http.RequestServices.GetRequiredService<BlueID.Infrastructure.RateLimiting.SharedCounter>(), WebRateLimits.SignIn,
+        http.Connection.RemoteIpAddress?.ToString() ?? "unknown", signInLimit, TimeSpan.FromMinutes(1)));
     o.OnRejected = (ctx, _) => new ValueTask(ApiResponses.WriteErrorAsync(ctx.HttpContext, HttpStatusCode.TooManyRequests, "rate_limited"));
 });
 

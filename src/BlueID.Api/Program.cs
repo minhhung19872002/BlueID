@@ -26,15 +26,14 @@ builder.Services.AddBlueIdSessionCookie(plainHttpAllowed, isApi: true);
 // Bearer tokens for the directory API (docs/05 8), checked against the key ring in the database.
 builder.Services.AddBlueIdDirectoryBearer();
 // /internal/v1 is limited per calling application (docs/05 10), generously: a mail server checks many logins.
+BlueID.Infrastructure.RateLimiting.SharedCounter.Register(builder.Services, builder.Configuration);
 builder.Services.AddRateLimiter(o =>
 {
-    o.AddPolicy(BlueID.Api.Controllers.InternalLimits.PerClient, http => System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
-        ClientOf(http.Request.Headers.Authorization.ToString()),
-        _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
-        {
-            PermitLimit = testing ? 100_000 : int.TryParse(builder.Configuration["BID_INTERNAL_LIMIT_PER_MINUTE"], out var n) ? n : 6000,
-            Window = TimeSpan.FromMinutes(1),
-        }));
+    // Counted in Valkey across every api copy (docs/00 D29).
+    var internalLimit = testing ? 100_000 : int.TryParse(builder.Configuration["BID_INTERNAL_LIMIT_PER_MINUTE"], out var n) ? n : 6000;
+    o.AddPolicy(BlueID.Api.Controllers.InternalLimits.PerClient, http => BlueID.Infrastructure.RateLimiting.SharedCounter.FixedWindow(
+        http.RequestServices.GetRequiredService<BlueID.Infrastructure.RateLimiting.SharedCounter>(), BlueID.Api.Controllers.InternalLimits.PerClient,
+        ClientOf(http.Request.Headers.Authorization.ToString()), internalLimit, TimeSpan.FromMinutes(1)));
     o.OnRejected = (ctx, _) => new ValueTask(ApiResponses.WriteErrorAsync(ctx.HttpContext, HttpStatusCode.TooManyRequests, "rate_limited"));
 });
 builder.Services.AddControllers()

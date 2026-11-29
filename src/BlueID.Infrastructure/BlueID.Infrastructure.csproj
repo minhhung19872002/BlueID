@@ -13,6 +13,7 @@
     <PackageReference Include="EFCore.NamingConventions" />
     <PackageReference Include="Microsoft.AspNetCore.DataProtection.EntityFrameworkCore" />
     <PackageReference Include="Serilog.AspNetCore" />
+    <PackageReference Include="StackExchange.Redis" />
     <PackageReference Include="OpenIddict.EntityFrameworkCore" />
     <PackageReference Include="Net.Codecrete.QrCodeGenerator" />
     <PackageReference Include="DnsClient" />
