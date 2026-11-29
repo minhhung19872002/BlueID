@@ -182,4 +182,7 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   `BID_DATA_REGIONS`), tenant page + product status `TenantDetailFeatures.cs` (client `blueid-product-status`, docs/05 7.7), support sessions
   and purge `DirectoryWriter.Tenants.cs`, `TenantPurger`, `Web/Controllers/SupportController.cs`. Real-browser check:
   `python scripts/dev-tenant-admin-check.py` (resets the dev operator's password by mail if needed).
+- Support sessions (D41, BUG-065): the marker comes from `sessions.support_grant_id` on every cookie check (`SessionCookie.SupportClaimAsync`), never
+  from how the cookie was built; any new write path (API filter, Razor POST) must refuse via `SessionCookie.SupportWriteRefused`. Tenant export
+  drops secret-looking columns and jsonb properties (`TenantExport.IsSecret`): name new secret columns so they match, or add the table to `SkippedTables`.
 - Array claims (amr, roles, lic, groups, xms_cc) go through `TokenClaims.SetArray` (JSON_ARRAY, BUG-056); read them with `TokenClaims.HasValue`.
