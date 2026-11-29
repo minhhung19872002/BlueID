@@ -183,8 +183,11 @@ public sealed partial class Phase6GuestTests
             guest = await scope.ServiceProvider.GetRequiredService<IDirectoryWriter>().CreateUserAsync(res,
                 new NewUser("mfa.guest." + Guid.NewGuid().ToString("N")[..6] + "@" + ResDomain, "Guest Needing MFA"), Actor.System, default);
             await scope.ServiceProvider.GetRequiredService<BlueIdDbContext>().Users.IgnoreQueryFilters().Where(u => u.Id == guest.Id)
-                .ExecuteUpdateAsync(u => u.SetProperty(x => x.AccountType, AccountType.Guest));
+                .ExecuteUpdateAsync(u => u.SetProperty(x => x.AccountType, AccountType.Guest).SetProperty(x => x.InvitationState, GuestStates.Accepted));
             guest = await scope.ServiceProvider.GetRequiredService<BlueIdDbContext>().Users.IgnoreQueryFilters().AsNoTracking().SingleAsync(u => u.Id == guest.Id);
+            // A valid guest: without a policy the code by mail is enough.
+            (await scope.ServiceProvider.GetRequiredService<SignInService>().CompleteAsync(guest, ["otp"], "203.0.113.7", "test", null, false, false, null, default))
+                .Should().NotBeNull();
         }
 
         await HardeningPolicies.EmergencyAccountAsync(stack, res, ResDomain, admin);
