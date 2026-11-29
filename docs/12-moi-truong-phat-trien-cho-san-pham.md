@@ -148,7 +148,8 @@ Mật khẩu chung của dữ liệu mẫu: `Sample-User-Pass-2026` (`BID_SEED_U
 | `admin@bluemail.test` | Blue Mail Test (`bluemail.test`, tiếng Anh, Europe/London), 40 người | Quản trị viên toàn cục của tenant |
 | `admin@blue.test` / `Kestrel-Dev-Pass-2026` | Tenant nền tảng | Người điều hành nền tảng (đổi mật khẩu ở lần đăng nhập đầu) |
 
-Những người còn lại của mỗi tenant có tên sinh ngẫu nhiên (cố định giữa các lần seed): xem ở cổng quản trị → Người dùng khi đăng
+Mỗi tenant mẫu có một đơn vị tổ chức và một nhóm bảo mật cho mỗi phòng ban, nhóm lồng "Toàn công ty"/"Everyone" và một nhóm động theo
+phòng ban (chỉ có ở CSDL seed sau 2026-11-30; CSDL dev cũ giữ dữ liệu cũ — `down -v` để seed lại). Những người còn lại của mỗi tenant có tên sinh ngẫu nhiên (cố định giữa các lần seed): xem ở cổng quản trị → Người dùng khi đăng
 nhập `admin@…`, hoặc `GET /admin/v1/users`. Người cuối cùng của mỗi tenant bị **tắt** (để thử trường hợp tài khoản bị khoá).
 
 Để người dùng có thẻ của sản phẩm với giấy phép/vai trò: đăng nhập `admin@acme.test` → Người dùng → chọn người → Giấy phép

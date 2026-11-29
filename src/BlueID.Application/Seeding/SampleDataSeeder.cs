@@ -95,13 +95,38 @@ public sealed class SampleDataSeeder(BlueIdDbContext db, IDirectoryWriter writer
         }
 
         await writer.AssignAdminRoleAsync(tenant.Id, created[0].Id, AdminRoles.GlobalAdmin, Actor.System, ct);
+        // Everything below goes through the writer like any change (change log, events): sample data is product data (lesson 12).
         // Managers: the first person of each department manages the others in it.
         for (var i = departments.Length; i < created.Count; i++)
         {
-            created[i].ManagerId = created[i % departments.Length].Id;
+            await writer.SetManagerAsync(tenant.Id, created[i].Id, created[i % departments.Length].Id, Actor.System, ct);
         }
 
-        await db.SaveChangesAsync(ct);
+        // Organisation units: one per department under the organisation; each person in their department's unit.
+        var root = await writer.CreateOrgUnitAsync(tenant.Id, name, null, Actor.System, ct);
+        var units = new List<Guid>();
+        foreach (var dept in departments)
+        {
+            units.Add((await writer.CreateOrgUnitAsync(tenant.Id, dept, root.Id, Actor.System, ct)).Id);
+        }
+
+        // Groups: a security group per department (its people), one that nests them all, and a dynamic one by rule.
+        var all = await writer.CreateGroupAsync(tenant.Id, new NewGroup(locale == "vi" ? "Toàn công ty" : "Everyone", Description: "Sample nested group",
+            Visibility: GroupVisibility.Public), Actor.System, ct);
+        for (var d = 0; d < departments.Length; d++)
+        {
+            var group = await writer.CreateGroupAsync(tenant.Id, new NewGroup(departments[d], Description: "Sample department group",
+                Visibility: GroupVisibility.Public), Actor.System, ct);
+            await writer.AddMemberAsync(tenant.Id, all.Id, null, group.Id, Actor.System, ct);
+            for (var i = d; i < created.Count; i += departments.Length)
+            {
+                await writer.SetOrgUnitAsync(tenant.Id, created[i].Id, units[d], Actor.System, ct);
+                await writer.AddMemberAsync(tenant.Id, group.Id, created[i].Id, null, Actor.System, ct);
+            }
+        }
+
+        await writer.CreateGroupAsync(tenant.Id, new NewGroup((locale == "vi" ? "Động: " : "Dynamic: ") + departments[2], Description: "Sample dynamic group",
+            Membership: GroupMembership.Dynamic, DynamicRule: $"department eq \"{departments[2]}\"", Visibility: GroupVisibility.Public), Actor.System, ct);
         // One disabled account (PROMPT 9).
         await writer.SetUserEnabledAsync(tenant.Id, created[^1].Id, false, "admin_action", Actor.System, ct);
         await tx.CommitAsync(ct);
