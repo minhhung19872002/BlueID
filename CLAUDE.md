@@ -84,6 +84,8 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Tests: `DirectoryWorld` (tenant dir.test + clients), CoreDNS container for TXT (`StackFixture.DnsToken`).
 - After `npm run build` restart `dev-run.sh web`: it reads portal index.html at start (else blank pages, BUG-020 probe).
 - Python heredocs turn backslash-r / backslash-n escapes in C# strings into real newlines: use the Edit tool for those.
+- Python `open(p, "w")` on Windows writes CRLF: pass `newline=""` (or the Edit tool). A CRLF `blueid-entrypoint.sh` breaks the image (the build
+  copies the working tree); `git checkout -- <file>` rewrites a committed file with LF.
 
 ## Events, packages (Phase 5)
 - Deliveries are inserted with the outbox row (`DirectoryWriter.ChangeAsync`); `EventPusher` (Web) pushes, `EventPoll` serves
