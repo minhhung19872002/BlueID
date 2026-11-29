@@ -41,6 +41,27 @@ public sealed class KeyRingServerOptions(KeyRing ring, MasterKey master)
 public sealed class KeyRingRefresher(KeyRing ring, Microsoft.Extensions.DependencyInjection.IServiceScopeFactory scopes, ILogger<KeyRingRefresher> log)
     : BackgroundService
 {
+    /// <summary>
+    /// Token rows are kept this long after they were created. Longer than any token lives (refresh tokens 14 days, sliding, and
+    /// rotated at each use), so a redeemed refresh token is still there for reuse detection until it has expired anyway.
+    /// </summary>
+    public static readonly TimeSpan TokenRowsKept = TimeSpan.FromDays(30);
+
+    /// <summary>
+    /// Hourly housekeeping (docs/00 D27): single-use records whose token has expired, token rows older than
+    /// <see cref="TokenRowsKept"/> that are expired, redeemed, revoked or belong to an invalid authorization, and ad-hoc
+    /// authorizations left without tokens (OpenIddict's own pruning; permanent authorizations — consents — stay). Without it
+    /// oauth.tokens grows by two rows per refresh, forever.
+    /// </summary>
+    public static async Task HousekeepingAsync(IServiceProvider services, CancellationToken ct)
+    {
+        var db = services.GetRequiredService<Infrastructure.Persistence.BlueIdDbContext>();
+        await db.UsedTokens.Where(u => u.ExpiresAt < DateTimeOffset.UtcNow).ExecuteDeleteAsync(ct);
+        var before = DateTimeOffset.UtcNow - TokenRowsKept;
+        await services.GetRequiredService<OpenIddict.Abstractions.IOpenIddictTokenManager>().PruneAsync(before, ct);
+        await services.GetRequiredService<OpenIddict.Abstractions.IOpenIddictAuthorizationManager>().PruneAsync(before, ct);
+    }
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(KeyRing.RefreshInterval);
@@ -54,10 +75,8 @@ public sealed class KeyRingRefresher(KeyRing ring, Microsoft.Extensions.Dependen
                 {
                     lastRotationCheck = DateTimeOffset.UtcNow;
                     await ring.RotateAsync(stoppingToken);
-                    // Hourly housekeeping of single-use records whose token has expired anyway.
                     await using var scope = scopes.CreateAsyncScope();
-                    var db = scope.ServiceProvider.GetRequiredService<Infrastructure.Persistence.BlueIdDbContext>();
-                    await db.UsedTokens.Where(u => u.ExpiresAt < DateTimeOffset.UtcNow).ExecuteDeleteAsync(stoppingToken);
+                    await HousekeepingAsync(scope.ServiceProvider, stoppingToken);
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)

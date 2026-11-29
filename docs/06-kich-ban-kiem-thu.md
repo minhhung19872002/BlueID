@@ -261,6 +261,7 @@ Chạy: `dotnet test BlueID.slnx`; SP thật: `python scripts/dev-saml-idp-check
 | P12-08 | Cấp thẻ qua refresh | ≥ 500 lượt/giây | k6 `tests/perf/refresh.js`: 219–277 lượt/giây, sau khi gộp lượt đọc ứng dụng trong một yêu cầu (`ClientLookup`) **311 lượt/giây**, 100 % đúng — **chưa đạt** trên máy đo | ◐ |
 | P12-08b | Refresh trên bản production (2 web sau Caddy, máy 8 nhân dùng chung) | ≥ 500 lượt/giây | 275 → (một transaction) 265 → (id token không lưu) 294 → (HMAC cho thẻ chỉ BlueID đọc) **352 lượt/giây**, 100 % đúng — **chưa đạt** (docs/00) | ◐ |
 | P12-08c | Ghi khi refresh nguyên tử, id token không lưu | Thẻ cũ "đã dùng" và thẻ mới cùng một transaction; không dòng id_token | `A_refresh_is_written_in_one_transaction_and_identity_tokens_get_no_entry` | ✅ |
+| P12-08d | Dọn dòng thẻ | Thẻ/uỷ quyền cũ hơn 30 ngày và không còn hiệu lực bị xoá; thẻ đã dùng gần đây còn để bắt dùng lại | `Housekeeping_prunes_old_token_rows_and_keeps_reuse_detection` | ✅ |
 | P12-09 | Sẵn sàng cao (2 web + 2 api) | Dừng một bản web rồi một bản api giữa lúc có tải: không yêu cầu nào lỗi | `scripts/ha-check.py` trên image production thật: 4 298 / 0 và 4 373 / 0 (BUG-038) | ✅ |
 | P12-10 | **Nghiệm thu: `docker compose up -d` có dữ liệu mẫu** | Hệ thống đầy đủ khoẻ, đăng nhập tài khoản mẫu qua Caddy | Image `blueid/server` + `deploy/docker-compose.yml` (`BID_SEED_SAMPLE_DATA=true`): 6 container khoẻ, `dev-smoke-login.py` PASS 10/10 | ✅ |
 

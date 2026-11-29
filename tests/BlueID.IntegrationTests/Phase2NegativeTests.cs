@@ -182,6 +182,42 @@ public sealed class Phase2NegativeTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Housekeeping_prunes_old_token_rows_and_keeps_reuse_detection()
+    {
+        var cookie = await CookieAsync();
+        await using var conn = new Npgsql.NpgsqlConnection(stack.ConnectionString);
+        await conn.OpenAsync();
+        async Task<long> Scalar(string sql)
+        {
+            await using var cmd = new Npgsql.NpgsqlCommand(sql, conn);
+            return Convert.ToInt64(await cmd.ExecuteScalarAsync());
+        }
+
+        const string Redeemed = "SELECT id FROM oauth.tokens WHERE type = 'urn:ietf:params:oauth:token-type:refresh_token' AND status = 'redeemed' ORDER BY redemption_date DESC LIMIT 1";
+
+        // Chain A: the redeemed token is older than the rows are kept (and long expired): it goes, the chain goes on.
+        var a0 = await oauth.SignInAndGetTokensAsync(cookie);
+        var a1 = await oauth.RefreshAsync(a0.RefreshToken!);
+        a1.Status.Should().Be(HttpStatusCode.OK);
+        var old = await new Npgsql.NpgsqlCommand(Redeemed, conn).ExecuteScalarAsync();
+        await new Npgsql.NpgsqlCommand($"UPDATE oauth.tokens SET creation_date = now() - interval '31 days', expiration_date = now() - interval '17 days' WHERE id = '{old}'", conn)
+            .ExecuteNonQueryAsync();
+
+        // Chain B: redeemed just now — must survive, so using it again is still caught.
+        var b0 = await oauth.SignInAndGetTokensAsync(cookie);
+        (await oauth.RefreshAsync(b0.RefreshToken!)).Status.Should().Be(HttpStatusCode.OK);
+
+        await using (var scope = stack.Web.Services.CreateAsyncScope())
+        {
+            await BlueID.Application.OAuth.KeyRingRefresher.HousekeepingAsync(scope.ServiceProvider, CancellationToken.None);
+        }
+
+        (await Scalar($"SELECT count(*) FROM oauth.tokens WHERE id = '{old}'")).Should().Be(0, "an expired redeemed row older than 30 days is pruned");
+        (await oauth.RefreshAsync(a1.RefreshToken!)).Status.Should().Be(HttpStatusCode.OK, "the current token of the chain is untouched");
+        (await oauth.RefreshAsync(b0.RefreshToken!)).Error.Should().Be("invalid_grant", "reuse of a recent redeemed token is still detected");
+    }
+
+    [Fact]
     public async Task A_refresh_is_written_in_one_transaction_and_identity_tokens_get_no_entry()
     {
         var cookie = await CookieAsync();
