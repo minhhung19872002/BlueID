@@ -203,6 +203,9 @@ public sealed class Phase10Tests(StackFixture stack)
             row.Source.Should().Be(UserSource.Scim);
             row.Status.Should().Be(UserStatus.Disabled);
             row.ExternalId.Should().Be("aad-0001");
+            // docs/05 7.2: a person disabled by a provisioning source is user.disabled with reason "sync".
+            var disabled = await db.Outbox.IgnoreQueryFilters().AsNoTracking().Where(o => o.SubjectId == row.Id && o.EventType == "user.disabled").SingleAsync();
+            System.Text.Json.JsonDocument.Parse(disabled.Payload).RootElement.GetProperty("reason").GetString().Should().Be("sync");
         }
 
         // PUT replaces: what is left out is cleared; renaming follows userName.

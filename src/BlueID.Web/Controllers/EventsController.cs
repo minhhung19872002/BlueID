@@ -19,8 +19,9 @@ public sealed class EventsController(BlueIdDbContext db, EventPoll poll) : Contr
     public async Task<IActionResult> Poll([FromBody] EventPoll.Request body, CancellationToken ct)
     {
         var caller = (DirectoryCaller)HttpContext.Items[DirectoryCaller.ItemKey]!;
+        // docs/05 7.4: a first-party application bound to its resource.
         var resourceId = caller.ApplicationId is { } appId
-            ? await db.ClientApplications.IgnoreQueryFilters().Where(a => a.Id == appId && a.DeletedAt == null && a.Enabled).Select(a => a.ResourceId).FirstOrDefaultAsync(ct)
+            ? await db.ClientApplications.IgnoreQueryFilters().Where(a => a.Id == appId && a.DeletedAt == null && a.Enabled && a.FirstParty).Select(a => a.ResourceId).FirstOrDefaultAsync(ct)
             : null;
         if (resourceId is not { } rid || !await db.ApiResources.IgnoreQueryFilters().AnyAsync(r => r.Id == rid && r.EventsEnabled && r.DeletedAt == null, ct))
         {

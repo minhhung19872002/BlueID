@@ -25,4 +25,6 @@ public sealed class ValidationFailedException(IReadOnlyList<FieldError> errors)
 }
 
 /// <summary>Opaque cursor pages; the order always ends with the unique key (lesson 9).</summary>
-public sealed record Page<T>(IReadOnlyList<T> Items, string? NextCursor, long? Count);
+/// <summary>A page of a list (docs/05 8.2): <c>count</c> appears only when it was asked for.</summary>
+public sealed record Page<T>(IReadOnlyList<T> Items, string? NextCursor,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] long? Count);

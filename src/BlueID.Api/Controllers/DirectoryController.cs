@@ -38,7 +38,7 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
         [FromQuery] string? cursor = null, [FromQuery] bool count = false, CancellationToken ct = default)
     {
         var page = await queries.UsersAsync(Caller.TenantId, filter, null, orderBy, top, cursor, count, null, ct);
-        return Ok(ApiResponses.Ok(new { items = page.Items.Select(u => Select(u, select)).ToList(), nextCursor = page.NextCursor, count = page.Count }));
+        return Ok(ApiResponses.Ok(new BlueID.Application.Common.Page<object>([.. page.Items.Select(u => Select(u, select)).ToList()], page.NextCursor, page.Count)));
     }
 
     [HttpGet("users/{id}")]
@@ -167,7 +167,7 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
         }
 
         var page = await queries.GroupsAsync(Caller.TenantId, filter, null, top, cursor, count, scope, ct);
-        return Ok(ApiResponses.Ok(new { items = page.Items.Select(g => Select(g, select)).ToList(), nextCursor = page.NextCursor, count = page.Count }));
+        return Ok(ApiResponses.Ok(new BlueID.Application.Common.Page<object>([.. page.Items.Select(g => Select(g, select)).ToList()], page.NextCursor, page.Count)));
     }
 
     [HttpGet("groups/{id:guid}")]

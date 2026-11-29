@@ -103,7 +103,8 @@ export interface SessionInfo {
 export interface Page<T> {
   items: T[];
   nextCursor: string | null;
-  count: number | null;
+  /** Only when the request asked for count=true (docs/05 8.2). */
+  count?: number;
 }
 
 export interface Tenant {

@@ -310,6 +310,11 @@ public sealed class Phase4Tests(StackFixture stack)
             cursor = data.GetProperty("nextCursor").GetString();
         }
         while (cursor is not null);
+
+        // docs/05 8.2: "count" only with count=true (absent, not null, otherwise).
+        var (plain, plainBody, _) = await world.CallAsync(token, HttpMethod.Get, "/directory/v1/users?top=1");
+        plain.Should().Be(HttpStatusCode.OK, plainBody.ToString());
+        plainBody.GetProperty("data").TryGetProperty("count", out _).Should().BeFalse();
         seen.Should().HaveCount(5).And.OnlyHaveUniqueItems();
         count.Should().Be(5, "count runs on the same rows as the list (lesson 9)");
         (await world.CallAsync(token, HttpMethod.Get, "/directory/v1/users?filter=" + Uri.EscapeDataString("password eq \"x\""))).Status.Should().Be(HttpStatusCode.BadRequest);

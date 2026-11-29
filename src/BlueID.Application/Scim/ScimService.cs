@@ -128,7 +128,7 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
 
             if (!input.Active)
             {
-                await writer.SetUserEnabledAsync(c.TenantId, user.Id, false, "provisioning", c.Actor, ct);
+                await writer.SetUserEnabledAsync(c.TenantId, user.Id, false, "sync", c.Actor, ct);
             }
 
             return true;
@@ -275,7 +275,7 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
                 await writer.SetManagerAsync(c.TenantId, user.Id, manager, c.Actor, ct);
             }
 
-            await writer.SetUserEnabledAsync(c.TenantId, user.Id, input.Active, "provisioning", c.Actor, ct);
+            await writer.SetUserEnabledAsync(c.TenantId, user.Id, input.Active, "sync", c.Actor, ct);
             return true;
         });
     }
