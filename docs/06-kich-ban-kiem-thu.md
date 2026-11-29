@@ -269,3 +269,22 @@ Refresh của ứng dụng công khai (SPA, không bí mật): `python tests/per
 Chạy đo: `python tests/perf/prepare.py` (CSDL đo từ bản sao lưu dev, acme 100 055 người, web/api Release 5190/5191), rồi
 `docker run --rm -v "$PWD/tests/perf:/perf" grafana/k6:1.4.2 run /perf/<kịch bản>.js`, cuối cùng `python tests/perf/prepare.py stop`.
 Máy đo: máy phát triển 16 luồng / 32 GB, cùng lúc chạy PostgreSQL, Keycloak, OpenLDAP, bộ kiểm thử tuân thủ… trong Docker Desktop.
+
+### Đo refresh trên máy riêng (chốt P12-08)
+
+Mục tiêu PROMPT 7 là **một máy 8 nhân / 16 GB**; số đo trên máy phát triển (351–374 lượt/giây) có cả bộ tạo tải k6, Caddy TLS và
+~40 container khác cùng máy (CPU 96 %). Phép đo chốt dùng hai máy:
+
+1. **Máy BlueID** (8 nhân / 16 GB, Linux, Docker, Python 3, không chạy gì khác): sao kho mã, tạo tệp env như `deploy/.env.example`
+   với `BID_SEED_SAMPLE_DATA=true`, `BID_SEED_USER_PASSWORD`, `BID_HOST`, `BID_HTTPS_PORT`; máy này phải phân giải được `BID_HOST`
+   (DNS hoặc dòng hosts `127.0.0.1 <BID_HOST>`). Chạy `sh tests/perf/dedicated-refresh.sh server <env>`: dựng compose production
+   trên CSDL rỗng (project `blueid-perf`), ghi 100 chuỗi refresh vào `tests/perf/out/tokens-public.json`, rồi ghi CPU từng
+   container trong 4 phút (`tests/perf/out/cpu.txt`). Script in số container khác đang chạy — phải là 0.
+2. **Máy k6** (máy khác cùng mạng): chép `tokens-public.json` vào cùng đường dẫn, trong 4 phút đó chạy
+   `sh tests/perf/dedicated-refresh.sh load https://<BID_HOST>:<BID_HTTPS_PORT> [<địa chỉ máy BlueID>]`. Ngưỡng của k6:
+   `http_reqs` ≥ 500/giây, `checks` > 99,9 %.
+3. Xong: `sh tests/perf/dedicated-refresh.sh down <env>` trên máy BlueID. Mỗi lần `load` tiêu hết chuỗi: chạy lại `server` trước
+   lần đo sau.
+
+Đã chạy thử trọn script trên máy phát triển (2026-11-29): 21 075/21 075 lượt đúng; thông lượng ở đó (117/giây) không có ý nghĩa vì
+tải đi vòng qua chuyển tiếp cổng của Docker Desktop trên Windows.

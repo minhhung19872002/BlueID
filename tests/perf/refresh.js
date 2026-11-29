@@ -14,8 +14,8 @@ const offset = parseInt(__ENV.OFFSET || '0', 10);
 const chains = parseInt(__ENV.CHAINS || String(tokens.refresh.length), 10);
 export const options = {
   insecureSkipTLSVerify: true,
-  // HOST_IP: reach a proxy that only answers to its own name (the trial's Caddy serves "localhost").
-  hosts: __ENV.HOST_IP ? { localhost: __ENV.HOST_IP } : {},
+  // HOST_IP: reach a proxy that only answers to its own name (HOST_NAME, default "localhost") without a DNS entry for it.
+  hosts: __ENV.HOST_IP ? { [__ENV.HOST_NAME || 'localhost']: __ENV.HOST_IP } : {},
   scenarios: { refresh: { executor: 'per-vu-iterations', vus: chains, iterations: 600, maxDuration: '3m' } },
   thresholds: { http_reqs: ['rate>=500'], checks: ['rate>0.999'] },
 };
