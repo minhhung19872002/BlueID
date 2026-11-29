@@ -26,6 +26,11 @@ for p in $plans; do
   case "$p" in oidcc-backchannel*) c=../../../tests/interop/out/blueid-oidcc-bcl.json ;; esac
   case "$p" in *"${1:-}"*) args="$args $p $c" ;; esac
 done
+# The full run (CI) also checks that only the deliberate warnings / skips of docs/07 occur, no more and no fewer.
+expected=""
+if [ -z "${1:-}" ]; then
+  expected="--expected-failures-file ../../../tests/interop/conformance-expected-warnings.json --expected-skips-file ../../../tests/interop/conformance-expected-skips.json"
+fi
 cd "$root/.cache/conformance-suite/scripts"
 # shellcheck disable=SC2086
-exec "$py" run-test-plan.py --export-dir "$out" --verbose $args
+exec "$py" run-test-plan.py --export-dir "$out" --verbose $expected $args

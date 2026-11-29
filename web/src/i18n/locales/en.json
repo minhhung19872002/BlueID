@@ -425,7 +425,12 @@
     "mfa_required": "Required for everyone",
     "email_otp": "Allow e-mail codes",
     "app_passwords": "Allow app passwords",
-    "remember_days": "Remember a device for (days, 0 = never)"
+    "remember_days": "Remember a device for (days, 0 = never)",
+    "attestation": "Passkey attestation",
+    "attestation_none": "Any authenticator (none)",
+    "attestation_packed": "Verified attestation required (packed)",
+    "allowed_aaguids": "Allowed authenticator models (AAGUID)",
+    "allowed_aaguids_help": "One AAGUID per line; empty = any model whose attestation verifies."
   },
   "platform": {
     "title": "Operations",

@@ -64,6 +64,9 @@ không có `id_token_hint` hợp lệ). Đây là cách chứng nhận OpenID v�
 | `oidcc-scope-profile` | userinfo thiếu một số claim chuẩn của `profile` (`nickname`, `picture`, `website`, `gender`, `birthdate`…) | BlueID không lưu các thuộc tính đó (đặc tả mục 4) |
 | `oidcc-claims-essential` | Không có `name` khi xin qua tham số `claims` | Tham số `claims` không hỗ trợ (`claims_parameter_supported: false`); `name` có qua phạm vi `profile` |
 
+Các cảnh báo và bỏ qua dưới đây được khai trong `tests/interop/conformance-expected-warnings.json` / `-skips.json`: CI chạy đủ
+5 hồ sơ mỗi lần đẩy lên `main` và đỏ khi có bất kỳ failure nào, cảnh báo/bỏ qua mới, hoặc một mục đã khai không còn xảy ra.
+
 **SKIPPED**: `oidcc-scope-address`, `oidcc-scope-phone`, `oidcc-scope-all` (BlueID không có phạm vi `address`/`phone`),
 `oidcc-unsigned-request-object-…` (BlueID trả `request_not_supported` — được phép, OIDC Core 6.1).
 

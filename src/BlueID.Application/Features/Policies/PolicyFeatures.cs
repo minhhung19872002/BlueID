@@ -13,10 +13,13 @@ public sealed record PasswordPolicyDto(int MinLength, int RequireClasses, bool B
 }
 
 /// <param name="PasskeyAttestation">none | packed.</param>
-public sealed record MfaPolicyDto(bool Required, bool EmailOtpAllowed, int RememberDeviceDays, string PasskeyAttestation, bool AppPasswordsAllowed)
+/// <param name="AllowedAaguids">Authenticator models that may be registered (packed attestation only); empty = any.</param>
+public sealed record MfaPolicyDto(bool Required, bool EmailOtpAllowed, int RememberDeviceDays, string PasskeyAttestation, bool AppPasswordsAllowed,
+    IReadOnlyList<Guid> AllowedAaguids)
 {
     public static MfaPolicyDto From(MfaPolicy p) =>
-        new(p.Required, p.EmailOtpAllowed, p.RememberDeviceDays, EnumConversions.ToUpperName(p.PasskeyAttestation).ToLowerInvariant(), p.AppPasswordsAllowed);
+        new(p.Required, p.EmailOtpAllowed, p.RememberDeviceDays, EnumConversions.ToUpperName(p.PasskeyAttestation).ToLowerInvariant(), p.AppPasswordsAllowed,
+            p.AllowedAaguids);
 }
 
 public sealed record GetPasswordPolicy : IRequest<PasswordPolicyDto>;
@@ -44,8 +47,9 @@ public sealed class GetMfaPolicyHandler(PolicyReader policies, ICurrentUser me) 
     public async Task<MfaPolicyDto> Handle(GetMfaPolicy r, CancellationToken ct) => MfaPolicyDto.From(await policies.MfaAsync(me.TenantId, ct));
 }
 
-/// <summary>AppPasswordsAllowed is optional (contract 1.4): left out = unchanged.</summary>
-public sealed record SetMfaPolicy(bool Required, bool EmailOtpAllowed, int RememberDeviceDays, string? PasskeyAttestation, bool? AppPasswordsAllowed = null) : IRequest<MfaPolicyDto>;
+/// <summary>AppPasswordsAllowed (contract 1.4) and AllowedAaguids (1.13) are optional: left out = unchanged.</summary>
+public sealed record SetMfaPolicy(bool Required, bool EmailOtpAllowed, int RememberDeviceDays, string? PasskeyAttestation, bool? AppPasswordsAllowed = null,
+    IReadOnlyList<Guid>? AllowedAaguids = null) : IRequest<MfaPolicyDto>;
 
 public sealed class SetMfaPolicyHandler(IDirectoryWriter writer, ICurrentUser me, PolicyReader policies) : IRequestHandler<SetMfaPolicy, MfaPolicyDto>
 {
@@ -57,10 +61,12 @@ public sealed class SetMfaPolicyHandler(IDirectoryWriter writer, ICurrentUser me
             "packed" => PasskeyAttestation.Packed,
             _ => throw new Common.ValidationFailedException([new Common.FieldError("passkeyAttestation", "policy_value_invalid")]),
         };
+        var current = await policies.MfaAsync(me.TenantId, ct);
         return MfaPolicyDto.From(await writer.SetMfaPolicyAsync(me.TenantId, new MfaPolicy
         {
             Required = r.Required, EmailOtpAllowed = r.EmailOtpAllowed, RememberDeviceDays = r.RememberDeviceDays, PasskeyAttestation = attestation,
-            AppPasswordsAllowed = r.AppPasswordsAllowed ?? (await policies.MfaAsync(me.TenantId, ct)).AppPasswordsAllowed,
+            AppPasswordsAllowed = r.AppPasswordsAllowed ?? current.AppPasswordsAllowed,
+            AllowedAaguids = [.. r.AllowedAaguids ?? current.AllowedAaguids],
         }, me.Actor, ct));
     }
 }

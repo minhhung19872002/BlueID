@@ -641,10 +641,21 @@ public sealed partial class DirectoryWriter(
                 new Dictionary<string, object?> { ["min"] = 0, ["max"] = 90 })]);
         }
 
+        if (values.AllowedAaguids.Count > 0 && values.PasskeyAttestation != PasskeyAttestation.Packed)
+        {
+            // An AAGUID without verified attestation is whatever the authenticator claims: no allow-list on it.
+            throw new ValidationFailedException([new FieldError("allowedAaguids", "aaguid_allowlist_needs_packed")]);
+        }
+
+        if (values.AllowedAaguids.Count > 100 || values.AllowedAaguids.Contains(Guid.Empty))
+        {
+            throw new ValidationFailedException([new FieldError("allowedAaguids", "policy_value_invalid")]);
+        }
+
         return await InTransactionAsync(async () =>
         {
             var row = await db.MfaPolicies.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.TenantId == tenantId && p.DeletedAt == null, ct);
-            object? before = row is null ? null : new { row.Required, row.EmailOtpAllowed, row.RememberDeviceDays, Attestation = EnumConversions.ToUpperName(row.PasskeyAttestation), row.AppPasswordsAllowed };
+            object? before = row is null ? null : new { row.Required, row.EmailOtpAllowed, row.RememberDeviceDays, Attestation = EnumConversions.ToUpperName(row.PasskeyAttestation), row.AppPasswordsAllowed, row.AllowedAaguids };
             if (row is null)
             {
                 row = new MfaPolicy { TenantId = tenantId };
@@ -657,6 +668,7 @@ public sealed partial class DirectoryWriter(
             row.RememberDeviceDays = values.RememberDeviceDays;
             row.PasskeyAttestation = values.PasskeyAttestation;
             row.AppPasswordsAllowed = values.AppPasswordsAllowed;
+            row.AllowedAaguids = [.. values.AllowedAaguids.Distinct().Order()];
             await SaveUniqueAsync(ct, ("ux_mfa_policies_tenant", "conflict"));
             if (rememberWasOn && values.RememberDeviceDays == 0)
             {
@@ -666,7 +678,7 @@ public sealed partial class DirectoryWriter(
             }
 
             await audit.WriteAsync(Audit(actor, tenantId, "policy.mfa_changed", "mfa_policy", row.Id, before,
-                new { row.Required, row.EmailOtpAllowed, row.RememberDeviceDays, Attestation = EnumConversions.ToUpperName(row.PasskeyAttestation), row.AppPasswordsAllowed }), ct);
+                new { row.Required, row.EmailOtpAllowed, row.RememberDeviceDays, Attestation = EnumConversions.ToUpperName(row.PasskeyAttestation), row.AppPasswordsAllowed, row.AllowedAaguids }), ct);
             return row;
         }, ct);
     }

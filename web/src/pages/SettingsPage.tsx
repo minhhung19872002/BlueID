@@ -34,6 +34,7 @@ interface MfaPolicy {
   rememberDeviceDays: number;
   passkeyAttestation: string;
   appPasswordsAllowed: boolean;
+  allowedAaguids: string[];
 }
 
 /** PROMPT 6.8: tenant settings, branding, password and MFA policies (they take effect at the next sign-in: lesson 5). */
@@ -123,6 +124,17 @@ export function SettingsPage({ me }: { me: Me }) {
               <Checkbox checked={m.appPasswordsAllowed} onChange={(e) => setM({ ...m, appPasswordsAllowed: e.target.checked })}>{t("settings.app_passwords")}</Checkbox>
             </Space>
             <Form.Item label={t("settings.remember_days")} htmlFor="mfa-remember" style={{ marginTop: 12 }}><InputNumber id="mfa-remember" min={0} max={90} value={m.rememberDeviceDays} onChange={(v) => setM({ ...m, rememberDeviceDays: v ?? 0 })} /></Form.Item>
+            <Form.Item label={t("settings.attestation")} htmlFor="mfa-attestation">
+              <Select id="mfa-attestation" style={{ maxWidth: 320 }} value={m.passkeyAttestation}
+                onChange={(v: string) => setM({ ...m, passkeyAttestation: v, allowedAaguids: v === "packed" ? m.allowedAaguids : [] })}
+                options={[{ value: "none", label: t("settings.attestation_none") }, { value: "packed", label: t("settings.attestation_packed") }]} />
+            </Form.Item>
+            {m.passkeyAttestation === "packed" && (
+              <Form.Item label={t("settings.allowed_aaguids")} htmlFor="mfa-aaguids" extra={t("settings.allowed_aaguids_help")}>
+                <Input.TextArea id="mfa-aaguids" rows={3} style={{ maxWidth: 420, fontFamily: "monospace" }} value={m.allowedAaguids.join("\n")}
+                  onChange={(e) => setM({ ...m, allowedAaguids: e.target.value.split(/\s+/).filter((x) => x.length > 0) })} />
+              </Form.Item>
+            )}
             <Button onClick={() => call.mutate({ path: "/admin/v1/policies/mfa", method: "PUT", body: m, key: ["policy", "mfa"] })}>{t("common.save")}</Button>
           </Form>
         </Card>

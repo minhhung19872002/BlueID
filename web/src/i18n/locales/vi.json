@@ -425,7 +425,12 @@
     "mfa_required": "Bắt buộc với mọi người",
     "email_otp": "Cho phép mã qua email",
     "app_passwords": "Cho phép mật khẩu ứng dụng",
-    "remember_days": "Nhớ thiết bị trong (ngày, 0 = không)"
+    "remember_days": "Nhớ thiết bị trong (ngày, 0 = không)",
+    "attestation": "Attestation của passkey",
+    "attestation_none": "Mọi trình xác thực (none)",
+    "attestation_packed": "Bắt buộc attestation kiểm được (packed)",
+    "allowed_aaguids": "Loại khoá được phép (AAGUID)",
+    "allowed_aaguids_help": "Mỗi dòng một AAGUID; để trống = mọi loại có attestation hợp lệ."
   },
   "platform": {
     "title": "Vận hành",

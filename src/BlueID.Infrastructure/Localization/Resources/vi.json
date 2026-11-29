@@ -220,6 +220,8 @@
   "error.photo_sizes_required": "Hãy gửi ảnh ở các kích thước 48, 96 và 240.",
   "error.resource_not_found": "Không tìm thấy tài nguyên.",
   "error.role_not_assigned": "Vai trò này chưa được gán.",
+  "error.authenticator_not_allowed": "Tổ chức của bạn không cho phép loại khoá bảo mật này. Hãy dùng passkey hoặc khoá bảo mật khác.",
+  "error.aaguid_allowlist_needs_packed": "Danh sách loại khoá chỉ dùng được khi kiểm attestation: đặt attestation passkey là packed.",
   "error.tenant_not_found": "Không tìm thấy tổ chức.",
   "error.platform_tenant_not_suspendable": "Không thể tạm ngừng tổ chức nền tảng.",
   "error.reason_too_long": "Lý do tối đa 200 ký tự.",

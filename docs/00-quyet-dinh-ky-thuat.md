@@ -295,7 +295,7 @@ attestation `none` và `packed` (tự chứng hoặc `x5c` kèm yêu cầu chứ
 Challenge nằm trong trạng thái ký + mã hoá (Data Protection, 5 phút), dùng một lần (`auth.used_tokens` loại `webauthn`).
 Bộ đếm chữ ký chỉ tăng (cập nhật nguyên tử); lùi → từ chối (khoá bị nhân bản). Đăng ký luôn xin khoá **discoverable + UV**
 nên mọi khoá đăng ký đều đăng nhập không mật khẩu được. Chính sách `PACKED` đòi attestation đầy đủ có `x5c` kiểm được;
-**không** có kho gốc tin cậy (FIDO MDS cần mạng) — ghi rõ ở đây, danh sách AAGUID cho phép để Phase 8.
+**không** có kho gốc tin cậy (FIDO MDS cần mạng) — ghi rõ ở đây; danh sách AAGUID cho phép: D31.
 
 **amr/acr** (hợp đồng 1.2 mục 5.3.1): mật khẩu `pwd`; TOTP, mã thư, mã khôi phục `otp`; khoá `hwk` (+`user` khi UV); `mfa`
 khi có hai loại yếu tố hoặc khoá có UV. `acr`: `phr` khi có `hwk`+`mfa`, `mfa`, còn lại `1fa`. `acr_values` ở authorize:
@@ -722,6 +722,16 @@ GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
   (`IDirectoryWriter`), thử lại theo `Retry-After`/giãn dần, xem được bằng SQL. Hangfire sẽ thêm một bộ lưu thứ hai và vẫn phải tự giữ
   thứ tự. Đã thử thật: lô giao bị cắt giữa chừng (`pg_terminate_backend` phiên CSDL của nó — đúng như worker chết) không mất sự kiện, không
   đảo thứ tự (P12-14).
+
+## D31. Danh sách loại khoá được phép (AAGUID) (Phase 12, PROMPT 3 "packed tuỳ chọn theo chính sách")
+
+- Chính sách MFA có thêm `allowedAaguids` (tối đa 100, cột `policy.mfa_policies.allowed_aaguids uuid[]`, mặc định rỗng = mọi loại).
+  **Chỉ lưu được khi attestation là `packed`** (`aaguid_allowlist_needs_packed`): AAGUID chỉ đáng tin khi câu lệnh attestation chứa nó
+  đã được kiểm (D17: `packed` tự chứng hoặc `x5c` theo 8.2.1); với `none`, AAGUID là thứ trình xác thực tự khai.
+- Đăng ký khoá có attestation hợp lệ nhưng AAGUID ngoài danh sách → `authenticator_not_allowed` (422) và người dùng được báo rõ — khác
+  với lỗi kiểm (`passkey_invalid`, không nói lý do) vì họ cần dùng khoá khác. Khoá đã đăng ký trước đó không bị gỡ.
+- Không có FIDO MDS (cần mạng, D17): quản trị viên tự nhập AAGUID của loại khoá công ty phát. Portal: trang Cài đặt (chọn attestation,
+  danh sách AAGUID).
 
 ## Bằng chứng Phase 12 (2026-11-29)
 

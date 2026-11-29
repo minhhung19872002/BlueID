@@ -77,6 +77,13 @@ public sealed class WebAuthnService(
             throw new WebAuthnException("credential_id_mismatch");
         }
 
+        // Allowed models (docs/00 D31): told to the person, unlike verification failures — they need to use another key.
+        if (policy.PasskeyAttestation == PasskeyAttestation.Packed && policy.AllowedAaguids.Count > 0 &&
+            !(result.Aaguid is { } aaguid && policy.AllowedAaguids.Contains(aaguid)))
+        {
+            throw AppException.Unprocessable("authenticator_not_allowed");
+        }
+
         await UseOnceAsync(s, ct);
         var row = new MfaMethod
         {

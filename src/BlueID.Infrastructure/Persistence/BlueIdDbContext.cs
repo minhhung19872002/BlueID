@@ -329,6 +329,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
         Owned<MfaPolicy>(b, "policy", "mfa_policies", e =>
         {
             e.Property(x => x.PasskeyAttestation).UpperEnum().HasMaxLength(16);
+            e.Property(x => x.AllowedAaguids).HasDefaultValueSql("'{}'::uuid[]");
             e.HasIndex(x => x.TenantId, "ux_mfa_policies_tenant").IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_mfa_policies_tenant");
         });
 

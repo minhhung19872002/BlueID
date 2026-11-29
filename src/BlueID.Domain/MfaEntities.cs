@@ -105,6 +105,11 @@ public sealed class MfaPolicy : Entity
     public PasskeyAttestation PasskeyAttestation { get; set; } = PasskeyAttestation.None;
     /// <summary>People may create app passwords for legacy protocols (PROMPT 3: a tenant policy can turn them off).</summary>
     public bool AppPasswordsAllowed { get; set; } = true;
+    /// <summary>
+    /// With PACKED attestation only: authenticator models (AAGUID) that may be registered; empty = any model whose attestation
+    /// verifies (docs/00 D31). The AAGUID is trusted only because the attestation statement that carries it was verified.
+    /// </summary>
+    public List<Guid> AllowedAaguids { get; set; } = [];
 }
 
 public enum MailStatus { Pending, Sent, Failed }
