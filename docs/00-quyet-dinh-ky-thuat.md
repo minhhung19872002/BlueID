@@ -716,6 +716,11 @@ GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
     không vào JWKS và không bao giờ ký access/id token; khi kiểm chỉ thêm khoá này cho các loại thẻ đó; thẻ ký RSA cũ vẫn hợp lệ).
     Các thẻ này vốn đã được mã hoá bằng khoá dẫn xuất từ khoá chủ — chữ ký RSA bên trong không ai ngoài BlueID kiểm. Kết quả:
     **352 lượt/giây**, 60 000/60 000 đúng, p95 434 ms (100 VU).
+  - Hồ sơ CPU thật của bản production (`dotnet-trace` từ một container SDK dùng chung không gian tiến trình với `web-a`, lấy mẫu theo
+    thời gian luồng, 25 giây dưới tải): chữ ký RSA còn lại 6,8 %; `Monitor.Enter` 19,9 % là các luồng chờ khoá console của Serilog
+    (18 % bao gồm trong `SafeAggregateSink.Emit`, ~4,6 dòng log mỗi lượt). Thử ghi console trên luồng riêng (`Serilog.Sinks.Async`), đo
+    A/B trên CSDL mới, mỗi bản hai lần: bất đồng bộ 324 / 358, đồng bộ 352 / 332 lượt/giây — **không khác biệt đo được** (nhiễu của máy
+    dùng chung ≈ ±10 %), nên không thêm package. Thời gian chờ khoá không phải thứ giới hạn thông lượng; giới hạn là CPU của máy.
   - Chi phí trước bước HMAC mỗi lượt ≈ 25 ms CPU web + 14 ms CPU CSDL (luồng logic). Một chữ ký RSA-3072 ≈ 2 ms (openssl speed), 2 chữ
     ký bất đối xứng mỗi lượt là bắt buộc (access token cho sản phẩm kiểm bằng JWKS, id token cho client). Hồ sơ CPU của tiến trình
     web trên bản Release chưa lấy được: lần chuẩn bị bị Claude Code dừng vì máy thiếu bộ nhớ (một tiến trình build Rust của dự án
