@@ -24,6 +24,34 @@ public sealed class SecurityNotices(BlueIdDbContext db, MailQueue queue, TimePro
 
     public Task RecoveryCodeUsedAsync(User user, int left, CancellationToken ct) => SendAsync(user, "security_recovery_code_used", ct, ("left", left));
 
+    /// <summary>
+    /// PROMPT 3 "tài khoản khẩn cấp … đăng nhập bị cảnh báo": every sign-in of an emergency account is mailed to the global
+    /// administrators of its tenant (platform administrators for the platform tenant), other than the account itself, in their
+    /// own language. Never throttled: each use of a break-glass account must be noticed.
+    /// </summary>
+    public async Task EmergencyAccountSignInAsync(User account, string? ip, string? userAgent, CancellationToken ct)
+    {
+        var tenant = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstAsync(t => t.Id == account.TenantId, ct);
+        var role = tenant.Type == TenantType.Platform ? Security.AdminRoles.PlatformAdmin : Security.AdminRoles.GlobalAdmin;
+        var admins = await (from a in db.AdminRoleAssignments.IgnoreQueryFilters()
+                            join u in db.Users.IgnoreQueryFilters() on a.UserId equals u.Id
+                            where a.TenantId == tenant.Id && a.RoleCode == role && a.DeletedAt == null && u.DeletedAt == null && u.Mail != null &&
+                                  u.Status == UserStatus.Active && u.Id != account.Id
+                            select u).AsNoTracking().Distinct().ToListAsync(ct);
+        foreach (var admin in admins)
+        {
+            var language = LanguageOf(admin, tenant);
+            await queue.EnqueueAsync(tenant.Id, admin.Id, "emergency_account_sign_in", admin.Mail!, language, new Dictionary<string, object?>
+            {
+                ["name"] = admin.DisplayName,
+                ["account"] = account.UserPrincipalName,
+                ["time"] = FormatTime(clock.GetUtcNow(), admin, tenant, language),
+                ["ip"] = ip ?? "-",
+                ["device"] = Device(userAgent),
+            }, ct);
+        }
+    }
+
     /// <summary>Language of a user's mail: their own setting, then the tenant default (PROMPT 0.2).</summary>
     public static string LanguageOf(User user, Tenant tenant) =>
         JsonStringLocalizerFactory.Resolve(CultureInfo.GetCultureInfo(user.Locale ?? tenant.DefaultLocale));

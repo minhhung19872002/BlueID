@@ -287,6 +287,11 @@ public sealed class SignInService(
         }
 
         await LogAsync(user.UserPrincipalName, clientId, null, ip, userAgent, fresh, tenant, Domain.SignInResult.Success, null, mfaUsed, ct, decision.ToLogJson());
+        if (decision.EmergencyAccount)
+        {
+            await notices.EmergencyAccountSignInAsync(fresh, ip, userAgent, ct);
+        }
+
         return session;
     }
 

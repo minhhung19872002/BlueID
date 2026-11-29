@@ -123,15 +123,29 @@ public sealed class Phase5Tests(StackFixture stack)
             }
 
             await hung.Task.WaitAsync(TimeSpan.FromSeconds(10));
-            await using (var conn = new Npgsql.NpgsqlConnection(stack.ConnectionString))
+            // Exactly the session holding this person's delivery: a second session asks for the same row and waits on it,
+            // pg_blocking_pids names the holder. Other work on the queue is left alone.
+            await using (var waiter = new Npgsql.NpgsqlConnection(stack.ConnectionString))
+            await using (var admin = new Npgsql.NpgsqlConnection(stack.ConnectionString))
             {
-                await conn.OpenAsync();
-                await using var kill = new Npgsql.NpgsqlCommand(
-                    """
-                    SELECT count(pg_terminate_backend(l.pid)) FROM (SELECT DISTINCT l.pid FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
-                    WHERE c.relname = 'deliveries' AND l.mode = 'RowShareLock' AND l.pid <> pg_backend_pid()) l
-                    """, conn);
-                Convert.ToInt64(await kill.ExecuteScalarAsync()).Should().BeGreaterThan(0, "the delivery batch holding the event was found and killed");
+                await waiter.OpenAsync();
+                await admin.OpenAsync();
+                await using var tx = await waiter.BeginTransactionAsync();
+                var waiting = new Npgsql.NpgsqlCommand($"SELECT 1 FROM events.deliveries WHERE subject_id = '{user.Id}' FOR UPDATE", waiter, tx).ExecuteScalarAsync();
+                long killed = 0;
+                for (var i = 0; i < 50 && killed == 0; i++)
+                {
+                    await Task.Delay(100);
+                    await using var kill = new Npgsql.NpgsqlCommand($"""
+                        SELECT count(pg_terminate_backend(b)) FROM pg_stat_activity a, unnest(pg_blocking_pids(a.pid)) b
+                        WHERE a.query LIKE '%{user.Id}%FOR UPDATE%' AND a.pid <> pg_backend_pid()
+                        """, admin);
+                    killed = Convert.ToInt64(await kill.ExecuteScalarAsync());
+                }
+
+                killed.Should().BeGreaterThan(0, "the delivery batch holding the event was found and killed");
+                await waiting;
+                await tx.RollbackAsync();
             }
 
             release.TrySetResult();

@@ -144,8 +144,14 @@ public sealed class Phase8Tests(StackFixture stack)
         log.Result.Should().Be(SignInResult.Blocked);
         Results(log.ConditionalAccess).Should().Contain(("No contractors", "ON", "blocked"));
 
-        // The emergency account is in the group too, and still gets in.
+        // The emergency account is in the group too, and still gets in — and its sign-in is mailed to the tenant's global
+        // administrators (PROMPT 3), never to the account itself.
+        var before = (await stack.MailToAsync(Admin)).Count(m => m.Subject.Contains("Emergency account", StringComparison.Ordinal));
         (await stack.SignInAsync(Rescue, StackFixture.UserPassword)).Cookie.Should().NotBeNull();
+        var alerts = (await stack.MailToAsync(Admin)).Where(m => m.Subject.Contains("Emergency account", StringComparison.Ordinal)).ToList();
+        alerts.Should().HaveCount(before + 1);
+        alerts[^1].Body.Should().Contain(Rescue);
+        (await stack.MailToAsync(Rescue)).Should().NotContain(m => m.Subject.Contains("Emergency account", StringComparison.Ordinal));
         await ClearPoliciesAsync();
     }
 

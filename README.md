@@ -98,7 +98,7 @@ python scripts/dev-smoke-login.py                # SMOKE: PASS
 ```
 
 Open https://id.blue.test:54443/ (Caddy, internal CA). Sample accounts: `admin@acme.test` (vi) and
-`admin@bluemail.test` (en), password `Sample-User-Pass-2026`; platform `admin@blue.test` / `Platform-Dev-Pass-2026`
+`admin@bluemail.test` (en), password `Sample-User-Pass-2026`; platform `admin@blue.test` / `Kestrel-Dev-Pass-2026`
 (must change at first sign-in). Tests: `dotnet test BlueID.slnx` (Docker needed), `cd web && npx vitest run`.
 
 Production: `deploy/docker-compose.yml` + `deploy/.env.example`; image `deploy/docker/blueid.Dockerfile`.
