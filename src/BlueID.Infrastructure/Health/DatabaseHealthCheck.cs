@@ -29,6 +29,27 @@ public sealed class ShutdownDrain : Microsoft.Extensions.Diagnostics.HealthCheck
                 Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Microsoft.Extensions.Hosting.IHostApplicationLifetime>(sp)));
     }
 
+    public bool Stopping => _stopping;
+
+    /// <summary>
+    /// While draining, every response says <c>Connection: close</c>: the proxy does not reuse a keep-alive connection to a node
+    /// that is about to stop (a request on such a connection would fail half-way and could not be retried), its next request
+    /// opens a new connection, which goes to another node once this one stops listening (BUG-038).
+    /// </summary>
+    public static Microsoft.AspNetCore.Builder.IApplicationBuilder UseShutdownDrain(Microsoft.AspNetCore.Builder.IApplicationBuilder app)
+    {
+        var drain = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<ShutdownDrain>(app.ApplicationServices);
+        return Microsoft.AspNetCore.Builder.UseExtensions.Use(app, async (http, next) =>
+        {
+            if (drain._stopping)
+            {
+                http.Response.Headers.Connection = "close";
+            }
+
+            await next(http);
+        });
+    }
+
     public Task<Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult> CheckHealthAsync(
         Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckContext context, CancellationToken cancellationToken = default) =>
         Task.FromResult(_stopping

@@ -26,9 +26,9 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d
 
 | Thành phần | Cách chạy | Ghi chú |
 |---|---|---|
-| `web`, `api` | `BID_WEB_REPLICAS`, `BID_API_REPLICAS` (mặc định 2) | Không giữ trạng thái trong bộ nhớ: phiên, khoá cookie (Data Protection), khoá ký đều ở CSDL; việc nền (thư, sự kiện, đăng xuất kênh sau, đẩy SCIM, xoay khoá, dọn dẹp) an toàn khi nhiều nút cùng chạy (`FOR UPDATE SKIP LOCKED` hoặc khoá tư vấn) |
-| Caddy | một bản | Chia đều theo DNS của Docker (`dynamic a`), thử bản khác khi một bản từ chối (tối đa 10 giây) |
-| Đóng êm | `stop_grace_period: 30s` | Khi nhận SIGTERM nút báo `/health/ready` = không sẵn sàng, đợi `BID_SHUTDOWN_DRAIN_SECONDS` (5), rồi xử lý nốt yêu cầu đang dở (tối đa 25 giây) |
+| `web`, `api` | hai bản có tên mỗi loại: `web-a`, `web-b`, `api-a`, `api-b` (thêm bản: chép một khối dịch vụ và thêm tên vào `to` trong `deploy/caddy/Caddyfile`) | Không giữ trạng thái trong bộ nhớ: phiên, khoá cookie (Data Protection), khoá ký đều ở CSDL; việc nền (thư, sự kiện, đăng xuất kênh sau, đẩy SCIM, xoay khoá, dọn dẹp) an toàn khi nhiều nút cùng chạy (`FOR UPDATE SKIP LOCKED` hoặc khoá tư vấn) |
+| Caddy | một bản | Hỏi `/health/ready` của từng bản mỗi giây, chỉ gửi tới bản sẵn sàng, thử bản khác khi một bản hỏng (đệm thân ≤ 1 MB, tối đa 10 giây) |
+| Đóng êm | `stop_grace_period: 30s` | Khi nhận SIGTERM nút báo `/health/ready` = không sẵn sàng, trả `Connection: close`, đợi `BID_SHUTDOWN_DRAIN_SECONDS` (5), rồi xử lý nốt yêu cầu đang dở (tối đa 25 giây). Đã thử thật: dừng/bật từng bản giữa lúc tải, 0 yêu cầu lỗi (`scripts/ha-check.py`) |
 | PostgreSQL | một bản (compose) | Nhiều máy: PostgreSQL có bản sao (Patroni hoặc dịch vụ quản lý) — `BID_DB_HOST` trỏ vào địa chỉ ghi; ngoài phạm vi compose |
 
 - **PostgreSQL trên máy khác** (nhiều máy): bật TLS và kiểm chứng chỉ máy chủ bằng chuỗi kết nối đầy đủ thay cho `BID_DB_HOST`…:

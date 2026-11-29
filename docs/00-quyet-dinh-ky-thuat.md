@@ -655,12 +655,15 @@ GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
 
 ## D27. Hoàn thiện: sẵn sàng cao, xoá dữ liệu cá nhân, sao lưu, đo hiệu năng (Phase 12)
 
-- **Nhiều nút**: compose production chạy 2 `web` + 2 `api` (biến `BID_WEB_REPLICAS`/`BID_API_REPLICAS`); Caddy chia theo DNS của
-  Docker (`dynamic a`, làm mới 5 giây), thử bản khác khi bản này từ chối (`lb_try_duration 10s`). Việc khởi động (migration, khoá ký,
+- **Nhiều nút**: compose production chạy hai bản có tên của mỗi loại (`web-a`, `web-b`, `api-a`, `api-b`); Caddy liệt kê chúng
+  (upstream tĩnh), hỏi `/health/ready` của từng bản mỗi giây và chỉ gửi tới bản sẵn sàng, đệm thân yêu cầu (≤ 1 MB) để thử bản khác
+  được cả với POST. Bản đầu dùng `replicas` + `dynamic a` của Caddy: kiểm sức khoẻ chủ động không chạy với upstream động, nên một
+  yêu cầu trên kết nối keep-alive tới bản đang dừng hỏng giữa chừng và kéo theo đánh dấu nhầm bản còn sống (BUG-038). Việc khởi động (migration, khoá ký,
   dữ liệu mẫu) bọc trong một khoá tư vấn phiên: một nút làm, nút khác đợi rồi thấy đã xong. Việc nền đã an toàn (SKIP LOCKED / khoá
   tư vấn) trừ đẩy SCIM — nay có khoá tư vấn theo từng cấu hình đẩy (phép thử chạy song song thật: một người chỉ tạo một lần).
 - **Đóng êm**: SIGTERM → `/health/ready` báo không sẵn sàng (kiểm `shutdown`) → đợi `BID_SHUTDOWN_DRAIN_SECONDS` (mặc định 5) →
-  máy chủ ngừng nhận và xử lý nốt (`ShutdownTimeout` 25 giây; `stop_grace_period` 30 giây).
+  máy chủ ngừng nhận và xử lý nốt (`ShutdownTimeout` 25 giây; `stop_grace_period` 30 giây). Trong lúc xả mọi phản hồi mang
+  `Connection: close` để proxy không dùng lại kết nối tới bản sắp tắt.
 - **Xoá vĩnh viễn** (`PurgeUserAsync`, sau hạn khôi phục): thêm các bảng của Phase 8–11 (liên kết IdP, yêu cầu chuyển tiếp, phép gán,
   đối tượng đã đẩy, tài khoản khẩn cấp); nhật ký đăng nhập giữ làm thống kê nhưng bỏ mã người, băm tên, IP, trình duyệt; payload các
   sự kiện cũ của người đó mất các trường cá nhân (`upn`, `mail`, `displayName`), giữ các trường khác (sản phẩm vẫn cần
@@ -676,7 +679,7 @@ GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
   tải, không phải đường ghi của sản phẩm), k6 trong container (`tests/perf`). Máy đo là máy phát triển (không phải máy 8 nhân/16 GB
   chốt ở Phase 0): số đo là cận dưới, ghi kèm cấu hình máy.
 
-## Bằng chứng Phase 12 (2026-11-29, chưa trọn)
+## Bằng chứng Phase 12 (2026-11-29)
 
 - Phép thử: xoá vĩnh viễn không để lại dấu (quét toàn CSDL), xuất dữ liệu đủ, đẩy SCIM song song không tạo trùng.
 - Sao lưu/phục hồi thật: `scripts/ops/backup-restore-check.py` 6/6 PASS (`docs/03` mục 6).
@@ -694,7 +697,11 @@ GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
   tức ~23 ms CPU CSDL và ~30 ms CPU web mỗi lượt — giới hạn bởi CPU (không phải fsync); mỗi lượt ghi 3 dòng token, đổi trạng thái
   token cũ, đọc phiên/người dùng/chính sách/ứng dụng. Hướng làm: bỏ lưu id token, gom truy vấn ứng dụng/chính sách vào bộ nhớ đệm
   ngắn hạn có làm mất hiệu lực, đo lại trên máy riêng theo chuẩn Phase 0.
-- **Chưa chạy**: thử sẵn sàng cao 2 web + 2 api (`scripts/ha-check.py`) — build image production bị dừng vì máy thiếu bộ nhớ.
+- **Nghiệm thu `docker compose up -d`** (image `blueid/server` build thật, project `blueid-trial`, dữ liệu mẫu): 6 container khoẻ, hai
+  bản web khởi động cùng lúc không xung đột (khoá tư vấn), `dev-smoke-login.py` qua Caddy **PASS 10/10** (acme 45 người mẫu).
+- **Sẵn sàng cao thật** (`scripts/ha-check.py`, 60 giây tải: đăng nhập, khám phá OIDC, API bằng phiên; dừng rồi bật `web-a`, rồi
+  `api-a`): lần đầu 7/2 902 lỗi → sửa (BUG-038) → **4 298 thành công, 0 lỗi**; chạy lại **4 373 / 0**. Dòng Error duy nhất trong nhật ký
+  là EF Core đọc bảng lịch sử migration lúc CSDL còn trống (lần migrate đầu, vô hại).
 
 ## Bằng chứng Phase 11 (2026-11-29)
 

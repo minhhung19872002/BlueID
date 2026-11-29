@@ -24,11 +24,10 @@ directory API.
 | 9 | Federation with customers' IdPs: SAML 2.0 SP (XSW-hardened `SignedXml`), OIDC RP (PKCE), home-realm discovery by domain, JIT and linking; contract 1.8 | ✅ done |
 | 10 | SCIM 2.0 server (independent client: scim2-tester), BlueID Connect (AD/LDAP sync: 10 000 OpenLDAP people, rerun without duplicates), pass-through authentication over an outbound agent channel; contract 1.9 | ✅ done |
 | 11 | Third-party applications: BlueID as SAML 2.0 IdP (checked with Keycloak as SP), assignment for SAML and OIDC applications, outbound SCIM push, "My applications"; contract 1.10 | ✅ done |
-| 12 | Completion: erasure without trace (whole-database scan test), export, real backup/restore (6/6), k6 (directory p95 71 ms, sign-in page p95 2.8 ms, anti-guessing), ASVS L2 table, handover docs 01–04, multi-node safety and graceful shutdown; contract 1.11 | in progress |
+| 12 | Completion: `docker compose up -d` with sample data (smoke 10/10), high availability tried for real (2 web + 2 api, a copy stopped under load: 0 failed requests), erasure without trace (whole-database scan test), export, real backup/restore (6/6), k6 (directory p95 71 ms, sign-in page p95 2.8 ms, anti-guessing), SSRF guard, ASVS L2 + STRIDE, handover docs 01–04; contract 1.11 | ✅ done (token refresh 311/s vs 500/s target open) |
 
-Phase 12 in progress (2026-11-29). Open: token refresh measured at 311/s against the 500/s target (CPU-bound, docs/00
-"Bằng chứng Phase 12"); the 2 web + 2 api high-availability trial (`scripts/ha-check.py`) waits for the production image build, which was
-stopped for lack of memory on the build machine. Open items carried forward:
+All phases done (2026-11-29). Open: token refresh measured at 311/s against the 500/s target on a shared development machine
+(CPU-bound: RSA-3072 signing and token rows, docs/00 "Bằng chứng Phase 12") — measure again on the reference machine. Open items:
 - Tenant suspension (`tenant_suspended`, the package already honours `tenant.suspended`); "new location" notices and a richer
   sign-in risk need an offline GeoIP / reputation source (D17, D23); allowed AAGUID list (D17); Hangfire vs. the in-process
   mail/event senders when BlueID.Worker arrives (D17).

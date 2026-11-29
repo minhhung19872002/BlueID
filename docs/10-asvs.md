@@ -155,7 +155,7 @@ Ranh giới tin cậy: (1) trình duyệt ↔ Caddy (Internet); (2) sản phẩm
 | I | Chéo tenant | Bộ lọc truy vấn theo tenant + phép thử chéo tenant mỗi phase; SCIM/tác tử chỉ thấy đối tượng của nguồn mình | P4, P10-03 |
 | I | Dữ liệu người đã xoá còn sót | Xoá vĩnh viễn + phép thử quét toàn CSDL | P12-01 |
 | **D** từ chối dịch vụ | Dò hàng loạt, yêu cầu lớn | Giới hạn tốc độ theo địa chỉ, giới hạn kích thước (SCIM 1 MB, SAML 256 KB, filter 2 KB/độ sâu 16), nhiều nút + đóng êm | D27, P12-07 |
-| D | Mất một nút / khởi động đồng thời | 2 web + 2 api, Caddy thử nút khác, khoá tư vấn khi khởi động | D27 (thử thật: còn chờ image) |
+| D | Mất một nút / khởi động đồng thời | 2 web + 2 api, Caddy kiểm `/health/ready` và thử nút khác, đóng êm, khoá tư vấn khi khởi động | D27, `scripts/ha-check.py` 0 yêu cầu lỗi (BUG-038) |
 | **E** nâng quyền | Gọi endpoint không có kiểm quyền | Mọi endpoint khai báo quyền (phép thử quét) | `Every_api_endpoint_states_its_guard` |
 | E | SSRF qua URL do quản trị viên tenant nhập | `OutboundGuard` chặn địa chỉ nội bộ lúc kết nối | `OutboundGuardTests` |
 | E | Khách / quản trị viên đơn vị vượt phạm vi | Khách chỉ thấy hồ sơ mình; `AdminReach` theo đơn vị tổ chức | P4, P6 |

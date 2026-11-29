@@ -1,7 +1,7 @@
 # BlueID production stack (docs/04).  cp deploy/.env.example deploy/.env  (fill it), then
 #   docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d
-# web runs migrations at start (one node at a time, advisory lock); api waits for it. web and api run BID_WEB_REPLICAS /
-# BID_API_REPLICAS copies (default 2): no state in memory, Caddy spreads requests and retries another copy when one stops
+# web runs migrations at start (one copy at a time, advisory lock); api waits for it. Two copies each of web and api (web-a/b,
+# api-a/b): no state in memory; Caddy spreads requests over the ready ones (active /health/ready checks) and retries another copy
 # (docs/00 D27, docs/04). A stopping copy reports not ready, waits, then drains (stop_grace_period 30 s).
 name: blueid
 
@@ -35,12 +35,12 @@ services:
       interval: 5s
       retries: 20
 
-  web:
+  # Two named copies of each (docs/00 D27, docs/04): Caddy knows them by name and asks each for /health/ready every second.
+  # More copies: add web-c / api-c like these and list them in deploy/caddy/Caddyfile.
+  web-a: &web
     <<: *app
     command: ["web"]
-    deploy:
-      replicas: ${BID_WEB_REPLICAS:-2}
-    environment:
+    environment: &webenv
       <<: *appenv
       BID_PLATFORM_DOMAIN: ${BID_PLATFORM_DOMAIN:?}
       BID_PLATFORM_ADMIN_UPN: ${BID_PLATFORM_ADMIN_UPN:-}
@@ -58,13 +58,15 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
 
-  api:
+  web-b: *web
+
+  api-a: &api
     <<: *app
     command: ["api"]
-    deploy:
-      replicas: ${BID_API_REPLICAS:-2}
     depends_on:
-      web: { condition: service_healthy }
+      web-a: { condition: service_healthy }
+
+  api-b: *api
 
   caddy:
     image: caddy:2.10.2-alpine
@@ -76,7 +78,7 @@ services:
     volumes:
       - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddydata:/data
-    depends_on: [web, api]
+    depends_on: [web-a, web-b, api-a, api-b]
 
 volumes:
   pgdata:

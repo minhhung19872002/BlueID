@@ -91,6 +91,7 @@ var app = builder.Build();
 await StartupTasks.RunAsync(app.Services, builder.Configuration);
 
 app.UseForwardedHeaders();
+BlueID.Infrastructure.Health.ShutdownDrain.UseShutdownDrain(app);
 app.UseSerilogRequestLogging();
 app.UseMiddleware<ErrorHandlingMiddleware>();
 app.UseMiddleware<SecurityHeadersMiddleware>(

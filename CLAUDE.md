@@ -42,7 +42,7 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Long heredocs with many quotes break the shell; never write C# `\n` escapes through Python heredocs (they become real
   newlines). Write scripts to the scratchpad with the Write tool, or use Edit.
 - Production trial: `docker compose -p blueid-trial -f deploy/docker-compose.yml --env-file <trial.env> up -d` with
-  `BID_HTTPS_PORT=58443`, then `python scripts/dev-smoke-login.py https://localhost:58443`; `down -v` and prune images after.
+  `BID_HTTPS_PORT=59443` (58443 belongs to BlueChat), then `python scripts/dev-smoke-login.py https://localhost:59443`; `down -v` and prune images after.
 
 
 ## OAuth/OIDC (Phase 2)
@@ -131,8 +131,10 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   idp.doitac.test; it marks doitac.test verified directly in the dev DB).
 
 ## Completion (Phase 12)
-- Several nodes: start-up work and outbound SCIM runs hold advisory locks; `ShutdownDrain` makes `/health/ready` fail on SIGTERM, waits
-  `BID_SHUTDOWN_DRAIN_SECONDS` (tests set 0). Production compose: replicas + Caddy `dynamic a` upstreams. HA trial: `scripts/ha-check.py`.
+- Several nodes: start-up work and outbound SCIM runs hold advisory locks; `ShutdownDrain` makes `/health/ready` fail on SIGTERM, sends
+  `Connection: close`, waits `BID_SHUTDOWN_DRAIN_SECONDS` (tests set 0). Production compose: named copies web-a/b, api-a/b with Caddy
+  active health checks (not `replicas`/`dynamic a`: no active checks there, BUG-038). HA trial: `scripts/ha-check.py <url> blueid-trial …`
+  (sign-ins are paced under the 300/min per-address limit; wait a minute between runs). Trial port 59443 (58443 is BlueChat's).
 - Erasure: `PurgeUserAsync` must clear every new table that points at a user — `Phase12Tests` scans all uuid and text columns.
 - Backup/restore: `scripts/ops/backup.sh|restore.sh`, real check `scripts/ops/backup-restore-check.py` (copy on web 5190 / api 5191).
   `dev-run.sh` takes BID_RUN_DB, BID_RUN_WEB_PORT, BID_RUN_API_PORT, BID_RUN_CONFIGURATION.

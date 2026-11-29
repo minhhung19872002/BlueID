@@ -64,6 +64,7 @@ var app = builder.Build();
 await app.Services.GetRequiredService<BlueID.Infrastructure.Security.KeyRing>().ReloadAsync(CancellationToken.None);
 
 app.UseForwardedHeaders();
+BlueID.Infrastructure.Health.ShutdownDrain.UseShutdownDrain(app);
 app.UseSerilogRequestLogging();
 app.UseMiddleware<ErrorHandlingMiddleware>();
 app.UseMiddleware<SecurityHeadersMiddleware>("default-src 'none'; frame-ancestors 'none'; base-uri 'none'");

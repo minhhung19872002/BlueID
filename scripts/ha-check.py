@@ -78,6 +78,9 @@ def worker(kind):
             if kind == "signin":
                 o2, err = sign_in()
                 record(o2 is not None, err or "")
+                # Stay under the per-address sign-in limit (300 requests/min, 3 per sign-in): everything here comes
+                # through one proxy address. The limit itself is tested by tests/perf/guessing.js.
+                time.sleep(0.8)
             elif kind == "discovery":
                 s, body = call(opener(), BASE + "/.well-known/openid-configuration")
                 record(s == 200 and '"issuer"' in body, f"discovery {s}")
@@ -98,12 +101,12 @@ def docker(*args):
     return subprocess.run(["docker", *args], capture_output=True, text=True).stdout.strip()
 
 
-threads = [threading.Thread(target=worker, args=(k,), daemon=True) for k in ["signin"] * 3 + ["discovery"] * 3 + ["api"] * 3]
+threads = [threading.Thread(target=worker, args=(k,), daemon=True) for k in ["signin"] * 1 + ["discovery"] * 4 + ["api"] * 4]
 for t in threads:
     t.start()
 start = time.monotonic()
-events = [(SECONDS * 0.2, "stop", f"{PROJECT}-web-1"), (SECONDS * 0.4, "start", f"{PROJECT}-web-1"),
-          (SECONDS * 0.55, "stop", f"{PROJECT}-api-1"), (SECONDS * 0.75, "start", f"{PROJECT}-api-1")]
+events = [(SECONDS * 0.2, "stop", f"{PROJECT}-web-a-1"), (SECONDS * 0.4, "start", f"{PROJECT}-web-a-1"),
+          (SECONDS * 0.55, "stop", f"{PROJECT}-api-a-1"), (SECONDS * 0.75, "start", f"{PROJECT}-api-a-1")]
 for at, action, container in events:
     time.sleep(max(0, at - (time.monotonic() - start)))
     print(f"{time.strftime('%H:%M:%S')} docker {action} {container}: {docker(action, container) or '?'}", flush=True)
