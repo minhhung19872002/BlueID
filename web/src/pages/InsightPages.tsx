@@ -176,7 +176,7 @@ export function ReportsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
   const coverage = useQuery({ queryKey: ["report", "mfa"], queryFn: () => api<{ members: number; withMfa: number; percent: number; required: boolean; without: Person[] }>("/admin/v1/reports/mfa-coverage") });
   const inactive = useQuery({ queryKey: ["report", "inactive", days], queryFn: () => api<Person[]>(`/admin/v1/reports/inactive-users?days=${days}`) });
   const failed = useQuery({ queryKey: ["report", "failed"], queryFn: () => api<{ userId: string | null; userPrincipalName: string | null; failures: number; last: string; distinctIps: number }[]>("/admin/v1/reports/failed-sign-ins") });
-  const secrets = useQuery({ queryKey: ["report", "secrets"], queryFn: () => api<{ applicationId: string; clientId: string; name: string; expiresAt: string; expired: boolean }[]>("/admin/v1/reports/expiring-secrets"), enabled: can("apps.read") });
+  const secrets = useQuery({ queryKey: ["report", "secrets"], queryFn: () => api<{ applicationId: string; clientId: string; name: string; expiresAt: string; expired: boolean; kind: string }[]>("/admin/v1/reports/expiring-secrets"), enabled: can("apps.read") });
   const people = (rows: Person[] | undefined, loading: boolean) => (
     <Table<Person> rowKey="id" dataSource={rows ?? []} loading={loading} size="small" pagination={{ pageSize: 20 }} style={{ overflowX: "auto" }}
       columns={[
@@ -210,9 +210,10 @@ export function ReportsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
       </Card>
       {can("apps.read") && (
         <Card title={t("reports.secrets")}>
-          <Table rowKey="applicationId" dataSource={secrets.data ?? []} loading={secrets.isPending} size="small" pagination={false} style={{ overflowX: "auto" }}
+          <Table rowKey={(a) => a.kind + a.applicationId + a.clientId} dataSource={secrets.data ?? []} loading={secrets.isPending} size="small" pagination={false} style={{ overflowX: "auto" }}
             columns={[
               { title: t("apps.name"), render: (_, a) => <Space direction="vertical" size={0}><bdi>{a.name}</bdi><Typography.Text code>{a.clientId}</Typography.Text></Space> },
+              { title: t("reports.secret_kind"), render: (_, a) => <Tag>{t(`reports.kind_${a.kind}`)}</Tag> },
               { title: t("apps.secret_until"), render: (_, a) => <Tag color={a.expired ? "red" : "orange"}>{formatDateTime(a.expiresAt, prefs)}</Tag> },
             ]} />
         </Card>

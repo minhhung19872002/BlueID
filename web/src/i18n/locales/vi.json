@@ -467,7 +467,11 @@
     "ips": "Địa chỉ",
     "last": "Gần nhất",
     "unknown_name": "(tên không tồn tại)",
-    "secrets": "Bí mật ứng dụng hết hạn trong 30 ngày"
+    "secrets": "Bí mật ứng dụng hết hạn trong 30 ngày",
+    "secret_kind": "Loại",
+    "kind_client_secret": "Bí mật ứng dụng",
+    "kind_saml_signing_certificate": "Chứng chỉ ký SAML của BlueID",
+    "kind_idp_signing_certificate": "Chứng chỉ của IdP liên kết"
   },
   "apps": {
     "title": "Ứng dụng",

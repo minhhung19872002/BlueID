@@ -38,7 +38,12 @@ public sealed record FailedSignInsDto(Guid? UserId, string? UserPrincipalName, i
 /// <summary>Accounts (and unknown names, grouped by the hash of what was typed) with many failed sign-ins.</summary>
 public sealed record ListFailedSignIns(int Days = 7, int Minimum = 5) : IRequest<IReadOnlyList<FailedSignInsDto>>;
 
-public sealed record ExpiringSecretDto(Guid ApplicationId, string ClientId, string Name, DateTimeOffset ExpiresAt, bool Expired);
+/// <summary>
+/// Something with an end date the tenant must renew in time (PROMPT 6.5): Kind "client_secret" (ApplicationId = the application),
+/// "saml_signing_certificate" (BlueID as the tenant's SAML IdP; ClientId = thumbprint), "idp_signing_certificate" (a customer SAML IdP's
+/// signing certificate; ApplicationId = the provider, Name = its name, ClientId = thumbprint).
+/// </summary>
+public sealed record ExpiringSecretDto(Guid ApplicationId, string ClientId, string Name, DateTimeOffset ExpiresAt, bool Expired, string Kind = "client_secret");
 
 public sealed record ListExpiringSecrets(int Days = 30) : IRequest<IReadOnlyList<ExpiringSecretDto>>;
 
@@ -134,10 +139,37 @@ public sealed class InsightHandlers(BlueIdDbContext db, ICurrentUser me, Auth.Po
     {
         var now = clock.GetUtcNow();
         var until = now.AddDays(Math.Clamp(r.Days, 1, 365));
-        return await db.ClientApplications.IgnoreQueryFilters().AsNoTracking()
+        var secrets = await db.ClientApplications.IgnoreQueryFilters().AsNoTracking()
             .Where(a => a.TenantId == me.TenantId && a.DeletedAt == null && a.SecretExpiresAt != null && a.SecretExpiresAt <= until)
-            .OrderBy(a => a.SecretExpiresAt).ThenBy(a => a.Id)
-            .Select(a => new ExpiringSecretDto(a.Id, a.ClientId, a.Name, a.SecretExpiresAt!.Value, a.SecretExpiresAt <= now)).ToListAsync(ct);
+            .Select(a => new ExpiringSecretDto(a.Id, a.ClientId, a.Name, a.SecretExpiresAt!.Value, a.SecretExpiresAt <= now, "client_secret")).ToListAsync(ct);
+        // The certificate BlueID signs the tenant's SAML responses with (the active one: the old one stays only for rollover).
+        var saml = await db.SamlCertificates.IgnoreQueryFilters().AsNoTracking()
+            .Where(c => c.TenantId == me.TenantId && c.DeletedAt == null && c.Active && c.NotAfter <= until)
+            .Select(c => new ExpiringSecretDto(c.Id, c.Thumbprint, "SAML", c.NotAfter, c.NotAfter <= now, "saml_signing_certificate")).ToListAsync(ct);
+        // Customer IdPs' signing certificates: an expired one breaks federated sign-in for the whole domain.
+        var idps = new List<ExpiringSecretDto>();
+        foreach (var p in await db.IdentityProviders.IgnoreQueryFilters().AsNoTracking()
+                     .Where(x => x.TenantId == me.TenantId && x.DeletedAt == null && x.Enabled && x.Type == IdentityProviderType.Saml).ToListAsync(ct))
+        {
+            foreach (var der in BlueID.Application.Federation.FederatedSignIn.Saml(p).SigningCertificates)
+            {
+                try
+                {
+                    using var cert = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificate(Convert.FromBase64String(der));
+                    var end = new DateTimeOffset(cert.NotAfter.ToUniversalTime(), TimeSpan.Zero);
+                    if (end <= until)
+                    {
+                        idps.Add(new ExpiringSecretDto(p.Id, cert.Thumbprint, p.Name, end, end <= now, "idp_signing_certificate"));
+                    }
+                }
+                catch (Exception e) when (e is FormatException or System.Security.Cryptography.CryptographicException)
+                {
+                    // A certificate that does not parse is refused when it is saved; nothing to report here.
+                }
+            }
+        }
+
+        return [.. secrets.Concat(saml).Concat(idps).OrderBy(x => x.ExpiresAt).ThenBy(x => x.ApplicationId)];
     }
 
     public async Task<OverviewDto> Handle(GetOverview r, CancellationToken ct)

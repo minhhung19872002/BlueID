@@ -467,7 +467,11 @@
     "ips": "Addresses",
     "last": "Last",
     "unknown_name": "(name that does not exist)",
-    "secrets": "Application secrets expiring within 30 days"
+    "secrets": "Application secrets expiring within 30 days",
+    "secret_kind": "What",
+    "kind_client_secret": "Application secret",
+    "kind_saml_signing_certificate": "BlueID SAML signing certificate",
+    "kind_idp_signing_certificate": "Identity provider certificate"
   },
   "apps": {
     "title": "Applications",
