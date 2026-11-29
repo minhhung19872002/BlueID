@@ -899,3 +899,17 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
 - `scripts/dev-federation-check.py` với Keycloak 26.4 thật (Chromium qua Caddy): SAML (JIT) và OIDC (liên kết người có sẵn) toàn PASS.
 - `scripts/dev-portal-check.py` (14 trang × 1366/375): 34 PASS.
 - Bộ kiểm thử tuân thủ OpenID chạy lại (trang đăng nhập có bước tìm nơi đăng nhập): 5 hồ sơ, 0 FAILED.
+
+## D37. Gói theo thời gian: dùng thử, hết hạn, gia hạn (Phase 12, yêu cầu quản trị tenant 2026-11-29)
+
+- Một gói = một dòng (tenant, SKU) — `Seats`, `ValidTo`, `IsTrial` (dùng thử **bắt buộc** có `ValidTo`), `Status`. Thêm/sửa/gia hạn là
+  `PUT /admin/v1/platform/tenants/{id}/subscriptions/{sku}` `{ seats, validTo, isTrial }`.
+- **Giấy phép chỉ có hiệu lực khi gói của SKU đó đang sống** (ACTIVE, `ValidFrom ≤ bây giờ < ValidTo`): `Licensing.EffectiveAsync` lọc
+  theo gói ở mọi nơi tính giấy phép (thẻ `lic`, API danh bạ). Trước đây giấy phép đã gán còn hiệu lực mãi dù gói đã hết — lỗ hổng
+  thật. Việc gán **được giữ**: gia hạn là có lại, không ai phải gán lại.
+- Thẻ thôi mang SKU ngay lúc `ValidTo` qua (tính theo giờ, không chờ việc nền). `SubscriptionMonitor` (mỗi phút, chỉ tiến trình chạy
+  việc nền — D30) chuyển gói sang `EXPIRED` và phát `user.license_changed` (`removed`) cho mọi người đang giữ SKU, để sản phẩm có
+  đệm biết; gia hạn phát `added`. Nhiều nút: mỗi gói kiểm lại dưới khoá tenant.
+- Cảnh báo: gói còn ≤ 14 ngày → một thư (mẫu `subscription_expiring` / `trial_expiring`) cho quản trị viên toàn cục của tenant và người
+  điều hành nền tảng, đúng một lần cho mỗi `ValidTo` (dấu `ExpiryWarnedAt`, giành bằng một `UPDATE`); đổi `ValidTo` thì cảnh báo lại
+  được. Cổng hiển thị "sắp hết hạn"/"dùng thử" cho cả hai phía.

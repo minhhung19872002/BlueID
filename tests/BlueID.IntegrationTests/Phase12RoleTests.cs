@@ -15,7 +15,7 @@ public sealed class Phase12RoleTests(StackFixture stack)
     [
         typeof(BlueID.Application.Events.EventPusher), typeof(BlueID.Application.OAuth.BackchannelLogoutSender),
         typeof(BlueID.Application.Apps.OutboundScim), typeof(BlueID.Application.Mail.MailSender),
-        typeof(BlueID.Application.Features.Directory.DeletedUserPurger),
+        typeof(BlueID.Application.Features.Directory.DeletedUserPurger), typeof(BlueID.Application.Directory.SubscriptionMonitor),
     ];
 
     private static WebApplicationFactory<BlueID.Web.PendingPasswordChange> Process(string role, Action<IServiceCollection>? services = null) =>

@@ -55,6 +55,36 @@ public sealed class SecurityNotices(BlueIdDbContext db, MailQueue queue, TimePro
         }
     }
 
+    /// <summary>
+    /// A subscription ends within SubscriptionMonitor.WarnBefore: the tenant's global administrators and the platform operators hear it
+    /// once, each in their language and time zone (docs/00 D37).
+    /// </summary>
+    public async Task SubscriptionExpiringAsync(Subscription sub, CancellationToken ct)
+    {
+        var tenant = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstAsync(t => t.Id == sub.TenantId, ct);
+        var platform = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstAsync(t => t.Type == TenantType.Platform, ct);
+        var recipients = await (from a in db.AdminRoleAssignments.IgnoreQueryFilters()
+                                join u in db.Users.IgnoreQueryFilters() on a.UserId equals u.Id
+                                where a.DeletedAt == null && u.DeletedAt == null && u.Mail != null && u.Status == UserStatus.Active &&
+                                      ((a.TenantId == tenant.Id && a.RoleCode == Security.AdminRoles.GlobalAdmin) ||
+                                       (a.TenantId == platform.Id && a.RoleCode == Security.AdminRoles.PlatformAdmin))
+                                select u).AsNoTracking().Distinct().ToListAsync(ct);
+        foreach (var person in recipients)
+        {
+            var home = person.TenantId == tenant.Id ? tenant : platform;
+            var language = LanguageOf(person, home);
+            await queue.EnqueueAsync(home.Id, person.Id, sub.IsTrial ? "trial_expiring" : "subscription_expiring", person.Mail!, language,
+                new Dictionary<string, object?>
+                {
+                    ["name"] = person.DisplayName,
+                    ["tenant"] = tenant.Name,
+                    ["sku"] = sub.ProductSku,
+                    ["seats"] = sub.Seats,
+                    ["time"] = FormatTime(sub.ValidTo!.Value, person, home, language),
+                }, ct);
+        }
+    }
+
     /// <summary>Language of a user's mail: their own setting, then the tenant default (PROMPT 0.2).</summary>
     public static string LanguageOf(User user, Tenant tenant) =>
         JsonStringLocalizerFactory.Resolve(CultureInfo.GetCultureInfo(user.Locale ?? tenant.DefaultLocale));

@@ -65,7 +65,10 @@ public partial interface IDirectoryWriter
     Task DeleteOrgUnitAsync(Guid tenantId, Guid id, Actor actor, CancellationToken ct);
 
     // Licences and roles
-    Task<Subscription> SetSubscriptionAsync(Guid tenantId, string sku, int seats, DateTimeOffset? validTo, Actor actor, CancellationToken ct);
+    Task<Subscription> SetSubscriptionAsync(Guid tenantId, string sku, int seats, DateTimeOffset? validTo, Actor actor, CancellationToken ct, bool isTrial = false);
+
+    /// <summary>Marks subscriptions past their end EXPIRED and tells the products (user.license_changed); returns how many ended.</summary>
+    Task<int> ExpireSubscriptionsAsync(CancellationToken ct);
     Task AssignLicenseAsync(Guid tenantId, Guid? userId, Guid? groupId, string sku, Actor actor, CancellationToken ct);
     Task RemoveLicenseAsync(Guid tenantId, Guid? userId, Guid? groupId, string sku, Actor actor, CancellationToken ct);
     Task AssignAppRoleAsync(Guid tenantId, Guid resourceId, string role, RoleHolder holder, Actor actor, CancellationToken ct);
@@ -1012,8 +1015,13 @@ public sealed partial class DirectoryWriter
 
     // ---------------- Licences ----------------
 
-    public async Task<Subscription> SetSubscriptionAsync(Guid tenantId, string sku, int seats, DateTimeOffset? validTo, Actor actor, CancellationToken ct)
+    public async Task<Subscription> SetSubscriptionAsync(Guid tenantId, string sku, int seats, DateTimeOffset? validTo, Actor actor, CancellationToken ct, bool isTrial = false)
     {
+        if (isTrial && validTo is null)
+        {
+            throw new ValidationFailedException([new FieldError("validTo", "subscription_trial_needs_end")]);
+        }
+
         if (!(await licensing.SkuOwnersAsync(ct)).ContainsKey(sku))
         {
             throw new ValidationFailedException([new FieldError("sku", "license_sku_unknown")]);
@@ -1034,18 +1042,28 @@ public sealed partial class DirectoryWriter
                 db.Subscriptions.Add(row);
             }
 
-            var before = new { row.Seats, row.ValidTo };
+            var before = new { row.Seats, row.ValidTo, row.IsTrial, Status = EnumConversions.ToUpperName(row.Status) };
+            var now = clock.GetUtcNow();
+            var wasLive = db.Entry(row).State != EntityState.Added && Licensing.Live(row, now);
             // Fewer seats than in use is refused: the administrator frees seats first (no one loses a product silently).
+            if (row.ValidTo != validTo)
+            {
+                row.ExpiryWarnedAt = null;
+            }
+
             row.Seats = seats;
             row.ValidTo = validTo;
+            row.IsTrial = isTrial;
             row.Status = SubscriptionStatus.Active;
             await db.SaveChangesAsync(ct);
+            // Renewing a lapsed subscription (or ending one by a date in the past) changes what the holders may use (docs/05 7.2).
+            await SubscriptionEventsAsync(tenantId, sku, wasLive, Licensing.Live(row, now), ct);
             if (await licensing.SeatsUsedAsync(tenantId, sku, ct) > await licensing.SeatsBoughtAsync(tenantId, sku, clock.GetUtcNow(), ct))
             {
                 throw AppException.Conflict("license_seats_in_use");
             }
 
-            await audit.WriteAsync(Audit(actor, tenantId, "license.subscription_set", "subscription", row.Id, before, new { sku, seats, validTo }), ct);
+            await audit.WriteAsync(Audit(actor, tenantId, "license.subscription_set", "subscription", row.Id, before, new { sku, seats, validTo, isTrial }), ct);
             return row;
         }, ct);
     }
@@ -1116,6 +1134,50 @@ public sealed partial class DirectoryWriter
                 throw new AppException(System.Net.HttpStatusCode.Conflict, "license_seats_exhausted", new Dictionary<string, object?> { ["sku"] = sku });
             }
         }
+    }
+
+    public async Task<int> ExpireSubscriptionsAsync(CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var due = await db.Subscriptions.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => s.DeletedAt == null && s.Status == SubscriptionStatus.Active && s.ValidTo != null && s.ValidTo <= now)
+            .Select(s => new { s.Id, s.TenantId, s.ProductSku }).ToListAsync(ct);
+        foreach (var d in due)
+        {
+            await InTransactionAsync(async () =>
+            {
+                await LockTenantAsync(d.TenantId, ct);
+                var row = await db.Subscriptions.IgnoreQueryFilters().FirstAsync(s => s.Id == d.Id, ct);
+                if (row.Status != SubscriptionStatus.Active || row.ValidTo is not { } end || end > now)
+                {
+                    return 0; // renewed or ended by another node meanwhile
+                }
+
+                row.Status = SubscriptionStatus.Expired;
+                await db.SaveChangesAsync(ct);
+                await SubscriptionEventsAsync(d.TenantId, d.ProductSku, true, false, ct);
+                await audit.WriteAsync(Audit(Actor.System, d.TenantId, "license.subscription_expired", "subscription", row.Id, null,
+                    new { sku = d.ProductSku, validTo = end, row.IsTrial }), ct);
+                return 0;
+            }, ct);
+        }
+
+        return due.Count;
+    }
+
+    /// <summary>The SKU appears for or disappears from everyone holding it when its subscription starts or stops giving it.</summary>
+    private async Task SubscriptionEventsAsync(Guid tenantId, string sku, bool wasLive, bool isLive, CancellationToken ct)
+    {
+        if (wasLive == isLive)
+        {
+            return;
+        }
+
+        var holders = await licensing.HoldersAsync(tenantId, sku, ct);
+        HashSet<string> With() => new(StringComparer.Ordinal) { sku };
+        HashSet<string> Without() => new(StringComparer.Ordinal);
+        await LicenseEventsAsync(tenantId, holders.ToDictionary(h => h, _ => wasLive ? With() : Without()),
+            holders.ToDictionary(h => h, _ => isLive ? With() : Without()), ct);
     }
 
     /// <summary>user.license_changed per user and per product (only the SKUs of the receiving resource, docs/05 7.2).</summary>

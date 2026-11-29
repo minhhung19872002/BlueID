@@ -340,9 +340,9 @@ public sealed class PlatformTenantsController(ISender mediator) : ControllerBase
     [HttpPut("{id:guid}/subscriptions/{sku}")]
     [RequirePermission(Permissions.PlatformSubscriptionsWrite)]
     public async Task<ApiResponse<SubscriptionDto>> SetSubscription(Guid id, string sku, [FromBody] SubscriptionBody body, CancellationToken ct) =>
-        ApiResponses.Ok(await mediator.Send(new SetTenantSubscription(id, sku, body.Seats, body.ValidTo), ct));
+        ApiResponses.Ok(await mediator.Send(new SetTenantSubscription(id, sku, body.Seats, body.ValidTo, body.IsTrial), ct));
 
-    public sealed record SubscriptionBody(int Seats, DateTimeOffset? ValidTo);
+    public sealed record SubscriptionBody(int Seats, DateTimeOffset? ValidTo, bool IsTrial = false);
 
     /// <summary>Every session of the tenant ends; sign-in, refresh and its applications' tokens are refused until resumed.</summary>
     [HttpPost("{id:guid}/suspend")]

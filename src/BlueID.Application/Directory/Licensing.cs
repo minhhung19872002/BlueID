@@ -8,7 +8,7 @@ namespace BlueID.Application.Directory;
 /// Licences (PROMPT 6.3): a user's effective SKUs are their direct assignments plus those of groups they are a
 /// <b>direct</b> member of (docs/00 D18). A seat is used by each live user holding the SKU, however many ways.
 /// </summary>
-public sealed class Licensing(BlueIdDbContext db)
+public sealed class Licensing(BlueIdDbContext db, TimeProvider clock)
 {
     public async Task<Dictionary<Guid, HashSet<string>>> EffectiveAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct)
     {
@@ -32,8 +32,45 @@ public sealed class Licensing(BlueIdDbContext db)
             result[x.User].Add(x.ProductSku);
         }
 
+        // A licence counts only while its tenant has a live subscription of the SKU (active, within its dates): an expired or
+        // suspended subscription takes the product away without touching the assignments (renewing gives it back).
+        if (result.Values.Any(s => s.Count > 0))
+        {
+            var now = clock.GetUtcNow();
+            var tenants = await db.Users.IgnoreQueryFilters().Where(u => ids.Contains(u.Id)).Select(u => new { u.Id, u.TenantId }).ToDictionaryAsync(x => x.Id, x => x.TenantId, ct);
+            var tenantIds = tenants.Values.Distinct().ToList();
+            var live = (await db.Subscriptions.IgnoreQueryFilters()
+                    .Where(s => tenantIds.Contains(s.TenantId) && s.DeletedAt == null && s.Status == Domain.SubscriptionStatus.Active &&
+                                s.ValidFrom <= now && (s.ValidTo == null || s.ValidTo > now))
+                    .Select(s => new { s.TenantId, s.ProductSku }).ToListAsync(ct))
+                .Select(s => (s.TenantId, s.ProductSku)).ToHashSet();
+            foreach (var (user, skus) in result)
+            {
+                if (tenants.TryGetValue(user, out var tenant))
+                {
+                    skus.RemoveWhere(sku => !live.Contains((tenant, sku)));
+                }
+            }
+        }
+
         return result;
     }
+
+    /// <summary>Users of the tenant holding the SKU by assignment (directly or through a direct group), whatever the subscription says.</summary>
+    public async Task<List<Guid>> HoldersAsync(Guid tenantId, string sku, CancellationToken ct) =>
+        await db.Database.SqlQuery<Guid>($"""
+            SELECT DISTINCT u.id AS value FROM directory.users u
+            WHERE u.tenant_id = {tenantId} AND u.deleted_at IS NULL AND (
+                EXISTS (SELECT 1 FROM tenant.license_assignments a WHERE a.user_id = u.id AND a.product_sku = {sku} AND a.deleted_at IS NULL)
+                OR EXISTS (SELECT 1 FROM directory.group_members m
+                           JOIN tenant.license_assignments a ON a.group_id = m.group_id AND a.product_sku = {sku} AND a.deleted_at IS NULL
+                           JOIN directory.groups g ON g.id = m.group_id AND g.deleted_at IS NULL
+                           WHERE m.member_user_id = u.id AND m.deleted_at IS NULL))
+            """).ToListAsync(ct);
+
+    /// <summary>Whether a subscription gives its SKU at <paramref name="now"/>.</summary>
+    public static bool Live(Domain.Subscription s, DateTimeOffset now) =>
+        s.DeletedAt == null && s.Status == Domain.SubscriptionStatus.Active && s.ValidFrom <= now && (s.ValidTo == null || s.ValidTo > now);
 
     /// <summary>Where each SKU of a user's licences came from: "direct" or a group id (docs/05 8.3 License).</summary>
     public async Task<List<(string Sku, string Via)>> SourcesAsync(Guid userId, CancellationToken ct)

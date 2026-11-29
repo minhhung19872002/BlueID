@@ -55,6 +55,10 @@ public sealed class Subscription : Entity
     public DateTimeOffset ValidFrom { get; set; }
     public DateTimeOffset? ValidTo { get; set; }
     public SubscriptionStatus Status { get; set; } = SubscriptionStatus.Active;
+    /// <summary>A trial: ValidTo is required (it ends by itself).</summary>
+    public bool IsTrial { get; set; }
+    /// <summary>When the "expires soon" mail went out for the current ValidTo (cleared when ValidTo changes).</summary>
+    public DateTimeOffset? ExpiryWarnedAt { get; set; }
 }
 
 /// <summary>A licence given to a user directly or to a group (its direct user members), docs/00 D18.</summary>

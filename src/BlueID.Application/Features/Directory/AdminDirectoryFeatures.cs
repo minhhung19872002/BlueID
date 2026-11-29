@@ -321,9 +321,10 @@ public sealed class TenantStructureHandlers(IDirectoryWriter writer, ICurrentUse
 
 // ---------------- Licences, roles ----------------
 
-public sealed record SubscriptionDto(string Sku, string? Resource, int Seats, int Used, DateTimeOffset? ValidTo, SubscriptionStatus Status);
+public sealed record SubscriptionDto(string Sku, string? Resource, int Seats, int Used, DateTimeOffset? ValidTo, SubscriptionStatus Status, bool IsTrial = false,
+    bool ExpiresSoon = false);
 public sealed record ListSubscriptions : IRequest<IReadOnlyList<SubscriptionDto>>;
-public sealed record SetTenantSubscription(Guid TenantId, string Sku, int Seats, DateTimeOffset? ValidTo) : IRequest<SubscriptionDto>;
+public sealed record SetTenantSubscription(Guid TenantId, string Sku, int Seats, DateTimeOffset? ValidTo, bool IsTrial = false) : IRequest<SubscriptionDto>;
 
 public sealed record AppRoleDto(string Value, string DisplayName);
 public sealed record ResourceDto(Guid Id, string Identifier, string Name, IReadOnlyList<AppRoleDto> AppRoles, IReadOnlyList<string> LicenseSkus);
@@ -353,12 +354,16 @@ public sealed class EntitlementHandlers(IDirectoryWriter writer, ICurrentUser me
             throw AppException.NotFound("tenant_not_found");
         }
 
-        await writer.SetSubscriptionAsync(r.TenantId, r.Sku ?? "", r.Seats, r.ValidTo, me.Actor, ct);
+        await writer.SetSubscriptionAsync(r.TenantId, r.Sku ?? "", r.Seats, r.ValidTo, me.Actor, ct, r.IsTrial);
         return (await SubscriptionsAsync(r.TenantId, ct)).First(s => s.Sku == r.Sku);
     }
 
-    private async Task<List<SubscriptionDto>> SubscriptionsAsync(Guid tenantId, CancellationToken ct)
+    private Task<List<SubscriptionDto>> SubscriptionsAsync(Guid tenantId, CancellationToken ct) => ForTenantAsync(db, licensing, clock, tenantId, ct);
+
+    /// <summary>Subscriptions of a tenant as administrators see them ("expires soon" = within <see cref="SubscriptionMonitor.WarnBefore"/>).</summary>
+    public static async Task<List<SubscriptionDto>> ForTenantAsync(BlueIdDbContext db, Licensing licensing, TimeProvider clock, Guid tenantId, CancellationToken ct)
     {
+        var now = clock.GetUtcNow();
         var owners = await licensing.SkuOwnersAsync(ct);
         var resources = await db.ApiResources.IgnoreQueryFilters().AsNoTracking().ToDictionaryAsync(x => x.Id, x => x.Identifier, ct);
         var rows = await db.Subscriptions.IgnoreQueryFilters().AsNoTracking().Where(s => s.TenantId == tenantId && s.DeletedAt == null)
@@ -368,7 +373,8 @@ public sealed class EntitlementHandlers(IDirectoryWriter writer, ICurrentUser me
         {
             result.Add(new SubscriptionDto(s.ProductSku, owners.TryGetValue(s.ProductSku, out var rid) ? resources.GetValueOrDefault(rid) : null, s.Seats,
                 await licensing.SeatsUsedAsync(tenantId, s.ProductSku, ct), s.ValidTo,
-                s.ValidTo is { } to && to <= clock.GetUtcNow() ? SubscriptionStatus.Expired : s.Status));
+                s.ValidTo is { } to && to <= now ? SubscriptionStatus.Expired : s.Status, s.IsTrial,
+                s.Status == SubscriptionStatus.Active && s.ValidTo is { } end && end > now && end - now <= SubscriptionMonitor.WarnBefore));
         }
 
         return result;
