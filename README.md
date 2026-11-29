@@ -87,6 +87,8 @@ Add to the hosts file: `127.0.0.1 id.blue.test sample.blue.test idp.doitac.test 
 
 Dev credentials are in `deploy/.env.dev` (dev only, test domains only).
 
+Other products (BlueMail, BlueChat, BlueDrive, BlueSite…) running BlueID for their own development: `docs/12-moi-truong-phat-trien-cho-san-pham.md`.
+
 ## Run BlueID (Phase 1)
 
 ```sh

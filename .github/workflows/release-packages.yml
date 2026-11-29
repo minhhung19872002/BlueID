@@ -1,0 +1,76 @@
+# Publishes the integration packages to GitHub Packages when a tag v* is pushed (docs/00 D35, docs/11 6):
+#   BlueID.AspNetCore  -> https://nuget.pkg.github.com/<owner>/index.json
+#   @blueid/client     -> https://npm.pkg.github.com as @<owner>/blueid-client (GitHub Packages needs the owner's scope;
+#                         products install it under the alias @blueid/client, so their imports stay the same)
+# The version is the tag without "v"; its MAJOR.MINOR must be the contract version of docs/05 (scripts/release/package-version.sh).
+# Only the workflow's own GITHUB_TOKEN is used: no stored secret.
+name: release-packages
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  packages:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package version from the tag and the contract
+        id: version
+        run: echo "version=$(sh scripts/release/package-version.sh "$GITHUB_REF_NAME")" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.404
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://npm.pkg.github.com
+          scope: "@${{ github.repository_owner }}"
+
+      - name: BlueID.AspNetCore (pack)
+        run: >
+          dotnet pack src/BlueID.AspNetCore -c Release --nologo -o out/nuget
+          -p:Version=${{ steps.version.outputs.version }}
+          -p:RepositoryUrl=${{ github.server_url }}/${{ github.repository }} -p:RepositoryType=git
+          -p:PackageProjectUrl=${{ github.server_url }}/${{ github.repository }}/blob/${{ github.sha }}/docs/11-huong-dan-tich-hop.md
+      - name: "@blueid/client (tests, build, pack)"
+        working-directory: clients/js
+        env:
+          OWNER: ${{ github.repository_owner }}
+          VERSION: ${{ steps.version.outputs.version }}
+          REPO: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          npm ci --no-audit --no-fund
+          npx vitest run
+          npm run build
+          # Name under the owner's scope for GitHub Packages, version from the tag, link to this repository.
+          node -e '
+            const fs = require("fs");
+            const p = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            p.name = "@" + process.env.OWNER.toLowerCase() + "/blueid-client";
+            p.version = process.env.VERSION;
+            p.repository = { type: "git", url: "git+" + process.env.REPO + ".git", directory: "clients/js" };
+            p.publishConfig = { registry: "https://npm.pkg.github.com" };
+            fs.writeFileSync("package.json", JSON.stringify(p, null, 2) + "\n");
+          '
+          npm pack --pack-destination ../../out/npm
+
+      - name: Publish BlueID.AspNetCore
+        run: >
+          dotnet nuget push "out/nuget/*.nupkg" --api-key "${{ secrets.GITHUB_TOKEN }}"
+          --source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" --skip-duplicate
+      - name: "Publish @blueid/client"
+        working-directory: clients/js
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm publish ../../out/npm/*.tgz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ steps.version.outputs.version }}
+          path: out/

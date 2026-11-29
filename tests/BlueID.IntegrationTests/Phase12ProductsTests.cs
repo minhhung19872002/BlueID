@@ -1,0 +1,111 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text.Json;
+using BlueID.Application.OAuth;
+using BlueID.Domain;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
+using static OpenIddict.Abstractions.OpenIddictConstants;
+
+namespace BlueID.IntegrationTests;
+
+/// <summary>Contract 1.16 (docs/05 3.1): BlueDrive and BlueSite are registered at start like BlueMail and BlueChat; product applications
+/// come from the operator's BID_PRODUCT_CLIENTS_FILE (docs/00 D36).</summary>
+[Collection(StackCollection.Name)]
+public sealed class Phase12ProductsTests(StackFixture stack)
+{
+    private const string Drive = "https://api.drive.test";
+    private const string Site = "https://api.site.test";
+    private const string Secret = "product-backend-secret-0123456789";
+
+    [Theory]
+    [InlineData(Drive, "BlueDrive", new[] { "drive.read", "drive.write" }, "drive.standard", "Drive.Admin")]
+    [InlineData(Site, "BlueSite", new[] { "site.read", "site.write", "site.manage" }, "site.standard", "Site.Admin")]
+    public async Task The_product_resource_is_seeded_with_its_scopes_licence_and_role(string identifier, string name, string[] scopes, string sku, string role)
+    {
+        await using var scope = stack.WebScope();
+        var db = scope.ServiceProvider.GetRequiredService<Infrastructure.Persistence.BlueIdDbContext>();
+        var row = await db.ApiResources.IgnoreQueryFilters().SingleAsync(r => r.Identifier == identifier && r.DeletedAt == null);
+        row.Name.Should().Be(name);
+        Values(row.Scopes, "value").Should().BeEquivalentTo(scopes);
+        JsonSerializer.Deserialize<string[]>(row.LicenseSkus).Should().Equal(sku);
+        Values(row.AppRoles, "value").Should().Equal(role);
+    }
+
+    [Fact]
+    public async Task A_product_backend_gets_tokens_for_drive_and_site_with_their_scopes_only()
+    {
+        await using (var scope = stack.WebScope())
+        {
+            var sp = scope.ServiceProvider;
+            var platform = sp.GetRequiredService<Infrastructure.Persistence.BlueIdDbContext>().IgnoreQueryFiltersFirst(TenantType.Platform);
+            await sp.GetRequiredService<ApplicationRegistry>().EnsureClientAsync(platform, new ClientDefinition("t-products", "Drive and Site backend",
+                ApplicationKind.Confidential, [], [], [GrantTypes.ClientCredentials], [Drive, Site],
+                ["drive.read", "drive.write", "site.read", "site.write", "site.manage"], ClientSecret: Secret, FirstParty: true, MultiTenant: true), default);
+        }
+
+        var oauth = new OAuthHelper(stack);
+        foreach (var (resource, scopes) in new[] { (Drive, "drive.read drive.write"), (Site, "site.read site.write site.manage") })
+        {
+            var t = await oauth.TokenAsync(new Dictionary<string, string> { ["grant_type"] = "client_credentials", ["scope"] = scopes, ["resource"] = resource },
+                ("t-products", Secret));
+            t.Status.Should().Be(HttpStatusCode.OK, t.Body.ToString());
+            var at = OAuthHelper.Read(t.AccessToken!);
+            at.Audiences.Should().Equal(resource);
+            at.GetClaim("scope").Value.Split(' ').Should().BeEquivalentTo(scopes.Split(' '));
+        }
+
+        // A scope of one product never goes into a token for the other (docs/05 3.2).
+        var mixed = await oauth.TokenAsync(new Dictionary<string, string> { ["grant_type"] = "client_credentials", ["scope"] = "drive.read", ["resource"] = Site },
+            ("t-products", Secret));
+        mixed.Status.Should().Be(HttpStatusCode.BadRequest);
+        mixed.Error.Should().BeOneOf("invalid_scope", "invalid_target");
+    }
+
+    [Fact]
+    public async Task The_product_application_from_the_operator_file_signs_with_its_key_and_reaches_the_internal_api()
+    {
+        var oauth = new OAuthHelper(stack);
+        Dictionary<string, string> Form(string scope, string resource, RSA key) => new()
+        {
+            ["grant_type"] = "client_credentials", ["client_assertion_type"] = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+            ["client_assertion"] = Assertion(key), ["scope"] = scope, ["resource"] = resource, ["client_id"] = "bluedrive",
+        };
+
+        var drive = await oauth.TokenAsync(Form("drive.read drive.write", Drive, stack.DriveKey));
+        drive.Status.Should().Be(HttpStatusCode.OK, drive.Body.ToString());
+        OAuthHelper.Read(drive.AccessToken!).Audiences.Should().Equal(Drive);
+
+        // First party and bound to its resource: the internal API answers it (docs/05 10).
+        var directory = await oauth.TokenAsync(Form("internal.users.lookup", StackFixture.Issuer.TrimEnd('/') + "/directory", stack.DriveKey));
+        directory.Status.Should().Be(HttpStatusCode.OK, directory.Body.ToString());
+        using var api = stack.Api.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
+        using var lookup = new HttpRequestMessage(HttpMethod.Get, "/internal/v1/users/by-address?address=" + Uri.EscapeDataString("admin@acme.test"));
+        lookup.Headers.Authorization = new AuthenticationHeaderValue("Bearer", directory.AccessToken);
+        (await api.SendAsync(lookup)).StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Only its own product's scopes, and only with its own key.
+        (await oauth.TokenAsync(Form("site.read", Site, stack.DriveKey))).Status.Should().Be(HttpStatusCode.BadRequest);
+        using var other = RSA.Create(2048);
+        (await oauth.TokenAsync(Form("drive.read", Drive, other))).Error.Should().Be("invalid_client");
+
+        await using var scope = stack.WebScope();
+        var app = await scope.ServiceProvider.GetRequiredService<Infrastructure.Persistence.BlueIdDbContext>().ClientApplications.IgnoreQueryFilters()
+            .SingleAsync(a => a.ClientId == "bluedrive" && a.DeletedAt == null);
+        app.FirstParty.Should().BeTrue();
+    }
+
+    private static string Assertion(RSA key) => new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+    {
+        Issuer = "bluedrive", Audience = StackFixture.Issuer, Expires = DateTime.UtcNow.AddMinutes(2), TokenType = "client-authentication+jwt",
+        Claims = new Dictionary<string, object> { ["sub"] = "bluedrive", ["jti"] = Guid.NewGuid().ToString("N") },
+        SigningCredentials = new SigningCredentials(new RsaSecurityKey(key) { KeyId = "drive-test" }, SecurityAlgorithms.RsaSha256),
+    });
+
+    private static string[] Values(string json, string property) =>
+        JsonDocument.Parse(json).RootElement.EnumerateArray().Select(e => e.GetProperty(property).GetString()!).ToArray();
+}

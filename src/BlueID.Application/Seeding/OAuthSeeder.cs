@@ -13,7 +13,7 @@ namespace BlueID.Application.Seeding;
 
 /// <summary>
 /// Resources and clients registered at start (PROMPT 6.5): BlueID's own directory resource always; Blue products when
-/// their identifiers are configured (BID_RESOURCE_MAIL, BID_RESOURCE_CHAT); the sample product (BID_SAMPLE_URL); the
+/// their identifiers are configured (BID_RESOURCE_MAIL, BID_RESOURCE_CHAT, BID_RESOURCE_DRIVE, BID_RESOURCE_SITE); the sample product (BID_SAMPLE_URL); the
 /// conformance-suite tenant and clients only with BID_CONFORMANCE_MODE=true (docs/00 D14). Idempotent.
 /// </summary>
 public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry, IDirectoryWriter writer, BidSettings settings, IConfiguration config,
@@ -45,20 +45,7 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
         }
 
         await registry.EnsureResourceAsync(platform.Id, new ResourceDefinition(settings.Issuer + DirectoryResourceSuffix, "BlueID directory", DirectoryScopes), ct);
-        if (config["BID_RESOURCE_MAIL"] is { Length: > 0 } mail)
-        {
-            await registry.EnsureResourceAsync(platform.Id, new ResourceDefinition(mail, "BlueMail",
-                [new("mail.read", "Read your mail"), new("mail.send", "Send mail as you"), new("mail.settings", "Change your mail settings")],
-                ["mail.standard", "mail.premium"], AppRoles: [new("Mail.Admin", "Mail administrator"), new("Mail.ComplianceReader", "Mail compliance reader")],
-                GroupClaims: GroupClaims.Security), ct);
-        }
-
-        if (config["BID_RESOURCE_CHAT"] is { Length: > 0 } chat)
-        {
-            await registry.EnsureResourceAsync(platform.Id, new ResourceDefinition(chat, "BlueChat",
-                [new("chat.read", "Read your conversations"), new("chat.write", "Send messages as you")], ["chat.standard"],
-                AppRoles: [new("Chat.Admin", "Chat administrator"), new("Chat.ComplianceReader", "Chat compliance reader")], GroupClaims: GroupClaims.Security), ct);
-        }
+        await SeedProductsAsync(platform.Id, ct);
 
         if (config["BID_SAMPLE_URL"] is { Length: > 0 } sampleUrl && config["BID_SAMPLE_JWKS_FILE"] is { Length: > 0 } jwksFile)
         {
@@ -81,6 +68,70 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
         if (registry.ConformanceMode)
         {
             await SeedConformanceAsync(ct);
+        }
+    }
+
+    /// <summary>Blue products (docs/05 3.1): variable with the resource identifier → definition. Registered when the variable is set.</summary>
+    public static readonly (string Variable, Func<string, ResourceDefinition> Define)[] Products =
+    [
+        ("BID_RESOURCE_MAIL", id => new ResourceDefinition(id, "BlueMail",
+            [new("mail.read", "Read your mail"), new("mail.send", "Send mail as you"), new("mail.settings", "Change your mail settings")],
+            ["mail.standard", "mail.premium"], AppRoles: [new("Mail.Admin", "Mail administrator"), new("Mail.ComplianceReader", "Mail compliance reader")],
+            GroupClaims: GroupClaims.Security)),
+        ("BID_RESOURCE_CHAT", id => new ResourceDefinition(id, "BlueChat",
+            [new("chat.read", "Read your conversations"), new("chat.write", "Send messages as you")], ["chat.standard"],
+            AppRoles: [new("Chat.Admin", "Chat administrator"), new("Chat.ComplianceReader", "Chat compliance reader")], GroupClaims: GroupClaims.Security)),
+        ("BID_RESOURCE_DRIVE", id => new ResourceDefinition(id, "BlueDrive",
+            [new("drive.read", "Read your files"), new("drive.write", "Create and change your files")], ["drive.standard"],
+            AppRoles: [new("Drive.Admin", "Drive administrator")], GroupClaims: GroupClaims.Security)),
+        ("BID_RESOURCE_SITE", id => new ResourceDefinition(id, "BlueSite",
+            [new("site.read", "Read your sites"), new("site.write", "Change the content of your sites"),
+                new("site.manage", "Create sites and manage their settings and members")], ["site.standard"],
+            AppRoles: [new("Site.Admin", "Site administrator")], GroupClaims: GroupClaims.Security)),
+    ];
+
+    /// <summary>What a product's own application may ask for besides its resource's scopes (same set as the sample product).</summary>
+    public static readonly string[] ProductClientDirectoryScopes =
+    [
+        "directory.read", "directory.read.all", "directory.delta", "events.poll", "internal.app_passwords.verify", "internal.users.lookup",
+        "internal.sessions.read", "internal.users.legal_hold",
+    ];
+
+    private async Task SeedProductsAsync(Guid platformId, CancellationToken ct)
+    {
+        var clients = config["BID_PRODUCT_CLIENTS_FILE"] is { Length: > 0 } file ? ProductClient.Load(file) : [];
+        var resources = new Dictionary<string, ResourceDefinition>(StringComparer.Ordinal);
+        foreach (var (variable, define) in Products)
+        {
+            if (config[variable] is { Length: > 0 } identifier)
+            {
+                var d = define(identifier);
+                // The product's event endpoint is configured with its application (one file for the product's whole registration).
+                if (clients.FirstOrDefault(c => c.Resource == identifier) is { EventEndpoint: { } endpoint } owner)
+                {
+                    d = d with { EventEndpoint = endpoint, EventBearerToken = owner.EventBearerToken };
+                }
+
+                await registry.EnsureResourceAsync(platformId, d, ct);
+                resources[identifier] = d;
+            }
+        }
+
+        var directory = settings.Issuer + DirectoryResourceSuffix;
+        foreach (var c in clients)
+        {
+            if (!resources.TryGetValue(c.Resource, out var resource))
+            {
+                throw new InvalidOperationException(
+                    $"BID_PRODUCT_CLIENTS_FILE: {c.ClientId} names resource {c.Resource}, which is not one of the BID_RESOURCE_* products set.");
+            }
+
+            await registry.EnsureClientAsync(platformId, new ClientDefinition(
+                c.ClientId, c.Name, ApplicationKind.Confidential, c.RedirectUris, c.PostLogoutRedirectUris,
+                [GrantTypes.AuthorizationCode, GrantTypes.RefreshToken, GrantTypes.ClientCredentials, GrantTypes.TokenExchange],
+                [c.Resource, directory],
+                [.. ApplicationRegistry.OidcScopes, .. resource.Scopes.Select(s => s.Value), .. ProductClientDirectoryScopes],
+                Jwks: c.Jwks, FirstParty: true, MultiTenant: true, BackchannelLogoutUri: c.BackchannelLogoutUri, ResourceIdentifier: c.Resource), ct);
         }
     }
 

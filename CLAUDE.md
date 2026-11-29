@@ -167,3 +167,11 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   (`Phase10ConnectTests`); the real OpenLDAP 10 000-person check is `python scripts/dev-connect-check.py` (dev web+api, Caddy reloaded
   after a Caddyfile change: `docker restart blueid-dev-caddy-1`; Connect built). Its `BlueId:ResolveTo` replaces a hosts-file line.
 
+
+## Products and packages (Phase 12, contract 1.16)
+- Blue product resources: `OAuthSeeder.Products` (BID_RESOURCE_MAIL/CHAT/DRIVE/SITE); a new product there is a contract change. Their
+  first-party apps come only from the operator file `BID_PRODUCT_CLIENTS_FILE` (`Seeding/ProductClients.cs`, D36; dev: `deploy/dev/products/`,
+  git-ignored except the example, `dev-run.sh` adds it when present). Keys: `scripts/dev-product-key.py`, real check `scripts/dev-product-check.py`.
+- Packages: `.github/workflows/release-packages.yml` on tags `v<contract MAJOR.MINOR>.<patch>` (D35); keep the csproj/package.json version on the
+  contract version. Other products' dev setup: docs/12.
+- Optional mTLS Caddy ↔ web/api: `docker-compose.internal-tls.yml` + `scripts/ops/internal-tls.sh` (D34, OBS-003 still open).

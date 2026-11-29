@@ -21,6 +21,13 @@ x-app: &app
     BID_TRUSTED_PROXIES: ${BID_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
     # Request-rate limits counted across every copy (docs/00 D29).
     BID_VALKEY: valkey:6379,password=${BID_VALKEY_PASSWORD:?}
+    # Blue products registered at start when set (docs/05 3.1), e.g. https://api.mail.example.com; empty = not registered.
+    BID_RESOURCE_MAIL: ${BID_RESOURCE_MAIL:-}
+    BID_RESOURCE_CHAT: ${BID_RESOURCE_CHAT:-}
+    BID_RESOURCE_DRIVE: ${BID_RESOURCE_DRIVE:-}
+    BID_RESOURCE_SITE: ${BID_RESOURCE_SITE:-}
+    # First-party applications of the products (docs/00 D36): a JSON file mounted into the web copies; empty = none.
+    BID_PRODUCT_CLIENTS_FILE: ${BID_PRODUCT_CLIENTS_FILE:-}
 
 services:
   # Shared request-rate counters only (nothing to keep across a restart: no persistence).

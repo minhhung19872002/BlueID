@@ -17,6 +17,8 @@ config=${BID_RUN_CONFIGURATION:-Debug}
 root=$(pwd -W 2>/dev/null || pwd)
 export BID_SAMPLE_JWKS_FILE="$root/deploy/dev/sample/sample-product.jwks.json"
 export SAMPLE_KEY_FILE="$root/deploy/dev/sample/sample-product.key.pem"
+# Applications of other products on this machine (docs/12 4): registered only when the file exists.
+[ -f deploy/dev/products/product-clients.json ] && export BID_PRODUCT_CLIENTS_FILE="$root/deploy/dev/products/product-clients.json"
 case "${1:-}" in
   web) export ASPNETCORE_URLS=http://0.0.0.0:$web_port; exec dotnet run -c "$config" --no-launch-profile --project src/BlueID.Web ;;
   api) export ASPNETCORE_URLS=http://0.0.0.0:$api_port; exec dotnet run -c "$config" --no-launch-profile --project src/BlueID.Api ;;

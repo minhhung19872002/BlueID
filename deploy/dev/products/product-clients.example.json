@@ -1,0 +1,12 @@
+[
+  {
+    "clientId": "bluedrive",
+    "name": "BlueDrive",
+    "resource": "https://api.drive.blue.test",
+    "redirectUris": ["http://localhost:5200/signin-oidc"],
+    "postLogoutRedirectUris": ["http://localhost:5200/signout-callback-oidc"],
+    "backchannelLogoutUri": "http://localhost:5200/blueid/backchannel-logout",
+    "eventEndpoint": "http://localhost:5200/blueid/events",
+    "jwksFile": "bluedrive.jwks.json"
+  }
+]

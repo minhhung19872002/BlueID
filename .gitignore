@@ -28,3 +28,7 @@ tests/perf/out/
 
 # Internal CA and keys of proxy-to-node TLS (scripts/ops/internal-tls.sh)
 deploy/internal-tls/
+
+# Product applications of a developer machine (docs/12): keys and the clients file; only the example is committed
+deploy/dev/products/*
+!deploy/dev/products/product-clients.example.json

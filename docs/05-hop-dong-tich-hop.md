@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.15** · Ngày: 2026-11-29 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.16** · Ngày: 2026-11-29 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -90,7 +90,20 @@ Mỗi sản phẩm là **một tài nguyên** (resource server) cộng **một h
 | BlueID (API danh bạ, nội bộ) | `{issuer}/directory` | `https://id.blue.test:54443/directory` |
 | BlueMail | `https://api.mail.<domain>` | `https://api.mail.blue.test` |
 | BlueChat | `https://api.chat.<domain>` | `https://api.chat.blue.test` |
+| BlueDrive | `https://api.drive.<domain>` | `https://api.drive.blue.test` |
+| BlueSite | `https://api.site.<domain>` | `https://api.site.blue.test` |
 | Ứng dụng mẫu | — | `https://sample.blue.test:54443/api` |
+
+Tài nguyên đăng ký sẵn (bật khi BlueID có biến tương ứng; nhóm trong thẻ: `SECURITY`; `first_party = true`):
+
+| Sản phẩm | Biến | Phạm vi | Giấy phép | Vai trò ứng dụng |
+|---|---|---|---|---|
+| BlueMail | `BID_RESOURCE_MAIL` | `mail.read`, `mail.send`, `mail.settings` | `mail.standard`, `mail.premium` | `Mail.Admin`, `Mail.ComplianceReader` |
+| BlueChat | `BID_RESOURCE_CHAT` | `chat.read`, `chat.write` | `chat.standard` | `Chat.Admin`, `Chat.ComplianceReader` |
+| BlueDrive | `BID_RESOURCE_DRIVE` | `drive.read`, `drive.write` | `drive.standard` | `Drive.Admin` |
+| BlueSite | `BID_RESOURCE_SITE` | `site.read`, `site.write`, `site.manage` | `site.standard` | `Site.Admin` |
+
+Ứng dụng (client) của sản phẩm: first-party, đa tenant, chỉ `private_key_jwt`, gắn với tài nguyên của sản phẩm — người vận hành BlueID khai nó trong tệp `BID_PRODUCT_CLIENTS_FILE` (`docs/00` D36, ví dụ và các bước: `docs/12` mục 4).
 
 ### 3.2. Đích của thẻ (RFC 8707)
 
@@ -674,7 +687,7 @@ mới (`app_passwords_disabled`).
 | `BlueID.AspNetCore` (NuGet nội bộ) | Sản phẩm .NET | `services.AddBlueId(o => { o.Issuer; o.Resource; o.ClientId; o.PrivateKeyPem; })`: kiểm thẻ theo 5.2, `[RequireScope]`, `[RequireRole]`, `[RequireLicense]`, endpoint nhận SET (`app.MapBlueIdEvents("/blueid/events")`) gọi `IBlueIdEventHandler`, đệm thu hồi + trả lỗi 7.6, `IBlueIdDirectoryClient` (có delta), `IBlueIdTokenExchange`, kiểm mật khẩu ứng dụng |
 | `@blueid/client` (npm) | SPA/PWA không có BFF | Authorization Code + PKCE, làm mới thẻ, xử lý `insufficient_claims` |
 
-Phiên bản gói đi theo phiên bản hợp đồng (1.4.x). `IBlueIdTokenExchange` có cùng lúc với Token Exchange ở máy chủ
+Phiên bản gói đi theo phiên bản hợp đồng: gói `MAJOR.MINOR.x` = hợp đồng `MAJOR.MINOR` (hiện 1.16.x), phát hành lên GitHub Packages khi đẩy thẻ `v*` (`docs/11` mục 6). `IBlueIdTokenExchange` có cùng lúc với Token Exchange ở máy chủ
 (Phase 6); trước đó gói chưa có. Mặc định của `BlueID.AspNetCore`: đệm thu hồi và chống trùng `jti` trong bộ nhớ (một
 nút); sản phẩm nhiều nút đăng ký `IBlueIdRevocations` / `IBlueIdEventStore` dùng chung. `@blueid/client` luôn khai
 `xms_cc = cp1`. Cách dùng: `docs/11-huong-dan-tich-hop.md`.
@@ -765,6 +778,7 @@ Băm mật khẩu Argon2id hiện có của BlueMail: xem `docs/00` D1 (kiểm �
 | 1.4 | 2026-11-29 | Thêm/ghi rõ (Phase 5, trước khi có sản phẩm nào tích hợp): cách xác thực `/events/v1/poll` (thẻ có `events.poll` của ứng dụng gắn tài nguyên), sự kiện `FAILED` vẫn kéo được; hành vi `claims`/`xms_cc` ở BlueID; `PUT /internal/v1/users/{sub}/legal-hold` (phạm vi mới `internal.users.legal_hold`), người gọi `/internal/v1` phải gắn tài nguyên, giới hạn tốc độ, khuôn trả lời nhóm ở `by-address`; quy tắc mật khẩu ứng dụng; trường `appPasswordsAllowed` của chính sách MFA; mã lỗi mới. Gói `BlueID.AspNetCore` và `@blueid/client` 1.4. Không đổi gì sẵn có |
 | 1.5 | 2026-11-29 | Thêm (Phase 6, trước khi có sản phẩm nào tích hợp): Device Authorization và Token Exchange chạy thật (đã có trong 1.0, nay ghi chi tiết: trang `/device`, luật đổi thẻ và API quản trị của nó, claim `act`, trả lời không có refresh token), `grant_types_supported` thêm hai grant đó; PAR bắt buộc theo ứng dụng có phép thử; ES256 theo ứng dụng, JWKS có khoá EC; cổng loopback tuỳ ý (đã có trong 1.0) chạy thật; `IBlueIdTokenExchange` trong gói. Khách mời và nhiều tổ chức (mục 4.1): tham số `bid_tenant`, phiên khách gắn phiên gốc, giới hạn danh bạ của khách, API khách mời và cài đặt liên tenant, mã lỗi mới. Không đổi gì sẵn có |
 | 1.6 | 2026-11-29 | Ghi rõ (Phase 7): `app.consent_revoked` bắt đầu được phát (đã có từ 1.0) và việc rút đồng ý dừng refresh token ngay; bí mật của ứng dụng có hạn dùng — bí mật hết hạn bị từ chối như bí mật sai (`invalid_client`); mã lỗi mới của API quản trị. Không đổi gì sẵn có |
+| 1.16 | 2026-11-29 | Thêm (Phase 12): tài nguyên BlueDrive (`drive.read`, `drive.write`, giấy phép `drive.standard`, vai trò `Drive.Admin`) và BlueSite (`site.read`, `site.write`, `site.manage`, `site.standard`, `Site.Admin`) đăng ký sẵn như BlueMail/BlueChat; bảng tài nguyên đăng ký sẵn ở mục 3.1; ứng dụng first-party của sản phẩm khai qua `BID_PRODUCT_CLIENTS_FILE` (D36). Phép thử: `Phase12ProductsTests`. Không đổi gì sẵn có |
 | 1.15 | 2026-11-29 | Thêm (Phase 12): `prompt=select_account` (OIDC Core 3.1.2.1) mở trang chọn tài khoản của BlueID; đăng xuất (RP-Initiated Logout) kết thúc mọi tài khoản đang đăng nhập trên trình duyệt đó. Không đổi gì sẵn có |
 | 1.14 | 2026-11-29 | Thêm (Phase 12): `PUT /admin/v1/policies/cross-tenant` nhận `partnerDomain` (một tên miền đã xác minh của đối tác) thay cho `partnerTenantId`; mã lỗi `partner_not_found` (404), `partner_is_self`. Không đổi gì sẵn có |
 | 1.13 | 2026-11-29 | Thêm (Phase 12): chính sách MFA có trường tuỳ chọn `allowedAaguids` (chỉ với `passkeyAttestation = packed`; bỏ trống khi gửi = giữ nguyên), mã lỗi `aaguid_allowlist_needs_packed`, `authenticator_not_allowed`. Không đổi gì sẵn có |

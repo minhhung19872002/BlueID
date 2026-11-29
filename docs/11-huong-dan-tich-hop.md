@@ -16,8 +16,8 @@ Hợp đồng là `docs/05` (tài liệu duy nhất bắt buộc đọc); tài l
 Một **tài nguyên** (identifier = `aud` của thẻ, ví dụ `https://api.mail.example.com`) với `eventEndpoint`
 (`https://mail.example.com/blueid/events`), bearer của endpoint (tuỳ chọn, lưu mã hoá), loại sự kiện quan tâm, SKU, vai
 trò ứng dụng; và một **ứng dụng** first-party, `private_key_jwt` (JWKS), **gắn với tài nguyên đó** — ứng dụng này vừa đăng
-nhập người dùng (BFF) vừa gọi `/directory/v1`, `/internal/v1`, `/events/v1/poll` bằng client credentials. Cách ứng dụng
-mẫu được đăng ký: `OAuthSeeder` (khối `BID_SAMPLE_URL`).
+nhập người dùng (BFF) vừa gọi `/directory/v1`, `/internal/v1`, `/events/v1/poll` bằng client credentials. Sản phẩm Blue:
+tài nguyên bật bằng `BID_RESOURCE_*`, ứng dụng khai trong `BID_PRODUCT_CLIENTS_FILE` (D36; từng bước ở `docs/12` mục 4).
 
 ## 3. `BlueID.AspNetCore`
 
@@ -95,3 +95,66 @@ const res = await blueid.fetch("https://api.drive.example.com/files");
 - `signOut()` thu hồi refresh token rồi tới `end_session_endpoint`.
 
 Kiểm thử: `cd clients/js && npm install && npx vitest run`.
+
+## 6. Lấy gói từ GitHub Packages
+
+Gói được phát hành khi đẩy thẻ `vMAJOR.MINOR.PATCH` (`.github/workflows/release-packages.yml`): `MAJOR.MINOR` **là** phiên bản
+hợp đồng (`docs/05`, đầu tài liệu), `PATCH` là bản sửa của riêng gói trong cùng hợp đồng (D35). Gói 1.16.x hiểu mọi thứ của
+hợp đồng 1.16; theo mục 1 của hợp đồng, sản phẩm dùng gói 1.x cũ vẫn chạy với BlueID mới hơn trong cùng bản lớn.
+
+| Gói | Nguồn | Tên trên GitHub Packages |
+|---|---|---|
+| `BlueID.AspNetCore` | `https://nuget.pkg.github.com/minhhung19872002/index.json` | `BlueID.AspNetCore` |
+| `@blueid/client` | `https://npm.pkg.github.com` | `@minhhung19872002/blueid-client` (GitHub Packages bắt buộc scope là chủ kho) |
+
+GitHub Packages đòi đăng nhập kể cả khi đọc: mỗi người/máy CI dùng **một token cá nhân (classic) chỉ có quyền `read:packages`**,
+đặt trong biến môi trường `GITHUB_PACKAGES_TOKEN` (máy dev: kho khoá của hệ điều hành hoặc hồ sơ shell; CI: secret của kho sản
+phẩm). **Không ghi token vào kho** — các tệp dưới chỉ nhắc tên biến.
+
+**.NET** — `nuget.config` ở gốc kho của sản phẩm:
+
+```xml
+<?xml version="1.0" encoding="utf-8"?>
+<configuration>
+  <packageSources>
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+    <add key="blueid" value="https://nuget.pkg.github.com/minhhung19872002/index.json" />
+  </packageSources>
+  <!-- Only BlueID packages come from GitHub Packages; everything else from nuget.org (no dependency confusion). -->
+  <packageSourceMapping>
+    <packageSource key="nuget.org"><package pattern="*" /></packageSource>
+    <packageSource key="blueid"><package pattern="BlueID.*" /></packageSource>
+  </packageSourceMapping>
+  <packageSourceCredentials>
+    <blueid>
+      <add key="Username" value="token" />
+      <add key="ClearTextPassword" value="%GITHUB_PACKAGES_TOKEN%" />
+    </blueid>
+  </packageSourceCredentials>
+</configuration>
+```
+
+```sh
+dotnet add package BlueID.AspNetCore --version 1.16.0
+```
+
+NuGet thay `%GITHUB_PACKAGES_TOKEN%` bằng biến môi trường lúc chạy (Windows, Linux, macOS như nhau). Ai không muốn tệp có mục
+`packageSourceCredentials` thì bỏ mục đó và chạy một lần trên máy:
+`dotnet nuget update source blueid --username token --password "$GITHUB_PACKAGES_TOKEN" --store-password-in-clear-text --configfile ~/.nuget/NuGet/NuGet.Config`.
+
+**npm** — `.npmrc` ở gốc dự án web của sản phẩm:
+
+```ini
+@minhhung19872002:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${GITHUB_PACKAGES_TOKEN}
+```
+
+`package.json` cài gói dưới **bí danh** `@blueid/client`, nên mã nguồn và ví dụ ở mục 5 giữ nguyên `import … from "@blueid/client"`:
+
+```json
+{ "dependencies": { "@blueid/client": "npm:@minhhung19872002/blueid-client@^1.16.0" } }
+```
+
+npm thay `${GITHUB_PACKAGES_TOKEN}` lúc chạy; thiếu biến thì `npm install` báo 401 thay vì lặng lẽ lấy gói khác. CI của sản phẩm
+(GitHub Actions cùng chủ kho): đặt `GITHUB_PACKAGES_TOKEN: ${{ secrets.GITHUB_TOKEN }}` và cấp `permissions: packages: read`, sau khi
+đã cho kho sản phẩm quyền đọc gói ở trang Package settings → Manage Actions access.

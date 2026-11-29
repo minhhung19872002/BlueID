@@ -32,6 +32,9 @@ public sealed class StackFixture : IAsyncLifetime
     public const string SampleApi = SampleUrl + "/api";
     /// <summary>The sample product's private_key_jwt key (generated per run; its public half is registered in BlueID).</summary>
     public System.Security.Cryptography.RSA SampleKey { get; } = System.Security.Cryptography.RSA.Create(2048);
+
+    /// <summary>Key of the BlueDrive application registered through BID_PRODUCT_CLIENTS_FILE (Phase12ProductsTests).</summary>
+    public System.Security.Cryptography.RSA DriveKey { get; } = System.Security.Cryptography.RSA.Create(2048);
     public string ConnectionString { get; private set; } = "";
 
     /// <summary>TXT records the dev DNS server answers for (zone dns.test), for domain verification tests.</summary>
@@ -84,6 +87,9 @@ public sealed class StackFixture : IAsyncLifetime
             ["BID_SEED_SAMPLE_DATA"] = "true",
             ["BID_SEED_USER_PASSWORD"] = UserPassword,
             ["BID_RESOURCE_MAIL"] = "https://api.mail.test",
+            ["BID_RESOURCE_DRIVE"] = "https://api.drive.test",
+            ["BID_RESOURCE_SITE"] = "https://api.site.test",
+            ["BID_PRODUCT_CLIENTS_FILE"] = WriteProductClients(),
             ["BID_SAMPLE_URL"] = SampleUrl,
             ["BID_SAMPLE_JWKS_FILE"] = WriteSampleKeys(),
             ["SAMPLE_AUTHORITY"] = Issuer,
@@ -193,6 +199,22 @@ public sealed class StackFixture : IAsyncLifetime
     {
         await Web.Services.GetRequiredService<BlueID.Application.Mail.MailSender>().RunOnceAsync(default);
         return Mail.To(address);
+    }
+
+    private string WriteProductClients()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "blueid-tests-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var p = DriveKey.ExportParameters(false);
+        File.WriteAllText(Path.Combine(dir, "bluedrive.jwks.json"), JsonSerializer.Serialize(new { keys = new[] { new { kty = "RSA", use = "sig", alg = "RS256",
+            kid = "drive-test", n = Microsoft.IdentityModel.Tokens.Base64UrlEncoder.Encode(p.Modulus), e = Microsoft.IdentityModel.Tokens.Base64UrlEncoder.Encode(p.Exponent) } } }));
+        var path = Path.Combine(dir, "product-clients.json");
+        File.WriteAllText(path, JsonSerializer.Serialize(new[]
+        {
+            new { clientId = "bluedrive", name = "BlueDrive", resource = "https://api.drive.test", redirectUris = new[] { "https://drive.test/signin-oidc" },
+                postLogoutRedirectUris = new[] { "https://drive.test/signout-callback-oidc" }, jwksFile = "bluedrive.jwks.json" },
+        }));
+        return path;
     }
 
     private string WriteSampleKeys()

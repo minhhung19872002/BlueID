@@ -768,6 +768,36 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
 - PostgreSQL trên máy khác: `SSL Mode=VerifyFull` (đã có, `docs/04`). Valkey trên máy khác: `BID_VALKEY=…,ssl=true,sslHost=<tên>`
   (StackExchange.Redis); chỉ chứa bộ đếm giới hạn tốc độ.
 
+## D35. Phát hành gói tích hợp (Phase 12, PROMPT "gói tích hợp")
+
+- Nơi phát hành: **GitHub Packages** của kho này (NuGet và npm), workflow `release-packages.yml` chạy khi đẩy thẻ `v*`, chỉ dùng
+  `GITHUB_TOKEN` của workflow (`packages: write`) — không có secret lưu trong kho (kho công khai).
+- Phiên bản = thẻ bỏ `v`; `MAJOR.MINOR` **phải bằng** phiên bản hợp đồng ở đầu `docs/05`, không thì workflow dừng trước khi đóng gói
+  (`scripts/release/package-version.sh`). `PATCH` cho sửa lỗi của riêng gói. Mã nguồn giữ cùng số (`BlueID.AspNetCore.csproj`,
+  `clients/js/package.json`) để bản đóng gói cục bộ không lệch.
+- npm trên GitHub Packages bắt buộc scope = chủ kho, nên `@blueid/client` được phát hành dưới tên `@<chủ kho>/blueid-client`
+  (đổi tên chỉ lúc đóng gói); sản phẩm cài bằng bí danh npm `"@blueid/client": "npm:@<chủ kho>/blueid-client@^x"` nên mã của sản
+  phẩm và tài liệu không đổi. Không chọn npmjs.org: cần tài khoản/secret riêng và gói nội bộ sẽ thành công khai.
+- `nuget.config` mẫu dùng `packageSourceMapping` (`BlueID.*` chỉ từ GitHub Packages) chống nhầm gói cùng tên ở nguồn khác.
+- CI thường (`ci.yml`) đóng gói thử cả hai (pack, `npm pack --dry-run`, test của `clients/js`) ở mọi lần đẩy.
+
+## D36. Ứng dụng first-party của sản phẩm: tệp của người vận hành (Phase 12)
+
+- Trước đây chỉ ứng dụng mẫu có ứng dụng first-party (khối `BID_SAMPLE_URL` trong `OAuthSeeder`); `/admin/v1/applications` chỉ tạo
+  ứng dụng **bên thứ ba** của một tenant (bí mật, không gắn tài nguyên, phải xin đồng ý). Sản phẩm Blue cần ứng dụng đa tenant,
+  first-party, `private_key_jwt`, gắn với tài nguyên của mình (để gọi `/internal/v1`, `/events/v1/poll`) — không có lối nào ngoài
+  sửa mã. Chọn **tệp JSON của người vận hành** `BID_PRODUCT_CLIENTS_FILE` (`Seeding/ProductClients.cs`), đọc khi khởi động như các
+  biến `BID_RESOURCE_*`: cùng mức tin cậy với cấu hình máy chủ, không có API nào một tenant chạm tới được. Không làm API quản trị
+  nền tảng cho việc này (thêm bề mặt tấn công cho việc vài lần trong đời một sản phẩm).
+- Mỗi mục: `clientId`, `name`, `resource` (phải là một tài nguyên `BID_RESOURCE_*` đã bật), `redirectUris`,
+  `postLogoutRedirectUris`, `backchannelLogoutUri`, `eventEndpoint` (+ `eventBearerToken`) — gắn vào tài nguyên của sản phẩm —, và
+  đúng một trong `jwks` / `jwksFile` (chỉ khoá công khai; khoá riêng nằm ở sản phẩm). **Chỉ `private_key_jwt`**, không có bí mật
+  chung. Quyền như ứng dụng mẫu: code, refresh, client credentials, token exchange; phạm vi OIDC + phạm vi của tài nguyên mình +
+  `directory.*`, `events.poll`, `internal.*`.
+- Tệp sai (trường lạ, thiếu trường, URI không tuyệt đối, khoá riêng trong JWKS, trùng `clientId` hay tài nguyên, tài nguyên chưa
+  bật) → **không khởi động**, kèm lý do. Chạy lại là đồng bộ (idempotent); bỏ một mục khỏi tệp không xoá ứng dụng (xoá ở cổng quản
+  trị, có nhật ký).
+
 ## Bằng chứng Phase 12 (2026-11-29)
 
 - Phép thử: xoá vĩnh viễn không để lại dấu (quét toàn CSDL), xuất dữ liệu đủ, đẩy SCIM song song không tạo trùng.
