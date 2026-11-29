@@ -143,8 +143,11 @@ app.UseRequestLocalization(o =>
     o.SupportedCultures = cultures;
     o.SupportedUICultures = cultures;
     o.FallBackToParentCultures = true;
-    // OIDC ui_locales first (PROMPT 0.2), then the language picked on the page (cookie), then Accept-Language.
+    // OIDC ui_locales first (PROMPT 0.2), then the language picked on the page (cookie), then the signed-in person's setting or
+    // their tenant's default, then Accept-Language.
     o.RequestCultureProviders.Insert(0, new QueryStringRequestCultureProvider { QueryStringKey = "ui_locales", UIQueryStringKey = "ui_locales" });
+    var acceptLanguage = o.RequestCultureProviders.OfType<AcceptLanguageHeaderRequestCultureProvider>().First();
+    o.RequestCultureProviders.Insert(o.RequestCultureProviders.IndexOf(acceptLanguage), new BlueID.Application.Web.SessionCultureProvider());
 });
 app.UseRouting();
 app.UseRateLimiter();
