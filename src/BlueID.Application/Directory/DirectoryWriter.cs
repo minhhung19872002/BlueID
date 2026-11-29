@@ -53,7 +53,8 @@ public sealed record UserPatch(
 /// </summary>
 public partial interface IDirectoryWriter
 {
-    Task<Tenant> CreateTenantAsync(string name, string slug, TenantType type, string defaultLocale, string defaultTimeZone, Actor actor, CancellationToken ct);
+    Task<Tenant> CreateTenantAsync(string name, string slug, TenantType type, string defaultLocale, string defaultTimeZone, Actor actor, CancellationToken ct,
+        string dataRegion = "default");
     /// <summary>A domain whose labels mix scripts (Latin + Cyrillic…) needs <paramref name="confirmMixedScript"/> (PROMPT 0.2).</summary>
     Task<TenantDomain> AddDomainAsync(Guid tenantId, string domain, bool verified, bool isDefault, Actor actor, CancellationToken ct, bool confirmMixedScript = false);
     Task<User> CreateUserAsync(Guid tenantId, NewUser input, Actor actor, CancellationToken ct);
@@ -102,7 +103,8 @@ public sealed partial class DirectoryWriter(
     OAuth.BackchannelLogoutQueue backchannel, GroupGraph graph, Licensing licensing, Infrastructure.Net.IDnsTxtLookup dns, TimeProvider clock)
     : IDirectoryWriter
 {
-    public async Task<Tenant> CreateTenantAsync(string name, string slug, TenantType type, string defaultLocale, string defaultTimeZone, Actor actor, CancellationToken ct)
+    public async Task<Tenant> CreateTenantAsync(string name, string slug, TenantType type, string defaultLocale, string defaultTimeZone, Actor actor, CancellationToken ct,
+        string dataRegion = "default")
     {
         var tenant = new Tenant
         {
@@ -111,6 +113,7 @@ public sealed partial class DirectoryWriter(
             Type = type,
             DefaultLocale = defaultLocale,
             DefaultTimeZone = TimeZones.Require(defaultTimeZone),
+            DataRegion = dataRegion,
         };
         tenant.TenantId = tenant.Id;
         return await InTransactionAsync(async () =>
@@ -118,7 +121,7 @@ public sealed partial class DirectoryWriter(
             db.Tenants.Add(tenant);
             await SaveUniqueAsync(ct, ("ux_tenants_single_platform", "platform_tenant_exists"), ("ux_tenants_slug", "tenant_slug_taken"));
             await ChangeAsync(tenant.Id, "tenant", tenant.Id, "created", null, ct);
-            await audit.WriteAsync(Audit(actor, tenant.Id, "tenant.created", "tenant", tenant.Id, null, new { tenant.Name, tenant.Slug, Type = tenant.Type.ToString() }), ct);
+            await audit.WriteAsync(Audit(actor, tenant.Id, "tenant.created", "tenant", tenant.Id, null, new { tenant.Name, tenant.Slug, Type = tenant.Type.ToString(), tenant.DataRegion }), ct);
             return tenant;
         }, ct);
     }

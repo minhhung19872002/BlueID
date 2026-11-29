@@ -913,3 +913,18 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
 - Cảnh báo: gói còn ≤ 14 ngày → một thư (mẫu `subscription_expiring` / `trial_expiring`) cho quản trị viên toàn cục của tenant và người
   điều hành nền tảng, đúng một lần cho mỗi `ValidTo` (dấu `ExpiryWarnedAt`, giành bằng một `UPDATE`); đổi `ValidTo` thì cảnh báo lại
   được. Cổng hiển thị "sắp hết hạn"/"dùng thử" cho cả hai phía.
+
+## D38. Trình hướng dẫn tạo tenant, tên miền ban đầu, vùng dữ liệu (Phase 12)
+
+- `POST /admin/v1/platform/tenants` nhận thêm (không bỏ gì): `adminContactEmail`, `dataRegion`, `domainVerified` (mặc định `true` như trước).
+  Trình hướng dẫn gửi `domainVerified = false`: tên miền chính chờ bản ghi TXT (`txtName` = tên miền, `txtValue` = `blueid-verify=…`,
+  trả về trong `domainVerification`); quản trị viên tenant tự xác minh ở Tổ chức → Tên miền.
+- **Tên miền ban đầu** `{slug}.{BID_PLATFORM_DOMAIN}`, đã xác minh sẵn (nền tảng sở hữu tên miền cha — cùng ý với `*.onmicrosoft.com`):
+  người dùng phải thuộc tên miền đã xác minh, nên quản trị viên đầu tiên đăng nhập bằng tên ở tên miền này cho tới khi tên miền chính
+  được chứng minh, rồi đổi tên đăng nhập nếu muốn.
+- Quản trị viên đầu tiên **không có mật khẩu do người điều hành đặt**: thư mời (mẫu `tenant_admin_invite`) tới `adminContactEmail` (hộp
+  thư ở tên miền mới thường chưa có) với liên kết đặt mật khẩu dùng một lần, 7 ngày, cùng trang và cùng chính sách với đặt lại mật khẩu.
+  Tenant, người, liên kết được tạo trong **một transaction**. `adminPassword` vẫn nhận (người gọi cũ, buộc đổi khi đăng nhập).
+- Vùng dữ liệu: bản triển khai phục vụ các vùng `BID_DATA_REGIONS` (mặc định `default`); vùng khác → 400 `data_region_unsupported`.
+  Một bản triển khai = một (hoặc vài) vùng có CSDL riêng; dữ liệu một tenant không rời vùng của nó. `dataRegion` hiện trong danh sách,
+  chi tiết tenant và gói xuất dữ liệu.

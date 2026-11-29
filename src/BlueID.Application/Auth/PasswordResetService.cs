@@ -94,6 +94,40 @@ public sealed class PasswordResetService(
         await tx.CommitAsync(ct);
     }
 
+    /// <summary>A first administrator's "choose your password" link lives this long (the tenant wizard, docs/00 D38).</summary>
+    public static readonly TimeSpan InvitationLifetime = TimeSpan.FromDays(7);
+
+    /// <summary>
+    /// Mails a new tenant's first administrator a single-use link to choose a password (same page and rules as a reset). Runs in the
+    /// caller's transaction: the tenant, the person and the link exist together or not at all. <paramref name="to"/> is a contact
+    /// address — the person's own mailbox at the new domain usually does not exist yet.
+    /// </summary>
+    public async Task InviteAsync(User user, Tenant tenant, string to, CancellationToken ct)
+    {
+        var token = Base64Url.Encode(RandomNumberGenerator.GetBytes(32));
+        var now = clock.GetUtcNow();
+        db.EmailTokens.Add(new EmailToken
+        {
+            TenantId = user.TenantId,
+            UserId = user.Id,
+            Purpose = EmailTokenPurpose.Reset,
+            TokenHash = SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(token)),
+            SentTo = to,
+            CreatedAt = now,
+            ExpiresAt = now + InvitationLifetime,
+        });
+        await db.SaveChangesAsync(ct);
+        await mail.EnqueueAsync(user.TenantId, user.Id, "tenant_admin_invite", to, SecurityNotices.LanguageOf(user, tenant),
+            new Dictionary<string, object?>
+            {
+                ["name"] = user.DisplayName,
+                ["tenant"] = tenant.Name,
+                ["account"] = user.UserPrincipalName,
+                ["link"] = settings.Issuer + "/password/reset?token=" + token,
+                ["days"] = (int)InvitationLifetime.TotalDays,
+            }, ct);
+    }
+
     /// <summary>The user a live reset token belongs to, or null (unknown, used, expired, account no longer allowed).</summary>
     public async Task<User?> InspectAsync(string? token, CancellationToken ct)
     {
