@@ -42,6 +42,8 @@ public sealed class TokenIssueTransaction
                 return;
             }
 
+            // No savepoint around each SaveChanges (two extra round trips each): any failure here must undo the whole issue anyway.
+            db.Database.AutoSavepointsEnabled = false;
             context.Transaction.Properties[Key] = await db.Database.BeginTransactionAsync(context.CancellationToken);
         }
     }

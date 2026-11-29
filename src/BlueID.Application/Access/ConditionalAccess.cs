@@ -114,17 +114,23 @@ public sealed class ConditionalAccess(BlueIdDbContext db, GroupGraph graph, Time
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
-    /// <summary><paramref name="only"/>: evaluate these (unsaved) policies instead of the tenant's — the anti-lockout check.</summary>
-    public async Task<AccessDecision> EvaluateAsync(AccessContext c, CancellationToken ct, IReadOnlyList<AccessPolicy>? only = null)
+    /// <summary>
+    /// <paramref name="only"/>: evaluate these (unsaved) policies instead of the tenant's — the anti-lockout check.
+    /// <paramref name="riskWithoutPolicies"/>: false where the decision is only enforced, never logged (token refresh): with no
+    /// policy the risk decides nothing, so its sign-in-log count is skipped and the decision says "low".
+    /// </summary>
+    public async Task<AccessDecision> EvaluateAsync(AccessContext c, CancellationToken ct, IReadOnlyList<AccessPolicy>? only = null,
+        bool riskWithoutPolicies = true)
     {
         var tenantId = c.User.TenantId;
         var policies = only?.Where(p => p.State != PolicyState.Off).ToList() ?? await db.AccessPolicies.IgnoreQueryFilters().AsNoTracking()
             .Where(p => p.TenantId == tenantId && p.DeletedAt == null && p.State != PolicyState.Off).OrderBy(p => p.Name).ThenBy(p => p.Id).ToListAsync(ct);
-        var risk = await RiskAsync(c.User, ct);
         if (policies.Count == 0)
         {
-            return new AccessDecision(false, null, null, false, false, risk, [], false);
+            return new AccessDecision(false, null, null, false, false, riskWithoutPolicies ? await RiskAsync(c.User, ct) : SignInRisks.Low, [], false);
         }
+
+        var risk = await RiskAsync(c.User, ct);
 
         if (await db.EmergencyAccounts.IgnoreQueryFilters().AnyAsync(e => e.TenantId == tenantId && e.UserId == c.User.Id && e.DeletedAt == null, ct))
         {

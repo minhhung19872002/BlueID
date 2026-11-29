@@ -248,7 +248,7 @@ public sealed class OidcController(
                 var clientType = request.IsDeviceCodeGrantType() ? Application.Access.ClientTypes.MobileDesktop
                     : stored.GetClaim(TokenClaims.ClientType) ?? Application.Access.ClientTypes.Browser;
                 var decision = await access.EvaluateAsync(new Application.Access.AccessContext(user, app.ClientId, HttpContext.Connection.RemoteIpAddress?.ToString(),
-                    clientType, TokenClaims.AmrOf(session), session.CreatedAt), ct);
+                    clientType, TokenClaims.AmrOf(session), session.CreatedAt), ct, riskWithoutPolicies: false);
                 if (!decision.Satisfied)
                 {
                     await signIn.LogPolicyBlockAsync(user, app.ClientId, resource, HttpContext.Connection.RemoteIpAddress?.ToString(),

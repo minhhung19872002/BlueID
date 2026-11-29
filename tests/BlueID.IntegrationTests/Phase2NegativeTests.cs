@@ -222,6 +222,26 @@ public sealed class Phase2NegativeTests(StackFixture stack)
     {
         var cookie = await CookieAsync();
         var t0 = await oauth.SignInAndGetTokensAsync(cookie);
+        await using var conn = new Npgsql.NpgsqlConnection(stack.ConnectionString);
+        await conn.OpenAsync();
+        async Task<long> Scalar(string sql)
+        {
+            await using var cmd = new Npgsql.NpgsqlCommand(sql, conn);
+            return Convert.ToInt64(await cmd.ExecuteScalarAsync());
+        }
+
+        const string Urn = "urn:ietf:params:oauth:token-type:", Rt = Urn + "refresh_token";
+        // This chain: the one refresh token row valid before this refresh and redeemed by it (other tests may leave rows with
+        // fake-clock dates, so "newest" proves nothing).
+        var before = new List<Guid>();
+        await using (var r = await new Npgsql.NpgsqlCommand($"SELECT id FROM oauth.tokens WHERE type = '{Rt}' AND status = 'valid'", conn).ExecuteReaderAsync())
+        {
+            while (await r.ReadAsync())
+            {
+                before.Add(r.GetGuid(0));
+            }
+        }
+
         var t1 = await oauth.RefreshAsync(t0.RefreshToken!);
         t1.Status.Should().Be(HttpStatusCode.OK);
         t1.IdToken.Should().NotBeNullOrEmpty("the response keeps its id_token (contract)");
@@ -232,26 +252,17 @@ public sealed class Phase2NegativeTests(StackFixture stack)
         var jwks = await stack.Web.CreateClient().GetStringAsync("/.well-known/jwks.json");
         jwks.Should().NotContain("\"oct\"").And.NotContain("int-1");
 
-        // The collection runs one test at a time: the newest refresh token row is this chain's.
-        await using var conn = new Npgsql.NpgsqlConnection(stack.ConnectionString);
-        await conn.OpenAsync();
-        async Task<long> Scalar(string sql)
-        {
-            await using var cmd = new Npgsql.NpgsqlCommand(sql, conn);
-            return Convert.ToInt64(await cmd.ExecuteScalarAsync());
-        }
-
-        const string Urn = "urn:ietf:params:oauth:token-type:", Rt = Urn + "refresh_token";
-        const string Chain = $"(SELECT authorization_id FROM oauth.tokens WHERE type = '{Rt}' ORDER BY creation_date DESC LIMIT 1)";
-        (await Scalar($"SELECT count(*) FROM oauth.tokens WHERE authorization_id = {Chain} AND type = '{Urn}id_token'")).Should().Be(0);
+        var redeemed = before.Count == 0 ? "NULL" : string.Join(",", before.Select(g => $"'{g}'"));
+        var chain = $"(SELECT authorization_id FROM oauth.tokens WHERE id IN ({redeemed}) AND status = 'redeemed')";
+        (await Scalar($"SELECT count(*) FROM oauth.tokens WHERE id IN ({redeemed}) AND status = 'redeemed'")).Should().Be(1, "exactly this refresh redeemed one row");
+        (await Scalar($"SELECT count(*) FROM oauth.tokens WHERE authorization_id = {chain} AND type = '{Urn}id_token'")).Should().Be(0);
         // The redeemed refresh token and the new access and refresh tokens: one transaction (same xmin), all or nothing.
         (await Scalar($"""
-            SELECT count(DISTINCT xmin::text) FROM oauth.tokens t
-            WHERE t.authorization_id = {Chain} AND (
-              (t.type = '{Rt}' AND t.status = 'redeemed') OR
-              t.creation_date > (SELECT max(creation_date) FROM oauth.tokens WHERE authorization_id = {Chain} AND type = '{Rt}' AND status = 'redeemed'))
-            """)).Should().Be(1);
-        (await Scalar($"SELECT count(*) FROM oauth.tokens WHERE authorization_id = {Chain} AND type IN ('{Urn}access_token', '{Rt}') AND status = 'valid'"))
+            SELECT count(*) FROM oauth.tokens t
+            WHERE t.authorization_id = {chain}
+              AND t.xmin::text = (SELECT xmin::text FROM oauth.tokens WHERE id IN ({redeemed}) AND status = 'redeemed')
+            """)).Should().BeGreaterThanOrEqualTo(3, "the redeemed token and the new access and refresh tokens were written by one transaction");
+        (await Scalar($"SELECT count(*) FROM oauth.tokens WHERE authorization_id = {chain} AND type IN ('{Urn}access_token', '{Rt}') AND status = 'valid'"))
             .Should().BeGreaterThanOrEqualTo(2);
         (await oauth.RefreshAsync(t1.RefreshToken!)).Status.Should().Be(HttpStatusCode.OK, "an HMAC-signed refresh token validates");
     }
