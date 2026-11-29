@@ -66,8 +66,10 @@ public sealed class SessionService(BlueIdDbContext db, OAuth.BackchannelLogoutQu
 
         if (valid && now - row!.LastSeenAt > TouchEvery)
         {
+            // A support session ends when its grant says (docs/00 D41): it never slides.
             await db.Sessions.IgnoreQueryFilters().Where(s => s.Id == sessionId)
-                .ExecuteUpdateAsync(s => s.SetProperty(x => x.LastSeenAt, now).SetProperty(x => x.ExpiresAt, now + DefaultLifetime), ct);
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.LastSeenAt, now)
+                    .SetProperty(x => x.ExpiresAt, x => x.SupportGrantId == null ? now + DefaultLifetime : x.ExpiresAt), ct);
         }
 
         return new SessionCheck(valid, row?.TenantId ?? Guid.Empty, userId, sessionId);

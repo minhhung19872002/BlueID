@@ -127,7 +127,10 @@ public sealed class StackFixture : IAsyncLifetime
                     .ConfigurePrimaryHttpMessageHandler(() => new SwitchHandler(() => OutboundTarget ?? throw new InvalidOperationException("no outbound target")));
                 s.AddSingleton<BlueID.Infrastructure.Mail.IMailTransport>(Mail);
             }));
-        Api = new WebApplicationFactory<BlueID.Api.UserCultureProvider>().WithWebHostBuilder(b => b.UseEnvironment("Testing"));
+        // The tenant status question (docs/05 7.7) reaches the sample product, as security events do.
+        Api = new WebApplicationFactory<BlueID.Api.UserCultureProvider>().WithWebHostBuilder(b => b.UseEnvironment("Testing")
+            .ConfigureServices(s => s.AddHttpClient(BlueID.Application.Features.Tenants.GetTenantProductStatusHandler.HttpClientName)
+                .ConfigurePrimaryHttpMessageHandler(() => new ForwardingHandler(() => Sample.Server.CreateHandler()))));
         _ = Web.Server; // start: migrate + seed
         _ = Api.Server;
         Sample = new WebApplicationFactory<SampleProduct.RevokedSessions>().WithWebHostBuilder(b => b.UseEnvironment("Testing")

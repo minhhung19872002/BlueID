@@ -50,12 +50,14 @@ builder.Services.AddSingleton<BlueID.Infrastructure.Mail.IMailTransport, BlueID.
 builder.Services.AddSingleton<BlueID.Application.Mail.MailSender>();
 builder.Services.AddSingleton<BlueID.Application.Features.Directory.DeletedUserPurger>();
 builder.Services.AddSingleton<BlueID.Application.Directory.SubscriptionMonitor>();
+builder.Services.AddSingleton<BlueID.Application.Directory.TenantPurger>();
 if (settings.RunsBackgroundWork)
 {
     // BID_ROLE=web leaves these to the worker container (docs/00 D30); every sender is safe on several nodes anyway.
     builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Mail.MailSender>());
     builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Features.Directory.DeletedUserPurger>());
     builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Directory.SubscriptionMonitor>());
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Directory.TenantPurger>());
 }
 // Razor would otherwise write every non-ASCII letter as &#x...; (BUG-003): Vietnamese pages become unreadable source
 // and three times larger. HTML-significant characters are still encoded.

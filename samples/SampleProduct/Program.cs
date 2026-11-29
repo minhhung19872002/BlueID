@@ -22,6 +22,7 @@ builder.Services.AddSingleton(cfg);
 builder.Services.AddSingleton<RevokedSessions>();
 builder.Services.AddSingleton(new BackchannelHandlerHolder(cfg.CreateHandler()));
 builder.Services.AddSingleton<ReceivedEvents>();
+builder.Services.AddSingleton<IBlueIdTenantStatusProvider, SampleTenantStatus>();
 builder.Services.AddScoped<IBlueIdEventHandler, SampleEventHandler>();
 builder.Services.AddBlueId(o =>
 {
@@ -167,6 +168,9 @@ app.MapPost("/blueid/backchannel-logout", async (HttpContext http, RevokedSessio
 // Security events pushed by BlueID (RFC 8935).
 app.MapBlueIdEvents();
 
+// The tenant status question of BlueID's platform operators (docs/05 7.7), under the product's resource identifier (…/api).
+app.MapBlueIdTenantStatus("/api/blueid/tenants/{tid}/status");
+
 // The product's API: accepts only BlueID access tokens issued for it.
 app.MapGet("/api/whoami", (ClaimsPrincipal user) => Results.Ok(new
 {
@@ -242,6 +246,17 @@ namespace SampleProduct
         {
             received.Add(e);
             return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>The sample "provisions" a tenant when it first hears of it; its active users are the people it heard of (docs/05 7.7).</summary>
+    public sealed class SampleTenantStatus(ReceivedEvents received) : IBlueIdTenantStatusProvider
+    {
+        public Task<BlueIdTenantStatus> GetAsync(string tenantId, CancellationToken ct)
+        {
+            var mine = received.All.Where(e => e.TenantId == tenantId).ToList();
+            return Task.FromResult(new BlueIdTenantStatus(mine.Count > 0,
+                mine.Where(e => e.SubjectType == "user").Select(e => e.SubjectId).Distinct(StringComparer.Ordinal).LongCount(), StorageBytes: null));
         }
     }
 

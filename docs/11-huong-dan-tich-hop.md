@@ -99,8 +99,8 @@ Kiểm thử: `cd clients/js && npm install && npx vitest run`.
 ## 6. Lấy gói từ GitHub Packages
 
 Gói được phát hành khi đẩy thẻ `vMAJOR.MINOR.PATCH` (`.github/workflows/release-packages.yml`): `MAJOR.MINOR` **là** phiên bản
-hợp đồng (`docs/05`, đầu tài liệu), `PATCH` là bản sửa của riêng gói trong cùng hợp đồng (D35). Gói 1.17.x hiểu mọi thứ của
-hợp đồng 1.17; theo mục 1 của hợp đồng, sản phẩm dùng gói 1.x cũ vẫn chạy với BlueID mới hơn trong cùng bản lớn.
+hợp đồng (`docs/05`, đầu tài liệu), `PATCH` là bản sửa của riêng gói trong cùng hợp đồng (D35). Gói 1.18.x hiểu mọi thứ của
+hợp đồng 1.18; theo mục 1 của hợp đồng, sản phẩm dùng gói 1.x cũ vẫn chạy với BlueID mới hơn trong cùng bản lớn.
 
 | Gói | Nguồn | Tên trên GitHub Packages |
 |---|---|---|
@@ -135,7 +135,7 @@ phẩm). **Không ghi token vào kho** — các tệp dưới chỉ nhắc tên 
 ```
 
 ```sh
-dotnet add package BlueID.AspNetCore --version 1.17.0
+dotnet add package BlueID.AspNetCore --version 1.18.0
 ```
 
 NuGet thay `%GITHUB_PACKAGES_TOKEN%` bằng biến môi trường lúc chạy (Windows, Linux, macOS như nhau). Ai không muốn tệp có mục
@@ -152,7 +152,7 @@ NuGet thay `%GITHUB_PACKAGES_TOKEN%` bằng biến môi trường lúc chạy (W
 `package.json` cài gói dưới **bí danh** `@blueid/client`, nên mã nguồn và ví dụ ở mục 5 giữ nguyên `import … from "@blueid/client"`:
 
 ```json
-{ "dependencies": { "@blueid/client": "npm:@minhhung19872002/blueid-client@^1.17.0" } }
+{ "dependencies": { "@blueid/client": "npm:@minhhung19872002/blueid-client@^1.18.0" } }
 ```
 
 npm thay `${GITHUB_PACKAGES_TOKEN}` lúc chạy; thiếu biến thì `npm install` báo 401 thay vì lặng lẽ lấy gói khác. CI của sản phẩm

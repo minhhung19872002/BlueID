@@ -1,0 +1,130 @@
+using BlueID.Application.Common;
+using BlueID.Application.Directory;
+using BlueID.Application.Features.Directory;
+using BlueID.Application.Web;
+using BlueID.Domain;
+using BlueID.Infrastructure.Configuration;
+using BlueID.Infrastructure.Persistence;
+using BlueID.Infrastructure.Security;
+using MediatR;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
+
+namespace BlueID.Application.Features.Tenants;
+
+public sealed record TenantDomainDto(string Domain, bool Verified, bool IsDefault, string TxtName, string TxtValue);
+public sealed record TenantUserCountsDto(long Members, long Guests, long Disabled);
+public sealed record TenantAuditDto(DateTimeOffset At, string Action, string? Actor, AuditResult Result, string? Detail);
+
+/// <summary>The platform operators' tenant page (docs/00 D39).</summary>
+public sealed record TenantDetailDto(TenantDto Tenant, IReadOnlyList<TenantDomainDto> Domains, TenantUserCountsDto Users,
+    IReadOnlyList<SubscriptionDto> Subscriptions, IReadOnlyList<TenantAuditDto> Suspensions, IReadOnlyList<TenantAuditDto> Audit,
+    DateTimeOffset? DeletionScheduledFor);
+
+public sealed record GetTenantDetail(Guid TenantId) : IRequest<TenantDetailDto>;
+
+public sealed class GetTenantDetailHandler(BlueIdDbContext db, ICurrentUser me, Licensing licensing, TimeProvider clock, ISender mediator)
+    : IRequestHandler<GetTenantDetail, TenantDetailDto>
+{
+    public async Task<TenantDetailDto> Handle(GetTenantDetail r, CancellationToken ct)
+    {
+        await PlatformGuard.EnsureAsync(db, me, ct);
+        var tenant = (await mediator.Send(new ListTenants(), ct)).FirstOrDefault(t => t.Id == r.TenantId) ?? throw AppException.NotFound("tenant_not_found");
+        var row = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstAsync(t => t.Id == r.TenantId, ct);
+        var domains = await db.Domains.IgnoreQueryFilters().AsNoTracking().Where(d => d.TenantId == r.TenantId && d.DeletedAt == null)
+            .OrderByDescending(d => d.IsDefault).ThenBy(d => d.Domain)
+            .Select(d => new TenantDomainDto(d.Domain, d.VerifiedAt != null, d.IsDefault, d.Domain, d.VerificationToken)).ToListAsync(ct);
+        var users = db.Users.IgnoreQueryFilters().Where(u => u.TenantId == r.TenantId && u.DeletedAt == null);
+        var counts = new TenantUserCountsDto(
+            await users.LongCountAsync(u => u.AccountType == AccountType.Member, ct),
+            await users.LongCountAsync(u => u.AccountType == AccountType.Guest, ct),
+            await users.LongCountAsync(u => u.Status != UserStatus.Active, ct));
+        var audit = db.AuditLogs.IgnoreQueryFilters().AsNoTracking().Where(a => a.TenantId == r.TenantId);
+        static TenantAuditDto Dto(AuditLog a) => new(a.OccurredAt, a.Action, a.ActorName, a.Result, a.NewValue);
+        var suspensions = (await audit.Where(a => a.Action == "tenant.suspended" || a.Action == "tenant.resumed")
+            .OrderByDescending(a => a.Id).Take(50).ToListAsync(ct)).Select(Dto).ToList();
+        var recent = (await audit.OrderByDescending(a => a.Id).Take(50).ToListAsync(ct)).Select(Dto).ToList();
+        return new TenantDetailDto(tenant, domains, counts, await EntitlementHandlers.ForTenantAsync(db, licensing, clock, r.TenantId, ct),
+            suspensions, recent, row.DeletionScheduledFor);
+    }
+}
+
+/// <summary>One product's answer about a tenant (docs/05 7.7); State "reported" or "not_reported" (no endpoint, error, timeout).</summary>
+public sealed record ProductTenantStatusDto(string Resource, string Name, string State, bool? Provisioned, long? ActiveUsers, long? StorageBytes);
+
+public sealed record GetTenantProductStatus(Guid TenantId) : IRequest<IReadOnlyList<ProductTenantStatusDto>>;
+
+/// <summary>
+/// Asks every platform product <c>GET {resource}/blueid/tenants/{tid}/status</c> with a two-minute JWT signed by BlueID (typ
+/// <c>blueid-status+jwt</c>, aud = the resource, tid). Five seconds each, all in parallel; anything but a well-formed 200 is
+/// "not_reported" (docs/00 D39).
+/// </summary>
+public sealed class GetTenantProductStatusHandler(BlueIdDbContext db, ICurrentUser me, IHttpClientFactory http, KeyRing keys, BidSettings settings,
+    ILogger<GetTenantProductStatusHandler> log) : IRequestHandler<GetTenantProductStatus, IReadOnlyList<ProductTenantStatusDto>>
+{
+    public const string TokenType = "blueid-status+jwt";
+    public const string HttpClientName = "blueid-product-status";
+
+    public async Task<IReadOnlyList<ProductTenantStatusDto>> Handle(GetTenantProductStatus r, CancellationToken ct)
+    {
+        await PlatformGuard.EnsureAsync(db, me, ct);
+        if (!await db.Tenants.IgnoreQueryFilters().AnyAsync(t => t.Id == r.TenantId, ct))
+        {
+            throw AppException.NotFound("tenant_not_found");
+        }
+
+        var platform = await db.Tenants.IgnoreQueryFilters().Where(t => t.Type == TenantType.Platform).Select(t => t.Id).FirstAsync(ct);
+        var directory = settings.Issuer + Seeding.OAuthSeeder.DirectoryResourceSuffix;
+        var products = await db.ApiResources.IgnoreQueryFilters().AsNoTracking()
+            .Where(x => x.TenantId == platform && x.DeletedAt == null && x.Identifier != directory)
+            .OrderBy(x => x.Name).Select(x => new { x.Identifier, x.Name }).ToListAsync(ct);
+        return await Task.WhenAll(products.Select(p => AskAsync(p.Identifier, p.Name, r.TenantId, ct)));
+    }
+
+    private async Task<ProductTenantStatusDto> AskAsync(string resource, string name, Guid tenantId, CancellationToken ct)
+    {
+        var notReported = new ProductTenantStatusDto(resource, name, "not_reported", null, null, null);
+        try
+        {
+            var now = DateTime.UtcNow;
+            var token = new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+            {
+                Issuer = settings.Issuer + "/",
+                Audience = resource,
+                IssuedAt = now,
+                NotBefore = now,
+                Expires = now.AddMinutes(2),
+                TokenType = TokenType,
+                SigningCredentials = new SigningCredentials(keys.Active.Key, SecurityAlgorithms.RsaSha256),
+                Claims = new Dictionary<string, object> { ["tid"] = tenantId.ToString("D"), ["jti"] = Guid.NewGuid().ToString("N") },
+            });
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(5));
+            using var req = new HttpRequestMessage(HttpMethod.Get, resource.TrimEnd('/') + "/blueid/tenants/" + tenantId.ToString("D") + "/status");
+            req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+            using var res = await http.CreateClient(HttpClientName).SendAsync(req, timeout.Token);
+            if (!res.IsSuccessStatusCode)
+            {
+                return notReported;
+            }
+
+            using var doc = System.Text.Json.JsonDocument.Parse(await res.Content.ReadAsStringAsync(timeout.Token));
+            var root = doc.RootElement;
+            static long? Number(System.Text.Json.JsonElement e, string n) =>
+                e.TryGetProperty(n, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.Number && v.TryGetInt64(out var x) && x >= 0 ? x : null;
+            if (!root.TryGetProperty("provisioned", out var provisioned) || provisioned.ValueKind is not (System.Text.Json.JsonValueKind.True or System.Text.Json.JsonValueKind.False))
+            {
+                return notReported;
+            }
+
+            return new ProductTenantStatusDto(resource, name, "reported", provisioned.GetBoolean(), Number(root, "activeUsers"), Number(root, "storageBytes"));
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or System.Text.Json.JsonException or InvalidOperationException)
+        {
+            log.LogInformation("Tenant status of {Resource} not reported: {Error}", resource, e.GetType().Name);
+            return notReported;
+        }
+    }
+}

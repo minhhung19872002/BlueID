@@ -928,3 +928,40 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
 - Vùng dữ liệu: bản triển khai phục vụ các vùng `BID_DATA_REGIONS` (mặc định `default`); vùng khác → 400 `data_region_unsupported`.
   Một bản triển khai = một (hoặc vài) vùng có CSDL riêng; dữ liệu một tenant không rời vùng của nó. `dataRegion` hiện trong danh sách,
   chi tiết tenant và gói xuất dữ liệu.
+
+## D39. Trang tenant và tình trạng ở từng sản phẩm (Phase 12)
+
+- `GET /admin/v1/platform/tenants/{id}`: tên miền (kèm bản ghi TXT), số người (thành viên, khách, đang tắt), gói (ghế đã dùng/đã mua,
+  dùng thử, sắp hết hạn), lịch sử tạm ngừng và 50 dòng kiểm toán gần nhất của tenant, ngày xoá nếu đã lên lịch.
+- Tình trạng ở sản phẩm là endpoint **chuẩn của hợp đồng** (docs/05 7.7), không phải API riêng của từng sản phẩm: BlueID hỏi mọi tài
+  nguyên của nền tảng song song, mỗi nơi 5 giây, bằng một JWT 2 phút do chính BlueID ký (`typ blueid-status+jwt`, `aud` = tài nguyên,
+  `tid`) — không cấp thẻ OAuth nào, sản phẩm kiểm bằng JWKS như SET. Trả lời sai dạng, lỗi, quá giờ, không có endpoint → "không báo";
+  trang không bao giờ hỏng vì một sản phẩm. Gọi từ tiến trình Api (client `blueid-product-status`, ánh xạ host dev như sự kiện).
+
+## D40. Kết thúc tenant: xuất, xoá theo lịch, `tenant.deleted` (Phase 12)
+
+- Xuất: `GET …/{id}/export` — JSON (dạng `blueid-tenant-export/1`) gồm **mọi bảng có `tenant_id`**, mọi dòng của tenant, đọc từ danh
+  mục của PostgreSQL (bảng mới tự có mặt), ghi theo luồng. Bỏ mọi cột có tên chứa hash, secret, key, token, password, private,
+  ciphertext, encrypted, nonce, salt: vô dụng ngoài bản triển khai này và nguy hiểm trong một tệp xuất. Ghi kiểm toán `tenant.exported`.
+- Xoá: `POST …/{id}/deletion` cần gõ lại slug, lý do, thời gian chờ 7–90 ngày. Tenant **bị tạm ngừng ngay** (`tenant.suspended`,
+  `reason = deletion_scheduled`: phiên kết thúc, sản phẩm từ chối thẻ); huỷ được tới hạn (`DELETE …/deletion` → mở lại). Có người
+  đang bị giữ pháp lý → từ chối lên lịch (409), không phá vỡ việc giữ.
+- Đến hạn (`TenantPurger`, 10 phút một lần, vai trò chạy việc nền): **một transaction** — `tenant.deleted` vào outbox (sản phẩm xoá dữ
+  liệu của mình), thẻ/uỷ quyền OAuth của người trong tenant và ứng dụng của tenant, phạm vi của tài nguyên của tenant, thiết lập liên
+  tenant trỏ tới nó, rồi **mọi bảng có `tenant_id`** (đọc danh mục; thứ tự khoá ngoại tự tìm bằng savepoint). Giữ lại: dòng tenant (trạng
+  thái DELETED, làm bia), luồng sự kiện (mang `tenant.deleted`; payload cũ mất trường cá nhân như 7.5a), chuỗi kiểm toán (chỉ ghi thêm).
+  Không gửi `user.deleted` cho từng người: một `tenant.deleted` là đủ và không làm ngập sản phẩm. Slug và tên miền dùng lại được.
+
+## D41. Đăng nhập hộ có thời hạn cho hỗ trợ khách (Phase 12)
+
+- `POST …/{id}/support-sessions { userId, reason (≥ 10 ký tự), minutes 5–120 }` → URL `/support/start?ticket=…`: vé 256 bit, chỉ lưu
+  SHA-256, **một lần**, 2 phút, chỉ mở được trong trình duyệt đang đăng nhập bằng **chính người điều hành** đã xin (vé lộ ra cũng vô
+  dụng với người khác). Ghi kiểm toán ở tenant và ở nền tảng; thư cho mọi quản trị viên toàn cục của tenant và cho chính người được
+  hỗ trợ (ai, cho ai, lý do, tới bao giờ).
+- Phiên hỗ trợ: `amr = ["support"]`, hạn cố định theo vé (không trượt, cookie không gia hạn), phiên của người điều hành vẫn ở danh sách
+  tài khoản của trình duyệt (D33) để chuyển về. Mọi thao tác ghi kiểm toán với tên `support: <người điều hành>`. Thẻ cấp trong phiên
+  mang `act { sub: người điều hành, bid_support: true }` (RFC 8693 §4.1, docs/05 5.3).
+- Không sửa được tài khoản của người được hỗ trợ: mọi thao tác ghi trên `/me/v1` (mật khẩu, MFA, passkey, mật khẩu ứng dụng, cài đặt)
+  → 403 `support_session_read_only`. Đánh giá lại truy cập có điều kiện cho trang BlueID bỏ qua phiên hỗ trợ (hạn đã cố định, người
+  điều hành đã tự xác thực ở tenant nền tảng); **ứng dụng** của sản phẩm vẫn theo chính sách của tenant (một chính sách đòi MFA sẽ chặn
+  phiên hỗ trợ ở ứng dụng đó — an toàn hơn).

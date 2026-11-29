@@ -42,6 +42,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<PasswordPolicy> PasswordPolicies => Set<PasswordPolicy>();
     public DbSet<MfaPolicy> MfaPolicies => Set<MfaPolicy>();
     public DbSet<TokenPolicy> TokenPolicies => Set<TokenPolicy>();
+    public DbSet<SupportGrant> SupportGrants => Set<SupportGrant>();
     public DbSet<MailMessage> MailMessages => Set<MailMessage>();
     public DbSet<Group> Groups => Set<Group>();
     public DbSet<GroupMember> GroupMembers => Set<GroupMember>();
@@ -332,6 +333,12 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.PasskeyAttestation).UpperEnum().HasMaxLength(16);
             e.Property(x => x.AllowedAaguids).HasDefaultValueSql("'{}'::uuid[]");
             e.HasIndex(x => x.TenantId, "ux_mfa_policies_tenant").IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_mfa_policies_tenant");
+        });
+        Owned<SupportGrant>(b, "auth", "support_grants", e =>
+        {
+            e.Property(x => x.OperatorName).HasMaxLength(320);
+            e.Property(x => x.Reason).HasMaxLength(500);
+            e.HasIndex(x => x.TicketHash).IsUnique().HasDatabaseName("ux_support_grants_ticket");
         });
         Owned<TokenPolicy>(b, "policy", "token_policies", e =>
         {

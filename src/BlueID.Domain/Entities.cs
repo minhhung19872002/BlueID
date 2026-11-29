@@ -29,6 +29,8 @@ public sealed class Tenant : Entity
     public string DefaultLocale { get; set; } = "en";
     public string DefaultTimeZone { get; set; } = "UTC";
     public string DataRegion { get; set; } = "default";
+    /// <summary>The tenant's data is purged at this time (docs/00 D40); until then it is suspended and the deletion can be cancelled.</summary>
+    public DateTimeOffset? DeletionScheduledFor { get; set; }
     /// <summary>jsonb: logo, colours, background, sign-in text, terms/privacy links.</summary>
     public string Branding { get; set; } = "{}";
     /// <summary>jsonb: tenant settings (token lifetimes, toggles). Every key has a reader (lesson 4).</summary>
@@ -178,6 +180,25 @@ public sealed class Session : Entity
     public string? RevokeReason { get; set; }
     /// <summary>A guest session opened from the person's home session: it ends with it (docs/00 D21).</summary>
     public Guid? ParentSessionId { get; set; }
+    /// <summary>A platform operator's support session (docs/00 D41): fixed end, no sliding, act claim in tokens.</summary>
+    public Guid? SupportGrantId { get; set; }
+}
+
+/// <summary>
+/// A platform operator's permission to act as one person of a tenant for a limited time (docs/00 D41). The ticket opens it once, only
+/// in the operator's own browser; the reason is mandatory and goes to the tenant's administrators.
+/// </summary>
+public sealed class SupportGrant : Entity
+{
+    public Guid UserId { get; set; }
+    public Guid OperatorId { get; set; }
+    public string OperatorName { get; set; } = "";
+    public string Reason { get; set; } = "";
+    public DateTimeOffset EndsAt { get; set; }
+    public byte[] TicketHash { get; set; } = [];
+    public DateTimeOffset TicketExpiresAt { get; set; }
+    public DateTimeOffset? UsedAt { get; set; }
+    public Guid? SessionId { get; set; }
 }
 
 public enum SignInResult { Success, Failure, Blocked, Interrupted }

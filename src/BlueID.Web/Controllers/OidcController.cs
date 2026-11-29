@@ -180,7 +180,28 @@ public sealed class OidcController(
         var principal = TokenClaims.ForUser(user, new TokenClaims.SessionFacts(session.Id, session.CreatedAt, TokenClaims.AmrOf(session)), scopes, resource,
             await directoryClaims.ForUserAsync(user, resource, ct), clientCapable);
         principal.SetClaim(TokenClaims.ClientType, ClientTypeOf(app, request));
+        await SupportActorAsync(principal, session, ct);
         return SignIn(principal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+    }
+
+    /// <summary>
+    /// A support session (docs/00 D41, docs/05 5.3): the tokens say who really acts — <c>act</c> (RFC 8693 4.1) with the platform
+    /// operator's id and <c>bid_support = true</c>, in the access and ID tokens; <c>amr</c> is ["support"].
+    /// </summary>
+    private async Task SupportActorAsync(System.Security.Claims.ClaimsPrincipal principal, Session session, CancellationToken ct)
+    {
+        if (session.SupportGrantId is not { } grantId)
+        {
+            return;
+        }
+
+        var operatorId = await db.SupportGrants.IgnoreQueryFilters().Where(g => g.Id == grantId).Select(g => g.OperatorId).FirstAsync(ct);
+        principal.SetClaim(TokenClaims.Actor, System.Text.Json.JsonSerializer.SerializeToElement(new Dictionary<string, object>
+        {
+            ["sub"] = operatorId.ToString("D"),
+            ["bid_support"] = true,
+        }));
+        principal.SetDestinations(c => c.Type == TokenClaims.Actor ? [Destinations.AccessToken, Destinations.IdentityToken] : c.GetDestinations());
     }
 
     [AllowAnonymous]
@@ -272,11 +293,13 @@ public sealed class OidcController(
 
             // Roles, licences and groups are read again at every refresh: a change reaches the next access token.
             var principal = TokenClaims.ForUser(user, new TokenClaims.SessionFacts(session.Id, session.CreatedAt, TokenClaims.AmrOf(session)), stored.GetScopes(), resource,
-                await directoryClaims.ForUserAsync(user, resource, ct), stored.HasClaim(TokenClaims.ClientCapabilities, "cp1"));
+                await directoryClaims.ForUserAsync(user, resource, ct), TokenClaims.HasValue(stored, TokenClaims.ClientCapabilities, "cp1"));
             if (stored.GetClaim(TokenClaims.ClientType) is { } kept)
             {
                 principal.SetClaim(TokenClaims.ClientType, kept);
             }
+
+            await SupportActorAsync(principal, session, ct);
 
             // docs/05 5.4: lifetimes of the tenant and the resource (the 90-day cap from the sign-in is checked above).
             var life = await lifetimes.ForAsync(user.TenantId, resource, ct);

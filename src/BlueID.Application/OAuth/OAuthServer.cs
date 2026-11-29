@@ -30,6 +30,11 @@ public static class OAuthServer
         services.AddScoped<ApplicationRegistry>();
         services.AddScoped<BackchannelLogoutQueue>();
         services.AddSingleton<ServerOnlyTokenSigning>();
+        // The tenant status question to the products (docs/05 7.7), asked from the admin API: operator-registered URLs, like events.
+        services.AddHttpClient(Features.Tenants.GetTenantProductStatusHandler.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(10))
+            .ConfigurePrimaryHttpMessageHandler(sp => WithDevHosts(new SocketsHttpHandler { AllowAutoRedirect = false },
+                Microsoft.Extensions.Hosting.HostEnvironmentEnvExtensions.IsDevelopment(sp.GetRequiredService<Microsoft.Extensions.Hosting.IHostEnvironment>())
+                    ? config["BID_DEV_HOSTS"] : null));
         return services;
     }
 

@@ -64,7 +64,7 @@ public static class TokenClaims
             .SetClaim(Claims.AuthenticationTime, session.AuthTime.ToUnixTimeSeconds())
             .SetClaim(Claims.AuthenticationContextReference, AcrOf(session.Amr))
             .SetClaim(Version, ContractVersion);
-        id.SetClaims(Claims.AuthenticationMethodReference, [.. session.Amr]);
+        SetArray(id, Claims.AuthenticationMethodReference, [.. session.Amr]);
         if (user.HomeTenantId is { } home)
         {
             id.SetClaim(HomeTenant, home.ToString("D"));
@@ -114,17 +114,17 @@ public static class TokenClaims
         {
             if (facts.Roles.Count > 0)
             {
-                id.SetClaims(Roles, [.. facts.Roles]);
+                SetArray(id, Roles, [.. facts.Roles]);
             }
 
             if (facts.Licenses.Count > 0)
             {
-                id.SetClaims(Licenses, [.. facts.Licenses]);
+                SetArray(id, Licenses, [.. facts.Licenses]);
             }
 
             if (facts.Groups is { Count: > 0 } groups)
             {
-                id.SetClaims(Groups, [.. groups]);
+                SetArray(id, Groups, [.. groups]);
             }
             else if (facts.HasGroups)
             {
@@ -134,7 +134,7 @@ public static class TokenClaims
 
         if (clientCapable)
         {
-            id.SetClaims(ClientCapabilities, ["cp1"]);
+            SetArray(id, ClientCapabilities, ["cp1"]);
         }
 
         // docs/05 5.3: scp = the granted scopes of the audience resource only (OpenIddict adds RFC 9068 "scope" itself).
@@ -165,7 +165,7 @@ public static class TokenClaims
             .SetClaim(Version, ContractVersion);
         if (roles is { Count: > 0 })
         {
-            id.SetClaims(Roles, [.. roles]);
+            SetArray(id, Roles, [.. roles]);
         }
 
         var principal = new ClaimsPrincipal(id);
@@ -173,6 +173,26 @@ public static class TokenClaims
         principal.SetResources(resource);
         principal.SetDestinations(_ => [Destinations.AccessToken]);
         return principal;
+    }
+
+    /// <summary>
+    /// A claim the contract types as string[] (docs/05 5.3: amr, roles, lic, groups, xms_cc) is a JSON array in the token even with one
+    /// value — never a bare string (BUG-056).
+    /// </summary>
+    /// <summary>Whether a principal holds a value of a claim, stored as a string (older tokens) or inside a JSON array (BUG-056).</summary>
+    public static bool HasValue(ClaimsPrincipal principal, string type, string value) =>
+        principal.FindAll(type).Any(c => c.Value == value ||
+            (c.Value.StartsWith('[') && System.Text.Json.JsonSerializer.Deserialize<string[]>(c.Value) is { } items && items.Contains(value, StringComparer.Ordinal)));
+
+    private static void SetArray(ClaimsIdentity id, string type, IReadOnlyCollection<string> values)
+    {
+        foreach (var existing in id.FindAll(type).ToList())
+        {
+            id.RemoveClaim(existing);
+        }
+
+        // JSON_ARRAY: the token handler writes the value as a JSON array whatever its length.
+        id.AddClaim(new Claim(type, System.Text.Json.JsonSerializer.Serialize(values), Microsoft.IdentityModel.JsonWebTokens.JsonClaimValueTypes.JsonArray));
     }
 
     private static IEnumerable<string> DestinationsOf(Claim claim)

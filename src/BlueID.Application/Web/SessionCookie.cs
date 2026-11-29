@@ -23,6 +23,8 @@ public static class BidClaims
     public const string Stamp = "bid_stamp";
     /// <summary>When conditional access last passed for this cookie (Unix seconds, <see cref="Access.SessionAccessCheck"/>).</summary>
     public const string AccessCheckedAt = "bid_cat";
+    /// <summary>A support session (docs/00 D41): the operator's sign-in name.</summary>
+    public const string Support = "bid_support";
 }
 
 /// <summary>
@@ -168,8 +170,9 @@ public sealed class HttpCurrentUser(IHttpContextAccessor accessor) : ICurrentUse
     public Guid TenantId => Guid.Parse(Http.User.FindFirstValue(BidClaims.Tenant) ?? throw new UnauthorizedAccessException());
     public Guid SessionId => Guid.Parse(Http.User.FindFirstValue(BidClaims.Session) ?? throw new UnauthorizedAccessException());
 
-    public Directory.Actor Actor => new(UserId, null, Http.Connection.RemoteIpAddress?.ToString(),
-        Http.Request.Headers.UserAgent.ToString());
+    /// <summary>In a support session every action is recorded as done through support, naming the operator (docs/00 D41).</summary>
+    public Directory.Actor Actor => new(UserId, Http.User.FindFirstValue(BidClaims.Support) is { } op ? "support: " + op : null,
+        Http.Connection.RemoteIpAddress?.ToString(), Http.Request.Headers.UserAgent.ToString());
 }
 
 /// <summary>Endpoint needs a signed-in user holding this permission in their tenant (lesson 3: [Authorize] alone is not a guard).</summary>
@@ -209,6 +212,16 @@ public sealed class SelfGuardedAttribute(string reason) : Attribute, IAuthorizat
         if (context.HttpContext.User.Identity?.IsAuthenticated != true)
         {
             context.Result = new ChallengeResult(SessionCookie.Scheme);
+            return;
+        }
+
+        // docs/00 D41: support sees the person's own account but changes nothing of it (password, sign-in methods, settings).
+        if (!HttpMethods.IsGet(context.HttpContext.Request.Method) && context.HttpContext.User.FindFirstValue(BidClaims.Support) is not null)
+        {
+            context.Result = new ObjectResult(ApiResponses.Error(context.HttpContext, "support_session_read_only"))
+            {
+                StatusCode = StatusCodes.Status403Forbidden,
+            };
         }
     }
 }

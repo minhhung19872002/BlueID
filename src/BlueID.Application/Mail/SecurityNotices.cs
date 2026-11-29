@@ -85,6 +85,38 @@ public sealed class SecurityNotices(BlueIdDbContext db, MailQueue queue, TimePro
         }
     }
 
+    /// <summary>
+    /// A platform operator was granted a support session for a person of the tenant (docs/00 D41): every global administrator of the
+    /// tenant hears who, for whom, why and until when — the person concerned too, when they are not one of them.
+    /// </summary>
+    public async Task SupportGrantedAsync(SupportGrant grant, CancellationToken ct)
+    {
+        var tenant = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstAsync(t => t.Id == grant.TenantId, ct);
+        var subject = await db.Users.IgnoreQueryFilters().AsNoTracking().FirstAsync(u => u.Id == grant.UserId, ct);
+        var recipients = await (from a in db.AdminRoleAssignments.IgnoreQueryFilters()
+                                join u in db.Users.IgnoreQueryFilters() on a.UserId equals u.Id
+                                where a.TenantId == tenant.Id && a.RoleCode == Security.AdminRoles.GlobalAdmin && a.DeletedAt == null && u.DeletedAt == null &&
+                                      u.Mail != null && u.Status == UserStatus.Active
+                                select u).AsNoTracking().Distinct().ToListAsync(ct);
+        if (subject.Mail is not null && recipients.All(r => r.Id != subject.Id))
+        {
+            recipients.Add(subject);
+        }
+
+        foreach (var person in recipients)
+        {
+            var language = LanguageOf(person, tenant);
+            await queue.EnqueueAsync(tenant.Id, person.Id, "support_session_granted", person.Mail!, language, new Dictionary<string, object?>
+            {
+                ["name"] = person.DisplayName,
+                ["operator"] = grant.OperatorName,
+                ["account"] = subject.UserPrincipalName,
+                ["reason"] = grant.Reason,
+                ["time"] = FormatTime(grant.EndsAt, person, tenant, language),
+            }, ct);
+        }
+    }
+
     /// <summary>Language of a user's mail: their own setting, then the tenant default (PROMPT 0.2).</summary>
     public static string LanguageOf(User user, Tenant tenant) =>
         JsonStringLocalizerFactory.Resolve(CultureInfo.GetCultureInfo(user.Locale ?? tenant.DefaultLocale));

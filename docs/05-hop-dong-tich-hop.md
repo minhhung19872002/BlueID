@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.17** · Ngày: 2026-11-29 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.18** · Ngày: 2026-11-29 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -304,7 +304,7 @@ Gói `BlueID.AspNetCore` làm sẵn cả 7 bước (mục 11).
 | `idtyp` | — | ✓ | `user` \| `app` | |
 | `sid` | ✓ | ✓ (thẻ người dùng) | string | Mã phiên đăng nhập BlueID (Back-Channel Logout, sự kiện) |
 | `auth_time` | ✓ | ✓ | number | Lúc xác thực |
-| `amr` | ✓ | ✓ | string[] | RFC 8176: `pwd`, `otp`, `hwk` (khoá phần cứng/passkey), `swk`, `mfa`, `fed` (qua IdP của khách), `user` (UV) |
+| `amr` | ✓ | ✓ | string[] | RFC 8176: `pwd`, `otp`, `hwk` (khoá phần cứng/passkey), `swk`, `mfa`, `fed` (qua IdP của khách), `user` (UV); (1.18) `support` (phiên hỗ trợ, xem `act`). (1.18, sửa) `amr`, `roles`, `lic`, `groups`, `xms_cc` **luôn** là mảng JSON, kể cả một phần tử — trước đó một giá trị bị ghi thành chuỗi (BUG-056); bên nhận cũ đọc được cả hai nên **NÊN** chấp nhận cả hai tới bản lớn kế |
 | `acr` | ✓ | ✓ | string | `urn:blueid:acr:1fa`, `urn:blueid:acr:mfa`, `urn:blueid:acr:phr` (chống lừa đảo: passkey) |
 | `nonce` | ✓ (khi có) | — | string | |
 | `azp`, `client_id` | `azp` | `client_id` | string | Ứng dụng đã xin thẻ |
@@ -314,7 +314,7 @@ Gói `BlueID.AspNetCore` làm sẵn cả 7 bước (mục 11).
 | `lic` | — | ✓ | string[] | Giấy phép của tài nguyên `aud` đã gán cho người dùng, ví dụ `["mail.standard"]` |
 | `groups` | theo `groupClaims` | theo `groupClaims` | string[] | Mã nhóm (bắc cầu qua nhóm lồng); chỉ khi tài nguyên bật |
 | `hasgroups` | | | `true` | Thay cho `groups` khi quá **200** nhóm: sản phẩm gọi `GET /directory/v1/users/{sub}/transitiveMemberOf` |
-| `act` | — | sau Token Exchange | object | (1.5) `{ "sub": "<mã ứng dụng của sản phẩm gọi>", "client_id": "<client_id của nó>" }` — sản phẩm đang hành động thay người dùng (RFC 8693 §4.1, mục 9) |
+| `act` | (1.18) phiên hỗ trợ | sau Token Exchange; (1.18) phiên hỗ trợ | object | (1.5) `{ "sub": "<mã ứng dụng của sản phẩm gọi>", "client_id": "<client_id của nó>" }` — sản phẩm đang hành động thay người dùng (RFC 8693 §4.1, mục 9). (1.18) **Phiên hỗ trợ**: `{ "sub": "<mã người điều hành nền tảng>", "bid_support": true }` và `amr = ["support"]` — người điều hành BlueID đang đăng nhập thay người dùng, có thời hạn, có lý do, đã báo quản trị viên tenant. Sản phẩm **NÊN** hiện điều đó và **CÓ THỂ** từ chối thao tác nhạy cảm |
 | `xms_cc` | — | ✓ (khi máy khách khai báo) | string[] | `["cp1"]`: máy khách hỗ trợ thách thức lại (mục 7.6). Máy khách khai bằng tham số `claims={"access_token":{"xms_cc":{"values":["cp1"]}}}` |
 | `name` | `profile` | `profile` | string | Tên hiển thị (`display_name`) |
 | `given_name`, `family_name` | `profile`, khi có | `profile`, khi có (1.17, ghi rõ) | string | Không bắt buộc, không giả định thứ tự |
@@ -457,6 +457,7 @@ gọi API danh bạ.
 | `tenant.resumed` | tenant | `{}` |
 | `tenant.domain_verified` | tenant | `{ "domain": "acme.vn" }` |
 | `tenant.domain_removed` | tenant | `{ "domain": "acme.vn" }` |
+| `tenant.deleted` | tenant | (1.18) `{ "deletedAt": "…" }` — tenant đã kết thúc (hết thời gian chờ sau khi người điều hành lên lịch xoá; trước đó tenant ở trạng thái tạm ngừng, đã có `tenant.suspended` với `reason = deletion_scheduled`). Sản phẩm **PHẢI** xoá mọi dữ liệu của tenant này; BlueID không gửi `user.deleted` cho từng người. Sự kiện cũ của tenant mất các trường cá nhân như mục 7.5a |
 | `app.consent_revoked` | user hoặc tenant | `{ "clientId", "scopes": [...] }` — (1.6) phát khi người dùng gỡ quyền ở "Tài khoản của tôi" (subject = user) hoặc quản trị viên rút đồng ý cho cả tổ chức (subject = tenant); refresh token của ứng dụng cho những người đó thôi hiệu lực ngay |
 | `role.assignment_changed` | user \| group \| app | `{ "added": ["Mail.Admin"], "removed": [] }` (vai trò của tài nguyên nhận) |
 
@@ -495,6 +496,7 @@ ngược lại; `setErrs` chuyển sự kiện sang `FAILED`. Ứng dụng khôn
 | `user.disabled`, `user.deleted`, `user.sessions_revoked` (sessionIds = null), `user.credentials_changed` (kind = password) | Từ chối mọi access token của `sub` có `iat` **≤ `toe`** của sự kiện; đóng kết nối đang mở (IMAP IDLE, WebSocket…) |
 | `user.sessions_revoked` với `sessionIds` | Từ chối thẻ có `sid` trong danh sách |
 | `tenant.suspended` | Từ chối mọi thẻ có `tid` này tới khi `tenant.resumed` |
+| `tenant.deleted` | (1.18) Từ chối mọi thẻ có `tid` này, mãi mãi; xoá dữ liệu của tenant |
 | `user.credentials_changed` (kind = app_password_revoked) | Đóng kết nối dùng mật khẩu ứng dụng đó |
 
 Giữ mục "đã thu hồi" ít nhất bằng thời hạn access token tối đa (60 phút).
@@ -523,6 +525,19 @@ Lý do (`error_description` sau dấu `:`): `user_disabled`, `user_deleted`, `se
 Ở BlueID (1.4, ghi rõ): phiên đăng nhập bắt đầu **trước** `value` của `nbf` thì không thoả yêu cầu → trang đăng nhập;
 phiên bắt đầu sau → cấp mã ngay. `xms_cc` có `cp1` được giữ qua mọi lần làm mới của chuỗi refresh token đó. Phần khác
 của tham số `claims` bị bỏ qua (OIDC Core 5.5); JSON hỏng cũng bị bỏ qua.
+
+### 7.7. Tình trạng tenant ở sản phẩm (1.18)
+
+Mỗi sản phẩm **PHẢI** có `GET {identifier của tài nguyên}/blueid/tenants/{tid}/status` để trang tenant của người điều hành nền tảng
+hiện tình trạng ở từng sản phẩm (chưa có thì trang ghi "không báo").
+
+- BlueID gọi kèm `Authorization: Bearer <JWT>`: ký bằng khoá của BlueID (JWKS ở discovery, như SET), `typ = blueid-status+jwt`,
+  `iss` = issuer (có `/` cuối), `aud` = identifier của tài nguyên, `tid` = tenant được hỏi (phải trùng `{tid}` trên đường dẫn),
+  `exp` − `iat` ≤ 2 phút, `jti`. Sai bất kỳ điều gì → `401`. Không có thẻ nào khác được chấp nhận ở endpoint này.
+- Trả `200 { "provisioned": true|false, "activeUsers": n|null, "storageBytes": n|null }` — `provisioned`: sản phẩm đã khởi tạo
+  tenant chưa; `null` = sản phẩm không đếm số đó. BlueID chờ tối đa 5 giây; mã khác 200, thân sai dạng, quá giờ → "không báo".
+- Gói `BlueID.AspNetCore`: `app.MapBlueIdTenantStatus("/blueid/tenants/{tid}/status")` + một `IBlueIdTenantStatusProvider`
+  (ứng dụng mẫu: `samples/SampleProduct`).
 
 ---
 
@@ -657,6 +672,15 @@ Chi tiết (1.5):
   được. Trả lời: `access_token`, `issued_token_type = urn:ietf:params:oauth:token-type:access_token`, `token_type`,
   `expires_in`; **không** có refresh token hay id_token. `exp` ≤ `exp` của thẻ gốc và ≤ 15 phút.
 - Thẻ mới mang `roles`/`lic`/`groups` của B (như mọi thẻ của B), không mang của A.
+- (1.18) Quản trị tenant của người điều hành nền tảng (quyền `platform.tenants.read|write`, chỉ thành viên tenant nền tảng):
+  `GET /admin/v1/platform/tenants`, `POST` (trình hướng dẫn: `name`, `slug`, `domain`, `domainVerified`, `defaultLocale`,
+  `defaultTimeZone`, `dataRegion`, `adminUserPrincipalName`, `adminDisplayName`, `adminContactEmail` | `adminPassword` → tenant kèm
+  `domainVerification { txtName, txtValue }`, `invitationSentTo`; tên miền ban đầu `{slug}.{tên miền nền tảng}`),
+  `GET /{id}` (tên miền, số người, gói, lịch sử tạm ngừng, kiểm toán, `deletionScheduledFor`), `GET /{id}/products` (mục 7.7),
+  `PUT /{id}/subscriptions/{sku}` `{ seats, validTo, isTrial }`, `POST /{id}/suspend|resume`, `GET /{id}/export` (JSON mọi bảng của
+  tenant, không có cột bí mật), `POST /{id}/deletion` `{ graceDays 7–90, reason, confirmSlug }`, `DELETE /{id}/deletion` (huỷ),
+  `POST /{id}/support-sessions` `{ userId, reason ≥ 10 ký tự, minutes 5–120 }` → `{ url, endsAt }` (mở một lần, chỉ trong trình duyệt
+  của chính người điều hành; phiên hỗ trợ không sửa được `/me/v1` — 403 `support_session_read_only`). Mã lỗi mới ở mục 12.
 - Luật: `GET|PUT /admin/v1/platform/exchange-rules` (`{ "from": "<identifier A>", "to": "<identifier B>", "scopes": [...] }`,
   phạm vi phải thuộc B, A ≠ B), `DELETE /admin/v1/platform/exchange-rules/{id}`; quyền `platform.apps.write` (quản trị viên
   nền tảng); có nhật ký kiểm toán.
@@ -696,7 +720,7 @@ mới (`app_passwords_disabled`).
 | `BlueID.AspNetCore` (NuGet nội bộ) | Sản phẩm .NET | `services.AddBlueId(o => { o.Issuer; o.Resource; o.ClientId; o.PrivateKeyPem; })`: kiểm thẻ theo 5.2, `[RequireScope]`, `[RequireRole]`, `[RequireLicense]`, endpoint nhận SET (`app.MapBlueIdEvents("/blueid/events")`) gọi `IBlueIdEventHandler`, đệm thu hồi + trả lỗi 7.6, `IBlueIdDirectoryClient` (có delta), `IBlueIdTokenExchange`, kiểm mật khẩu ứng dụng |
 | `@blueid/client` (npm) | SPA/PWA không có BFF | Authorization Code + PKCE, làm mới thẻ, xử lý `insufficient_claims` |
 
-Phiên bản gói đi theo phiên bản hợp đồng: gói `MAJOR.MINOR.x` = hợp đồng `MAJOR.MINOR` (hiện 1.17.x), phát hành lên GitHub Packages khi đẩy thẻ `v*` (`docs/11` mục 6). `IBlueIdTokenExchange` có cùng lúc với Token Exchange ở máy chủ
+Phiên bản gói đi theo phiên bản hợp đồng: gói `MAJOR.MINOR.x` = hợp đồng `MAJOR.MINOR` (hiện 1.18.x), phát hành lên GitHub Packages khi đẩy thẻ `v*` (`docs/11` mục 6). `IBlueIdTokenExchange` có cùng lúc với Token Exchange ở máy chủ
 (Phase 6); trước đó gói chưa có. Mặc định của `BlueID.AspNetCore`: đệm thu hồi và chống trùng `jti` trong bộ nhớ (một
 nút); sản phẩm nhiều nút đăng ký `IBlueIdRevocations` / `IBlueIdEventStore` dùng chung. `@blueid/client` luôn khai
 `xms_cc = cp1`. Cách dùng: `docs/11-huong-dan-tich-hop.md`.
@@ -725,6 +749,11 @@ nút); sản phẩm nhiều nút đăng ký `IBlueIdRevocations` / `IBlueIdEvent
 | `delta_token_expired`, `cursor_invalid` | 410 / 400 | |
 | `rate_limited` | 429 | Có `Retry-After` |
 | `tenant_suspended` | 403 | |
+| `data_region_unsupported`, `tenant_admin_contact_required`, `subscription_trial_needs_end`, `reason_required`, `confirm_slug_mismatch` | 400 | (1.18) Quản trị tenant của nền tảng |
+| `tenant_has_legal_hold` | 409 | (1.18) Còn người bị giữ dữ liệu pháp lý: chưa xoá được tenant |
+| `platform_tenant_protected` | 422 | (1.18) |
+| `support_ticket_invalid` | 404 | (1.18) Liên kết hỗ trợ đã dùng, hết hạn hoặc của người khác |
+| `support_session_read_only` | 403 | (1.18) |
 | `photo_not_found`, `manager_not_found` | 404 | (1.17, ghi rõ) Người không có ảnh / không có quản lý |
 | `photo_size_invalid` | 400 | (1.17, ghi rõ) Cỡ ảnh không thuộc danh sách |
 | `cannot_disable_self`, `authenticator_not_allowed` | 422 | (1.17, ghi rõ) Tự khoá chính mình; loại khoá không có trong danh sách AAGUID (1.13) |
@@ -793,6 +822,7 @@ Băm mật khẩu Argon2id hiện có của BlueMail: xem `docs/00` D1 (kiểm �
 | 1.4 | 2026-11-29 | Thêm/ghi rõ (Phase 5, trước khi có sản phẩm nào tích hợp): cách xác thực `/events/v1/poll` (thẻ có `events.poll` của ứng dụng gắn tài nguyên), sự kiện `FAILED` vẫn kéo được; hành vi `claims`/`xms_cc` ở BlueID; `PUT /internal/v1/users/{sub}/legal-hold` (phạm vi mới `internal.users.legal_hold`), người gọi `/internal/v1` phải gắn tài nguyên, giới hạn tốc độ, khuôn trả lời nhóm ở `by-address`; quy tắc mật khẩu ứng dụng; trường `appPasswordsAllowed` của chính sách MFA; mã lỗi mới. Gói `BlueID.AspNetCore` và `@blueid/client` 1.4. Không đổi gì sẵn có |
 | 1.5 | 2026-11-29 | Thêm (Phase 6, trước khi có sản phẩm nào tích hợp): Device Authorization và Token Exchange chạy thật (đã có trong 1.0, nay ghi chi tiết: trang `/device`, luật đổi thẻ và API quản trị của nó, claim `act`, trả lời không có refresh token), `grant_types_supported` thêm hai grant đó; PAR bắt buộc theo ứng dụng có phép thử; ES256 theo ứng dụng, JWKS có khoá EC; cổng loopback tuỳ ý (đã có trong 1.0) chạy thật; `IBlueIdTokenExchange` trong gói. Khách mời và nhiều tổ chức (mục 4.1): tham số `bid_tenant`, phiên khách gắn phiên gốc, giới hạn danh bạ của khách, API khách mời và cài đặt liên tenant, mã lỗi mới. Không đổi gì sẵn có |
 | 1.6 | 2026-11-29 | Ghi rõ (Phase 7): `app.consent_revoked` bắt đầu được phát (đã có từ 1.0) và việc rút đồng ý dừng refresh token ngay; bí mật của ứng dụng có hạn dùng — bí mật hết hạn bị từ chối như bí mật sai (`invalid_client`); mã lỗi mới của API quản trị. Không đổi gì sẵn có |
+| 1.18 | 2026-11-29 | Thêm (Phase 12, quản trị tenant của nền tảng): sự kiện `tenant.deleted` (mục 7.2, 7.5); endpoint mỗi sản phẩm phải có `GET {resource}/blueid/tenants/{tid}/status` (mục 7.7, gói `MapBlueIdTenantStatus`); phiên hỗ trợ: `amr` `support` và `act { sub, bid_support }` (mục 5.3); API quản trị tenant của nền tảng (mục 9); mã lỗi mới (mục 12). Sửa: `amr`, `roles`, `lic`, `groups`, `xms_cc` luôn là mảng JSON như đã ghi (BUG-056). Giấy phép chỉ có hiệu lực khi gói của SKU còn sống — gói hết hạn phát `user.license_changed` `removed` (D37, BUG-055). Phép thử: `Phase12SubscriptionTests`, `Phase12TenantAdminTests`, `Phase12TenantLifecycleTests`, `Phase2Tests` (amr mảng). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.17 | 2026-11-29 | Thêm (Phase 12): `GET|PUT /admin/v1/policies/tokens` và thời hạn theo tài nguyên (mục 5.4, đã hứa từ 1.0 nhưng chưa làm — BUG-050). Sửa cho đúng hợp đồng: phản hồi 429 `rate_limited` có `Retry-After` (BUG-048); thẻ của tenant đang tạm ngừng gọi `/directory/v1` nhận 403 `tenant_suspended` thay vì 401 (BUG-049). Phép thử: `Phase12ProductsTests.Token_lifetimes_…`, `RateLimitResponseTests`, `Phase12TenantSuspendTests`. Cũng theo soát hợp đồng ↔ mã: `user.disabled` từ nguồn cấp phát (SCIM, tác tử) mang `reason = sync` như đã ghi (trước đó phát `provisioning`, BUG-051); `count` vắng mặt khi không có `count=true` (trước đó `null`); `/events/v1/poll` chỉ nhận ứng dụng first-party như mục 7.4. Ghi rõ (đúng như đang chạy): lý do phiên khách ở `user.sessions_revoked`, chữ thường trong payload `user.created`, các mã không thử lại khi đẩy SET/đăng xuất kênh sau, đích của `given_name`/`family_name`/`ver`/`acct`, mã lỗi còn thiếu ở mục 12. Không đổi gì sẵn có |
 | 1.16 | 2026-11-29 | Thêm (Phase 12): tài nguyên BlueDrive (`drive.read`, `drive.write`, giấy phép `drive.standard`, vai trò `Drive.Admin`) và BlueSite (`site.read`, `site.write`, `site.manage`, `site.standard`, `Site.Admin`) đăng ký sẵn như BlueMail/BlueChat; bảng tài nguyên đăng ký sẵn ở mục 3.1; ứng dụng first-party của sản phẩm khai qua `BID_PRODUCT_CLIENTS_FILE` (D36). Ghi rõ mục 7.1: nghĩa của mẫu `eventTypes` (`user.*`), đã có trong ví dụ từ 1.0 nhưng chưa được làm (BUG-046); bỏ điều kiện "tenant đã bật dịch vụ" chưa từng tồn tại — sản phẩm nền tảng nhận sự kiện của mọi tenant như đặc tả (BUG-047). Phép thử: `Phase12ProductsTests`. Không đổi gì sẵn có |
 | 1.15 | 2026-11-29 | Thêm (Phase 12): `prompt=select_account` (OIDC Core 3.1.2.1) mở trang chọn tài khoản của BlueID; đăng xuất (RP-Initiated Logout) kết thúc mọi tài khoản đang đăng nhập trên trình duyệt đó. Không đổi gì sẵn có |

@@ -25,6 +25,7 @@ public static class ApplicationServices
         services.AddScoped<SignInService>();
         services.AddScoped<PolicyReader>();
         services.AddScoped<OAuth.TokenLifetimes>();
+        services.AddScoped<Features.Tenants.TenantExport>();
         services.AddScoped<PasswordRules>();
         services.AddScoped<FactorLimiter>();
         services.AddScoped<MfaService>();

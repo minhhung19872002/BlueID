@@ -24,6 +24,13 @@ public sealed class SessionAccessCheck(BlueIdDbContext db, ConditionalAccess acc
             return false;
         }
 
+        // A support session (docs/00 D41) has a fixed end set by the platform operator's grant; the tenant's policies still apply to
+        // every application it opens (authorize and refresh evaluate them), not to BlueID's own pages.
+        if (session.SupportGrantId is not null)
+        {
+            return true;
+        }
+
         var decision = await access.EvaluateAsync(new AccessContext(user, AccessApps.BlueId, ip, ClientTypes.Browser, OAuth.TokenClaims.AmrOf(session),
             session.CreatedAt), ct, riskWithoutPolicies: false);
         if (decision.Satisfied)

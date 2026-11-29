@@ -356,6 +356,51 @@ public sealed class PlatformTenantsController(ISender mediator) : ControllerBase
         ApiResponses.Ok(await mediator.Send(new SetTenantSuspended(id, false, null), ct));
 
     public sealed record SuspendBody(string? Reason);
+
+    /// <summary>The tenant page: domains with their TXT records, people, subscriptions, suspensions, audit (docs/00 D39).</summary>
+    [HttpGet("{id:guid}")]
+    [RequirePermission(Permissions.PlatformTenantsRead)]
+    public async Task<ApiResponse<TenantDetailDto>> Detail(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetTenantDetail(id), ct));
+
+    /// <summary>What each product says about the tenant (docs/05 7.7); "not_reported" when it has no answer.</summary>
+    [HttpGet("{id:guid}/products")]
+    [RequirePermission(Permissions.PlatformTenantsRead)]
+    public async Task<ApiResponse<IReadOnlyList<ProductTenantStatusDto>>> Products(Guid id, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new GetTenantProductStatus(id), ct));
+
+    /// <summary>Everything BlueID keeps about the tenant, without secrets (docs/00 D40). Streamed JSON.</summary>
+    [HttpGet("{id:guid}/export")]
+    [RequirePermission(Permissions.PlatformTenantsWrite)]
+    public async Task Export(Guid id, [FromServices] TenantExport export, [FromServices] BlueID.Application.Directory.IDirectoryWriter writer,
+        [FromServices] BlueID.Infrastructure.Persistence.BlueIdDbContext db, [FromServices] BlueID.Application.Web.ICurrentUser me, CancellationToken ct)
+    {
+        await mediator.Send(new GetTenantDetail(id), ct); // platform guard and 404
+        await writer.RecordTenantExportAsync(id, me.Actor, ct);
+        Response.ContentType = "application/json";
+        Response.Headers.ContentDisposition = $"attachment; filename=\"blueid-tenant-{id:D}.json\"";
+        await export.WriteAsync(id, Response.Body, ct);
+    }
+
+    /// <summary>Schedules the end of the tenant: suspended now, purged after the grace period, tenant.deleted to the products.</summary>
+    [HttpPost("{id:guid}/deletion")]
+    [RequirePermission(Permissions.PlatformTenantsWrite)]
+    public async Task<ApiResponse<TenantDetailDto>> ScheduleDeletion(Guid id, [FromBody] DeletionBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new ScheduleTenantDeletion(id, body.GraceDays, body.Reason ?? "", body.ConfirmSlug ?? ""), ct));
+
+    [HttpDelete("{id:guid}/deletion")]
+    [RequirePermission(Permissions.PlatformTenantsWrite)]
+    public async Task<ApiResponse<TenantDetailDto>> CancelDeletion(Guid id, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new CancelTenantDeletion(id), ct));
+
+    public sealed record DeletionBody(int GraceDays, string? Reason, string? ConfirmSlug);
+
+    /// <summary>A support sign-in as one person of the tenant: the returned URL opens it once, in this operator's browser only.</summary>
+    [HttpPost("{id:guid}/support-sessions")]
+    [RequirePermission(Permissions.PlatformTenantsWrite)]
+    public async Task<ApiResponse<SupportSessionDto>> Support(Guid id, [FromBody] SupportBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new StartSupportSession(id, body.UserId, body.Reason ?? "", body.Minutes ?? 30), ct));
+
+    public sealed record SupportBody(Guid UserId, string? Reason, int? Minutes);
 }
 
 /// <summary>Password and second-factor policy of the administrator's tenant (read at every sign-in: lesson 5).</summary>

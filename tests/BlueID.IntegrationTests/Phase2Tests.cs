@@ -3,6 +3,7 @@ using System.Text.Json;
 using BlueID.Infrastructure.Security;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
 
 namespace BlueID.IntegrationTests;
 
@@ -64,6 +65,8 @@ public sealed class Phase2Tests(StackFixture stack)
         Guid.TryParse(Claim(at, "tid"), out _).Should().BeTrue();
         Guid.TryParse(Claim(at, "sid"), out _).Should().BeTrue();
         at.Claims.Select(c => c.Type).Should().Contain("amr");
+        // docs/05 5.3: amr is string[] even with one value (BUG-056: it was a bare "pwd").
+        JsonDocument.Parse(Base64UrlEncoder.Decode(t.AccessToken!.Split('.')[1])).RootElement.GetProperty("amr").ValueKind.Should().Be(JsonValueKind.Array);
         // Nothing outside the contract (docs/05 5.3) is in the token.
         var allowed = new[] { "iss", "aud", "exp", "iat", "nbf", "jti", "sub", "tid", "sid", "acct", "home_tid", "idtyp", "amr", "acr", "auth_time", "ver",
             "name", "given_name", "family_name", "preferred_username", "email", "email_verified", "locale", "zoneinfo", "hour_cycle", "scope", "scp", "client_id",

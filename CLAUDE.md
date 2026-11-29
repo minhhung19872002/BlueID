@@ -168,7 +168,7 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   after a Caddyfile change: `docker restart blueid-dev-caddy-1`; Connect built). Its `BlueId:ResolveTo` replaces a hosts-file line.
 
 
-## Products and packages (Phase 12, contract 1.17)
+## Products and packages (Phase 12, contract 1.18)
 - Blue product resources: `OAuthSeeder.Products` (BID_RESOURCE_MAIL/CHAT/DRIVE/SITE); a new product there is a contract change. Their
   first-party apps come only from the operator file `BID_PRODUCT_CLIENTS_FILE` (`Seeding/ProductClients.cs`, D36; dev: `deploy/dev/products/`,
   git-ignored except the example, `dev-run.sh` adds it when present). Keys: `scripts/dev-product-key.py`, real check `scripts/dev-product-check.py`.
