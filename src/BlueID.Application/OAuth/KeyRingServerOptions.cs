@@ -42,10 +42,11 @@ public sealed class KeyRingRefresher(KeyRing ring, Microsoft.Extensions.Dependen
     : BackgroundService
 {
     /// <summary>
-    /// Token rows are kept this long after they were created. Longer than any token lives (refresh tokens 14 days, sliding, and
-    /// rotated at each use), so a redeemed refresh token is still there for reuse detection until it has expired anyway.
+    /// Token rows are kept this long after they were created: longer than any token can live — a refresh token at most
+    /// <see cref="TokenLifetimes.MaxRefreshDays"/> days (tenant policy, docs/05 5.4) and never beyond 90 days from the sign-in —
+    /// so a redeemed refresh token is still there for reuse detection (whole chain revoked) until it has expired anyway (BUG-052).
     /// </summary>
-    public static readonly TimeSpan TokenRowsKept = TimeSpan.FromDays(30);
+    public static readonly TimeSpan TokenRowsKept = TimeSpan.FromDays(TokenLifetimes.MaxRefreshDays + 1);
 
     /// <summary>
     /// Hourly housekeeping (docs/00 D27): single-use records whose token has expired, token rows older than

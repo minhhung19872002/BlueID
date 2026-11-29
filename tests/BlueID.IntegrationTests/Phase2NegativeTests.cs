@@ -200,21 +200,34 @@ public sealed class Phase2NegativeTests(StackFixture stack)
         var a1 = await oauth.RefreshAsync(a0.RefreshToken!);
         a1.Status.Should().Be(HttpStatusCode.OK);
         var old = await new Npgsql.NpgsqlCommand(Redeemed, conn).ExecuteScalarAsync();
-        await new Npgsql.NpgsqlCommand($"UPDATE oauth.tokens SET creation_date = now() - interval '31 days', expiration_date = now() - interval '17 days' WHERE id = '{old}'", conn)
+        await new Npgsql.NpgsqlCommand($"UPDATE oauth.tokens SET creation_date = now() - interval '92 days', expiration_date = now() - interval '2 days' WHERE id = '{old}'", conn)
             .ExecuteNonQueryAsync();
 
         // Chain B: redeemed just now — must survive, so using it again is still caught.
         var b0 = await oauth.SignInAndGetTokensAsync(cookie);
         (await oauth.RefreshAsync(b0.RefreshToken!)).Status.Should().Be(HttpStatusCode.OK);
 
+        // Chain C (BUG-052): a tenant allows 90-day refresh tokens; one redeemed 45 days ago has not expired yet. Its row must
+        // outlive the old 30-day cut, or a replay is no longer recognised as reuse.
+        // A session of its own, so its verdict is not the other chains' revoked session.
+        var c0 = await oauth.SignInAndGetTokensAsync(await CookieAsync());
+        var c1 = await oauth.RefreshAsync(c0.RefreshToken!);
+        c1.Status.Should().Be(HttpStatusCode.OK);
+        var mid = await new Npgsql.NpgsqlCommand(Redeemed, conn).ExecuteScalarAsync();
+        await new Npgsql.NpgsqlCommand($"UPDATE oauth.tokens SET creation_date = now() - interval '45 days', expiration_date = now() + interval '45 days' WHERE id = '{mid}'", conn)
+            .ExecuteNonQueryAsync();
+
         await using (var scope = stack.Web.Services.CreateAsyncScope())
         {
             await BlueID.Application.OAuth.KeyRingRefresher.HousekeepingAsync(scope.ServiceProvider, CancellationToken.None);
         }
 
-        (await Scalar($"SELECT count(*) FROM oauth.tokens WHERE id = '{old}'")).Should().Be(0, "an expired redeemed row older than 30 days is pruned");
+        (await Scalar($"SELECT count(*) FROM oauth.tokens WHERE id = '{old}'")).Should().Be(0, "an expired redeemed row older than every lifetime is pruned");
+        (await Scalar($"SELECT count(*) FROM oauth.tokens WHERE id = '{mid}'")).Should().Be(1, "a redeemed row that has not expired stays");
         (await oauth.RefreshAsync(a1.RefreshToken!)).Status.Should().Be(HttpStatusCode.OK, "the current token of the chain is untouched");
         (await oauth.RefreshAsync(b0.RefreshToken!)).Error.Should().Be("invalid_grant", "reuse of a recent redeemed token is still detected");
+        (await oauth.RefreshAsync(c0.RefreshToken!)).Error.Should().Be("invalid_grant", "its reuse is still detected after 45 days");
+        (await oauth.RefreshAsync(c1.RefreshToken!)).Error.Should().Be("invalid_grant", "and the whole chain is revoked, the current token too");
     }
 
     [Fact]
