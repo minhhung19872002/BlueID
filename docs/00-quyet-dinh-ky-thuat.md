@@ -1009,4 +1009,10 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
   tên miền **hiện tại** của người đó vẫn giao cho đúng IdP ấy. Tên mặc định từ OIDC: `email` chỉ khi `email_verified` là true, rồi
   `upn`; không bao giờ `preferred_username` (nhiều IdP cho người dùng tự đặt). Quản trị viên tin IdP của mình thì ánh xạ rõ claim
   khác (`attributeMapping.userPrincipalName`, ví dụ Entra ID: `preferred_username` hoặc `upn`).
+- **Khách, Token Exchange, thiết bị (rà soát cùng ngày, BUG-086..090)**: mã một lần của khách được tính lượt **trước** khi so (chỉ khi
+  còn dưới 5 lượt) — đoán song song không vượt 5 lượt; phiên khách phải đạt đủ chính sách của tenant tài nguyên (MFA, phishing-resistant),
+  không chỉ "không bị chặn" — trang khách không có bước nâng mức nên thiếu là từ chối; duyệt mã thiết bị là đồng ý: ứng dụng bên thứ ba
+  chỉ nhận phạm vi đã được đồng ý, tenant cấm tự đồng ý thì chỉ đồng ý của quản trị viên mở được, được phép thì việc duyệt ghi đồng ý như
+  `/consent`; trang thiết bị hiện nhà phát hành; Token Exchange đánh giá truy cập có điều kiện cho sản phẩm gọi **và** các ứng dụng của
+  sản phẩm được gọi (như ở refresh: không tương tác, thiếu là `invalid_grant`).
 

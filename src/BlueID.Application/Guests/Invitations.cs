@@ -114,11 +114,18 @@ public sealed class Invitations(BlueIdDbContext db, IDirectoryWriter writer, Mai
             return false;
         }
 
+        // Every try is counted before the comparison, and only while fewer than five were made (BUG-086): truly parallel guesses each
+        // take one of the five slots; the sixth finds none, whatever it typed.
+        if (await db.EmailTokens.IgnoreQueryFilters().Where(t => t.Id == row.Id && t.Attempts < CodeAttempts && t.UsedAt == null)
+                .ExecuteUpdateAsync(t => t.SetProperty(x => x.Attempts, x => x.Attempts + 1), ct) != 1)
+        {
+            return false;
+        }
+
         var typed = new string((code ?? "").Where(char.IsAsciiDigit).Take(6).ToArray());
         var hash = SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(guest.Id.ToString("N") + ":" + typed));
         if (!CryptographicOperations.FixedTimeEquals(hash, row.TokenHash))
         {
-            await db.EmailTokens.IgnoreQueryFilters().Where(t => t.Id == row.Id).ExecuteUpdateAsync(t => t.SetProperty(x => x.Attempts, x => x.Attempts + 1), ct);
             return false;
         }
 

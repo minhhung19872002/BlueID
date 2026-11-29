@@ -18,7 +18,7 @@ namespace BlueID.Web.Pages;
 /// e-mail or a chat message is the classic remote phishing of this flow (RFC 8628 5.4).
 /// </summary>
 public sealed class DeviceModel(BlueIdDbContext db, OAuthTargets targets, DirectoryClaims directoryClaims, BackchannelLogoutQueue backchannel,
-    IOpenIddictScopeManager scopeManager, Application.Access.ConditionalAccess access, Application.Auth.SignInService signIn) : PageModel
+    IOpenIddictScopeManager scopeManager, Application.Access.ConditionalAccess access, Application.Auth.SignInService signIn, TimeProvider clock) : PageModel
 {
     [BindProperty(SupportsGet = true, Name = "user_code")]
     public string? UserCode { get; set; }
@@ -103,10 +103,51 @@ public sealed class DeviceModel(BlueIdDbContext db, OAuthTargets targets, Direct
                             Uri.EscapeDataString("/device?user_code=" + UserCode));
         }
 
+        // Approving a device is consenting (BUG-088): a third-party application gets only what the person or an administrator agreed to;
+        // where people may not consent themselves, only an administrator's consent covers it. Allowed here → recorded like /consent.
+        if (!App.FirstParty && !await ConsentAsync(user, scopes, ct))
+        {
+            return Forbid(new AuthenticationProperties { RedirectUri = "/device?denied=1" }, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+        }
+
         await backchannel.RecordClientAsync(session.Id, user.TenantId, user.Id, App.ClientId, ct);
         var principal = TokenClaims.ForUser(user, new TokenClaims.SessionFacts(session.Id, session.CreatedAt, TokenClaims.AmrOf(session)), scopes, resource,
             await directoryClaims.ForUserAsync(user, resource, ct));
         return SignIn(principal, new AuthenticationProperties { RedirectUri = "/device?done=1" }, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+    }
+
+    private async Task<bool> ConsentAsync(User user, IReadOnlyList<string> scopes, CancellationToken ct)
+    {
+        var rows = await db.Consents.IgnoreQueryFilters()
+            .Where(c => c.ApplicationId == App!.Id && c.TenantId == user.TenantId && c.RevokedAt == null && c.DeletedAt == null && (c.UserId == null || c.UserId == user.Id))
+            .ToListAsync(ct);
+        var granted = rows.SelectMany(c => System.Text.Json.JsonSerializer.Deserialize<string[]>(c.Scopes) ?? []).ToHashSet(StringComparer.Ordinal);
+        if (scopes.All(granted.Contains))
+        {
+            return true;
+        }
+
+        if (!await db.Tenants.IgnoreQueryFilters().Where(t => t.Id == user.TenantId).Select(t => t.UsersMayConsent).FirstAsync(ct))
+        {
+            return false;
+        }
+
+        var own = rows.FirstOrDefault(c => c.UserId == user.Id);
+        var all = scopes.ToHashSet(StringComparer.Ordinal);
+        if (own is null)
+        {
+            db.Consents.Add(new Consent { TenantId = user.TenantId, ApplicationId = App!.Id, UserId = user.Id, Scopes = System.Text.Json.JsonSerializer.Serialize(all),
+                GrantedAt = clock.GetUtcNow() });
+        }
+        else
+        {
+            all.UnionWith(System.Text.Json.JsonSerializer.Deserialize<string[]>(own.Scopes) ?? []);
+            own.Scopes = System.Text.Json.JsonSerializer.Serialize(all.Order(StringComparer.Ordinal));
+            own.GrantedAt = clock.GetUtcNow();
+        }
+
+        await db.SaveChangesAsync(ct);
+        return true;
     }
 
     private async Task<bool> LoadAsync(CancellationToken ct)

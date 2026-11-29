@@ -430,6 +430,25 @@ public sealed class OidcController(
 
         var (session, user) = loaded;
 
+        // Conditional access (BUG-089), as at refresh: for the calling product and for the product's own applications whose token is asked
+        // for — a policy on BlueChat is not stepped around by asking BlueMail to exchange. No interaction here: sign in again.
+        var targetClients = await (from a in db.ClientApplications.IgnoreQueryFilters()
+                                   join r in db.ApiResources.IgnoreQueryFilters() on a.ResourceId equals r.Id
+                                   where r.Identifier == target && a.DeletedAt == null && r.DeletedAt == null
+                                   select a.ClientId).ToListAsync(ct);
+        foreach (var clientId in targetClients.Prepend(app.ClientId).Distinct(StringComparer.Ordinal))
+        {
+            var decision = await access.EvaluateAsync(new Application.Access.AccessContext(user, clientId, HttpContext.Connection.RemoteIpAddress?.ToString(),
+                subject.GetClaim(TokenClaims.ClientType) ?? Application.Access.ClientTypes.Browser, TokenClaims.AmrOf(session), session.CreatedAt), ct,
+                riskWithoutPolicies: false);
+            if (!decision.Satisfied)
+            {
+                await signIn.LogPolicyBlockAsync(user, clientId, target, HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString(),
+                    decision, ct);
+                return Fail(Errors.InvalidGrant, "A conditional access policy of the organisation requires signing in again.");
+            }
+        }
+
         var expires = subject.GetExpirationDate() ?? DateTimeOffset.MinValue;
         // Never beyond the subject token or 15 minutes (docs/05 9), shorter still when the tenant or the target resource says so (5.4).
         var lifetime = new[] { expires - clock.GetUtcNow(), TimeSpan.FromMinutes(15), (await lifetimes.ForAsync(user.TenantId, target, ct)).Access }.Min();

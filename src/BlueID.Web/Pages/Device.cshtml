@@ -10,7 +10,12 @@
 }
 @if (Model.App is not null)
 {
-    <p><strong><bdi>@Model.App.Name</bdi></strong></p>
+    <p><strong><bdi>@Model.App.Name</bdi></strong>
+        @if (Model.App.Publisher is not null)
+        {
+            <span class="hint">@T["consent.publisher"] <bdi>@Model.App.Publisher</bdi></span>
+        }
+    </p>
     <p>@T["device.intro"]</p>
     <ul class="scopes">
         @foreach (var p in Model.Permissions)

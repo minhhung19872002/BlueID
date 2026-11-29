@@ -11,7 +11,7 @@ namespace BlueID.IntegrationTests;
 
 /// <summary>Phase 6 (docs/06 P6): Token Exchange, Device Authorization, PAR; guests and cross-tenant access.</summary>
 [Collection(StackCollection.Name)]
-public sealed class Phase6Tests(StackFixture stack)
+public sealed partial class Phase6Tests(StackFixture stack)
 {
     private const string ApiA = "https://api.a.test";
     private const string ApiB = "https://api.b.test";
