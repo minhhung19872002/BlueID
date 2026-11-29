@@ -801,6 +801,9 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
     mở transaction cấp thẻ (lỗi nào cũng phải huỷ cả lần cấp): mọi dòng cùng một `xmin`, test kiểm đúng điều đó. Lượt refresh cũng bỏ
     câu đếm đăng nhập thất bại (mức rủi ro) khi tenant không có chính sách nào — ở đó không có gì dùng tới nó và nó không được ghi
     log. Đo lại (CSDL mới, hai lần): **374 / 351 lượt/giây**, 60 000/60 000 đúng, p95 453 ms.
+  - **ES256 theo ứng dụng** (hợp đồng 1.5 — đã cho phép, sản phẩm phải nhận cả RS256 và ES256): cùng máy, cùng điều kiện, CSDL mới, hai
+    lần liền nhau — ứng dụng RS256 **327**, ứng dụng ES256 **411 lượt/giây** (60 000/60 000 đúng, p95 455 ms). Chữ ký ECDSA P-256 rẻ hơn
+    RSA-3072 nhiều; phần còn lại là CSDL và TLS. Đổi mặc định sang ES256 là đổi D15 (chưa làm, chờ chủ dự án).
   - **Quyết định** (theo chỉ thị 2026-11-25 "chọn phương án an toàn hơn"): **không** đổi cách ký access token (RS256, khoá 3072 bit —
     D15) và **không** bỏ trường nào khỏi phản hồi refresh để đạt 500/giây. Mục tiêu còn mở: 330–360 lượt/giây đo trên máy 8 nhân dùng
     chung (CPU 96 %, cùng k6 và Caddy TLS); phải đo lại trên máy 8 nhân riêng với bộ tạo tải ở máy khác trước khi kết luận.
