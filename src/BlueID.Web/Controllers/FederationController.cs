@@ -160,7 +160,8 @@ public sealed class FederationController(
         var (next, extra) = await signIn.SecondStepAfterFederationAsync(user, amr, DeviceCookie.Ensure(HttpContext), ip, ct);
         if (next != SignInNext.Done)
         {
-            var ticket = pendingSignIn.Issue(new PendingSignIn.Ticket(user.Id, user.TenantId, user.SecurityStamp, back, false, amr, null, extra, false));
+            var ticket = pendingSignIn.Issue(new PendingSignIn.Ticket(user.Id, user.TenantId, user.SecurityStamp, back, false, amr, null, extra, false,
+                Step: next == SignInNext.Enrol ? PendingSignIn.EnrolStep : PendingSignIn.MfaStep));
             return RedirectToPage(next == SignInNext.Enrol ? "/LoginEnrol" : "/LoginMfa", new { t = ticket });
         }
 

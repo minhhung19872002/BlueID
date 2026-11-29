@@ -56,7 +56,12 @@ public sealed class PendingSignIn(IDataProtectionProvider provider, TimeProvider
     /// <param name="Extra">The owed factor is the e-mail extra challenge (no factor of their own, suspicious IP).</param>
     public sealed record Ticket(
         Guid UserId, Guid TenantId, string Stamp, string? ReturnUrl, bool MustChange, string[] Amr, string? RequiredAcr, bool Extra, bool Verified,
-        string? ClientId = null);
+        string? ClientId = null, string Step = PendingSignIn.MfaStep);
+
+    /// <summary>The step a ticket was issued for (BUG-091): a second-factor ticket never opens enrolment.</summary>
+    public const string MfaStep = "mfa";
+
+    public const string EnrolStep = "enrol";
 
     public string Issue(Ticket t) => protector.Protect(JsonSerializer.Serialize(t), clock.GetUtcNow() + Lifetime);
 

@@ -14,7 +14,7 @@ using Microsoft.Extensions.DependencyInjection;
 namespace BlueID.IntegrationTests;
 
 [Collection(StackCollection.Name)]
-public sealed class Phase3Tests(StackFixture stack)
+public sealed partial class Phase3Tests(StackFixture stack)
 {
     private const string RpId = "id.test";
     private const string Origin = "http://id.test";

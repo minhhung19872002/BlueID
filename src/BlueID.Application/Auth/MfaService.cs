@@ -78,7 +78,7 @@ public sealed class MfaService(
     public async Task<IReadOnlyList<string>?> ConfirmTotpAsync(User user, Guid methodId, string code, Actor actor, CancellationToken ct)
     {
         var row = await PendingAsync(user.Id, methodId, MfaMethodType.Totp, ct);
-        if (await limiter.IsLockedAsync(user.Id, ct))
+        if (!await limiter.TryAttemptAsync(user, ct))
         {
             throw AppException.Unprocessable("mfa_locked");
         }
@@ -86,7 +86,6 @@ public sealed class MfaService(
         var step = Totp.Match(master.Decrypt(TotpPurpose, row.SecretEncrypted!), code, clock.GetUtcNow());
         if (step is null)
         {
-            await limiter.FailAsync(user, ct);
             throw new ValidationFailedException([new FieldError("code", "mfa_code_invalid")]);
         }
 
@@ -96,7 +95,7 @@ public sealed class MfaService(
 
     public async Task<FactorResult> VerifyTotpAsync(User user, string code, CancellationToken ct)
     {
-        if (await limiter.IsLockedAsync(user.Id, ct))
+        if (!await limiter.TryAttemptAsync(user, ct))
         {
             return FactorResult.Fail("mfa_locked");
         }
@@ -118,7 +117,6 @@ public sealed class MfaService(
 
         if (matched is null)
         {
-            await limiter.FailAsync(user, ct);
             return FactorResult.Fail("mfa_code_invalid");
         }
 
@@ -129,7 +127,6 @@ public sealed class MfaService(
             """, ct);
         if (n == 0)
         {
-            await limiter.FailAsync(user, ct);
             return FactorResult.Fail("mfa_code_reused");
         }
 
@@ -253,7 +250,7 @@ public sealed class MfaService(
 
     private async Task<FactorResult> CheckEmailCodeAsync(User user, Guid? methodId, string code, CancellationToken ct)
     {
-        if (await limiter.IsLockedAsync(user.Id, ct))
+        if (!await limiter.TryAttemptAsync(user, ct))
         {
             return FactorResult.Fail("mfa_locked");
         }
@@ -273,7 +270,6 @@ public sealed class MfaService(
         if (row is null || typed is null || row.Attempts > EmailCodeAttempts ||
             !CryptographicOperations.FixedTimeEquals(row.TokenHash, CodeHash("email-otp", user.Id, typed)))
         {
-            await limiter.FailAsync(user, ct);
             return FactorResult.Fail(row is null ? "mfa_code_expired" : "mfa_code_invalid");
         }
 
@@ -300,7 +296,7 @@ public sealed class MfaService(
 
     public async Task<FactorResult> UseRecoveryCodeAsync(User user, string code, CancellationToken ct)
     {
-        if (await limiter.IsLockedAsync(user.Id, ct))
+        if (!await limiter.TryAttemptAsync(user, ct))
         {
             return FactorResult.Fail("mfa_locked");
         }
@@ -313,7 +309,6 @@ public sealed class MfaService(
             """, ct);
         if (n == 0)
         {
-            await limiter.FailAsync(user, ct);
             return FactorResult.Fail("mfa_code_invalid");
         }
 
@@ -391,6 +386,31 @@ public sealed class FactorLimiter(BlueIdDbContext db, TimeProvider clock)
         var key = Key(userId);
         var until = await db.Lockouts.AsNoTracking().Where(l => l.Key == key).Select(l => l.Until).FirstOrDefaultAsync(ct);
         return until is { } u && u > clock.GetUtcNow();
+    }
+
+    /// <summary>
+    /// Reserves one attempt before the code is compared (BUG-092): counts it and sets the delay when due in the same statement, and
+    /// only while the account is not locked — parallel guesses queue on the row and stop at the lock instead of all being checked.
+    /// False = locked now.
+    /// </summary>
+    public async Task<bool> TryAttemptAsync(User user, CancellationToken ct)
+    {
+        var key = Key(user.Id);
+        var now = clock.GetUtcNow();
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO auth.lockouts (key, tenant_id, failures, until, updated_at) VALUES ({key}, {user.TenantId}, 0, NULL, {now})
+            ON CONFLICT (key) DO NOTHING
+            """, ct);
+        var free = SignInService.FreeFailures;
+        var max = SignInService.MaxDelay.TotalSeconds;
+        var reserved = await db.Database.SqlQuery<int>($"""
+            UPDATE auth.lockouts SET failures = failures + 1, updated_at = {now},
+                until = CASE WHEN failures + 1 < {free} THEN until
+                             ELSE {now} + make_interval(secs => LEAST({max}, power(2, LEAST(20, failures + 1 - {free})))) END
+            WHERE key = {key} AND (until IS NULL OR until <= {now})
+            RETURNING failures AS value
+            """).ToListAsync(ct);
+        return reserved.Count == 1;
     }
 
     public async Task FailAsync(User user, CancellationToken ct)

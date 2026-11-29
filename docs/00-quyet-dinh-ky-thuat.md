@@ -1015,4 +1015,15 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
   chỉ nhận phạm vi đã được đồng ý, tenant cấm tự đồng ý thì chỉ đồng ý của quản trị viên mở được, được phép thì việc duyệt ghi đồng ý như
   `/consent`; trang thiết bị hiện nhà phát hành; Token Exchange đánh giá truy cập có điều kiện cho sản phẩm gọi **và** các ứng dụng của
   sản phẩm được gọi (như ở refresh: không tương tác, thiếu là `invalid_grant`).
+- **Khôi phục và MFA (rà soát cùng ngày, BUG-091..093)**: vé giữa các bước đăng nhập ghi bước nó được cấp (`mfa` | `enrol`); trang
+  ghi danh chỉ nhận vé `enrol` và chỉ cho người **chưa có** yếu tố nào, kiểm ở mọi handler — mật khẩu không bao giờ tự thêm được yếu tố
+  mới cho người đã có TOTP/passkey (kể cả khi `acr_values=phr`: người đã có yếu tố mà chưa có passkey thêm passkey ở portal sau khi qua
+  yếu tố hiện có). Mỗi lần thử mã (TOTP, thư, mã khôi phục, xác nhận TOTP) được giữ chỗ **trước** khi so — đếm và khoá trong cùng một
+  câu lệnh, chỉ khi chưa bị khoá. Người có mật khẩu ở nơi khác (tên miền liên kết, LDAP_SYNC có xác thực chuyển tiếp) không nhận thư đặt
+  lại mật khẩu, liên kết cũ cũng không dùng được.
+- **Rủi ro còn lại (chấp nhận)**: (a) lần ghi danh yếu tố **đầu tiên** khi chính sách bắt buộc MFA chỉ dựa vào mật khẩu — mã qua thư
+  không giải được vì với người dùng BlueMail hộp thư nằm sau chính lần đăng nhập này; che bằng: thư báo yếu tố mới tới địa chỉ liên hệ,
+  quản trị viên đặt lại MFA, nhật ký đăng nhập. Tổ chức cần chặt hơn thì cấp tài khoản kèm passkey/TOTP do quản trị viên ghi danh trước.
+  (b) Vé giữa các bước là chuỗi mang trong URL (10 phút, gắn security stamp, mã hoá); không gắn với cookie thiết bị. (c) Thu hồi mật khẩu
+  ứng dụng và đổi phương thức mặc định không đòi đăng nhập gần đây (thu hồi chỉ bớt quyền; phương thức mặc định không thêm yếu tố).
 

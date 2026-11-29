@@ -18,8 +18,23 @@ namespace BlueID.Application.Auth;
 /// pass that factor (or a recovery code) before choosing the new password: a mailbox alone does not take the account.
 /// </summary>
 public sealed class PasswordResetService(
-    BlueIdDbContext db, BidSettings settings, MailQueue mail, PasswordRules rules, IDirectoryWriter writer, TimeProvider clock)
+    BlueIdDbContext db, BidSettings settings, MailQueue mail, PasswordRules rules, IDirectoryWriter writer, TimeProvider clock,
+    Provisioning.PassThrough passThrough)
 {
+    /// <summary>
+    /// BUG-093: a person whose password lives elsewhere — a domain sent to the organisation's IdP, or LDAP_SYNC people checked by the
+    /// pass-through agent — gets no BlueID password by mail: it would wait, unused, until the IdP or the agent is switched off.
+    /// </summary>
+    private async Task<bool> ManagedElsewhereAsync(User user, CancellationToken ct)
+    {
+        var domain = Identifiers.DomainOf(user.UserPrincipalName);
+        var federated = await (from d in db.Domains.IgnoreQueryFilters()
+                               join p in db.IdentityProviders.IgnoreQueryFilters() on d.FederationId equals p.Id
+                               where d.Domain == domain && d.TenantId == user.TenantId && d.DeletedAt == null && p.DeletedAt == null && p.Enabled
+                               select d.Id).AnyAsync(ct);
+        return federated || (user.Source == UserSource.LdapSync && await passThrough.ConfiguredAsync(user.TenantId, ct));
+    }
+
     public static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(30);
     private const int PerHour = 3;
 
@@ -49,7 +64,7 @@ public sealed class PasswordResetService(
 
         var user = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.UserPrincipalName == upn && u.DeletedAt == null, ct);
         var tenant = user is null ? null : await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(t => t.Id == user.TenantId, ct);
-        if (user is null || SignInService.AccountGate(user, tenant) is not null)
+        if (user is null || SignInService.AccountGate(user, tenant) is not null || await ManagedElsewhereAsync(user, ct))
         {
             return;
         }
@@ -147,7 +162,7 @@ public sealed class PasswordResetService(
 
         var user = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == row.UserId && u.DeletedAt == null, ct);
         var tenant = user is null ? null : await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(t => t.Id == user.TenantId, ct);
-        return user is not null && SignInService.AccountGate(user, tenant) is null ? user : null;
+        return user is not null && SignInService.AccountGate(user, tenant) is null && !await ManagedElsewhereAsync(user, ct) ? user : null;
     }
 
     /// <summary>Whether the person must also pass an authenticator app or passkey (or a recovery code).</summary>

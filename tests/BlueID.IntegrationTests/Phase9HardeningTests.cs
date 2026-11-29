@@ -80,4 +80,22 @@ public sealed partial class Phase9Tests
         var again = () => fed.ResolveAsync(provider, identity, default);
         (await again.Should().ThrowAsync<FederationException>()).Which.Code.Should().Be("federated_domain_mismatch");
     }
+
+    [Fact]
+    public async Task A_person_of_a_federated_domain_gets_no_password_reset_mail()
+    {
+        var tenant = await TenantAsync();
+        var local = "reset." + Guid.NewGuid().ToString("N")[..6];
+        await using (var scope = stack.WebScope())
+        {
+            var u = await scope.ServiceProvider.GetRequiredService<IDirectoryWriter>().CreateUserAsync(tenant, new NewUser(local + "@" + SamlDomain, "Reset Person"),
+                Actor.System, default);
+            await scope.ServiceProvider.GetRequiredService<BlueIdDbContext>().Users.IgnoreQueryFilters().Where(x => x.Id == u.Id)
+                .ExecuteUpdateAsync(x => x.SetProperty(v => v.Mail, local + "@mailbox.example"));
+            // BUG-093: the password lives at the organisation's IdP; a BlueID password would wait for the IdP to be switched off.
+            await scope.ServiceProvider.GetRequiredService<PasswordResetService>().RequestAsync(local + "@" + SamlDomain, default);
+        }
+
+        (await stack.MailToAsync(local + "@mailbox.example")).Should().BeEmpty();
+    }
 }

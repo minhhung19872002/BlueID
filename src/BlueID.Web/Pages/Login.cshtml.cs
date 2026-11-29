@@ -135,7 +135,8 @@ public sealed class LoginModel(SignInService signIn, WebAuthnService webauthn, P
         if (outcome.Next != SignInNext.Done)
         {
             var ticket = pendingSignIn.Issue(new PendingSignIn.Ticket(user.Id, user.TenantId, user.SecurityStamp, SafeReturnUrl(), outcome.MustChangePassword,
-                ["pwd"], RequiredAcr, outcome.ExtraChallenge, false));
+                ["pwd"], RequiredAcr, outcome.ExtraChallenge, false,
+                Step: outcome.Next == SignInNext.Enrol ? PendingSignIn.EnrolStep : PendingSignIn.MfaStep));
             return RedirectToPage(outcome.Next == SignInNext.Enrol ? "/LoginEnrol" : "/LoginMfa", new { t = ticket });
         }
 

@@ -53,11 +53,6 @@ public sealed class LoginEnrolModel(
             return RedirectToPage("/Login");
         }
 
-        if ((await mfa.FactorsAsync(user, ct)).Count > 0 && !PasskeyOnly)
-        {
-            return RedirectToPage("/LoginMfa", new { t = Token });
-        }
-
         if (!PasskeyOnly)
         {
             Totp = await mfa.BeginTotpAsync(user, null, ct);
@@ -156,12 +151,19 @@ public sealed class LoginEnrolModel(
     private async Task<User?> LoadAsync(CancellationToken ct)
     {
         Ticket = pending.Read(Token);
-        if (Ticket is null || Ticket.Verified)
+        // BUG-091: only a ticket issued for enrolment, and only for someone with no factor yet — checked at every handler, so a password
+        // alone (a second-factor ticket, or a person who already has TOTP or a passkey) never adds the attacker's own factor.
+        if (Ticket is null || Ticket.Verified || Ticket.Step != PendingSignIn.EnrolStep)
         {
             return null;
         }
 
         var user = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == Ticket.UserId && u.DeletedAt == null, ct);
-        return user is null || user.SecurityStamp != Ticket.Stamp || user.Status != UserStatus.Active ? null : user;
+        if (user is null || user.SecurityStamp != Ticket.Stamp || user.Status != UserStatus.Active)
+        {
+            return null;
+        }
+
+        return (await mfa.FactorsAsync(user, ct)).Count > 0 ? null : user;
     }
 }
