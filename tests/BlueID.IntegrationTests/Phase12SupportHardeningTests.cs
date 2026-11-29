@@ -103,7 +103,7 @@ public sealed class Phase12SupportHardeningTests(StackFixture stack)
         (await stack.ApiAsync(op, HttpMethod.Post, $"/admin/v1/platform/tenants/{tenant.Id}/deletion", new { graceDays = 7, reason = "Abuse case", confirmSlug = tenant.Slug }))
             .Status.Should().Be(HttpStatusCode.OK);
         var (_, cancelled) = await stack.ApiAsync(op, HttpMethod.Delete, $"/admin/v1/platform/tenants/{tenant.Id}/deletion");
-        cancelled.GetProperty("data").GetProperty("tenant").GetProperty("status").GetString().Should().BeOneOf("Suspended", "SUSPENDED",
+        cancelled.GetProperty("data").GetProperty("tenant").GetProperty("status").GetString().Should().Be("SUSPENDED",
             "the abuse suspension was not the deletion's to lift");
     }
 
