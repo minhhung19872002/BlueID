@@ -270,12 +270,13 @@ public sealed class OidcController(
 
             // Every code redemption and refresh asks again: the session must still be live, the user and tenant active
             // (the same rule as the browser, lesson 8).
-            var session = await db.Sessions.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(s => s.Id == sessionId && s.UserId == userId, ct);
-            var user = await db.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct);
-            if (session is null || user is null || !(await sessions.ValidateAsync(userId, sessionId, user.SecurityStamp, ct)).IsValid)
+            // One round trip for session, person and tenant (P12-08).
+            if (await sessions.LoadValidAsync(userId, sessionId, ct) is not { } loaded)
             {
                 return Fail(Errors.InvalidGrant, "The session is no longer valid.");
             }
+
+            var (session, user) = loaded;
 
             // docs/05 5.4: refresh tokens slide 14 days but never outlive 90 days from the sign-in.
             if (request.IsRefreshTokenGrantType() && clock.GetUtcNow() - session.CreatedAt > MaxRefreshAge)
@@ -422,12 +423,12 @@ public sealed class OidcController(
         }
 
         // The same checks as every redemption: live session, active user and tenant (lesson 8).
-        var session = await db.Sessions.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(s => s.Id == sessionId && s.UserId == userId, ct);
-        var user = await db.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId, ct);
-        if (session is null || user is null || !(await sessions.ValidateAsync(userId, sessionId, user.SecurityStamp, ct)).IsValid)
+        if (await sessions.LoadValidAsync(userId, sessionId, ct) is not { } loaded)
         {
             return Fail(Errors.InvalidGrant, "The user's session is no longer valid.");
         }
+
+        var (session, user) = loaded;
 
         var expires = subject.GetExpirationDate() ?? DateTimeOffset.MinValue;
         // Never beyond the subject token or 15 minutes (docs/05 9), shorter still when the tenant or the target resource says so (5.4).

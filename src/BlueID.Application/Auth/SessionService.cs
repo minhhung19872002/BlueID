@@ -71,8 +71,42 @@ public sealed class SessionService(BlueIdDbContext db, OAuth.BackchannelLogoutQu
                     row.Status == UserStatus.Active && row.TenantStatus is TenantStatus.Active or TenantStatus.Trial &&
                     System.Security.Cryptography.CryptographicOperations.FixedTimeEquals(
                         System.Text.Encoding.UTF8.GetBytes(row.SecurityStamp), System.Text.Encoding.UTF8.GetBytes(stamp));
+        valid = valid && await StillHoldsAsync(userId, sessionId, row!.ParentSessionId, row.SupportGrantId, row.AccountType, null, row.LastSeenAt, now, ct);
+        return new SessionCheck(valid, row?.TenantId ?? Guid.Empty, userId, sessionId, row?.SupportGrantId);
+    }
+
+    /// <summary>
+    /// The token endpoint's check (P12-08): the session and its person, loaded and validated in one round trip (they are needed anyway to
+    /// issue the tokens); null when the session no longer holds. Same rules as <see cref="ValidateAsync"/> — the stamp is the user's own.
+    /// </summary>
+    public async Task<(Session Session, User User)?> LoadValidAsync(Guid userId, Guid sessionId, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var row = await (from s in db.Sessions.IgnoreQueryFilters()
+                         join u in db.Users.IgnoreQueryFilters() on s.UserId equals u.Id
+                         join t in db.Tenants.IgnoreQueryFilters() on u.TenantId equals t.Id
+                         where s.Id == sessionId && s.UserId == userId
+                         select new { Session = s, User = u, TenantStatus = t.Status })
+            .AsNoTracking().FirstOrDefaultAsync(ct);
+        if (row is null)
+        {
+            return null;
+        }
+
+        var (s0, u0) = (row.Session, row.User);
+        var valid = s0.RevokedAt is null && s0.DeletedAt is null && s0.ExpiresAt > now && u0.DeletedAt is null && u0.Status == UserStatus.Active &&
+                    row.TenantStatus is TenantStatus.Active or TenantStatus.Trial &&
+                    await StillHoldsAsync(userId, sessionId, s0.ParentSessionId, s0.SupportGrantId, u0.AccountType, u0, s0.LastSeenAt, now, ct);
+        return valid ? (s0, u0) : null;
+    }
+
+    /// <summary>The checks beyond the session row itself: parent session, support grant, guest access; touches the session.</summary>
+    private async Task<bool> StillHoldsAsync(Guid userId, Guid sessionId, Guid? parentSessionId, Guid? supportGrantId, AccountType accountType, User? loaded,
+        DateTimeOffset lastSeenAt, DateTimeOffset now, CancellationToken ct)
+    {
+        var valid = true;
         // A guest session lives as long as the home session it came from, and only while guest access holds (docs/00 D21).
-        if (valid && row!.ParentSessionId is { } parentId)
+        if (parentSessionId is { } parentId)
         {
             // A support session opens no guest sessions elsewhere (docs/00 D41): the other tenant granted nothing.
             valid = await db.Sessions.IgnoreQueryFilters().AsNoTracking()
@@ -81,18 +115,18 @@ public sealed class SessionService(BlueIdDbContext db, OAuth.BackchannelLogoutQu
 
         // A support session holds only while its grant and its operator do (docs/00 D41, BUG-069): an operator who is disabled, deleted
         // or loses the platform permission loses the sessions opened for them at once; a purged grant ends them too.
-        if (valid && row!.SupportGrantId is { } grantId)
+        if (valid && supportGrantId is { } grantId)
         {
             valid = await SupportGrantHoldsAsync(grantId, now, ct);
         }
 
-        if (valid && row!.AccountType == AccountType.Guest)
+        if (valid && accountType == AccountType.Guest)
         {
-            var guest = await db.Users.IgnoreQueryFilters().AsNoTracking().FirstAsync(u => u.Id == userId, ct);
+            var guest = loaded ?? await db.Users.IgnoreQueryFilters().AsNoTracking().FirstAsync(u => u.Id == userId, ct);
             valid = await guests.CheckAsync(guest, ct) is null;
         }
 
-        if (valid && now - row!.LastSeenAt > TouchEvery)
+        if (valid && now - lastSeenAt > TouchEvery)
         {
             // A support session ends when its grant says (docs/00 D41): it never slides.
             await db.Sessions.IgnoreQueryFilters().Where(s => s.Id == sessionId)
@@ -100,7 +134,7 @@ public sealed class SessionService(BlueIdDbContext db, OAuth.BackchannelLogoutQu
                     .SetProperty(x => x.ExpiresAt, x => x.SupportGrantId == null ? now + DefaultLifetime : x.ExpiresAt), ct);
         }
 
-        return new SessionCheck(valid, row?.TenantId ?? Guid.Empty, userId, sessionId, row?.SupportGrantId);
+        return valid;
     }
 
     /// <summary>

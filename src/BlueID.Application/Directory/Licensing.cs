@@ -19,15 +19,16 @@ public sealed class Licensing(BlueIdDbContext db, TimeProvider clock)
         }
 
         var ids = result.Keys.ToList();
-        var direct = await db.LicenseAssignments.IgnoreQueryFilters()
+        // Direct and group licences in one round trip (UNION ALL; this runs at every token issue, P12-08).
+        var direct = db.LicenseAssignments.IgnoreQueryFilters()
             .Where(a => a.UserId != null && ids.Contains(a.UserId.Value) && a.DeletedAt == null)
-            .Select(a => new { User = a.UserId!.Value, a.ProductSku }).ToListAsync(ct);
-        var viaGroups = await (from m in db.GroupMembers.IgnoreQueryFilters()
-                               join a in db.LicenseAssignments.IgnoreQueryFilters() on m.GroupId equals a.GroupId
-                               join g in db.Groups.IgnoreQueryFilters() on m.GroupId equals g.Id
-                               where m.MemberUserId != null && ids.Contains(m.MemberUserId.Value) && m.DeletedAt == null && a.DeletedAt == null && g.DeletedAt == null
-                               select new { User = m.MemberUserId!.Value, a.ProductSku }).ToListAsync(ct);
-        foreach (var x in direct.Concat(viaGroups))
+            .Select(a => new { User = a.UserId!.Value, a.ProductSku });
+        var viaGroups = from m in db.GroupMembers.IgnoreQueryFilters()
+                        join a in db.LicenseAssignments.IgnoreQueryFilters() on m.GroupId equals a.GroupId
+                        join g in db.Groups.IgnoreQueryFilters() on m.GroupId equals g.Id
+                        where m.MemberUserId != null && ids.Contains(m.MemberUserId.Value) && m.DeletedAt == null && a.DeletedAt == null && g.DeletedAt == null
+                        select new { User = m.MemberUserId!.Value, a.ProductSku };
+        foreach (var x in await direct.Concat(viaGroups).ToListAsync(ct))
         {
             result[x.User].Add(x.ProductSku);
         }
