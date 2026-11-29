@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Card, Checkbox, Form, Input, InputNumber, Space, Table, Tag, Typography } from "antd";
+import { App, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Popconfirm, Space, Table, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type Me } from "../api/client";
 import { formatDateTime, type DisplayPrefs } from "../format";
@@ -66,6 +66,25 @@ export function GuestsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
     onError,
   });
 
+  const [partner, setPartner] = useState<{ id?: string; domain?: string; name: string; settings: Settings } | null>(null);
+  const [partnerDomain, setPartnerDomain] = useState("");
+  const savePartner = useMutation({
+    mutationFn: (x: { id?: string; domain?: string; settings: Settings }) =>
+      api<CrossTenant>("/admin/v1/policies/cross-tenant", { method: "PUT", body: { partnerTenantId: x.id ?? null, partnerDomain: x.domain ?? null, ...x.settings } }),
+    onSuccess: async () => {
+      void message.success(t("guests.saved"));
+      setPartner(null);
+      setPartnerDomain("");
+      await qc.invalidateQueries({ queryKey: ["cross-tenant"] });
+    },
+    onError,
+  });
+  const removePartner = useMutation({
+    mutationFn: (id: string) => api<CrossTenant>(`/admin/v1/policies/cross-tenant/partners/${id}`, { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["cross-tenant"] }),
+    onError,
+  });
+
   const state = (g: Guest) =>
     g.expiresAt && new Date(g.expiresAt) < new Date() ? <Tag color="red">{t("guests.expired")}</Tag>
       : g.invitationState === "ACCEPTED" ? <Tag color="green">{t("guests.accepted")}</Tag>
@@ -112,13 +131,45 @@ export function GuestsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
         <Card title={t("guests.cross_tenant")}>
           <Typography.Paragraph type="secondary">{t("guests.cross_tenant_intro")}</Typography.Paragraph>
           <CrossTenantForm value={cross.data.default} disabled={!can("policies.write")} saving={saveDefault.isPending} onSave={(s) => saveDefault.mutate(s)} />
-          {cross.data.partners.length > 0 && (
-            <Typography.Paragraph type="secondary" style={{ marginTop: 16 }}>
-              {t("guests.partners", { names: cross.data.partners.map((p) => p.name).join(", ") })}
-            </Typography.Paragraph>
+          <Typography.Title level={4} style={{ marginTop: 24 }}>{t("guests.partner_title")}</Typography.Title>
+          <Table
+            rowKey="tenantId" dataSource={cross.data.partners} pagination={false} style={{ overflowX: "auto" }}
+            locale={{ emptyText: t("guests.no_partners") }}
+            columns={[
+              { title: t("guests.partner"), dataIndex: "name" },
+              { title: t("guests.inbound"), render: (_, p) => (p.settings.inboundAllowed ? t("common.yes") : t("common.no")) },
+              { title: t("guests.trust_mfa"), render: (_, p) => (p.settings.inboundTrustMfa ? t("common.yes") : t("common.no")) },
+              { title: t("guests.outbound"), render: (_, p) => (p.settings.outboundAllowed ? t("common.yes") : t("common.no")) },
+              {
+                title: t("common.actions"),
+                render: (_, p) => can("policies.write") && (
+                  <Space>
+                    <Button size="small" onClick={() => setPartner({ id: p.tenantId, name: p.name, settings: p.settings })}>{t("guests.partner_edit")}</Button>
+                    <Popconfirm title={t("guests.partner_remove_confirm", { name: p.name })} okText={t("common.yes")} cancelText={t("common.no")}
+                      onConfirm={() => removePartner.mutate(p.tenantId)}>
+                      <Button size="small" danger>{t("guests.partner_remove")}</Button>
+                    </Popconfirm>
+                  </Space>
+                ),
+              },
+            ]}
+          />
+          {can("policies.write") && (
+            <Form layout="inline" style={{ marginTop: 12 }} onFinish={() => setPartner({ domain: partnerDomain, name: partnerDomain, settings: cross.data.default })}>
+              <Form.Item label={t("guests.partner_domain")} htmlFor="partner-domain">
+                <Input id="partner-domain" value={partnerDomain} onChange={(e) => setPartnerDomain(e.target.value)} placeholder="partner.example" autoComplete="off" />
+              </Form.Item>
+              <Button htmlType="submit" disabled={!partnerDomain.includes(".")}>{t("guests.partner_add")}</Button>
+            </Form>
           )}
         </Card>
       )}
+      <Modal open={partner !== null} title={t("guests.partner_settings", { name: partner?.name ?? "" })} footer={null} onCancel={() => setPartner(null)} destroyOnHidden>
+        {partner && (
+          <CrossTenantForm value={partner.settings} disabled={false} saving={savePartner.isPending}
+            onSave={(settings) => savePartner.mutate({ id: partner.id, domain: partner.domain, settings })} />
+        )}
+      </Modal>
     </Space>
   );
 }

@@ -304,7 +304,15 @@
     "trust_mfa": "Tin đăng nhập hai bước của tổ chức họ",
     "outbound": "Người của chúng ta được làm khách ở tổ chức khác",
     "saved": "Đã lưu",
-    "partners": "Có cài đặt riêng: {{names}}"
+    "partner_title": "Tổ chức đối tác",
+    "no_partners": "Chưa đối tác nào có cài đặt riêng: cài đặt phía trên áp dụng cho mọi tổ chức.",
+    "partner": "Tổ chức",
+    "partner_edit": "Sửa",
+    "partner_remove": "Gỡ",
+    "partner_remove_confirm": "Gỡ cài đặt riêng của {{name}}? Cài đặt phía trên sẽ áp dụng lại cho tổ chức đó.",
+    "partner_domain": "Tên miền của đối tác",
+    "partner_add": "Thêm đối tác",
+    "partner_settings": "Truy cập với {{name}}"
   },
   "activity": {
     "title": "Hoạt động đăng nhập gần đây",

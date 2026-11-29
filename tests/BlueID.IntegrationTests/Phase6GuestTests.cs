@@ -268,3 +268,33 @@ internal static class BrowserExtensions
         return browser.Html;
     }
 }
+
+public sealed partial class Phase6GuestTests
+{
+    [Fact]
+    public async Task A_partner_is_named_by_its_verified_domain_and_removed_again()
+    {
+        var (_, home) = await TenantsAsync();
+        var owner = await stack.CookieOfAsync(ResAdmin);
+        try
+        {
+            var (st, body) = await stack.ApiAsync(owner, HttpMethod.Put, "/admin/v1/policies/cross-tenant",
+                new { partnerTenantId = (Guid?)null, partnerDomain = "@" + HomeDomain.ToUpperInvariant(), inboundAllowed = true, inboundTrustMfa = true, outboundAllowed = false });
+            st.Should().Be(HttpStatusCode.OK, body.ToString());
+            var partner = body.GetProperty("data").GetProperty("partners").EnumerateArray().Single(p => p.GetProperty("tenantId").GetGuid() == home);
+            partner.GetProperty("settings").GetProperty("inboundTrustMfa").GetBoolean().Should().BeTrue();
+
+            (await stack.ApiAsync(owner, HttpMethod.Put, "/admin/v1/policies/cross-tenant",
+                new { partnerDomain = "nobody-verified.test", inboundAllowed = true, inboundTrustMfa = false, outboundAllowed = true })).Status.Should().Be(HttpStatusCode.NotFound);
+            var (self, why) = await stack.ApiAsync(owner, HttpMethod.Put, "/admin/v1/policies/cross-tenant",
+                new { partnerDomain = ResDomain, inboundAllowed = true, inboundTrustMfa = false, outboundAllowed = true });
+            self.Should().Be(HttpStatusCode.BadRequest);
+            why.ToString().Should().Contain("partner_is_self");
+        }
+        finally
+        {
+            var (_, after) = await stack.ApiAsync(owner, HttpMethod.Delete, $"/admin/v1/policies/cross-tenant/partners/{home}");
+            after.GetProperty("data").GetProperty("partners").EnumerateArray().Should().NotContain(p => p.GetProperty("tenantId").GetGuid() == home);
+        }
+    }
+}

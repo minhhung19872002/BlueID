@@ -31,7 +31,12 @@ public sealed record CrossTenantDto(CrossTenantSettingsDto Default, IReadOnlyLis
 public sealed record GetCrossTenant : IRequest<CrossTenantDto>;
 
 /// <summary>PartnerTenantId null = the default for every other organisation.</summary>
-public sealed record SetCrossTenant(Guid? PartnerTenantId, bool InboundAllowed, bool InboundTrustMfa, bool OutboundAllowed) : IRequest<CrossTenantDto>;
+/// <summary>
+/// PartnerTenantId null = the default. PartnerDomain (contract 1.14) names a partner by one of its verified domains instead of its id —
+/// what a tenant administrator knows; it reveals no more than home realm discovery already does.
+/// </summary>
+public sealed record SetCrossTenant(Guid? PartnerTenantId, bool InboundAllowed, bool InboundTrustMfa, bool OutboundAllowed, string? PartnerDomain = null)
+    : IRequest<CrossTenantDto>;
 
 public sealed record RemoveCrossTenant(Guid PartnerTenantId) : IRequest<CrossTenantDto>;
 
@@ -84,7 +89,19 @@ public sealed class CrossTenantHandlers(BlueIdDbContext db, ICurrentUser me, IDi
 
     public async Task<CrossTenantDto> Handle(SetCrossTenant r, CancellationToken ct)
     {
-        await writer.SetCrossTenantPolicyAsync(me.TenantId, r.PartnerTenantId, new CrossTenantSettings(r.InboundAllowed, r.InboundTrustMfa, r.OutboundAllowed), me.Actor, ct);
+        var partner = r.PartnerTenantId;
+        if (partner is null && !string.IsNullOrWhiteSpace(r.PartnerDomain))
+        {
+            var domain = r.PartnerDomain.Trim().TrimStart('@').ToLowerInvariant();
+            partner = await db.Domains.IgnoreQueryFilters().Where(d => d.Domain == domain && d.VerifiedAt != null && d.DeletedAt == null)
+                .Select(d => (Guid?)d.TenantId).FirstOrDefaultAsync(ct) ?? throw AppException.NotFound("partner_not_found");
+            if (partner == me.TenantId)
+            {
+                throw new ValidationFailedException([new FieldError("partnerDomain", "partner_is_self")]);
+            }
+        }
+
+        await writer.SetCrossTenantPolicyAsync(me.TenantId, partner, new CrossTenantSettings(r.InboundAllowed, r.InboundTrustMfa, r.OutboundAllowed), me.Actor, ct);
         return await Handle(new GetCrossTenant(), ct);
     }
 

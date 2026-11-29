@@ -222,6 +222,8 @@
   "error.role_not_assigned": "This role is not assigned.",
   "error.authenticator_not_allowed": "This kind of security key is not allowed by your organisation. Use another passkey or security key.",
   "error.aaguid_allowlist_needs_packed": "Allowed key models need verified attestation: set passkey attestation to packed.",
+  "error.partner_not_found": "No organisation has verified this domain.",
+  "error.partner_is_self": "This domain belongs to your own organisation.",
   "error.tenant_not_found": "Organisation not found.",
   "error.platform_tenant_not_suspendable": "The platform organisation cannot be suspended.",
   "error.reason_too_long": "Use at most 200 characters for the reason.",

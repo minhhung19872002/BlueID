@@ -304,7 +304,15 @@
     "trust_mfa": "Trust their organisation's two-step sign-in",
     "outbound": "Our people may join other organisations as guests",
     "saved": "Saved",
-    "partners": "Own settings for: {{names}}"
+    "partner_title": "Partner organisations",
+    "no_partners": "No partner has its own settings: the settings above apply to everyone.",
+    "partner": "Organisation",
+    "partner_edit": "Edit",
+    "partner_remove": "Remove",
+    "partner_remove_confirm": "Remove the own settings of {{name}}? The settings above apply to it again.",
+    "partner_domain": "Partner's domain",
+    "partner_add": "Add partner",
+    "partner_settings": "Access with {{name}}"
   },
   "activity": {
     "title": "Recent sign-in activity",
