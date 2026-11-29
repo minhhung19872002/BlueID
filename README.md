@@ -24,10 +24,10 @@ directory API.
 | 9 | Federation with customers' IdPs: SAML 2.0 SP (XSW-hardened `SignedXml`), OIDC RP (PKCE), home-realm discovery by domain, JIT and linking; contract 1.8 | ✅ done |
 | 10 | SCIM 2.0 server (independent client: scim2-tester), BlueID Connect (AD/LDAP sync: 10 000 OpenLDAP people, rerun without duplicates), pass-through authentication over an outbound agent channel; contract 1.9 | ✅ done |
 | 11 | Third-party applications: BlueID as SAML 2.0 IdP (checked with Keycloak as SP), assignment for SAML and OIDC applications, outbound SCIM push, "My applications"; contract 1.10 | ✅ done |
-| 12 | Completion: `docker compose up -d` with sample data (smoke 10/10), high availability tried for real (2 web + 2 api, a copy stopped under load: 0 failed requests), erasure without trace (whole-database scan test), export, real backup/restore (6/6), k6 (directory p95 71 ms, sign-in page p95 2.8 ms, anti-guessing), SSRF guard, ASVS L2 + STRIDE, handover docs 01–04; contract 1.11 | ✅ done (token refresh 311/s vs 500/s target open) |
+| 12 | Completion: `docker compose up -d` with sample data (smoke 10/10), high availability tried for real (2 web + 2 api, a copy stopped under load: 0 failed requests), erasure without trace (whole-database scan test), export, real backup/restore (6/6), k6 (directory p95 71 ms, sign-in page p95 2.8 ms, anti-guessing), SSRF guard, ASVS L2 + STRIDE, handover docs 01–04; contract 1.11 | ✅ done (token refresh 294/s on an 8-core machine vs 500/s target open) |
 
-All phases done (2026-11-29). Open: token refresh measured at 311/s against the 500/s target on a shared development machine
-(CPU-bound: RSA-3072 signing and token rows, docs/00 "Bằng chứng Phase 12") — measure again on the reference machine. Open items:
+All phases done (2026-11-29). Open: token refresh measured at 294/s through the production compose (2 web copies) on an 8-core / 16-thread machine that
+also ran the load generator and other projects, against the 500/s target (CPU-bound; docs/00 "Bằng chứng Phase 12"). Open items:
 - Tenant suspension (`tenant_suspended`, the package already honours `tenant.suspended`); "new location" notices and a richer
   sign-in risk need an offline GeoIP / reputation source (D17, D23); allowed AAGUID list (D17); Hangfire vs. the in-process
   mail/event senders when BlueID.Worker arrives (D17).
@@ -38,7 +38,7 @@ All phases done (2026-11-29). Open: token refresh measured at 311/s against the 
 - SCIM: the deliberate differences of D25 (sign-in names as userName, one locale field, one phone per type…); bulk, sort and
   ETags are not offered. Connect does not install itself as a Windows service / systemd unit yet (it runs as `blueid-connect run`).
 - Conformance REVIEW screenshots need a human review before an official OpenID certification (docs/07).
-- Tests: 184 unit, 139 integration, 4 portal vitest, 7 `@blueid/client` vitest — all green; OpenID conformance 0 failed;
+- Tests: 184 unit, 140 integration, 4 portal vitest, 7 `@blueid/client` vitest — all green; OpenID conformance 0 failed;
   `scripts/dev-connect-check.py` 13 PASS (10 000 LDAP people), `scripts/dev-scim-conformance.py` 161 passed; real browser:
   `scripts/dev-portal-check.py` 38 PASS, `scripts/dev-saml-idp-check.py` 5 PASS, `scripts/dev-federation-check.py` (Keycloak) all PASS, `scripts/dev-guests-check.py`,
   `scripts/dev-events-check.py`, `scripts/dev-webauthn-check.py`.

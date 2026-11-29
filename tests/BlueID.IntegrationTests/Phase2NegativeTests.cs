@@ -182,6 +182,38 @@ public sealed class Phase2NegativeTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_refresh_is_written_in_one_transaction_and_identity_tokens_get_no_entry()
+    {
+        var cookie = await CookieAsync();
+        var t0 = await oauth.SignInAndGetTokensAsync(cookie);
+        var t1 = await oauth.RefreshAsync(t0.RefreshToken!);
+        t1.Status.Should().Be(HttpStatusCode.OK);
+        t1.IdToken.Should().NotBeNullOrEmpty("the response keeps its id_token (contract)");
+
+        // The collection runs one test at a time: the newest refresh token row is this chain's.
+        await using var conn = new Npgsql.NpgsqlConnection(stack.ConnectionString);
+        await conn.OpenAsync();
+        async Task<long> Scalar(string sql)
+        {
+            await using var cmd = new Npgsql.NpgsqlCommand(sql, conn);
+            return Convert.ToInt64(await cmd.ExecuteScalarAsync());
+        }
+
+        const string Urn = "urn:ietf:params:oauth:token-type:", Rt = Urn + "refresh_token";
+        const string Chain = $"(SELECT authorization_id FROM oauth.tokens WHERE type = '{Rt}' ORDER BY creation_date DESC LIMIT 1)";
+        (await Scalar($"SELECT count(*) FROM oauth.tokens WHERE authorization_id = {Chain} AND type = '{Urn}id_token'")).Should().Be(0);
+        // The redeemed refresh token and the new access and refresh tokens: one transaction (same xmin), all or nothing.
+        (await Scalar($"""
+            SELECT count(DISTINCT xmin::text) FROM oauth.tokens t
+            WHERE t.authorization_id = {Chain} AND (
+              (t.type = '{Rt}' AND t.status = 'redeemed') OR
+              t.creation_date > (SELECT max(creation_date) FROM oauth.tokens WHERE authorization_id = {Chain} AND type = '{Rt}' AND status = 'redeemed'))
+            """)).Should().Be(1);
+        (await Scalar($"SELECT count(*) FROM oauth.tokens WHERE authorization_id = {Chain} AND type IN ('{Urn}access_token', '{Rt}') AND status = 'valid'"))
+            .Should().BeGreaterThanOrEqualTo(2);
+    }
+
+    [Fact]
     public async Task Resource_rules_of_the_contract()
     {
         var cookie = await CookieAsync();

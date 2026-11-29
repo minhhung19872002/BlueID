@@ -24,7 +24,9 @@ import urllib.request
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 OUT = os.path.join(ROOT, "tests", "perf", "out")
 DB = "blueid_perf"
-WEB, API = "http://localhost:5190", "http://localhost:5191"
+# PERF_BASE: one origin through a proxy instead (e.g. https://localhost:59443, the production trial; TLS not verified).
+WEB = os.environ.get("PERF_BASE", "http://localhost:5190").rstrip("/")
+API = os.environ.get("PERF_BASE", "http://localhost:5191").rstrip("/")
 DOCKER_ENV = {**os.environ, "MSYS_NO_PATHCONV": "1"}
 
 
@@ -60,8 +62,12 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+TLS = __import__("ssl")._create_unverified_context()
+
+
 def opener():
-    return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()), NoRedirect())
+    return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()), NoRedirect(),
+                                       urllib.request.HTTPSHandler(context=TLS))
 
 
 def call(o, url, data=None, headers=None, method=None):
@@ -103,7 +109,7 @@ def token(form, basic=None):
     headers = {"Content-Type": "application/x-www-form-urlencoded"}
     if basic:
         headers["Authorization"] = "Basic " + base64.b64encode(f"{basic[0]}:{basic[1]}".encode()).decode()
-    s, _, body = call(urllib.request.build_opener(), WEB + "/connect/token", urllib.parse.urlencode(form).encode(), headers)
+    s, _, body = call(urllib.request.build_opener(urllib.request.HTTPSHandler(context=TLS)), WEB + "/connect/token", urllib.parse.urlencode(form).encode(), headers)
     if s != 200:
         raise SystemExit(f"token request failed ({s} {body[:300]})")
     return json.loads(body)
@@ -123,7 +129,7 @@ def wait(url, seconds=300):
 
 if len(sys.argv) > 1 and sys.argv[1] == "public":
     # Refresh chains of a PUBLIC application (SPA / native app: PKCE, no client secret) on the running measurement stack.
-    admin = sign_in("admin@acme.test", env("BID_SEED_USER_PASSWORD"))
+    admin = sign_in("admin@acme.test", os.environ.get("PERF_PASSWORD") or env("BID_SEED_USER_PASSWORD"))
     csrf = {"X-BlueID-CSRF": "1", "Content-Type": "application/json"}
     s, _, body = call(admin, API + "/admin/v1/applications", json.dumps({"name": "Perf public app", "kind": "public",
                       "redirectUris": ["https://perf-public.example/cb"], "scopes": ["openid", "offline_access"]}).encode(), csrf)

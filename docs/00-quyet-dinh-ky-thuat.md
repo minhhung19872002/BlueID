@@ -697,6 +697,25 @@ GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
   tức ~23 ms CPU CSDL và ~30 ms CPU web mỗi lượt — giới hạn bởi CPU (không phải fsync); mỗi lượt ghi 3 dòng token, đổi trạng thái
   token cũ, đọc phiên/người dùng/chính sách/ứng dụng. Hướng làm: bỏ lưu id token, gom truy vấn ứng dụng/chính sách vào bộ nhớ đệm
   ngắn hạn có làm mất hiệu lực, đo lại trên máy riêng theo chuẩn Phase 0.
+- **Đo lại trên bản production** (image Linux, 2 web sau Caddy, k6 trong mạng compose, 2026-11-29). Máy đo là Ryzen 7 7435HS
+  **8 nhân / 16 luồng** — đúng cỡ máy của mục tiêu — nhưng cùng lúc chạy Windows, WSL, k6, Caddy TLS và container của dự án khác;
+  CPU máy 96 % khi đo. Kết quả theo từng bước:
+  - Lần đầu: 500 / "session no longer valid" giữa chừng — PostgreSQL production để `max_connections` mặc định 100 trong khi 4 bản
+    × pool 50 = 200 (**BUG-039**). Sửa: `max_connections` = `BID_DB_MAX_CONNECTIONS` (250), `BID_DB_MAX_POOL` có trong compose.
+    Sau đó 100 % đúng, **275 lượt/giây**.
+  - Sự kiện chờ của CSDL toàn `WALWrite`/`WALSync` (sửa nhận định cũ "không phải fsync"): mỗi lượt 4,71 lần đồng bộ WAL. Gộp những
+    gì OpenIddict ghi khi cấp thẻ ở token endpoint (đổi trạng thái thẻ cũ + thẻ mới) vào **một transaction**
+    (`OAuth/TokenIssueTransaction.cs`: mở trước `RedeemTokenEntry`, commit khi bắt đầu ghi phản hồi) → 1,98 lần/lượt, và
+    nguyên tử: thẻ cũ không bao giờ "đã dùng" mà thiếu thẻ kế tiếp. Cổng một-lần (`auth.used_tokens`) vẫn commit riêng, trước đó.
+    Thông lượng gần như không đổi (265/giây): giới hạn là CPU, không phải đĩa.
+  - **Id token không có dòng trong `oauth.tokens`** (`IdentityTokenWithoutEntry`): id token không gửi tới API, không thu hồi được,
+    chỉ đọc lại làm `id_token_hint` (chữ ký, audience, hạn là đủ; test đăng xuất vẫn đạt). Phản hồi refresh vẫn có `id_token`
+    (hợp đồng không đổi). Mỗi lượt còn 2 dòng mới thay vì 3 → **294 lượt/giây**, 53 041/53 041 đúng, p95 518 ms (100 VU).
+  - Chi phí còn lại mỗi lượt ≈ 25 ms CPU web + 14 ms CPU CSDL (luồng logic). Một chữ ký RSA-3072 ≈ 2 ms (openssl speed), 2 chữ
+    ký bất đối xứng mỗi lượt là bắt buộc (access token cho sản phẩm kiểm bằng JWKS, id token cho client). Hồ sơ CPU của tiến trình
+    web trên bản Release chưa lấy được: lần chuẩn bị bị Claude Code dừng vì máy thiếu bộ nhớ (một tiến trình build Rust của dự án
+    khác giữ 4,7 GB). **Mục tiêu 500/giây vẫn chưa đạt** (294 trên máy 8 nhân dùng chung); bước kế: hồ sơ `dotnet-trace report topN`
+    của web dưới tải, rồi ký refresh token/mã bằng HMAC (chỉ BlueID đọc chúng), đo trên máy 8 nhân không chạy gì khác.
 - **Nghiệm thu `docker compose up -d`** (image `blueid/server` build thật, project `blueid-trial`, dữ liệu mẫu): 6 container khoẻ, hai
   bản web khởi động cùng lúc không xung đột (khoá tư vấn), `dev-smoke-login.py` qua Caddy **PASS 10/10** (acme 45 người mẫu).
 - **Sẵn sàng cao thật** (`scripts/ha-check.py`, 60 giây tải: đăng nhập, khám phá OIDC, API bằng phiên; dừng rồi bật `web-a`, rồi

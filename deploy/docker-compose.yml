@@ -15,6 +15,7 @@ x-app: &app
     BID_DB_USER: ${BID_DB_USER:?}
     BID_DB_PASSWORD: ${BID_DB_PASSWORD:?}
     BID_DB_NAME: ${BID_DB_NAME:-blueid}
+    BID_DB_MAX_POOL: ${BID_DB_MAX_POOL:-50}
     BID_ISSUER: https://${BID_HOST:?}
     BID_MASTER_KEY: ${BID_MASTER_KEY:?}
     BID_TRUSTED_PROXIES: ${BID_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
@@ -23,6 +24,9 @@ services:
   postgres:
     image: postgres:16.16-alpine
     restart: unless-stopped
+    # Connections: every web/api copy keeps a pool of up to BID_DB_MAX_POOL (50): 4 copies = 200, plus room for backups and
+    # administration. Raise both together when adding copies (docs/04).
+    command: ["postgres", "-c", "max_connections=${BID_DB_MAX_CONNECTIONS:-250}"]
     environment:
       POSTGRES_USER: ${BID_DB_USER:?}
       POSTGRES_PASSWORD: ${BID_DB_PASSWORD:?}

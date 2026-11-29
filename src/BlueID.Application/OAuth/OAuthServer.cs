@@ -97,6 +97,9 @@ public static class OAuthServer
             }).SetOrder(OpenIddict.Server.OpenIddictServerHandlers.Protection.ValidatePresenters.Descriptor.Order - 1));
             // docs/00 D20: ES256 for applications registered with it.
             o.AddEventHandler(PerClientSigning.Descriptor);
+            o.AddEventHandler(TokenIssueTransaction.BeginDescriptor);
+            o.AddEventHandler(TokenIssueTransaction.CommitDescriptor);
+            o.AddEventHandler(IdentityTokenWithoutEntry.Descriptor);
             // BUG-024: the form_post page works under the strict CSP.
             o.AddEventHandler(FormPostResponse.Descriptor);
             // docs/00 D15: a reused refresh token also ends its BlueID session (user.sessions_revoked to products).
