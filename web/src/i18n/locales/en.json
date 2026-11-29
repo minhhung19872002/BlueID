@@ -565,7 +565,18 @@
     "owner": "Owner",
     "events": "Events",
     "poll_only": "polling only",
-    "clients": "Applications"
+    "clients": "Applications",
+    "exchange_rules": "Product-to-product calls (Token Exchange)",
+    "exchange_add": "Add a rule",
+    "exchange_from": "Calling product",
+    "exchange_to": "Called product",
+    "exchange_scopes": "Scopes of the called product",
+    "updated": "Updated",
+    "exchange_edit": "Edit",
+    "exchange_remove": "Remove",
+    "exchange_remove_confirm": "Remove this rule? The calling product loses the access at once.",
+    "exchange_help": "A product may exchange a user's token for one of another product only when a rule here allows it, and only for the listed scopes.",
+    "exchange_scopes_help": "Separated by spaces; they must belong to the called product."
   },
   "access": {
     "title": "Conditional access",

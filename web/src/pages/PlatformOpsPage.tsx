@@ -1,11 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Card, Space, Table, Tag, Typography } from "antd";
+import { useState } from "react";
+import { App, Button, Card, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type Me } from "../api/client";
 import { formatDateTime, type DisplayPrefs } from "../format";
 
 interface Resource { id: string; identifier: string; name: string; owner: string; eventEndpoint: string | null; eventsEnabled: boolean; clients: number }
 interface Health { resourceId: string; identifier: string; name: string; pending: number; failed: number; deliveredLastHour: number; oldestPendingAt: string | null; lastError: string | null }
+/** docs/05 9: which product may call which on a user's behalf (Token Exchange), with which scopes of the callee. */
+interface Rule { id: string; from: string; to: string; scopes: string[]; updatedAt: string }
 interface Key { kid: string; algorithm: string; status: string; createdAt: string; activatedAt: string | null; retireAt: string | null; canBecomeActive: boolean }
 
 /** PROMPT 6.8 platform administration: products, health of event delivery, signing keys. */
@@ -22,6 +25,23 @@ export function PlatformOpsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) 
     onError: (e) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed")),
   });
   const canRotate = me.permissions.includes("platform.keys.write");
+  const canRules = me.permissions.includes("platform.apps.write");
+  const rules = useQuery({ queryKey: ["platform", "exchange-rules"], queryFn: () => api<Rule[]>("/admin/v1/platform/exchange-rules"), enabled: canRules });
+  const [rule, setRule] = useState<{ from: string; to: string; scopes: string } | null>(null);
+  const onError = (e: unknown) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed"));
+  const saveRule = useMutation({
+    mutationFn: (r: { from: string; to: string; scopes: string }) => api<Rule>("/admin/v1/platform/exchange-rules", {
+      method: "PUT", body: { from: r.from, to: r.to, scopes: r.scopes.split(/\s+/).filter(Boolean) },
+    }),
+    onSuccess: async () => { setRule(null); await qc.invalidateQueries({ queryKey: ["platform", "exchange-rules"] }); },
+    onError,
+  });
+  const removeRule = useMutation({
+    mutationFn: (id: string) => api(`/admin/v1/platform/exchange-rules/${id}`, { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["platform", "exchange-rules"] }),
+    onError,
+  });
+  const products = (resources.data ?? []).map((r) => ({ value: r.identifier, label: `${r.name} — ${r.identifier}` }));
   return (
     <Space direction="vertical" size="large" style={{ width: "100%" }}>
       <Typography.Title level={2}>{t("platform.title")}</Typography.Title>
@@ -62,6 +82,46 @@ export function PlatformOpsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) 
             { title: t("platform.clients"), dataIndex: "clients" },
           ]} />
       </Card>
+      {canRules && (
+        <Card title={t("platform.exchange_rules")} extra={<Button onClick={() => setRule({ from: "", to: "", scopes: "" })}>{t("platform.exchange_add")}</Button>}>
+          <Typography.Paragraph type="secondary">{t("platform.exchange_help")}</Typography.Paragraph>
+          <Table<Rule> rowKey="id" dataSource={rules.data ?? []} loading={rules.isPending} pagination={false} size="small" style={{ overflowX: "auto" }}
+            columns={[
+              { title: t("platform.exchange_from"), dataIndex: "from", render: (v: string) => <Typography.Text code>{v}</Typography.Text> },
+              { title: t("platform.exchange_to"), dataIndex: "to", render: (v: string) => <Typography.Text code>{v}</Typography.Text> },
+              { title: t("platform.exchange_scopes"), dataIndex: "scopes", render: (v: string[]) => v.map((x) => <Tag key={x}>{x}</Tag>) },
+              { title: t("platform.updated"), dataIndex: "updatedAt", render: (v: string) => formatDateTime(v, prefs) },
+              {
+                title: "", key: "x",
+                render: (_, r) => (
+                  <Space>
+                    <Button size="small" onClick={() => setRule({ from: r.from, to: r.to, scopes: r.scopes.join(" ") })}>{t("platform.exchange_edit")}</Button>
+                    <Popconfirm title={t("platform.exchange_remove_confirm")} onConfirm={() => removeRule.mutate(r.id)} okText={t("common.yes")} cancelText={t("common.no")}>
+                      <Button size="small" danger>{t("platform.exchange_remove")}</Button>
+                    </Popconfirm>
+                  </Space>
+                ),
+              },
+            ]} />
+        </Card>
+      )}
+      <Modal open={rule !== null} title={t("platform.exchange_rules")} okText={t("common.save")} cancelText={t("common.cancel")}
+        okButtonProps={{ loading: saveRule.isPending, disabled: !rule?.from || !rule?.to || rule.from === rule.to }} onOk={() => rule && saveRule.mutate(rule)}
+        onCancel={() => setRule(null)} destroyOnHidden>
+        {rule && (
+          <Form layout="vertical">
+            <Form.Item label={t("platform.exchange_from")} htmlFor="rule-from">
+              <Select id="rule-from" showSearch optionFilterProp="label" value={rule.from || undefined} onChange={(v: string) => setRule({ ...rule, from: v })} options={products} />
+            </Form.Item>
+            <Form.Item label={t("platform.exchange_to")} htmlFor="rule-to">
+              <Select id="rule-to" showSearch optionFilterProp="label" value={rule.to || undefined} onChange={(v: string) => setRule({ ...rule, to: v })} options={products} />
+            </Form.Item>
+            <Form.Item label={t("platform.exchange_scopes")} htmlFor="rule-scopes" extra={t("platform.exchange_scopes_help")}>
+              <Input id="rule-scopes" value={rule.scopes} onChange={(e) => setRule({ ...rule, scopes: e.target.value })} />
+            </Form.Item>
+          </Form>
+        )}
+      </Modal>
     </Space>
   );
 }

@@ -565,7 +565,18 @@
     "owner": "Chủ sở hữu",
     "events": "Sự kiện",
     "poll_only": "chỉ kéo",
-    "clients": "Ứng dụng"
+    "clients": "Ứng dụng",
+    "exchange_rules": "Sản phẩm gọi sản phẩm (Token Exchange)",
+    "exchange_add": "Thêm luật",
+    "exchange_from": "Sản phẩm gọi",
+    "exchange_to": "Sản phẩm được gọi",
+    "exchange_scopes": "Phạm vi của sản phẩm được gọi",
+    "updated": "Cập nhật",
+    "exchange_edit": "Sửa",
+    "exchange_remove": "Gỡ",
+    "exchange_remove_confirm": "Gỡ luật này? Sản phẩm gọi mất quyền ngay.",
+    "exchange_help": "Một sản phẩm chỉ đổi được thẻ của người dùng lấy thẻ cho sản phẩm khác khi có luật ở đây, và chỉ với các phạm vi đã liệt kê.",
+    "exchange_scopes_help": "Cách nhau bằng dấu cách; phải thuộc sản phẩm được gọi."
   },
   "access": {
     "title": "Truy cập có điều kiện",

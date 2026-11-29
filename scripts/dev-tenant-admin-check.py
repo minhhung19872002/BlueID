@@ -175,6 +175,27 @@ with sync_playwright() as p:
     page.wait_for_selector("text=sẽ bị xoá lúc", state="detached", timeout=15000)
     check(True, "the deletion is cancelled")
 
+    # Product-to-product rules (Token Exchange) on the operations page: add one through the form, see it, remove it.
+    page.goto(BASE + "/portal/platform/operations")
+    page.wait_for_selector("text=Sản phẩm gọi sản phẩm", timeout=15000)
+    page.get_by_role("button", name="Thêm luật").click()
+    for field, product in (("#rule-from", "BlueDrive"), ("#rule-to", "BlueMail")):
+        page.click(field)
+        page.keyboard.type(product)
+        page.keyboard.press("Enter")
+    page.fill("#rule-scopes", "mail.read")
+    page.get_by_role("button", name="Lưu").click()
+    # The rules table is the only place with a scope tag; the products table above also lists the identifiers.
+    page.wait_for_selector("tr:has(.ant-tag:has-text('mail.read'))", timeout=15000)
+    check(page.locator("tr:has(.ant-tag:has-text('mail.read'))").count() == 1, "an exchange rule BlueDrive → BlueMail (mail.read) is saved from the form")
+    shot(page, "p12-exchange-rules")
+    page.locator("tr:has(.ant-tag:has-text('mail.read'))").get_by_role("button", name="Gỡ").click()
+    page.get_by_role("button", name="Có").click()
+    page.wait_for_selector("tr:has(.ant-tag:has-text('mail.read'))", state="detached", timeout=15000)
+    check(True, "and removed")
+    page.goto(BASE + "/portal/platform/tenants/" + tenant_id)
+    page.wait_for_selector("text=Tổng quan", timeout=15000)
+
     # The tenant page on a phone: no horizontal scrolling.
     page.set_viewport_size({"width": 375, "height": 812})
     page.reload()
