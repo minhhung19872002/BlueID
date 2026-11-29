@@ -118,6 +118,12 @@ public static class WebAuthnVerifier
 
     private static void CheckClientData(ReadOnlySpan<byte> clientDataJson, string type, ReadOnlySpan<byte> expectedChallenge, RelyingParty rp)
     {
+        // JsonDocument does not check UTF-8 inside strings; GetString would then throw InvalidOperationException (found by fuzzing).
+        if (!System.Text.Unicode.Utf8.IsValid(clientDataJson))
+        {
+            throw new WebAuthnException("client_data_malformed");
+        }
+
         JsonElement root;
         try
         {
@@ -307,54 +313,64 @@ public static class WebAuthnVerifier
         {
             leaf = X509CertificateLoader.LoadCertificate(leafBytes);
         }
-        catch (CryptographicException)
+        catch (Exception ex) when (ex is CryptographicException or ArgumentException or FormatException)
         {
             throw new WebAuthnException("packed_x5c_malformed");
         }
 
         using (leaf)
         {
-            AsymmetricAlgorithm? key = alg switch
+            // A certificate that loads but whose key or extensions do not decode is refused like any malformed one (found by
+            // fuzzing: CryptographicException escaped from the key and from the extensions).
+            try
             {
-                Cose.Es256 => leaf.GetECDsaPublicKey(),
-                Cose.Rs256 => leaf.GetRSAPublicKey(),
-                _ => null,
-            };
-            using (key)
-            {
-                if (key is null || !Cose.Verify(key, alg, signed, sig))
+                AsymmetricAlgorithm? key = alg switch
                 {
-                    throw new WebAuthnException("packed_signature_invalid");
-                }
-            }
+                    Cose.Es256 => leaf.GetECDsaPublicKey(),
+                    Cose.Rs256 => leaf.GetRSAPublicKey(),
+                    _ => null,
+                };
 
-            // 8.2.1 certificate requirements.
-            var subject = leaf.SubjectName.Decode(X500DistinguishedNameFlags.UseNewLines | X500DistinguishedNameFlags.DoNotUsePlusSign)
-                .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            bool Has(string prefix) => subject.Any(s => s.StartsWith(prefix, StringComparison.Ordinal));
-            if (leaf.Version != 3 || !Has("C=") || !Has("O=") || !subject.Contains("OU=Authenticator Attestation") || !Has("CN="))
-            {
-                throw new WebAuthnException("packed_certificate_requirements");
-            }
-
-            if (leaf.Extensions["2.5.29.19"] is X509BasicConstraintsExtension { CertificateAuthority: true })
-            {
-                throw new WebAuthnException("packed_certificate_is_ca");
-            }
-
-            // id-fido-gen-ce-aaguid: OCTET STRING wrapping the 16-byte AAGUID; must match the authenticator data.
-            if (leaf.Extensions["1.3.6.1.4.1.45724.1.1.4"] is { } ext)
-            {
-                var raw = ext.RawData;
-                if (raw.Length != 18 || raw[0] != 0x04 || raw[1] != 16 || new Guid(raw.AsSpan(2, 16), bigEndian: true) != aaguid)
+                using (key)
                 {
-                    throw new WebAuthnException("packed_aaguid_mismatch");
+                    if (key is null || !Cose.Verify(key, alg, signed, sig))
+                    {
+                        throw new WebAuthnException("packed_signature_invalid");
+                    }
                 }
 
-                if (ext.Critical)
+                // 8.2.1 certificate requirements.
+                var subject = leaf.SubjectName.Decode(X500DistinguishedNameFlags.UseNewLines | X500DistinguishedNameFlags.DoNotUsePlusSign)
+                    .Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                bool Has(string prefix) => subject.Any(s => s.StartsWith(prefix, StringComparison.Ordinal));
+                if (leaf.Version != 3 || !Has("C=") || !Has("O=") || !subject.Contains("OU=Authenticator Attestation") || !Has("CN="))
                 {
-                    throw new WebAuthnException("packed_aaguid_critical");
+                    throw new WebAuthnException("packed_certificate_requirements");
                 }
+
+                if (leaf.Extensions["2.5.29.19"] is X509BasicConstraintsExtension { CertificateAuthority: true })
+                {
+                    throw new WebAuthnException("packed_certificate_is_ca");
+                }
+
+                // id-fido-gen-ce-aaguid: OCTET STRING wrapping the 16-byte AAGUID; must match the authenticator data.
+                if (leaf.Extensions["1.3.6.1.4.1.45724.1.1.4"] is { } ext)
+                {
+                    var raw = ext.RawData;
+                    if (raw.Length != 18 || raw[0] != 0x04 || raw[1] != 16 || new Guid(raw.AsSpan(2, 16), bigEndian: true) != aaguid)
+                    {
+                        throw new WebAuthnException("packed_aaguid_mismatch");
+                    }
+
+                    if (ext.Critical)
+                    {
+                        throw new WebAuthnException("packed_aaguid_critical");
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is CryptographicException or ArgumentException or FormatException)
+            {
+                throw new WebAuthnException("packed_x5c_malformed");
             }
         }
 

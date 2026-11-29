@@ -179,7 +179,23 @@ public static class SamlResponseValidator
         return new SamlAssertion(assertion.GetAttribute("ID"), nameId, attributes, context, notOnOrAfter);
     }
 
+    /// <summary>
+    /// A signature element SignedXml cannot even read (bad base64, broken key info, unknown structure) is an invalid signature, not
+    /// an error page (found by fuzzing: FormatException / CryptographicException escaped from LoadXml).
+    /// </summary>
     private static bool Verify(XmlElement signedElement, XmlElement signature, IReadOnlyList<X509Certificate2> certificates)
+    {
+        try
+        {
+            return VerifyCore(signedElement, signature, certificates);
+        }
+        catch (Exception ex) when (ex is FormatException or System.Security.Cryptography.CryptographicException or XmlException or InvalidCastException or ArgumentException)
+        {
+            throw new SamlException("saml_signature_invalid");
+        }
+    }
+
+    private static bool VerifyCore(XmlElement signedElement, XmlElement signature, IReadOnlyList<X509Certificate2> certificates)
     {
         var id = signedElement.GetAttribute("ID");
         if (string.IsNullOrEmpty(id))

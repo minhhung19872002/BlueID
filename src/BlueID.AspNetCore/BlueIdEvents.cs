@@ -194,13 +194,26 @@ public sealed class BlueIdEventProcessor(IOptions<BlueIdOptions> options, Config
         // urn:blueid:event:user.disabled:v1
         var rest = only[0].Name[Prefix.Length..];
         var colon = rest.LastIndexOf(":v", StringComparison.Ordinal);
+        // Name and version checked before use: an odd name was an overflow or a range error out of here (found by fuzzing).
+        if (colon <= 0 || !int.TryParse(rest.AsSpan(colon + 2), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture,
+                out var version) || version < 1)
+        {
+            throw new FormatException("event type must be urn:blueid:event:<type>:v<version>");
+        }
+
         using var subId = JsonDocument.Parse(jwt.GetClaim("sub_id").Value);
+        var subject = subId.RootElement.GetProperty("id").GetString();
+        if (string.IsNullOrEmpty(subject))
+        {
+            throw new FormatException("sub_id.id missing");
+        }
+
         return new BlueIdEvent(
             jwt.Id,
             rest[..colon],
-            int.Parse(rest[(colon + 2)..], System.Globalization.CultureInfo.InvariantCulture),
+            version,
             jwt.GetPayloadValue<string>("bid_subject_type"),
-            subId.RootElement.GetProperty("id").GetString()!,
+            subject,
             jwt.GetPayloadValue<string>("tid"),
             jwt.GetPayloadValue<long>("bid_seq"),
             DateTimeOffset.FromUnixTimeSeconds(jwt.GetPayloadValue<long>("toe")),

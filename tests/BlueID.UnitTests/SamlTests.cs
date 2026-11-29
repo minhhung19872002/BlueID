@@ -252,4 +252,43 @@ public sealed class SamlTests
         sso.Should().Be("https://idp.doitac.test/sso");
         certs.Should().Equal(cert);
     }
+
+    /// <summary>
+    /// PROMPT 10 "Fuzz … SAML": edits of a signed response's XML (bytes and whole elements) end as a SamlException, or — when the
+    /// edit changed nothing the signature covers — as the same identity. Never another exception, never someone else.
+    /// </summary>
+    [Fact]
+    public void Edited_responses_fail_only_as_a_saml_refusal_and_never_name_someone_else()
+    {
+        var rnd = FuzzTests.Seeded(2026_1129);
+        var xml = Encoding.UTF8.GetBytes(SignedAssertionResponse().OuterXml);
+        var pieces = new[]
+        {
+            "<saml:Assertion>", "</saml:Assertion>", "<saml:NameID>mallory</saml:NameID>", "<!--x-->", "<!DOCTYPE r [<!ENTITY e SYSTEM \"file:///etc/passwd\">]>",
+            "&e;", " ID=\"_a1\"", "<ds:Signature xmlns:ds=\"http://www.w3.org/2000/09/xmldsig#\"/>", "<![CDATA[x]]>", " ", "<?pi x?>",
+        };
+        for (var i = 0; i < FuzzTests.Rounds(3_000); i++)
+        {
+            byte[] edited;
+            if (i % 3 == 0)
+            {
+                var text = Encoding.UTF8.GetString(xml);
+                var at = rnd.Next(text.Length);
+                edited = Encoding.UTF8.GetBytes(text.Insert(at, pieces[rnd.Next(pieces.Length)]));
+            }
+            else
+            {
+                edited = FuzzTests.Mutate(rnd, xml);
+            }
+
+            try
+            {
+                var a = SamlResponseValidator.Validate(Convert.ToBase64String(edited), Expect());
+                a.NameId.Should().Be("an.nguyen", "an edit outside what the signature covers cannot change who signs in");
+            }
+            catch (SamlException)
+            {
+            }
+        }
+    }
 }
