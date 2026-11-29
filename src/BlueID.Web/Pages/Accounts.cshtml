@@ -1,0 +1,27 @@
+@page "/accounts"
+@model AccountsModel
+@{
+    ViewData["Title"] = T["accounts.title"].Value;
+}
+<h1 id="page-title">@T["accounts.title"]</h1>
+<p>@T["accounts.intro"]</p>
+<ul class="accounts" id="accounts">
+    @foreach (var a in Model.Accounts)
+    {
+        <li>
+            <form method="post">
+                <input type="hidden" name="Session" value="@a.SessionId">
+                <input type="hidden" asp-for="ReturnUrl">
+                <button type="submit" class="account" aria-describedby="acct-@a.SessionId">
+                    <bdi>@a.DisplayName</bdi>
+                </button>
+                <span id="acct-@a.SessionId" class="account-detail"><bdi>@a.UserPrincipalName</bdi> · <bdi>@a.Organisation</bdi>@if (a.Active)
+                {
+                    <text> · @T["accounts.active"]</text>
+                }</span>
+            </form>
+        </li>
+    }
+</ul>
+<p><a href="@Model.AnotherAccountUrl" id="another-account">@T["accounts.another"]</a></p>
+<p><a href="/logout">@T["accounts.sign_out_all"]</a></p>

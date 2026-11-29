@@ -23,6 +23,13 @@ public sealed class LogoutModel(SessionService sessions) : PageModel
             await sessions.EndAsync(sid, "signed_out", ct);
         }
 
+        // Signing out of BlueID signs out every account of this browser (docs/00 D33: shared computers).
+        foreach (var other in BrowserAccounts.Read(HttpContext))
+        {
+            await sessions.EndAsync(other.SessionId, "signed_out", ct);
+        }
+
+        BrowserAccounts.Write(HttpContext, []);
         await HttpContext.SignOutAsync(SessionCookie.Scheme);
         return RedirectToPage("/Login");
     }

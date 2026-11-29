@@ -118,6 +118,12 @@ public sealed class OidcController(
             policyReauth = decision.ReauthenticationRequired;
         }
 
+        // OIDC Core 3.1.2.1 prompt=select_account (docs/00 D33): the account picker first, once; it comes back with the marker.
+        if (request.HasPromptValue(SelectAccount) && !Request.Query.ContainsKey(SelectedMarker))
+        {
+            return Redirect("/accounts?ReturnUrl=" + Uri.EscapeDataString(AuthorizeUrlWithout(SelectAccount) + "&" + SelectedMarker + "=1"));
+        }
+
         if (session is null || forceLogin || tooOld || acrShort || beforeRevocation || policyAcr is not null || policyReauth)
         {
             if (request.HasPromptValue(PromptValues.None))
@@ -458,6 +464,12 @@ public sealed class OidcController(
             await sessions.EndAsync(sid, "signed_out", ct);
         }
 
+        foreach (var other in BrowserAccounts.Read(HttpContext))
+        {
+            await sessions.EndAsync(other.SessionId, "signed_out", ct);
+        }
+
+        BrowserAccounts.Write(HttpContext, []);
         await HttpContext.SignOutAsync(SessionCookie.Scheme);
         // Without a hint OpenIddict still hands back an empty principal: only a subject counts.
         if (hint?.GetClaim(Claims.Subject) is null || string.IsNullOrEmpty(request?.PostLogoutRedirectUri))
@@ -589,10 +601,13 @@ public sealed class OidcController(
             : null;
     }
 
+    private const string SelectAccount = "select_account";
+    private const string SelectedMarker = "bid_sa";
+
     private string AuthorizeUrlWithout(string prompt)
     {
         var pairs = (Request.HasFormContentType ? Request.Form.Select(f => (f.Key, f.Value.ToString())) : Request.Query.Select(q => (q.Key, q.Value.ToString())))
-            .Where(p => p.Key != ReauthMarker && p.Key != DeniedMarker)
+            .Where(p => p.Key != ReauthMarker && p.Key != DeniedMarker && p.Key != SelectedMarker)
             .Select(p => p.Key == Parameters.Prompt ? (p.Key, string.Join(' ', p.Item2.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(v => v != prompt))) : p)
             .Where(p => !(p.Key == Parameters.Prompt && p.Item2.Length == 0))
             .Select(p => new KeyValuePair<string, Microsoft.Extensions.Primitives.StringValues>(p.Key, p.Item2));

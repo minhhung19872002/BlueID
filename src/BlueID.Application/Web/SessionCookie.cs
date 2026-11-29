@@ -39,6 +39,7 @@ public static class SessionCookie
         // The key ring is encrypted at rest with the master key (MasterKey is registered by AddBlueIdOAuthCore).
         services.AddOptions<Microsoft.AspNetCore.DataProtection.KeyManagement.KeyManagementOptions>()
             .Configure<Infrastructure.Security.MasterKey>((o, master) => o.XmlEncryptor = new Infrastructure.Security.MasterKeyXmlEncryptor(master));
+        services.AddSingleton(new BrowserAccounts.Options(plainHttpAllowed));
         services.AddAuthentication(Scheme).AddCookie(Scheme, o =>
         {
             // __Host- prefix: Secure, Path=/, no Domain (cannot be set by a sibling subdomain).
@@ -52,6 +53,8 @@ public static class SessionCookie
             o.AccessDeniedPath = "/login";
             o.ExpireTimeSpan = SessionService.DefaultLifetime;
             o.SlidingExpiration = true;
+            // Another person signing in on this browser keeps the active session as one of its accounts (docs/00 D33).
+            o.Events.OnSigningIn = ctx => BrowserAccounts.OnSigningInAsync(ctx.HttpContext, ctx.Principal!);
             o.Events.OnValidatePrincipal = async ctx =>
             {
                 var p = ctx.Principal!;

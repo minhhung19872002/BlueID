@@ -741,6 +741,17 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
   một thư. Không bảng mới: nhật ký đăng nhập đã có địa chỉ (và được ẩn danh khi xoá vĩnh viễn, P12-01).
 - Quốc gia/thành phố và rủi ro theo uy tín địa chỉ vẫn cần nguồn ngoài (D23): ngoài phạm vi.
 
+## D33. Nhiều tài khoản trên một trình duyệt, trang chọn tài khoản (Phase 12, PROMPT 3)
+
+- Cookie phiên giữ phiên đang dùng; cookie `bid_accounts` (`__Host-` ở production, Data Protection, HttpOnly, SameSite=Lax) giữ tối đa 5
+  phiên khác: (người, phiên, security stamp). Khi một **người khác** đăng nhập trên trình duyệt (mọi lối: mật khẩu, passkey, liên kết…),
+  sự kiện `OnSigningIn` của cookie đưa phiên đang dùng vào danh sách — một chỗ cho mọi lối vào. Phiên khách và phiên nhà của nó là một người
+  (D21), không thành hai tài khoản.
+- `/accounts`: liệt kê phiên đang dùng và các phiên trong danh sách **còn hợp lệ** (kiểm như cookie phiên: phiên sống, người và tenant hoạt
+  động, cùng stamp); chọn → cookie phiên chuyển sang phiên đó (không hỏi lại mật khẩu: trình duyệt đã giữ phiên); "dùng tài khoản khác" →
+  `/login?fresh=true`. OIDC `prompt=select_account` (OIDC Core 3.1.2.1) dẫn tới trang này một lần (dấu `bid_sa` chống vòng lặp, kể cả với PAR).
+- **Đăng xuất BlueID đăng xuất mọi tài khoản của trình duyệt** (trang `/logout` và RP-Initiated Logout): an toàn hơn trên máy dùng chung.
+
 ## Bằng chứng Phase 12 (2026-11-29)
 
 - Phép thử: xoá vĩnh viễn không để lại dấu (quét toàn CSDL), xuất dữ liệu đủ, đẩy SCIM song song không tạo trùng.
