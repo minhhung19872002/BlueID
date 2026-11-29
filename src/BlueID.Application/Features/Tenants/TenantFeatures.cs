@@ -50,12 +50,44 @@ public sealed class CreateTenantHandler(BlueIdDbContext db, IDirectoryWriter wri
         (config["BID_DATA_REGIONS"] is { Length: > 0 } list ? list : "default")
         .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
+    private static readonly HashSet<string> ReservedSlugs = new(StringComparer.Ordinal)
+    {
+        "id", "www", "api", "app", "apps", "admin", "portal", "auth", "login", "sso", "oauth", "saml", "scim", "platform", "support", "status",
+        "static", "cdn", "assets", "mail", "chat", "drive", "site", "sites", "smtp", "imap", "pop", "mx", "autoconfig", "autodiscover",
+        "mta-sts", "dns", "ns1", "ns2", "blueid", "localhost",
+    };
+
+    /// <summary>The label of the issuer's host directly under the platform domain (id.blue.example → "id"), or null.</summary>
+    private static string? IssuerLabel(Microsoft.Extensions.Configuration.IConfiguration config)
+    {
+        if (config["BID_PLATFORM_DOMAIN"] is not { Length: > 0 } platform || !Uri.TryCreate(config["BID_ISSUER"], UriKind.Absolute, out var issuer))
+        {
+            return null;
+        }
+
+        var host = issuer.Host;
+        if (!host.EndsWith("." + platform, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var rest = host[..^(platform.Length + 1)];
+        return rest[(rest.LastIndexOf('.') + 1)..].ToLowerInvariant();
+    }
+
     public async Task<TenantDto> Handle(CreateTenant r, CancellationToken ct)
     {
         await PlatformGuard.EnsureAsync(db, me, ct);
         if (!System.Text.RegularExpressions.Regex.IsMatch(r.Slug ?? "", "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"))
         {
             throw new ValidationFailedException([new FieldError("slug", "slug_invalid")]);
+        }
+
+        // The initial domain {slug}.{platform domain} is verified by construction: a slug must not take a name the service itself uses
+        // under that domain (BUG-071) — the issuer's label and the usual service host names.
+        if (ReservedSlugs.Contains(r.Slug!) || IssuerLabel(config) == r.Slug)
+        {
+            throw new ValidationFailedException([new FieldError("slug", "slug_reserved")]);
         }
 
         var regions = Regions(config);
@@ -100,7 +132,7 @@ public sealed class CreateTenantHandler(BlueIdDbContext db, IDirectoryWriter wri
     }
 }
 
-internal static class PlatformGuard
+public static class PlatformGuard
 {
     /// <summary>Platform permissions are only honoured for members of the platform tenant (a customer GLOBAL_ADMIN never gets them).</summary>
     public static async Task EnsureAsync(BlueIdDbContext db, ICurrentUser me, CancellationToken ct)

@@ -930,6 +930,10 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
   Một bản triển khai = một (hoặc vài) vùng có CSDL riêng; dữ liệu một tenant không rời vùng của nó. `dataRegion` hiện trong danh sách,
   chi tiết tenant và gói xuất dữ liệu.
 
+- Slug dành riêng (BUG-071): vì tên miền ban đầu `{slug}.{BID_PLATFORM_DOMAIN}` được xác minh sẵn, slug không được trùng tên máy của
+  chính dịch vụ: nhãn của issuer dưới tên miền nền tảng (`id` cho `id.<miền>`) và danh sách cố định (`www`, `api`, `mail`, `chat`, `drive`,
+  `site`, `admin`, `portal`, `auth`, `sso`, `autodiscover`, `mta-sts`, …) → 400 `slug_reserved`.
+
 ## D39. Trang tenant và tình trạng ở từng sản phẩm (Phase 12)
 
 - `GET /admin/v1/platform/tenants/{id}`: tên miền (kèm bản ghi TXT), số người (thành viên, khách, đang tắt), gói (ghế đã dùng/đã mua,
@@ -971,4 +975,8 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
   quá hạn vé) và trang đồng ý (không để lại đồng ý dưới tên người dùng). Dấu "phiên hỗ trợ" lấy từ **dòng phiên** (`support_grant_id`)
   ở mỗi lần kiểm cookie, không tin cookie (chuyển tài khoản/về tenant nhà dựng lại cookie). Phiên hỗ trợ không mở phiên khách sang
   tenant khác (tenant đó không cấp gì). Token Exchange từ phiên hỗ trợ giữ người điều hành ở `act.act` (RFC 8693 §4.1).
+- Rà soát lần hai (BUG-068, BUG-069): mọi POST của trang Razor bị từ chối trong phiên hỗ trợ, trừ các trang bắt đầu/kết thúc một lần
+  đăng nhập (`SupportPageFilter`; trang mới phải được xếp loại — phép thử quét). Phiên hỗ trợ chỉ hợp lệ khi quyền hỗ trợ còn và **người
+  điều hành còn đứng đó**: tài khoản ở tenant nền tảng còn hoạt động và còn vai trò có `platform.tenants.write` — khoá, xoá hoặc gỡ vai trò
+  người điều hành là phiên hỗ trợ của họ hết ngay ở yêu cầu kế tiếp; xoá hẳn người điều hành (quyền bị xoá theo) cũng vậy, không lỗi.
 

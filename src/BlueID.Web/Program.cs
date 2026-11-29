@@ -67,7 +67,7 @@ builder.Services.AddRazorPages(o =>
 {
     // Pages are anonymous by nature (sign-in); each page that needs a session says so with [Authorize]-like checks in code.
     o.Conventions.AllowAnonymousToFolder("/");
-}).AddViewLocalization();
+}).AddMvcOptions(o => o.Filters.Add<BlueID.Web.Services.SupportPageFilter>()).AddViewLocalization();
 builder.Services.AddHealthChecks().AddCheck<BlueID.Infrastructure.Health.DatabaseHealthCheck>("database", tags: ["ready"])
     .AddCheck<BlueID.Infrastructure.Health.ShutdownDrain>("shutdown", tags: ["ready"]);
 BlueID.Infrastructure.Health.ShutdownDrain.Register(builder.Services, builder.Configuration);

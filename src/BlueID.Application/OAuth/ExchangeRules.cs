@@ -46,6 +46,9 @@ public sealed class ExchangeRules(BlueIdDbContext db, AuditWriter audit, TimePro
 
         var platform = await db.Tenants.IgnoreQueryFilters().Where(t => t.Type == TenantType.Platform).Select(t => t.Id).FirstAsync(ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
+        // Two PUTs of one pair at once: the second waits and updates the first one's row (a PUT is idempotent, never a unique-index 500).
+        var pairKey = "xrule:" + source.Id.ToString("N") + target.Id.ToString("N");
+        await db.Database.SqlQuery<int>($"SELECT 1 AS value FROM (SELECT pg_advisory_xact_lock(hashtextextended({pairKey}, 0))) x").ToListAsync(ct);
         var row = await db.ExchangeRules.IgnoreQueryFilters().FirstOrDefaultAsync(r => r.FromResourceId == source.Id && r.ToResourceId == target.Id && r.DeletedAt == null, ct);
         var before = row?.Scopes;
         if (row is null)

@@ -263,7 +263,7 @@ public sealed class Phase7Tests(StackFixture stack)
     }
 
     /// <summary>A PNG with a valid signature and IHDR (the server only reads the header).</summary>
-    private static byte[] Png(int width, int height)
+    internal static byte[] Png(int width, int height)
     {
         var bytes = new List<byte> { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13 };
         bytes.AddRange("IHDR"u8.ToArray());

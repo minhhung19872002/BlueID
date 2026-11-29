@@ -56,6 +56,7 @@
   "error.cannot_disable_self": "Bạn không thể khoá chính tài khoản của mình.",
   "error.tenant_slug_taken": "Tên ngắn này đã được tổ chức khác dùng.",
   "error.slug_invalid": "Dùng 1 đến 63 ký tự chữ thường, chữ số hoặc dấu gạch ngang.",
+  "error.slug_reserved": "Tên này dành cho chính dịch vụ (ví dụ id, www, mail, api). Hãy chọn tên khác.",
   "error.platform_tenant_exists": "Tổ chức nền tảng đã tồn tại.",
   "error.role_already_assigned": "Vai trò này đã được gán.",
   "error.conflict": "Thay đổi xung đột với dữ liệu hiện có.",

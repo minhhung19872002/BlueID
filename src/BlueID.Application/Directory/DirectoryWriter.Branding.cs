@@ -116,6 +116,7 @@ public sealed partial class DirectoryWriter
 
         return await InTransactionAsync(async () =>
         {
+            await LockBrandingAsync(tenant, ct);
             var before = TenantBranding.Parse(tenant.Branding);
             var after = before with { DisplayName = name, AccentColor = colour, SignInMessage = message, TermsUrl = terms, PrivacyUrl = privacy };
             tenant.Branding = JsonSerializer.Serialize(after, TenantBranding.JsonOptions);
@@ -123,6 +124,17 @@ public sealed partial class DirectoryWriter
             await audit.WriteAsync(Audit(actor, tenantId, "tenant.branding_changed", "tenant", tenantId, before, after), ct);
             return after;
         }, ct);
+    }
+
+    /// <summary>
+    /// Branding is one jsonb value written by three operations (texts, logo, background): each rewrites it under a per-tenant lock from a
+    /// fresh read, so concurrent changes do not undo each other (BUG-070).
+    /// </summary>
+    private async Task LockBrandingAsync(Tenant tenant, CancellationToken ct)
+    {
+        await db.Database.SqlQuery<int>($"SELECT 1 AS value FROM (SELECT pg_advisory_xact_lock(hashtextextended({"branding:" + tenant.Id.ToString("N")}, 0))) x")
+            .ToListAsync(ct);
+        await db.Entry(tenant).ReloadAsync(ct);
     }
 
     public async Task<TenantBranding> SetLogoAsync(Guid tenantId, byte[]? png, Actor actor, CancellationToken ct)
@@ -140,6 +152,7 @@ public sealed partial class DirectoryWriter
 
         return await InTransactionAsync(async () =>
         {
+            await LockBrandingAsync(tenant, ct);
             await db.TenantLogos.IgnoreQueryFilters().Where(l => l.TenantId == tenantId && l.Purpose == "logo" && l.DeletedAt == null)
                 .ExecuteUpdateAsync(l => l.SetProperty(x => x.DeletedAt, clock.GetUtcNow()), ct);
             if (png is not null)
@@ -175,6 +188,7 @@ public sealed partial class DirectoryWriter
 
         return await InTransactionAsync(async () =>
         {
+            await LockBrandingAsync(tenant, ct);
             await db.TenantLogos.IgnoreQueryFilters().Where(l => l.TenantId == tenantId && l.Purpose == "background" && l.DeletedAt == null)
                 .ExecuteUpdateAsync(l => l.SetProperty(x => x.DeletedAt, clock.GetUtcNow()), ct);
             if (image is not null)

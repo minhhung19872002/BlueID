@@ -93,13 +93,15 @@ public sealed class Phase6Tests(StackFixture stack)
         var original = await UserTokenForAAsync(await stack.CookieOfAsync(user.UserPrincipalName));
         original.Status.Should().Be(HttpStatusCode.OK, original.Body.ToString());
         var sid = Guid.Parse(OAuthHelper.Read(original.AccessToken!).GetClaim("sid").Value);
-        var operatorId = Guid.NewGuid();
+        var (_, opUpn) = await Phase12TenantAdminTests.OperatorAsync(stack);
+        Guid operatorId;
         await using (var scope = stack.WebScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<BlueID.Infrastructure.Persistence.BlueIdDbContext>();
+            operatorId = await db.Users.IgnoreQueryFilters().Where(u => u.UserPrincipalName == opUpn).Select(u => u.Id).SingleAsync();
             var grant = new SupportGrant
             {
-                TenantId = user.TenantId, UserId = user.Id, OperatorId = operatorId, OperatorName = "op@platform.test", Reason = "exchange contract test",
+                TenantId = user.TenantId, UserId = user.Id, OperatorId = operatorId, OperatorName = opUpn, Reason = "exchange contract test",
                 EndsAt = DateTimeOffset.UtcNow.AddMinutes(10), TicketHash = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32),
                 TicketExpiresAt = DateTimeOffset.UtcNow,
             };

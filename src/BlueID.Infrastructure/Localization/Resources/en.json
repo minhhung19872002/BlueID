@@ -56,6 +56,7 @@
   "error.cannot_disable_self": "You cannot disable your own account.",
   "error.tenant_slug_taken": "This short name is already used by another organisation.",
   "error.slug_invalid": "Use 1 to 63 lower-case letters, digits or hyphens.",
+  "error.slug_reserved": "This name is kept for the service itself (for example id, www, mail, api). Choose another.",
   "error.platform_tenant_exists": "The platform organisation already exists.",
   "error.role_already_assigned": "The role is already assigned.",
   "error.conflict": "The change conflicts with existing data.",

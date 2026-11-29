@@ -22,7 +22,8 @@ public sealed class Phase12Tests(StackFixture stack)
     [Fact]
     public async Task A_purged_person_leaves_no_row_pointing_at_them_anywhere_but_the_audit_chain()
     {
-        Guid tenant, userId;
+        Guid tenant, userId, managerId;
+        Session supportSessionOfManager;
         await using (var scope = stack.WebScope())
         {
             var w = scope.ServiceProvider.GetRequiredService<IDirectoryWriter>();
@@ -42,6 +43,22 @@ public sealed class Phase12Tests(StackFixture stack)
             await w.AssignAppAsync(t.Id, app.Id, userId, null, Actor.System, default);
             var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
             db.PassThroughRequests.Add(new PassThroughRequest { TenantId = t.Id, UserId = userId, ExpiresAt = DateTimeOffset.UtcNow, State = PassThroughState.Invalid });
+            // Support grants with the person on both sides (supported, and as the operator named in another grant) and a session of that grant.
+            db.SupportGrants.Add(new SupportGrant
+            {
+                TenantId = t.Id, UserId = userId, OperatorId = manager.Id, OperatorName = "boss@" + Domain, Reason = "erasure test, supported side",
+                EndsAt = DateTimeOffset.UtcNow.AddMinutes(30), TicketHash = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32), TicketExpiresAt = DateTimeOffset.UtcNow,
+            });
+            var asOperator = new SupportGrant
+            {
+                TenantId = t.Id, UserId = manager.Id, OperatorId = userId, OperatorName = "gone@" + Domain, Reason = "erasure test, operator side",
+                EndsAt = DateTimeOffset.UtcNow.AddMinutes(30), TicketHash = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32), TicketExpiresAt = DateTimeOffset.UtcNow,
+            };
+            db.SupportGrants.Add(asOperator);
+            supportSessionOfManager = new Session { TenantId = t.Id, UserId = manager.Id, LastSeenAt = DateTimeOffset.UtcNow, ExpiresAt = asOperator.EndsAt,
+                SupportGrantId = asOperator.Id, Amr = "[\"support\"]" };
+            db.Sessions.Add(supportSessionOfManager);
+            managerId = manager.Id;
             await db.SaveChangesAsync();
         }
 
@@ -57,6 +74,10 @@ public sealed class Phase12Tests(StackFixture stack)
 
         await using var check = stack.WebScope();
         var data = check.ServiceProvider.GetRequiredService<BlueIdDbContext>();
+        // The support session whose grant went with the purged operator is simply no longer valid (BUG-069), never an error.
+        var managerStamp = await data.Users.IgnoreQueryFilters().Where(u => u.Id == managerId).Select(u => u.SecurityStamp).SingleAsync();
+        (await check.ServiceProvider.GetRequiredService<BlueID.Application.Auth.SessionService>()
+            .ValidateAsync(managerId, supportSessionOfManager.Id, managerStamp, default)).IsValid.Should().BeFalse();
         // Every uuid column of every BlueID table (new tables are covered without changing this test).
         var columns = await data.Database.SqlQuery<ColumnRef>($"""
             SELECT table_schema AS "Schema", table_name AS "Table", column_name AS "Column" FROM information_schema.columns

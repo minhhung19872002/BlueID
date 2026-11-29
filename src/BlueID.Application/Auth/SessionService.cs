@@ -38,6 +38,25 @@ public sealed class SessionService(BlueIdDbContext db, OAuth.BackchannelLogoutQu
     /// Session not revoked or expired, user active, tenant active, security stamp unchanged. Same rule for every way
     /// in (lesson 8). Platform-level query: runs before the tenant of the request is known.
     /// </summary>
+    private async Task<bool> SupportGrantHoldsAsync(Guid grantId, DateTimeOffset now, CancellationToken ct)
+    {
+        var op = await (from g in db.SupportGrants.IgnoreQueryFilters()
+                        join u in db.Users.IgnoreQueryFilters() on g.OperatorId equals u.Id
+                        join t in db.Tenants.IgnoreQueryFilters() on u.TenantId equals t.Id
+                        where g.Id == grantId && g.EndsAt > now && u.DeletedAt == null && u.Status == UserStatus.Active && t.Type == TenantType.Platform
+                        select new { u.Id, u.TenantId }).FirstOrDefaultAsync(ct);
+        if (op is null)
+        {
+            return false;
+        }
+
+        // Read across tenants: the request is in the supported person's tenant, the operator's roles live in the platform tenant.
+        var roles = await db.AdminRoleAssignments.IgnoreQueryFilters()
+            .Where(a => a.UserId == op.Id && a.TenantId == op.TenantId && a.DeletedAt == null && a.Scope == AdminScope.Tenant)
+            .Select(a => a.RoleCode).ToListAsync(ct);
+        return roles.Any(r => Security.AdminRoles.BuiltIn.TryGetValue(r, out var perms) && perms.Contains(Security.Permissions.PlatformTenantsWrite));
+    }
+
     public async Task<SessionCheck> ValidateAsync(Guid userId, Guid sessionId, string stamp, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
@@ -58,6 +77,13 @@ public sealed class SessionService(BlueIdDbContext db, OAuth.BackchannelLogoutQu
             // A support session opens no guest sessions elsewhere (docs/00 D41): the other tenant granted nothing.
             valid = await db.Sessions.IgnoreQueryFilters().AsNoTracking()
                 .AnyAsync(p => p.Id == parentId && p.RevokedAt == null && p.DeletedAt == null && p.ExpiresAt > now && p.SupportGrantId == null, ct);
+        }
+
+        // A support session holds only while its grant and its operator do (docs/00 D41, BUG-069): an operator who is disabled, deleted
+        // or loses the platform permission loses the sessions opened for them at once; a purged grant ends them too.
+        if (valid && row!.SupportGrantId is { } grantId)
+        {
+            valid = await SupportGrantHoldsAsync(grantId, now, ct);
         }
 
         if (valid && row!.AccountType == AccountType.Guest)
