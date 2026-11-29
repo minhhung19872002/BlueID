@@ -8,13 +8,13 @@ Mục tiêu PROMPT 7: ASVS mức 2. Bảng theo chương; mỗi dòng gom các y
 
 | ASVS | Yêu cầu | | Bằng chứng / ghi chú |
 |---|---|---|---|
-| 1.1.1–1.1.7 | Vòng đời phát triển an toàn, mô hình đe doạ, kiến trúc có tài liệu | ◐ | Quyết định và lý do an ninh ở `docs/00` (D1–D27), hợp đồng `docs/05`, sổ lỗi `docs/08` (mỗi lỗi có phép thử đỏ→xanh). Chưa có tài liệu mô hình đe doạ STRIDE riêng |
+| 1.1.1–1.1.7 | Vòng đời phát triển an toàn, mô hình đe doạ, kiến trúc có tài liệu | ✅ | Quyết định và lý do an ninh ở `docs/00` (D1–D27), hợp đồng `docs/05`, sổ lỗi `docs/08` (mỗi lỗi có phép thử đỏ→xanh), mô hình đe doạ STRIDE (mục dưới) |
 | 1.2.1–1.2.4 | Kiến trúc xác thực: một cơ chế tập trung, tài khoản dịch vụ ít quyền | ✅ | Một lối hoàn tất đăng nhập `SignInService.CompleteAsync` cho mật khẩu, passkey, IdP liên kết, khách; một bộ đánh giá truy cập có điều kiện (D23); Api/Web chạy user không đặc quyền (Dockerfile `USER blueid`) |
 | 1.4.1–1.4.5 | Kiểm soát truy cập tập trung ở phía máy chủ, mặc định từ chối | ✅ | Mọi endpoint khai báo quyền: `Every_api_endpoint_states_its_guard` (bài học 3); `[RequirePermission]`/`[RequireScope]`/`[RequireProvisioningClient]` |
 | 1.5.1–1.5.4 | Định nghĩa tin cậy dữ liệu vào, mã hoá ra | ✅ | `InputFilterMiddleware` (U+0000, UTF-8 hỏng), Razor mã hoá đầu ra, JSON chuẩn |
 | 1.6.1–1.6.4 | Quản lý khoá mật mã có chính sách | ✅ | Khoá chủ (môi trường), khoá ký xoay 48 giờ công bố trước (D15), chứng chỉ SAML riêng tenant (D26), `docs/03` |
 | 1.8.1–1.8.2 | Phân loại dữ liệu nhạy cảm | ✅ | Bí mật mã hoá theo mục đích (`MasterKey.Encrypt(purpose)`), mật khẩu/bí mật ứng dụng/token cấp phát chỉ lưu băm |
-| 1.9.1–1.9.2 | Giao tiếp giữa thành phần được mã hoá và xác thực | ◐ | Ngoài vào: TLS (Caddy). Trong mạng nội bộ compose: Postgres/Web/Api không TLS (cùng mạng riêng); ghi ở `docs/04` |
+| 1.9.1–1.9.2 | Giao tiếp giữa thành phần được mã hoá và xác thực | ◐ | Ngoài vào: TLS (Caddy). PostgreSQL trên máy khác: TLS có kiểm chứng chỉ qua `BID_DB_CONNECTION` (`SSL Mode=VerifyFull`, `docs/04`); compose một máy: mạng nội bộ Docker, không TLS. Caddy ↔ web/api vẫn HTTP trong mạng nội bộ |
 | 1.11.1–1.11.3 | Logic nghiệp vụ không tranh chấp | ✅ | "Một …" là ràng buộc duy nhất ở CSDL; phép thử thật song song (bài học 1); khoá tư vấn cho việc nền nhiều nút (D27) |
 | 1.14.1–1.14.6 | Tách thành phần, cấu hình build | ✅ | Image không chứa SDK, không có gói thừa; `Directory.Packages.props` khoá phiên bản; `docs/09` liệt kê gói (phép thử) |
 
@@ -135,8 +135,32 @@ Mục tiêu PROMPT 7: ASVS mức 2. Bảng theo chương; mỗi dòng gom các y
 | 14.4.1–14.4.7 | Tiêu đề bảo mật: CSP, nosniff, HSTS, Referrer-Policy, frame-ancestors | ✅ | `SecurityHeadersMiddleware` (CSP không `unsafe-inline`, nonce cho portal — BUG-005), kiểm ở `dev-portal-check.py` (0 lỗi CSP) |
 | 14.5.1–14.5.4 | Kiểm tiêu đề Host/Origin, CORS chặt | ✅ | Không CORS mở; proxy tin cậy theo dải (`BID_TRUSTED_PROXIES`) |
 
+## Mô hình đe doạ (STRIDE) — ASVS 1.1.2
+
+Ranh giới tin cậy: (1) trình duyệt ↔ Caddy (Internet); (2) sản phẩm/ứng dụng bên thứ ba ↔ BlueID (OAuth, SAML, SCIM, sự kiện);
+(3) BlueID ↔ hệ thống của khách (IdP khách, ứng dụng nhận SCIM, tác tử Connect trong mạng khách); (4) web/api ↔ PostgreSQL;
+(5) người vận hành ↔ khoá chủ và bản sao lưu.
+
+| Loại | Mối đe doạ | Biện pháp | Bằng chứng |
+|---|---|---|---|
+| **S** giả danh | Đánh cắp/đoán mật khẩu | PBKDF2, chặn mật khẩu phổ biến, khoá mềm theo tài khoản và cặp người–IP, giới hạn tốc độ, MFA/passkey, truy cập có điều kiện | P3, `tests/perf/guessing.js` |
+| S | Giả SAML/OIDC của IdP khách | XSW1–8, chỉ chứng chỉ đã cấu hình, nonce/state/PKCE, issuer khớp, phạm vi tên miền của IdP | D24, `SamlTests`, P9 |
+| S | Giả tác tử Connect / client SCIM | Mỗi yêu cầu tác tử là JWT ký gắn thân+đường dẫn+jti; token SCIM chỉ lưu băm, theo tenant | D25, P10-05 |
+| S | Giả máy khách OAuth | `private_key_jwt`/bí mật có hạn, redirect URI khớp chính xác, PKCE bắt buộc | Bộ kiểm thử tuân thủ OpenID, P2 |
+| **T** sửa đổi | Sửa thẻ, assertion, payload SCIM | JWT ký (xoay khoá công bố trước 48 giờ), assertion ký, thân yêu cầu tác tử nằm trong chữ ký | D15, D24–D26 |
+| T | Sửa nhật ký kiểm toán | Chuỗi băm chỉ ghi thêm; xoá dữ liệu cá nhân không đụng chuỗi | Phase 1, D27 |
+| **R** chối bỏ | Quản trị viên chối một thay đổi | Mọi ghi danh bạ qua `IDirectoryWriter` ghi kiểm toán + change log + outbox trong cùng giao dịch | Quy tắc dự án |
+| **I** lộ thông tin | Dò tài khoản tồn tại | Lỗi chung ở đăng nhập/quên mật khẩu (kể cả chuyển tiếp vắng), thời gian tối thiểu 400 ms | P3, D25 |
+| I | Lộ bí mật khi lưu / trong bản sao lưu | Bí mật mã hoá bằng khoá chủ theo mục đích; khoá chủ không nằm trong CSDL/bản sao lưu | `docs/03` |
+| I | Chéo tenant | Bộ lọc truy vấn theo tenant + phép thử chéo tenant mỗi phase; SCIM/tác tử chỉ thấy đối tượng của nguồn mình | P4, P10-03 |
+| I | Dữ liệu người đã xoá còn sót | Xoá vĩnh viễn + phép thử quét toàn CSDL | P12-01 |
+| **D** từ chối dịch vụ | Dò hàng loạt, yêu cầu lớn | Giới hạn tốc độ theo địa chỉ, giới hạn kích thước (SCIM 1 MB, SAML 256 KB, filter 2 KB/độ sâu 16), nhiều nút + đóng êm | D27, P12-07 |
+| D | Mất một nút / khởi động đồng thời | 2 web + 2 api, Caddy thử nút khác, khoá tư vấn khi khởi động | D27 (thử thật: còn chờ image) |
+| **E** nâng quyền | Gọi endpoint không có kiểm quyền | Mọi endpoint khai báo quyền (phép thử quét) | `Every_api_endpoint_states_its_guard` |
+| E | SSRF qua URL do quản trị viên tenant nhập | `OutboundGuard` chặn địa chỉ nội bộ lúc kết nối | `OutboundGuardTests` |
+| E | Khách / quản trị viên đơn vị vượt phạm vi | Khách chỉ thấy hồ sơ mình; `AdminReach` theo đơn vị tổ chức | P4, P6 |
+
 ## Còn lại (theo dõi)
 
-1. **1.1.x** mô hình đe doạ STRIDE thành tài liệu riêng.
-2. **1.9.x** TLS giữa các thành phần bên trong (Postgres) cho triển khai nhiều máy.
-3. **6.4.x** HSM/KMS (ngoài phạm vi theo PROMPT 7).
+1. **1.9.x** TLS giữa Caddy và web/api khi chúng nằm trên các máy khác nhau (PostgreSQL đã có cấu hình TLS, `docs/04`).
+2. **6.4.x** HSM/KMS (ngoài phạm vi theo PROMPT 7).

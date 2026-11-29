@@ -31,6 +31,9 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d
 | Đóng êm | `stop_grace_period: 30s` | Khi nhận SIGTERM nút báo `/health/ready` = không sẵn sàng, đợi `BID_SHUTDOWN_DRAIN_SECONDS` (5), rồi xử lý nốt yêu cầu đang dở (tối đa 25 giây) |
 | PostgreSQL | một bản (compose) | Nhiều máy: PostgreSQL có bản sao (Patroni hoặc dịch vụ quản lý) — `BID_DB_HOST` trỏ vào địa chỉ ghi; ngoài phạm vi compose |
 
+- **PostgreSQL trên máy khác** (nhiều máy): bật TLS và kiểm chứng chỉ máy chủ bằng chuỗi kết nối đầy đủ thay cho `BID_DB_HOST`…:
+  `BID_DB_CONNECTION=Host=db.internal;Database=blueid;Username=blueid;Password=…;SSL Mode=VerifyFull;Root Certificate=/run/secrets/db-ca.crt`
+  (gắn tệp CA vào container). Trong compose một máy, PostgreSQL chỉ nằm trên mạng nội bộ của Docker.
 - Nâng cấp không gián đoạn: build image mới, `docker compose up -d` thay từng bản (migration chỉ **thêm**: không sửa migration đã
   phát hành, quy tắc dự án) — bản cũ và bản mới chạy chung được trong lúc thay.
 - Theo dõi: `/health` (sống), `/health/ready` (CSDL + không đang đóng); nhật ký JSON (Serilog) ra stdout.
