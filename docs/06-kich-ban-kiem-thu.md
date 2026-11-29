@@ -267,6 +267,7 @@ Chạy: `dotnet test BlueID.slnx`; SP thật: `python scripts/dev-saml-idp-check
 | P12-12 | Giới hạn tốc độ dùng chung | Hai bản đếm chung một giới hạn qua Valkey; mất Valkey thì mỗi bản vẫn giới hạn (không bao giờ bỏ giới hạn) | `SharedRateLimitTests` (Valkey 8.1.12 thật) | ✅ |
 | P12-13 | Vai trò tiến trình | `web`: phục vụ trang, không chạy việc nền; `worker`: chỉ `/health`, mọi đường khác 404 (kể cả OpenIddict); `BID_ROLE` sai dừng khởi động | `Phase12RoleTests` | ✅ |
 | P12-14 | **Sập Worker giữa chừng** (PROMPT 10) | Không mất sự kiện, không đảo thứ tự trong một đối tượng | `A_worker_dying_half_way_loses_no_event_and_keeps_their_order`: phiên CSDL của lô đang giao bị cắt (`pg_terminate_backend`), 5 sự kiện tới đủ và đúng thứ tự | ✅ |
+| P12-15 | CI | Mỗi lần đẩy lên `main`: build, kiểm thử đơn vị + tích hợp, portal, và **bộ kiểm thử tuân thủ OpenID** 5 hồ sơ (PROMPT 7, 10) | `.github/workflows/ci.yml`, `scripts/conformance/ci.sh` | ⏳ |
 | P12-10 | **Nghiệm thu: `docker compose up -d` có dữ liệu mẫu** | Hệ thống đầy đủ khoẻ, đăng nhập tài khoản mẫu qua Caddy | Image `blueid/server` + `deploy/docker-compose.yml` (`BID_SEED_SAMPLE_DATA=true`): 6 container khoẻ, `dev-smoke-login.py` PASS 10/10 | ✅ |
 
 Refresh của ứng dụng công khai (SPA, không bí mật): `python tests/perf/prepare.py public`, rồi k6 với `-e PUBLIC=1`.

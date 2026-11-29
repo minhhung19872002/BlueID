@@ -1,0 +1,62 @@
+# Build, all tests, and the OpenID conformance suite (PROMPT 7 and 10). Public repository: no secrets are used — the dev
+# credentials in deploy/.env.dev are for test domains only.
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.404
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Portal (unit tests, types, build)
+        working-directory: web
+        run: npm ci --no-audit --no-fund && npx vitest run && npx tsc -b --noEmit && npm run build
+      - name: Build
+        run: dotnet build BlueID.slnx -c Release --nologo
+      - name: Unit and integration tests (Testcontainers)
+        run: dotnet test BlueID.slnx -c Release --no-build --nologo --logger "trx;LogFilePrefix=results"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: test-results
+          path: "**/TestResults/*.trx"
+
+  conformance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.404
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dev host names
+        run: echo "127.0.0.1 id.blue.test sample.blue.test idp.doitac.test localhost.emobix.co.uk" | sudo tee -a /etc/hosts
+      - name: OpenID conformance suite (five profiles)
+        run: sh scripts/conformance/ci.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: conformance
+          path: |
+            tests/interop/out/conformance
+            tests/interop/out/web.log
