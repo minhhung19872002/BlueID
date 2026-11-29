@@ -84,3 +84,7 @@ máy chủ: `docs/04`; sao lưu, khoá chủ: `docs/03`.
 **Đồng ý cho ứng dụng** — Cài đặt → Tổ chức → *Người dùng được tự đồng ý cho ứng dụng*. Tắt: ứng dụng của nhà phát hành khác chỉ dùng
 được sau khi quản trị viên đồng ý cho cả tổ chức (Ứng dụng → Đồng ý); người dùng gặp lỗi "access_denied" ở ứng dụng thay vì trang đồng ý.
 Sản phẩm Blue (first-party) không bị ảnh hưởng.
+
+**Ứng dụng của nhà phát hành khác** — Ứng dụng → *Ứng dụng của nhà phát hành khác*: nhập client ID của ứng dụng nhiều tổ chức (nhà phát hành
+cung cấp) để người trong tổ chức dùng được; gỡ thì đăng nhập và làm mới thẻ dừng ngay. Khi đăng ký ứng dụng của chính tổ chức, chọn
+*Tổ chức khác được thêm ứng dụng này* nếu muốn phát hành cho tổ chức khác.

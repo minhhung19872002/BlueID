@@ -250,6 +250,8 @@
   "error.tenant_suspended": "Tổ chức đang bị tạm ngừng.",
   "error.subscription_trial_needs_end": "Gói dùng thử cần ngày hết hạn.",
   "error.token_alg_invalid": "Thuật toán ký thẻ phải là RS256 hoặc ES256.",
+  "error.application_not_multi_tenant": "Không thêm được ứng dụng này: đây là ứng dụng của chính tổ chức, sản phẩm có sẵn, hoặc nhà phát hành chỉ dùng cho tổ chức của họ.",
+  "error.application_already_added": "Tổ chức của bạn đã dùng ứng dụng này.",
   "error.tenant_not_found": "Không tìm thấy tổ chức.",
   "error.platform_tenant_not_suspendable": "Không thể tạm ngừng tổ chức nền tảng.",
   "error.reason_too_long": "Lý do tối đa 200 ký tự.",

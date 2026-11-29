@@ -35,13 +35,15 @@ export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
   const onError = (e: unknown) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed"));
   const apps = useQuery({ queryKey: ["apps"], queryFn: () => api<TenantApp[]>("/admin/v1/applications") });
   const consents = useQuery({ queryKey: ["consents"], queryFn: () => api<Consent[]>("/admin/v1/consents") });
-  const [draft, setDraft] = useState<{ name: string; kind: string; redirect: string; scopes: string; days: number; par?: boolean; alg?: string } | null>(null);
+  const [draft, setDraft] = useState<{ name: string; kind: string; redirect: string; scopes: string; days: number; par?: boolean; alg?: string; multi?: boolean } | null>(null);
+  const external = useQuery({ queryKey: ["apps-external"], queryFn: () => api<{ applicationId: string; clientId: string; name: string; publisher: string | null; addedAt: string }[]>("/admin/v1/applications/external") });
+  const [externalId, setExternalId] = useState("");
   const [secret, setSecret] = useState<string | null>(null);
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ["apps"] }), qc.invalidateQueries({ queryKey: ["consents"] })]);
   const register = useMutation({
     mutationFn: (d: NonNullable<typeof draft>) => api<{ clientSecret: string | null }>("/admin/v1/applications", {
       method: "POST",
-      body: { name: d.name, kind: d.kind, redirectUris: d.redirect.split(/\s+/).filter(Boolean), scopes: d.scopes.split(/\s+/).filter(Boolean), secretDays: d.days, requirePar: !!d.par, tokenSigningAlgorithm: d.alg ?? "RS256" },
+      body: { name: d.name, kind: d.kind, redirectUris: d.redirect.split(/\s+/).filter(Boolean), scopes: d.scopes.split(/\s+/).filter(Boolean), secretDays: d.days, requirePar: !!d.par, tokenSigningAlgorithm: d.alg ?? "RS256", multiTenant: !!d.multi },
     }),
     onSuccess: async (r) => { setDraft(null); setSecret(r.clientSecret); await refresh(); },
     onError,
@@ -56,6 +58,16 @@ export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
   const grant = useMutation({
     mutationFn: (a: TenantApp) => api("/admin/v1/consents", { method: "POST", body: { applicationId: a.id, scopes: a.scopes } }),
     onSuccess: refresh,
+    onError,
+  });
+  const addExternal = useMutation({
+    mutationFn: (clientId: string) => api("/admin/v1/applications/external", { method: "POST", body: { clientId } }),
+    onSuccess: async () => { setExternalId(""); await qc.invalidateQueries({ queryKey: ["apps-external"] }); },
+    onError,
+  });
+  const removeExternal = useMutation({
+    mutationFn: (id: string) => api(`/admin/v1/applications/external/${id}`, { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["apps-external"] }),
     onError,
   });
   const soon = (v: string | null) => v !== null && new Date(v).getTime() - Date.now() < 30 * 86_400_000;
@@ -100,6 +112,29 @@ export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
             },
           ]} />
       </Card>
+      <Card title={t("apps.external")}>
+        <Typography.Paragraph type="secondary">{t("apps.external_help")}</Typography.Paragraph>
+        {canWrite && (
+          <Space wrap style={{ marginBottom: 16 }}>
+            <Input aria-label={t("apps.external_client_id")} placeholder={t("apps.external_client_id")} value={externalId} onChange={(e) => setExternalId(e.target.value)} style={{ width: 280 }} />
+            <Button disabled={externalId.trim().length === 0} loading={addExternal.isPending} onClick={() => addExternal.mutate(externalId.trim())}>{t("apps.external_add")}</Button>
+          </Space>
+        )}
+        <Table rowKey="applicationId" size="small" pagination={false} style={{ overflowX: "auto" }} dataSource={external.data ?? []} loading={external.isPending}
+          columns={[
+            { title: t("apps.name"), render: (_, a) => <Space direction="vertical" size={0}><bdi>{a.name}</bdi><Typography.Text code>{a.clientId}</Typography.Text></Space> },
+            { title: t("apps.publisher"), dataIndex: "publisher", render: (v: string | null) => v ?? "—" },
+            { title: t("apps.added"), dataIndex: "addedAt", render: (v: string) => formatDateTime(v, prefs) },
+            {
+              title: "", key: "x",
+              render: (_, a) => canWrite && (
+                <Popconfirm title={t("apps.external_remove_confirm")} onConfirm={() => removeExternal.mutate(a.applicationId)} okText={t("common.yes")} cancelText={t("common.no")}>
+                  <Button size="small" danger>{t("apps.external_remove")}</Button>
+                </Popconfirm>
+              ),
+            },
+          ]} />
+      </Card>
       <Modal open={draft !== null} title={t("apps.register")} onCancel={() => setDraft(null)} okText={t("apps.register")} cancelText={t("common.cancel")}
         okButtonProps={{ loading: register.isPending, disabled: !draft?.name || !draft.redirect }} onOk={() => draft && register.mutate(draft)} destroyOnClose>
         {draft && (
@@ -118,6 +153,7 @@ export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
                 <Select id="app-alg" style={{ maxWidth: 200 }} value={draft.alg ?? "RS256"} onChange={(v: string) => setDraft({ ...draft, alg: v })} options={[{ value: "RS256", label: "RS256" }, { value: "ES256", label: "ES256" }]} />
               </Form.Item>
               <Checkbox checked={!!draft.par} onChange={(e) => setDraft({ ...draft, par: e.target.checked })}>{t("apps.require_par")}</Checkbox>
+              <Checkbox checked={!!draft.multi} onChange={(e) => setDraft({ ...draft, multi: e.target.checked })}>{t("apps.multi_tenant")}</Checkbox>
           </Form>
         )}
       </Modal>

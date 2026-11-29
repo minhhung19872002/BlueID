@@ -7,6 +7,12 @@ namespace BlueID.Application.Directory;
 
 public partial interface IDirectoryWriter
 {
+    /// <summary>The tenant adds another publisher's multi-tenant application by its client_id (PROMPT 6.5).</summary>
+    Task<TenantAppLink> AddExternalAppAsync(Guid tenantId, string clientId, Actor actor, CancellationToken ct);
+
+    /// <summary>The tenant removes it: its people get no new tokens from it (authorize and refresh check the link).</summary>
+    Task RemoveExternalAppAsync(Guid tenantId, Guid applicationId, Actor actor, CancellationToken ct);
+
     /// <summary>Creates (id null) or replaces a SAML application; inputs are validated by Features/Apps.</summary>
     Task<SamlApplication> SaveSamlApplicationAsync(Guid tenantId, Guid? id, string name, string entityId, string acsUrl, SamlNameIdFormat format, string attributes,
         bool assignmentRequired, bool enabled, Actor actor, CancellationToken ct);
@@ -29,6 +35,44 @@ public partial interface IDirectoryWriter
 
 public sealed partial class DirectoryWriter
 {
+    public async Task<TenantAppLink> AddExternalAppAsync(Guid tenantId, string clientId, Actor actor, CancellationToken ct)
+    {
+        var app = await db.ClientApplications.IgnoreQueryFilters().AsNoTracking()
+                      .FirstOrDefaultAsync(a => a.ClientId == clientId && a.DeletedAt == null && a.Enabled && !a.ConformanceTestClient, ct)
+                  ?? throw AppException.NotFound("application_not_found");
+        if (!app.MultiTenant || app.FirstParty || app.TenantId == tenantId)
+        {
+            // Own applications need no adding; first-party products serve every tenant; single-tenant ones stay with their publisher.
+            throw AppException.Unprocessable("application_not_multi_tenant");
+        }
+
+        return await InTransactionAsync(async () =>
+        {
+            var link = new TenantAppLink { TenantId = tenantId, ApplicationId = app.Id };
+            db.TenantAppLinks.Add(link);
+            await SaveUniqueAsync(ct, ("ux_app_tenant_links", "application_already_added"));
+            await audit.WriteAsync(Audit(actor, tenantId, "app.external_added", "application", app.Id, null, new { app.ClientId, app.Name, app.Publisher }), ct);
+            return link;
+        }, ct);
+    }
+
+    public async Task RemoveExternalAppAsync(Guid tenantId, Guid applicationId, Actor actor, CancellationToken ct)
+    {
+        await InTransactionAsync(async () =>
+        {
+            var removed = await db.TenantAppLinks.IgnoreQueryFilters()
+                .Where(l => l.TenantId == tenantId && l.ApplicationId == applicationId && l.DeletedAt == null)
+                .ExecuteUpdateAsync(l => l.SetProperty(x => x.DeletedAt, clock.GetUtcNow()), ct);
+            if (removed == 0)
+            {
+                throw AppException.NotFound("application_not_found");
+            }
+
+            await audit.WriteAsync(Audit(actor, tenantId, "app.external_removed", "application", applicationId, null, null), ct);
+            return true;
+        }, ct);
+    }
+
     public async Task<SamlApplication> SaveSamlApplicationAsync(Guid tenantId, Guid? id, string name, string entityId, string acsUrl, SamlNameIdFormat format,
         string attributes, bool assignmentRequired, bool enabled, Actor actor, CancellationToken ct) =>
         await InTransactionAsync(async () =>

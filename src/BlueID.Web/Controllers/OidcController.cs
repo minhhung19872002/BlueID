@@ -149,7 +149,7 @@ public sealed class OidcController(
             return Redirect("/switch?tenant=" + wantedTenant.ToString("D") + "&ReturnUrl=" + Uri.EscapeDataString(AuthorizeUrlWithout(PromptValues.Login)));
         }
 
-        if (!app.MultiTenant && app.TenantId != user.TenantId)
+        if (!await AvailableToTenantAsync(app, user.TenantId, ct))
         {
             return Fail(Errors.AccessDenied, "The application is not available to this organisation.");
         }
@@ -190,6 +190,14 @@ public sealed class OidcController(
         await SupportActorAsync(principal, session, ct);
         return SignIn(principal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     }
+
+    /// <summary>
+    /// Whether people of a tenant may use an application (PROMPT 6.5): its own tenant's; a first-party product of the platform; or another
+    /// publisher's multi-tenant application the tenant added (apps.tenant_links).
+    /// </summary>
+    private async Task<bool> AvailableToTenantAsync(ClientApplication app, Guid tenantId, CancellationToken ct) =>
+        app.TenantId == tenantId || (app.MultiTenant && (app.FirstParty ||
+            await db.TenantAppLinks.IgnoreQueryFilters().AnyAsync(l => l.TenantId == tenantId && l.ApplicationId == app.Id && l.DeletedAt == null, ct)));
 
     /// <summary>
     /// A support session (docs/00 D41, docs/05 5.3): the tokens say who really acts — <c>act</c> (RFC 8693 4.1) with the platform
@@ -290,6 +298,12 @@ public sealed class OidcController(
                         Request.Headers.UserAgent.ToString(), decision, ct);
                     return Fail(Errors.InvalidGrant, "A conditional access policy of the organisation requires signing in again.");
                 }
+            }
+
+            // Removed by the person's organisation since the tokens were issued (PROMPT 6.5): no new tokens.
+            if (!await AvailableToTenantAsync(app, user.TenantId, ct))
+            {
+                return Fail(Errors.InvalidGrant, "The organisation no longer uses this application.");
             }
 
             // Unassigned since the tokens were issued (PROMPT 6.11): no new tokens.

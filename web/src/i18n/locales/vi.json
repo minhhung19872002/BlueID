@@ -495,7 +495,16 @@
     "secret_once": "Sao chép ngay: bí mật chỉ hiện một lần.",
     "token_alg": "Chữ ký thẻ",
     "token_alg_help": "Thẻ ES256 nhỏ hơn và kiểm nhanh hơn; chọn khi ứng dụng hỗ trợ.",
-    "require_par": "Yêu cầu đăng nhập chỉ qua PAR (nên bật cho ứng dụng nhạy cảm)"
+    "require_par": "Yêu cầu đăng nhập chỉ qua PAR (nên bật cho ứng dụng nhạy cảm)",
+    "multi_tenant": "Tổ chức khác được thêm ứng dụng này (nhiều tổ chức)",
+    "external": "Ứng dụng của nhà phát hành khác",
+    "external_help": "Ứng dụng nhiều tổ chức do tổ chức khác phát hành chỉ dùng được ở đây sau khi bạn thêm bằng client ID. Gỡ đi thì đăng nhập và làm mới thẻ dừng ngay.",
+    "external_client_id": "Client ID",
+    "external_add": "Thêm",
+    "publisher": "Nhà phát hành",
+    "added": "Ngày thêm",
+    "external_remove": "Gỡ",
+    "external_remove_confirm": "Ngừng dùng ứng dụng này trong tổ chức?"
   },
   "settings": {
     "title": "Cài đặt",

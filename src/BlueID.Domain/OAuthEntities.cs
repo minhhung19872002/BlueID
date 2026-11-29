@@ -54,6 +54,15 @@ public enum ApplicationKind { Confidential, Public }
 /// permissions) lives in OpenIddict's oauth.applications under the same client_id; both are written together by
 /// the application registry.
 /// </summary>
+/// <summary>
+/// A tenant added another publisher's multi-tenant application (PROMPT 6.5 "thêm ứng dụng nhiều tenant của bên thứ ba"; the
+/// service principal): only then may the tenant's people sign in to it. TenantId is the adding tenant.
+/// </summary>
+public sealed class TenantAppLink : Entity
+{
+    public Guid ApplicationId { get; set; }
+}
+
 public sealed class ClientApplication : Entity
 {
     public string ClientId { get; set; } = "";

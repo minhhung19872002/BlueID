@@ -192,7 +192,21 @@ public sealed class Phase5Tests(StackFixture stack)
         {
             var user = await world.UserAsync("ev.retry");
             await WaitForEventAsync(user.Id, "user.created", TimeSpan.FromSeconds(10));
-            var d = await world.DbAsync(db => db.EventDeliveries.AsNoTracking().Where(x => x.ResourceId == resource && x.SubjectId == user.Id).OrderBy(x => x.Id).FirstAsync());
+            // The sample has the event before the pusher records the answer (OBS-002): wait for the delivery row to settle.
+            EventDelivery d;
+            var settle = Stopwatch.StartNew();
+            do
+            {
+                d = await world.DbAsync(db => db.EventDeliveries.AsNoTracking().Where(x => x.ResourceId == resource && x.SubjectId == user.Id).OrderBy(x => x.Id).FirstAsync());
+                if (d.Status == DeliveryStatus.Delivered)
+                {
+                    break;
+                }
+
+                await Task.Delay(50);
+            }
+            while (settle.Elapsed < TimeSpan.FromSeconds(5));
+
             d.Status.Should().Be(DeliveryStatus.Delivered);
             d.Attempts.Should().Be(2);
 

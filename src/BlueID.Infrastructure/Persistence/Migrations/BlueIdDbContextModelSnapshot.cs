@@ -3408,6 +3408,55 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.ToTable("tenants", "tenant");
                 });
 
+            modelBuilder.Entity("BlueID.Domain.TenantAppLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("application_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_tenant_links");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_tenant_links_tenant_id");
+
+                    b.HasIndex("TenantId", "ApplicationId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_app_tenant_links")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("tenant_links", "apps");
+                });
+
             modelBuilder.Entity("BlueID.Domain.TenantDomain", b =>
                 {
                     b.Property<Guid>("Id")

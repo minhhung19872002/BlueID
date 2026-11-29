@@ -65,6 +65,23 @@ public sealed class AdminAppsController(ISender mediator) : ControllerBase
         return Created($"/admin/v1/applications/{r.App.Id}", ApiResponses.Ok(r));
     }
 
+    /// <summary>Other publishers' multi-tenant applications this tenant added (PROMPT 6.5).</summary>
+    [HttpGet("applications/external")]
+    [RequirePermission(Permissions.AppsRead)]
+    public async Task<ApiResponse<IReadOnlyList<ExternalAppDto>>> External(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListExternalApps(), ct));
+
+    [HttpPost("applications/external")]
+    [RequirePermission(Permissions.AppsWrite)]
+    public async Task<ApiResponse<ExternalAppDto>> AddExternal([FromBody] AddExternalApp body, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(body, ct));
+
+    [HttpDelete("applications/external/{id:guid}")]
+    [RequirePermission(Permissions.AppsWrite)]
+    public async Task<ApiResponse<object?>> RemoveExternal(Guid id, CancellationToken ct)
+    {
+        await mediator.Send(new RemoveExternalApp(id), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
     [HttpPost("applications/{id:guid}/secret")]
     [RequirePermission(Permissions.AppsWrite)]
     public async Task<ApiResponse<RegisteredApp>> Rotate(Guid id, [FromBody] SecretBody body, CancellationToken ct) =>

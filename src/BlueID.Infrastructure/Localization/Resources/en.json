@@ -250,6 +250,8 @@
   "error.tenant_suspended": "The organisation is suspended.",
   "error.subscription_trial_needs_end": "A trial subscription needs an end date.",
   "error.token_alg_invalid": "The token signing algorithm must be RS256 or ES256.",
+  "error.application_not_multi_tenant": "This application cannot be added: it is your own, a built-in product, or its publisher keeps it to their organisation.",
+  "error.application_already_added": "Your organisation already uses this application.",
   "error.tenant_not_found": "Organisation not found.",
   "error.platform_tenant_not_suspendable": "The platform organisation cannot be suspended.",
   "error.reason_too_long": "Use at most 200 characters for the reason.",

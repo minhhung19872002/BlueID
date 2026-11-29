@@ -19,7 +19,39 @@ namespace BlueID.Application.Features.Admin;
 // (people's and the administrator's for the whole tenant), and the tenant's own settings.
 
 public sealed record TenantAppDto(Guid Id, string ClientId, string Name, string Kind, bool Enabled, IReadOnlyList<string> RedirectUris, IReadOnlyList<string> Scopes,
-    DateTimeOffset? SecretExpiresAt, DateTimeOffset CreatedAt, bool RequirePar = false, string TokenSigningAlgorithm = "RS256");
+    DateTimeOffset? SecretExpiresAt, DateTimeOffset CreatedAt, bool RequirePar = false, string TokenSigningAlgorithm = "RS256", bool MultiTenant = false);
+
+/// <summary>Another publisher's application this tenant added (PROMPT 6.5).</summary>
+public sealed record ExternalAppDto(Guid ApplicationId, string ClientId, string Name, string? Publisher, DateTimeOffset AddedAt);
+
+public sealed record ListExternalApps : IRequest<IReadOnlyList<ExternalAppDto>>;
+
+public sealed record AddExternalApp(string ClientId) : IRequest<ExternalAppDto>;
+
+public sealed record RemoveExternalApp(Guid ApplicationId) : IRequest<Unit>;
+
+public sealed class ExternalAppHandlers(BlueIdDbContext db, IDirectoryWriter writer, ICurrentUser me)
+    : IRequestHandler<ListExternalApps, IReadOnlyList<ExternalAppDto>>, IRequestHandler<AddExternalApp, ExternalAppDto>, IRequestHandler<RemoveExternalApp, Unit>
+{
+    public async Task<IReadOnlyList<ExternalAppDto>> Handle(ListExternalApps r, CancellationToken ct) =>
+        await (from l in db.TenantAppLinks.IgnoreQueryFilters()
+               join a in db.ClientApplications.IgnoreQueryFilters() on l.ApplicationId equals a.Id
+               where l.TenantId == me.TenantId && l.DeletedAt == null && a.DeletedAt == null
+               orderby a.Name, a.Id
+               select new ExternalAppDto(a.Id, a.ClientId, a.Name, a.Publisher, l.CreatedAt)).AsNoTracking().ToListAsync(ct);
+
+    public async Task<ExternalAppDto> Handle(AddExternalApp r, CancellationToken ct)
+    {
+        await writer.AddExternalAppAsync(me.TenantId, (r.ClientId ?? "").Trim(), me.Actor, ct);
+        return (await Handle(new ListExternalApps(), ct)).First(a => a.ClientId == r.ClientId!.Trim());
+    }
+
+    public async Task<Unit> Handle(RemoveExternalApp r, CancellationToken ct)
+    {
+        await writer.RemoveExternalAppAsync(me.TenantId, r.ApplicationId, me.Actor, ct);
+        return Unit.Value;
+    }
+}
 
 public sealed record ListTenantApps : IRequest<IReadOnlyList<TenantAppDto>>;
 
@@ -29,7 +61,7 @@ public sealed record ListTenantApps : IRequest<IReadOnlyList<TenantAppDto>>;
 /// (default) or ES256 for the application's ID tokens and access tokens (docs/00 D21 PerClientSigning). Fixed at registration.
 /// </summary>
 public sealed record RegisterApp(string Name, string Kind, IReadOnlyList<string> RedirectUris, IReadOnlyList<string> Scopes, int SecretDays = 365,
-    bool RequirePar = false, string? TokenSigningAlgorithm = null)
+    bool RequirePar = false, string? TokenSigningAlgorithm = null, bool MultiTenant = false)
     : IRequest<RegisteredApp>;
 
 /// <summary>The secret is shown once.</summary>
@@ -106,7 +138,7 @@ public sealed class AppHandlers(BlueIdDbContext db, ICurrentUser me, Application
         var row = await registry.EnsureClientAsync(me.TenantId, new ClientDefinition(clientId, name, kind, r.RedirectUris, [],
             [GrantTypes.AuthorizationCode, GrantTypes.RefreshToken], resources, [.. r.Scopes ?? []], ClientSecret: secret,
             SecretExpiresAt: secret is null ? null : clock.GetUtcNow().AddDays(SecretDays(r.SecretDays)), Publisher: await TenantNameAsync(ct),
-            RequirePar: r.RequirePar, TokenSigningAlgorithm: algorithm), ct);
+            RequirePar: r.RequirePar, TokenSigningAlgorithm: algorithm, MultiTenant: r.MultiTenant), ct);
         await AuditAsync("app.registered", row.Id, new { clientId, name, kind = r.Kind, r.RedirectUris, r.Scopes, r.RequirePar, algorithm }, ct);
         return new RegisteredApp(await DtoAsync(row, ct), secret);
     }
@@ -226,7 +258,7 @@ public sealed class AppHandlers(BlueIdDbContext db, ICurrentUser me, Application
         }
 
         return new TenantAppDto(a.Id, a.ClientId, a.Name, EnumConversions.ToUpperName(a.Kind).ToLowerInvariant(), a.Enabled, redirects, scopes, a.SecretExpiresAt, a.CreatedAt,
-            a.RequirePar, a.TokenSigningAlgorithm);
+            a.RequirePar, a.TokenSigningAlgorithm, a.MultiTenant);
     }
 
     private async Task AuditAsync(string action, Guid id, object value, CancellationToken ct)

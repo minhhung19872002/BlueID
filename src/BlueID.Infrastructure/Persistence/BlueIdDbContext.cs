@@ -43,6 +43,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<MfaPolicy> MfaPolicies => Set<MfaPolicy>();
     public DbSet<TokenPolicy> TokenPolicies => Set<TokenPolicy>();
     public DbSet<SupportGrant> SupportGrants => Set<SupportGrant>();
+    public DbSet<TenantAppLink> TenantAppLinks => Set<TenantAppLink>();
     public DbSet<MailMessage> MailMessages => Set<MailMessage>();
     public DbSet<Group> Groups => Set<Group>();
     public DbSet<GroupMember> GroupMembers => Set<GroupMember>();
@@ -464,6 +465,10 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.NameIdFormat).UpperEnum().HasMaxLength(16);
             e.Property(x => x.Attributes).HasColumnType("jsonb");
             e.HasIndex(x => new { x.TenantId, x.EntityId }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_saml_applications_entity");
+        });
+        Owned<TenantAppLink>(b, "apps", "tenant_links", e =>
+        {
+            e.HasIndex(x => new { x.TenantId, x.ApplicationId }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_app_tenant_links");
         });
         Owned<AppAssignment>(b, "apps", "assignments", e =>
         {

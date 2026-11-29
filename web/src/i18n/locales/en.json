@@ -495,7 +495,16 @@
     "secret_once": "Copy it now: it is shown only once.",
     "token_alg": "Token signature",
     "token_alg_help": "ES256 tokens are smaller and faster to check; choose it when the application supports it.",
-    "require_par": "Authorization requests only through PAR (recommended for sensitive applications)"
+    "require_par": "Authorization requests only through PAR (recommended for sensitive applications)",
+    "multi_tenant": "Other organisations may add this application (multi-tenant)",
+    "external": "Applications of other publishers",
+    "external_help": "A multi-tenant application published by another organisation can be used here only after you add it by its client ID. Removing it stops new sign-ins and token refreshes at once.",
+    "external_client_id": "Client ID",
+    "external_add": "Add",
+    "publisher": "Publisher",
+    "added": "Added",
+    "external_remove": "Remove",
+    "external_remove_confirm": "Stop using this application in your organisation?"
   },
   "settings": {
     "title": "Settings",
