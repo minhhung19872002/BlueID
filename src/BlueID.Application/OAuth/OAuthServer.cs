@@ -152,7 +152,11 @@ public static class OAuthServer
         services.AddSingleton<IPostConfigureOptions<OpenIddictServerOptions>, ContractRestrictions>();
         services.AddHostedService<KeyRingRefresher>();
         services.AddSingleton<BackchannelLogoutSender>();
-        services.AddHostedService(sp => sp.GetRequiredService<BackchannelLogoutSender>());
+        if (settings.RunsBackgroundWork)
+        {
+            services.AddHostedService(sp => sp.GetRequiredService<BackchannelLogoutSender>());
+        }
+
         services.AddHttpClient(BackchannelLogoutSender.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(5))
             .ConfigurePrimaryHttpMessageHandler(() => WithDevHosts(new SocketsHttpHandler
             {
@@ -172,10 +176,18 @@ public static class OAuthServer
         services.AddHttpClient(Apps.OutboundScim.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30))
             .ConfigurePrimaryHttpMessageHandler(() => Guarded(new SocketsHttpHandler { AllowAutoRedirect = false }, devHosts, allowedNetworks));
         services.AddSingleton<Apps.OutboundScim>();
-        services.AddHostedService(sp => sp.GetRequiredService<Apps.OutboundScim>());
+        if (settings.RunsBackgroundWork)
+        {
+            services.AddHostedService(sp => sp.GetRequiredService<Apps.OutboundScim>());
+        }
+
         // Security events (PROMPT 2.4): pushed by the Web nodes, like back-channel logout.
         services.AddSingleton<Events.EventPusher>();
-        services.AddHostedService(sp => sp.GetRequiredService<Events.EventPusher>());
+        if (settings.RunsBackgroundWork)
+        {
+            services.AddHostedService(sp => sp.GetRequiredService<Events.EventPusher>());
+        }
+
         services.AddHttpClient(Events.EventPusher.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15))
             .ConfigurePrimaryHttpMessageHandler(() => WithDevHosts(new SocketsHttpHandler { AllowAutoRedirect = false }, devHosts));
         return services;

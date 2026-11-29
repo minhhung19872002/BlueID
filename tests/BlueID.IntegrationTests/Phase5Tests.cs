@@ -92,6 +92,66 @@ public sealed class Phase5Tests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_worker_dying_half_way_loses_no_event_and_keeps_their_order()
+    {
+        // PROMPT 10 "sập Worker giữa chừng": the push of this person's first event hangs inside a delivery batch; the batch's
+        // database session is then killed, exactly what PostgreSQL sees when the worker process dies.
+        var sample = stack.Sample.Server.CreateHandler();
+        var hung = new TaskCompletionSource();
+        var release = new TaskCompletionSource();
+        stack.EventTarget = new LambdaHandler(async (req, ct) =>
+        {
+            var set = await req.Content!.ReadAsStringAsync(ct);
+            var payload = Encoding.UTF8.GetString(Base64UrlEncoder.DecodeBytes(set.Split('.')[1]));
+            if (payload.Contains("ev.crash@", StringComparison.Ordinal) && hung.TrySetResult())
+            {
+                await release.Task.WaitAsync(ct);
+            }
+
+            var copy = new HttpRequestMessage(req.Method, req.RequestUri) { Content = new StringContent(set) };
+            copy.Content.Headers.ContentType = req.Content.Headers.ContentType;
+            copy.Headers.Authorization = req.Headers.Authorization;
+            return await new HttpMessageInvoker(sample, false).SendAsync(copy, ct);
+        });
+        try
+        {
+            var user = await world.UserAsync("ev.crash");
+            for (var i = 0; i < 2; i++)
+            {
+                await world.WriterAsync((w, t) => w.SetUserEnabledAsync(t, user.Id, false, "test", Actor.System, default));
+                await world.WriterAsync((w, t) => w.SetUserEnabledAsync(t, user.Id, true, "test", Actor.System, default));
+            }
+
+            await hung.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            await using (var conn = new Npgsql.NpgsqlConnection(stack.ConnectionString))
+            {
+                await conn.OpenAsync();
+                await using var kill = new Npgsql.NpgsqlCommand(
+                    """
+                    SELECT count(pg_terminate_backend(l.pid)) FROM (SELECT DISTINCT l.pid FROM pg_locks l JOIN pg_class c ON c.oid = l.relation
+                    WHERE c.relname = 'deliveries' AND l.mode = 'RowShareLock' AND l.pid <> pg_backend_pid()) l
+                    """, conn);
+                Convert.ToInt64(await kill.ExecuteScalarAsync()).Should().BeGreaterThan(0, "the delivery batch holding the event was found and killed");
+            }
+
+            release.TrySetResult();
+            await WaitForEventAsync(user.Id, "user.enabled", TimeSpan.FromSeconds(30),
+                _ => Received.All.Count(x => x.SubjectId == user.Id.ToString("D") && x.Type == "user.enabled") >= 2);
+            var mine = Received.All.Where(x => x.SubjectId == user.Id.ToString("D")).GroupBy(x => x.Seq).Select(g => g.First()).OrderBy(x => x.Seq).ToList();
+            mine.Select(x => x.Type).Should().Equal(["user.created", "user.disabled", "user.enabled", "user.disabled", "user.enabled"],
+                "nothing lost (a repeat of the interrupted push is allowed, jti tells the receiver)");
+            Received.All.Where(x => x.SubjectId == user.Id.ToString("D")).Select(x => x.Seq).Should().BeInAscendingOrder("never out of order within the subject");
+            (await world.DbAsync(db => db.EventDeliveries.AsNoTracking().CountAsync(d => d.SubjectId == user.Id && d.Status != DeliveryStatus.Delivered &&
+                d.ResourceId == db.ApiResources.IgnoreQueryFilters().Where(r => r.Identifier == StackFixture.SampleApi).Select(r => r.Id).First()))).Should().Be(0);
+        }
+        finally
+        {
+            release.TrySetResult();
+            stack.EventTarget = null;
+        }
+    }
+
+    [Fact]
     public async Task A_failed_push_is_retried_and_a_refused_one_is_not()
     {
         var resource = await SampleResourceAsync();

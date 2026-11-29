@@ -135,6 +135,9 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   `Connection: close`, waits `BID_SHUTDOWN_DRAIN_SECONDS` (tests set 0). Production compose: named copies web-a/b, api-a/b with Caddy
   active health checks (not `replicas`/`dynamic a`: no active checks there, BUG-038). HA trial: `scripts/ha-check.py <url> blueid-trial …`
   (sign-ins are paced under the 300/min per-address limit; wait a minute between runs). Trial port 59443 (58443 is BlueChat's).
+- `BID_ROLE` (D30): `web` = HTTP only, `worker` = background senders only (+ /health), `all` = both (dev, tests). Production compose has a
+  `worker` service and `valkey` (shared rate-limit counters, D29, `BID_VALKEY`). New background services: register only when
+  `settings.RunsBackgroundWork`.
 - Erasure: `PurgeUserAsync` must clear every new table that points at a user — `Phase12Tests` scans all uuid and text columns.
 - Backup/restore: `scripts/ops/backup.sh|restore.sh`, real check `scripts/ops/backup-restore-check.py` (copy on web 5190 / api 5191).
   `dev-run.sh` takes BID_RUN_DB, BID_RUN_WEB_PORT, BID_RUN_API_PORT, BID_RUN_CONFIGURATION.

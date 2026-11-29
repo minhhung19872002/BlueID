@@ -79,6 +79,12 @@ services:
 
   web-b: *web
 
+  # Delivery of security events and back-channel logout, system mail, outbound SCIM, erasure of deleted people (docs/00 D30).
+  # Every queue is in PostgreSQL (SKIP LOCKED): a worker stopped half-way loses nothing, the next run picks the rest up.
+  worker:
+    <<: *web
+    command: ["worker"]
+
   api-a: &api
     <<: *app
     command: ["api"]

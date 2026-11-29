@@ -335,7 +335,7 @@ authenticator của kẻ trộm hay gỡ của chủ; portal đưa qua `/login?f
 **Thư hệ thống.** `auth.mail_messages` (ghi trong giao dịch của thay đổi), nội dung mã hoá khoá con `mail-outbox`, xoá sau khi
 gửi; `MailSender` (dịch vụ nền của Web, `FOR UPDATE SKIP LOCKED`, thử lại lùi dần 8 lần). SMTP bằng `System.Net.Mail`
 (STARTTLS, SMTPUTF8) — **không dùng MailKit** vì kéo BouncyCastle (thư viện mật mã ngoài, trái nguyên tắc mục 1); cổng 465
-(TLS ngầm) vì thế không hỗ trợ, dùng 587. Hangfire (đặc tả mục 1) chưa cần ở Phase 3; quyết định lại khi có BlueID.Worker
+(TLS ngầm) vì thế không hỗ trợ, dùng 587. Hangfire (đặc tả mục 1) chưa cần ở Phase 3; đã quyết ở D30 (không dùng: hàng đợi PostgreSQL của BlueID)
 (Phase 5). Thông báo bảo mật: thiết bị mới (không gửi ở lần đăng nhập đầu tiên đời tài khoản), đổi mật khẩu, thêm/bớt
 phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 giờ của người nhận. **"Vị trí mới" chưa làm**: cần nguồn
 GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
@@ -705,6 +705,21 @@ GeoIP ngoại tuyến; để Phase 8 (vị trí mạng).
 - Phiên và bộ đệm (PROMPT 1 "bộ đệm, giới hạn tốc độ, phiên"): phiên ở `auth.sessions` (PostgreSQL) — thu hồi, liệt kê, xoá vĩnh viễn và
   sao lưu cần nó bền và trong cùng transaction với thư mục; không có bộ đệm dữ liệu chung nào cần (đọc lại mỗi yêu cầu là quy tắc của bài
   học 5). Valkey chỉ giữ bộ đếm tốc độ.
+
+## D30. Worker và việc nền (Phase 12, PROMPT 1, 2 và 9)
+
+- **Container `worker`** (compose production) = cùng image, lệnh `worker` (`BID_ROLE=worker`): giao sự kiện bảo mật, đăng xuất kênh sau,
+  thư hệ thống, đẩy SCIM, xoá hẳn người đã xoá quá hạn. Bản `web` (`BID_ROLE=web`, mặc định của lệnh `web`) chỉ phục vụ HTTP; `all`
+  (mặc định khi chạy trực tiếp: dev, kiểm thử) làm cả hai. Mọi bản vẫn nạp lại khoá ký (`KeyRingRefresher`). Worker chỉ trả lời
+  `/health` và `/health/ready`; mọi đường khác 404 trước mọi middleware (`HealthOnly`), kể cả các endpoint OpenIddict.
+- Không phải một dự án riêng: worker cần đúng DI, cấu hình và HttpClient (chặn SSRF, máy nhận dev) của web; hai tiến trình dựng từ hai
+  `Program` dễ lệch nhau. Kiến trúc trong đặc tả (BlueID.Worker) được giữ ở mức tiến trình/container.
+- **Hangfire không dùng** (đặc tả mục 1 ghi Hangfire trên PostgreSQL). Các hàng đợi là bảng PostgreSQL của chính BlueID, nhận việc bằng
+  `FOR UPDATE SKIP LOCKED` và khoá tư vấn: chúng giữ được điều đặc tả mục 2.4 đòi mà Hangfire không có sẵn — **đúng thứ tự trong từng
+  đối tượng** (chỉ sự kiện sớm nhất còn chờ của một đối tượng được nhận), sự kiện được ghi **cùng transaction** với thay đổi thư mục
+  (`IDirectoryWriter`), thử lại theo `Retry-After`/giãn dần, xem được bằng SQL. Hangfire sẽ thêm một bộ lưu thứ hai và vẫn phải tự giữ
+  thứ tự. Đã thử thật: lô giao bị cắt giữa chừng (`pg_terminate_backend` phiên CSDL của nó — đúng như worker chết) không mất sự kiện, không
+  đảo thứ tự (P12-14).
 
 ## Bằng chứng Phase 12 (2026-11-29)
 

@@ -46,9 +46,13 @@ builder.Services.AddScoped<BlueID.Web.Services.BrandingLookup>();
 builder.Services.AddSingleton(BlueID.Infrastructure.Mail.SmtpSettings.Load(builder.Configuration, plainHttpAllowed));
 builder.Services.AddSingleton<BlueID.Infrastructure.Mail.IMailTransport, BlueID.Infrastructure.Mail.SmtpMailTransport>();
 builder.Services.AddSingleton<BlueID.Application.Mail.MailSender>();
-builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Mail.MailSender>());
 builder.Services.AddSingleton<BlueID.Application.Features.Directory.DeletedUserPurger>();
-builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Features.Directory.DeletedUserPurger>());
+if (settings.RunsBackgroundWork)
+{
+    // BID_ROLE=web leaves these to the worker container (docs/00 D30); every sender is safe on several nodes anyway.
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Mail.MailSender>());
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Features.Directory.DeletedUserPurger>());
+}
 // Razor would otherwise write every non-ASCII letter as &#x...; (BUG-003): Vietnamese pages become unreadable source
 // and three times larger. HTML-significant characters are still encoded.
 builder.Services.Configure<Microsoft.Extensions.WebEncoders.WebEncoderOptions>(o =>
@@ -84,12 +88,26 @@ builder.Services.AddRateLimiter(o =>
     o.OnRejected = (ctx, _) => new ValueTask(ApiResponses.WriteErrorAsync(ctx.HttpContext, HttpStatusCode.TooManyRequests, "rate_limited"));
 });
 
+if (!settings.ServesHttp)
+{
+    builder.Services.AddSingleton<Microsoft.AspNetCore.Hosting.IStartupFilter, HealthOnly>();
+}
+
 var app = builder.Build();
 
 await StartupTasks.RunAsync(app.Services, builder.Configuration);
 
 app.UseForwardedHeaders();
 BlueID.Infrastructure.Health.ShutdownDrain.UseShutdownDrain(app);
+if (!settings.ServesHttp)
+{
+    // BID_ROLE=worker: background work only; HTTP is just the health endpoints the orchestrator asks (docs/00 D30).
+    app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions { Predicate = _ => false });
+    app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") });
+    app.Run();
+    return;
+}
+
 app.UseSerilogRequestLogging();
 app.UseMiddleware<ErrorHandlingMiddleware>();
 app.UseMiddleware<SecurityHeadersMiddleware>(
@@ -152,6 +170,28 @@ app.Run();
 
 namespace BlueID.Web
 {
+    /// <summary>
+    /// BID_ROLE=worker (docs/00 D30): every request but /health and /health/ready gets 404 before any other middleware — the
+    /// authentication middleware ASP.NET Core adds on its own would otherwise let OpenIddict answer its endpoints here.
+    /// </summary>
+    public sealed class HealthOnly : Microsoft.AspNetCore.Hosting.IStartupFilter
+    {
+        public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
+        {
+            app.Use(async (http, inner) =>
+            {
+                if (http.Request.Path == "/health" || http.Request.Path == "/health/ready")
+                {
+                    await inner(http);
+                    return;
+                }
+
+                http.Response.StatusCode = StatusCodes.Status404NotFound;
+            });
+            next(app);
+        };
+    }
+
     public static class WebRateLimits
     {
         public const string SignIn = "sign-in";

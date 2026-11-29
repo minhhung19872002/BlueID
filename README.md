@@ -29,8 +29,7 @@ directory API.
 All phases done (2026-11-29). Open: token refresh measured at 350–375/s through the production compose (2 web copies) on an 8-core / 16-thread machine that
 also ran the load generator and other projects, against the 500/s target (CPU-bound; docs/00 "Bằng chứng Phase 12"). Open items:
 - "New location" notices and a richer
-  sign-in risk need an offline GeoIP / reputation source (D17, D23); allowed AAGUID list (D17); Hangfire vs. the in-process
-  mail/event senders when BlueID.Worker arrives (D17).
+  sign-in risk need an offline GeoIP / reputation source (D17, D23); allowed AAGUID list (D17).
 - Per-partner cross-tenant settings in the portal (API exists); a guest directory policy wider than "own profile" (D21).
 - OBS-001, OBS-002 (docs/08): unexplained one-off integration test failures, not reproduced since.
 - SAML: encrypted assertions, signed AuthnRequests and SAML single logout are not supported yet (D24).
@@ -38,7 +37,7 @@ also ran the load generator and other projects, against the 500/s target (CPU-bo
 - SCIM: the deliberate differences of D25 (sign-in names as userName, one locale field, one phone per type…); bulk, sort and
   ETags are not offered. Connect does not install itself as a Windows service / systemd unit yet (it runs as `blueid-connect run`).
 - Conformance REVIEW screenshots need a human review before an official OpenID certification (docs/07).
-- Tests: 184 unit, 144 integration, 4 portal vitest, 7 `@blueid/client` vitest — all green; OpenID conformance 0 failed;
+- Tests: 184 unit, 148 integration, 4 portal vitest, 7 `@blueid/client` vitest — all green; OpenID conformance 0 failed;
   `scripts/dev-connect-check.py` 13 PASS (10 000 LDAP people), `scripts/dev-scim-conformance.py` 161 passed; real browser:
   `scripts/dev-portal-check.py` 38 PASS, `scripts/dev-saml-idp-check.py` 5 PASS, `scripts/dev-federation-check.py` (Keycloak) all PASS, `scripts/dev-guests-check.py`,
   `scripts/dev-events-check.py`, `scripts/dev-webauthn-check.py`.

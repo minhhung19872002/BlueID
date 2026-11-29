@@ -31,6 +31,8 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d
 | Đóng êm | `stop_grace_period: 30s` | Khi nhận SIGTERM nút báo `/health/ready` = không sẵn sàng, trả `Connection: close`, đợi `BID_SHUTDOWN_DRAIN_SECONDS` (5), rồi xử lý nốt yêu cầu đang dở (tối đa 25 giây). Đã thử thật: dừng/bật từng bản giữa lúc tải, 0 yêu cầu lỗi (`scripts/ha-check.py`) |
 | PostgreSQL | một bản (compose) | Nhiều máy: PostgreSQL có bản sao (Patroni hoặc dịch vụ quản lý) — `BID_DB_HOST` trỏ vào địa chỉ ghi; ngoài phạm vi compose |
 
+- **Worker** (dịch vụ `worker`, D30): giao sự kiện, đăng xuất kênh sau, thư, đẩy SCIM, xoá hẳn người đã xoá. Một bản là đủ; thêm bản cũng
+  an toàn (hàng đợi `SKIP LOCKED`). Dừng worker thì việc chờ trong PostgreSQL và chạy tiếp khi nó lên lại; đăng nhập không bị ảnh hưởng.
 - **Valkey** (`BID_VALKEY_PASSWORD`, `openssl rand -hex 32`): bộ đếm giới hạn tốc độ dùng chung giữa các bản web/api (D29). Mất Valkey thì
   mỗi bản tự giới hạn riêng và ghi cảnh báo `Valkey not reachable for rate limiting`; không có dữ liệu cần sao lưu.
 - **Số kết nối CSDL**: mỗi bản web/api giữ tối đa `BID_DB_MAX_POOL` (50) kết nối; PostgreSQL phải nhận
