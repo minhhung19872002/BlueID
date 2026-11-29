@@ -43,7 +43,8 @@ public sealed record SignInRequest(
 /// </summary>
 public sealed class SignInService(
     BlueIdDbContext db, PasswordService passwords, SessionService sessions, PolicyReader policies, MfaService mfa, SecurityNotices notices,
-    Guests.GuestAccess guests, Access.ConditionalAccess access, Provisioning.PassThrough passThrough, TimeProvider clock)
+    Guests.GuestAccess guests, Access.ConditionalAccess access, Provisioning.PassThrough passThrough, TimeProvider clock,
+    Infrastructure.Audit.AuditWriter audit)
 {
     public const int FreeFailures = 5;
 
@@ -296,6 +297,14 @@ public sealed class SignInService(
         }
 
         await LogAsync(user.UserPrincipalName, clientId, null, ip, userAgent, fresh, tenant, Domain.SignInResult.Success, null, mfaUsed, ct, decision.ToLogJson());
+        // PROMPT 4 (audit.audit_logs): sign-ins of administrators also go into the tamper-evident audit chain, every way in.
+        if (await db.AdminRoleAssignments.IgnoreQueryFilters().AnyAsync(a => a.UserId == user.Id && a.DeletedAt == null, ct))
+        {
+            await audit.WriteAsync(new Infrastructure.Audit.AuditEntry("admin.signed_in", AuditResult.Success, user.TenantId, user.Id, user.UserPrincipalName,
+                ip, userAgent is { Length: > 512 } longUa ? longUa[..512] : userAgent, "session", session.Id.ToString("D"),
+                NewValue: new { amr, clientId, guestOf = parentSessionId }), ct);
+        }
+
         if (decision.EmergencyAccount)
         {
             await notices.EmergencyAccountSignInAsync(fresh, ip, userAgent, ct);
