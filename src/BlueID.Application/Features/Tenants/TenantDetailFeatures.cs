@@ -109,13 +109,29 @@ public sealed class GetTenantProductStatusHandler(BlueIdDbContext db, ICurrentUs
             timeout.CancelAfter(TimeSpan.FromSeconds(5));
             using var req = new HttpRequestMessage(HttpMethod.Get, resource.TrimEnd('/') + "/blueid/tenants/" + tenantId.ToString("D") + "/status");
             req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
-            using var res = await http.CreateClient(HttpClientName).SendAsync(req, timeout.Token);
+            using var res = await http.CreateClient(HttpClientName).SendAsync(req, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             if (!res.IsSuccessStatusCode)
             {
                 return notReported;
             }
 
-            using var doc = System.Text.Json.JsonDocument.Parse(await res.Content.ReadAsStringAsync(timeout.Token));
+            // The answer is three small fields: read at most 64 KB of it, a larger one counts as no answer.
+            const int MaxStatusBytes = 64 * 1024;
+            await using var body = await res.Content.ReadAsStreamAsync(timeout.Token);
+            var buffer = new byte[MaxStatusBytes + 1];
+            var read = 0;
+            int n;
+            while (read < buffer.Length && (n = await body.ReadAsync(buffer.AsMemory(read), timeout.Token)) > 0)
+            {
+                read += n;
+            }
+
+            if (read > MaxStatusBytes)
+            {
+                return notReported;
+            }
+
+            using var doc = System.Text.Json.JsonDocument.Parse(buffer.AsMemory(0, read));
             var root = doc.RootElement;
             static long? Number(System.Text.Json.JsonElement e, string n) =>
                 e.TryGetProperty(n, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.Number && v.TryGetInt64(out var x) && x >= 0 ? x : null;
