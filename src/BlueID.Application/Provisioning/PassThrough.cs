@@ -37,9 +37,21 @@ public sealed class PassThrough(BlueIdDbContext db, TimeProvider clock)
         await db.ProvisioningClients.IgnoreQueryFilters().AnyAsync(c => c.TenantId == tenantId && c.Kind == ProvisioningKind.Agent && c.PassThrough && c.Enabled &&
                                                                          c.DeletedAt == null, ct);
 
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, double> AnswerMs = new();
+
+    /// <summary>
+    /// How long this tenant's agent usually takes to answer (moving average on this node), for padding the sign-ins that do not wait for
+    /// it (BUG-118); null until it answered once.
+    /// </summary>
+    public static TimeSpan? TypicalAnswer(Guid tenantId) => AnswerMs.TryGetValue(tenantId, out var ms) ? TimeSpan.FromMilliseconds(ms) : null;
+
+    private static void RecordAnswer(Guid tenantId, TimeSpan took) =>
+        AnswerMs.AddOrUpdate(tenantId, took.TotalMilliseconds, (_, old) => old * 0.8 + took.TotalMilliseconds * 0.2);
+
     /// <summary>true/false = the agent's answer; null = nobody answered (unavailable).</summary>
     public async Task<bool?> VerifyAsync(User user, string password, CancellationToken ct)
     {
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var agent = await AgentForAsync(user.TenantId, ct);
         if (agent is null)
         {
@@ -62,6 +74,7 @@ public sealed class PassThrough(BlueIdDbContext db, TimeProvider clock)
                 var state = await db.PassThroughRequests.IgnoreQueryFilters().Where(r => r.Id == request.Id).Select(r => r.State).FirstAsync(ct);
                 if (state is PassThroughState.Valid or PassThroughState.Invalid)
                 {
+                    RecordAnswer(user.TenantId, System.Diagnostics.Stopwatch.GetElapsedTime(started));
                     return state == PassThroughState.Valid;
                 }
 

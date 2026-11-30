@@ -149,6 +149,13 @@ public sealed class Phase10ConnectTests(StackFixture stack)
         {
             (await stack.SignInAsync($"p1@{domain}", "Ad-Side-Password-42")).Cookie.Should().NotBeNull();
             (await stack.SignInAsync($"p1@{domain}", "Wrong-Password-42x")).Cookie.Should().BeNull();
+
+            // BUG-118: a name that never reaches the agent is answered after about as long as the agent usually takes.
+            var typical = BlueID.Application.Provisioning.PassThrough.TypicalAnswer(tenant);
+            typical.Should().NotBeNull("the agent answered twice");
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            (await stack.SignInAsync($"nobody@{domain}", "Wrong-Password-42x")).Cookie.Should().BeNull();
+            clock.Elapsed.Should().BeGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(Math.Max(400, typical!.Value.TotalMilliseconds * 0.85)));
         }
         finally
         {

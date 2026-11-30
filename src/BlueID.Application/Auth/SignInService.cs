@@ -60,11 +60,25 @@ public sealed class SignInService(
     /// <summary>Every answer takes at least this long, so the extra lookups of an existing account do not show.</summary>
     public static readonly TimeSpan MinimumDuration = TimeSpan.FromMilliseconds(400);
 
+    /// <summary>Set by SignInCoreAsync: this request waited for the pass-through agent.</summary>
+    private bool _askedAgent;
+
     public async Task<SignInOutcome> PasswordSignInAsync(SignInRequest r, CancellationToken ct)
     {
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        _askedAgent = false;
         var outcome = await SignInCoreAsync(r, ct);
-        var left = MinimumDuration - System.Diagnostics.Stopwatch.GetElapsedTime(started);
+        var target = MinimumDuration;
+        // BUG-118: in a domain whose tenant checks passwords at its directory, a name that did not wait for the agent (unknown, local,
+        // locked) is answered after about as long as the agent usually takes — the time no longer tells who is a synchronised person.
+        if (!_askedAgent && await PassThroughDomainTenantAsync(r.UserName, ct) is { } tenantId && Provisioning.PassThrough.TypicalAnswer(tenantId) is { } typical)
+        {
+            var jitter = 0.9 + System.Security.Cryptography.RandomNumberGenerator.GetInt32(0, 201) / 1000.0;
+            var padded = TimeSpan.FromMilliseconds(Math.Min(Provisioning.PassThrough.AnswerWithin.TotalMilliseconds, typical.TotalMilliseconds * jitter));
+            target = padded > target ? padded : target;
+        }
+
+        var left = target - System.Diagnostics.Stopwatch.GetElapsedTime(started);
         if (left > TimeSpan.Zero)
         {
             await Task.Delay(left, ct);
@@ -104,6 +118,7 @@ public sealed class SignInService(
         var passThroughUsed = user is { Source: UserSource.LdapSync } && !locked && await passThrough.ConfiguredAsync(user.TenantId, ct);
         if (passThroughUsed)
         {
+            _askedAgent = true;
             passThroughOk = await passThrough.VerifyAsync(user!, r.Password, ct);
             passwordOk = passThroughOk == true;
         }
@@ -206,6 +221,20 @@ public sealed class SignInService(
                       join p in db.IdentityProviders.IgnoreQueryFilters() on d.FederationId equals p.Id
                       where d.Domain == domain && d.TenantId == user.TenantId && d.DeletedAt == null && p.DeletedAt == null && p.Enabled
                       select d.Id).AnyAsync(ct);
+    }
+
+    /// <summary>The tenant of the name's (verified) domain when that tenant checks LDAP_SYNC passwords at its directory; else null.</summary>
+    private async Task<Guid?> PassThroughDomainTenantAsync(string? userName, CancellationToken ct)
+    {
+        if (!Identifiers.TryNormalizeAddress(userName ?? "", out var upn))
+        {
+            return null;
+        }
+
+        var domain = Identifiers.DomainOf(upn);
+        var tenant = await db.Domains.IgnoreQueryFilters().Where(d => d.Domain == domain && d.VerifiedAt != null && d.DeletedAt == null)
+            .Select(d => (Guid?)d.TenantId).FirstOrDefaultAsync(ct);
+        return tenant is { } t && await passThrough.ConfiguredAsync(t, ct) ? t : null;
     }
 
     /// <summary>The stronger of two acr_values requests: "phr" over "mfa" over nothing.</summary>

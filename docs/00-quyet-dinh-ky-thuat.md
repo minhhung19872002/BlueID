@@ -999,10 +999,10 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
   không bị PUT bật lại — muốn bật thì nguồn gửi `active: true`, nguồn cấp phát vẫn là nơi quyết định); chờ tác tử xác thực chuyển tiếp
   kết thúc bằng cách nào cũng xoá bản mã mật khẩu, dọn hằng giờ quét các yêu cầu quá hạn; JWT tác tử bị từ chối khi `iat`/`exp` ở tương
   lai quá 30 giây so với hiện tại; SCIM chỉ thấy và chỉ gỡ thành viên nhóm thuộc nguồn của mình.
-- **Rủi ro còn lại (chấp nhận)**: với tenant dùng xác thực chuyển tiếp, thời gian trả lời của một người LDAP_SYNC gồm thời gian tác tử trả
-  lời, dài hơn tối thiểu 400 ms của tên không tồn tại — đo thời gian có thể đoán một tên là người đồng bộ. Không đệm được cho khớp (thời
-  gian tác tử thay đổi, đệm tới hạn chờ 12 giây làm hỏng trải nghiệm); che bằng giới hạn 300 lượt/phút mỗi địa chỉ và thử thách khi dò
-  nhiều tài khoản (D12).
+- **Thời gian trả lời với xác thực chuyển tiếp (BUG-118, thay cho rủi ro đã chấp nhận trước đó)**: BlueID ghi thời gian tác tử của mỗi
+  tenant thường trả lời (trung bình trượt trên từng nút); một lần đăng nhập vào tên miền của tenant đó mà không chờ tác tử (tên không có,
+  người cục bộ, đang bị khoá) được trả lời sau khoảng thời gian ấy (±10 %, tối đa hạn chờ 12 giây) — thời gian không còn cho biết ai là
+  người đồng bộ. Phần còn lại (các nút vừa khởi động chưa có số đo) che bằng giới hạn tốc độ và thử thách dò hàng loạt (D12).
 - **Liên kết đăng nhập vào (rà soát cùng ngày, BUG-083..085)**: tên miền đã giao cho IdP của tổ chức không đăng nhập bằng **bất kỳ**
   thông tin xác thực nào của BlueID — mật khẩu, passkey, mật khẩu ứng dụng (kiểm mật khẩu ứng dụng trả `federated_domain`, hợp đồng
   1.18): tổ chức khoá người ở IdP và tin vào điều đó; ứng dụng thư của họ dùng OAuth. Một danh tính đã liên kết chỉ đăng nhập được khi
