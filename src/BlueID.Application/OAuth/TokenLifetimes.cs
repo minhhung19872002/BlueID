@@ -34,19 +34,23 @@ public sealed class TokenLifetimes(BlueIdDbContext db)
         return From(row.TenantAccess, row.TenantRefresh, row.ResourceOverrides);
     }
 
-    /// <summary>The same rule from values already read (the refresh path reads them with the session and the resource, P12-08).</summary>
-    public static Lifetimes From(int? tenantAccessMinutes, int? tenantRefreshDays, string? resourceOverrides)
+    /// <summary>
+    /// The same rule from values already read (the refresh path reads them with the session and the resource, P12-08). For a public
+    /// client (desktop, mobile; contract 1.19) the resource's <c>publicClientRefreshTokenDays</c> takes the place of its
+    /// <c>refreshTokenDays</c> when set; the tenant's value still wins when shorter.
+    /// </summary>
+    public static Lifetimes From(int? tenantAccessMinutes, int? tenantRefreshDays, string? resourceOverrides, bool publicClient = false)
     {
-        var (resourceAccess, resourceRefresh) = ParseOverrides(resourceOverrides);
+        var (resourceAccess, resourceRefresh, resourcePublicRefresh) = ParseOverrides(resourceOverrides);
         return new Lifetimes(
             Shortest(DefaultAccess, tenantAccessMinutes, resourceAccess, TimeSpan.FromMinutes),
-            Shortest(DefaultRefresh, tenantRefreshDays, resourceRefresh, TimeSpan.FromDays));
+            Shortest(DefaultRefresh, tenantRefreshDays, publicClient ? resourcePublicRefresh ?? resourceRefresh : resourceRefresh, TimeSpan.FromDays));
     }
 
     /// <summary>The JSON kept in apps.resources.token_lifetime_overrides; values checked against the limits of docs/05 5.4.</summary>
-    public static string Overrides(int? accessTokenMinutes, int? refreshTokenDays)
+    public static string Overrides(int? accessTokenMinutes, int? refreshTokenDays, int? publicClientRefreshTokenDays = null)
     {
-        Check(accessTokenMinutes, refreshTokenDays);
+        Check(accessTokenMinutes, refreshTokenDays, publicClientRefreshTokenDays);
         var o = new Dictionary<string, int>();
         if (accessTokenMinutes is { } a)
         {
@@ -58,10 +62,15 @@ public sealed class TokenLifetimes(BlueIdDbContext db)
             o["refreshTokenDays"] = r;
         }
 
+        if (publicClientRefreshTokenDays is { } p)
+        {
+            o["publicClientRefreshTokenDays"] = p;
+        }
+
         return JsonSerializer.Serialize(o);
     }
 
-    public static void Check(int? accessTokenMinutes, int? refreshTokenDays)
+    public static void Check(int? accessTokenMinutes, int? refreshTokenDays, int? publicClientRefreshTokenDays = null)
     {
         var errors = new List<FieldError>();
         if (accessTokenMinutes is < MinAccessMinutes or > MaxAccessMinutes)
@@ -76,22 +85,28 @@ public sealed class TokenLifetimes(BlueIdDbContext db)
                 new Dictionary<string, object?> { ["min"] = MinRefreshDays, ["max"] = MaxRefreshDays }));
         }
 
+        if (publicClientRefreshTokenDays is < MinRefreshDays or > MaxRefreshDays)
+        {
+            errors.Add(new FieldError("publicClientRefreshTokenDays", "policy_value_out_of_range",
+                new Dictionary<string, object?> { ["min"] = MinRefreshDays, ["max"] = MaxRefreshDays }));
+        }
+
         if (errors.Count > 0)
         {
             throw new ValidationFailedException(errors);
         }
     }
 
-    private static (int? Access, int? Refresh) ParseOverrides(string? json)
+    private static (int? Access, int? Refresh, int? PublicRefresh) ParseOverrides(string? json)
     {
         if (string.IsNullOrEmpty(json))
         {
-            return (null, null);
+            return (null, null, null);
         }
 
         using var doc = JsonDocument.Parse(json);
         int? Read(string name) => doc.RootElement.TryGetProperty(name, out var v) && v.TryGetInt32(out var n) ? n : null;
-        return (Read("accessTokenMinutes"), Read("refreshTokenDays"));
+        return (Read("accessTokenMinutes"), Read("refreshTokenDays"), Read("publicClientRefreshTokenDays"));
     }
 
     private static TimeSpan Shortest(TimeSpan fallback, int? tenant, int? resource, Func<double, TimeSpan> unit)

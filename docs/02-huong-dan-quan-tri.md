@@ -17,6 +17,11 @@ Cổng quản trị: `https://<BlueID>/portal/` (mục quản trị hiện theo 
   đặt lại MFA, giữ pháp lý.
 - Nhóm: bảo mật / thư / bảo mật có thư; thành viên trực tiếp hoặc lồng (≤ 5 tầng, không vòng); nhóm động theo luật.
 - Giấy phép, vai trò ứng dụng, vai trò quản trị theo đơn vị tổ chức.
+- **Tài khoản tài nguyên** (trang *Tài khoản tài nguyên*): hộp thư dùng chung, phòng họp (sức chứa, vị trí), thiết bị. Có địa chỉ
+  và bí danh như người (không trùng với người hay nhóm nào), có **chủ sở hữu** (hiện là người quản lý), nhưng **không bao giờ đăng
+  nhập**, không đặt được mật khẩu hay vai trò quản trị, không giữ giấy phép và không tính ghế. Ai được đọc, gửi với tư cách, gửi thay
+  hay đặt phòng thì đặt trong sản phẩm (BlueMail). Bí danh, chủ sở hữu, đổi tên, khoá, xoá/khôi phục: ở trang *Người dùng* như với
+  người. Chỉ quản trị viên người dùng toàn tenant mới tạo được.
 
 ## Vai trò quản trị và nhóm mang quyền
 

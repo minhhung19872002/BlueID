@@ -341,7 +341,7 @@ public sealed class OidcController(
 
                 // docs/05 5.4: lifetimes of the tenant and the resource (the 90-day cap from the sign-in is checked above).
                 // From what the session and the resource reads already brought (P12-08): the same rule as TokenLifetimes.ForAsync.
-                var life = TokenLifetimes.From(tenantAccess, tenantRefresh, facts.LifetimeOverrides);
+                var life = TokenLifetimes.From(tenantAccess, tenantRefresh, facts.LifetimeOverrides, publicClient: app.Kind == ApplicationKind.Public);
                 principal.SetAccessTokenLifetime(life.Access).SetRefreshTokenLifetime(life.Refresh);
                 issued = true;
                 return SignIn(principal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
@@ -381,8 +381,27 @@ public sealed class OidcController(
                 return Fail(Errors.InvalidTarget, "Client credentials need a resource and only that resource's scopes.");
             }
 
-            var appPrincipal = TokenClaims.ForApplication(app, scopes, resource, await directoryClaims.RolesForApplicationAsync(app, resource, ct));
-            appPrincipal.SetAccessTokenLifetime((await lifetimes.ForAsync(app.TenantId, resource, ct)).Access);
+            // Contract 1.19 (R5): a platform product reads the directory of a tenant it serves (active, live subscription of one of its
+            // SKUs) — tenant=<tid>, directory resource, read and delta only. The token carries that tid; /directory/v1 checks again.
+            Guid? served = null;
+            if (request.GetParameter("tenant")?.ToString() is { Length: > 0 } tenantParam)
+            {
+                if (resource != HttpContext.RequestServices.GetRequiredService<BlueID.Infrastructure.Configuration.BidSettings>().Issuer + Application.Seeding.OAuthSeeder.DirectoryResourceSuffix || scopes.Count == 0 || scopes.Any(s => s is not ("directory.read.all" or "directory.delta")))
+                {
+                    return Fail(Errors.InvalidRequest, "tenant is only for the directory resource with directory.read.all and directory.delta.");
+                }
+
+                if (!Guid.TryParse(tenantParam, out var tid) || !await ProductTenants.ServesAsync(db, app, tid, clock.GetUtcNow(), ct))
+                {
+                    return Fail(Errors.UnauthorizedClient, "The product does not serve this organisation (no live subscription of its product).");
+                }
+
+                served = tid;
+            }
+
+            var appPrincipal = TokenClaims.ForApplication(app, scopes, resource, served is null ? await directoryClaims.RolesForApplicationAsync(app, resource, ct) : [],
+                served);
+            appPrincipal.SetAccessTokenLifetime((await lifetimes.ForAsync(served ?? app.TenantId, resource, ct)).Access);
             return SignIn(appPrincipal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
         }
 

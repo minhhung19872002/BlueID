@@ -53,6 +53,60 @@ public sealed class SampleDataSeeder(BlueIdDbContext db, IDirectoryWriter writer
         await SeedTenantAsync("Công ty Acme", "acme", "acme.test", "vi", "Asia/Ho_Chi_Minh", DepartmentsVi, 45, 7, password, ct);
     }
 
+    /// <summary>People of each sample tenant who get the sample licences besides its administrator (docs/12 5).</summary>
+    public const int SampleLicensedPeople = 10;
+
+    /// <summary>
+    /// Contract 1.19 (R9 of BlueDrive, R7 of BlueMail): sample tenants that have no subscription at all get a live one (1000 seats, no end)
+    /// for every SKU of the registered products, and their administrator plus the first <see cref="SampleLicensedPeople"/> other people
+    /// (by sign-in name) get every ".standard" SKU — mail, chat, drive, site — so products' seeders and e2e tests find licensed people.
+    /// Runs after the products are registered; a tenant with any subscription is left alone (works on an existing dev database).
+    /// </summary>
+    public async Task SeedSampleLicensesAsync(IReadOnlyList<string> slugs, CancellationToken ct)
+    {
+        var platform = await db.Tenants.IgnoreQueryFilters().Where(t => t.Type == TenantType.Platform).Select(t => (Guid?)t.Id).FirstOrDefaultAsync(ct);
+        var skus = (await db.ApiResources.IgnoreQueryFilters().Where(r => r.TenantId == platform && r.DeletedAt == null).Select(r => r.LicenseSkus).ToListAsync(ct))
+            .SelectMany(j => System.Text.Json.JsonSerializer.Deserialize<string[]>(j) ?? []).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        if (skus.Count == 0)
+        {
+            return;
+        }
+
+        foreach (var slug in slugs)
+        {
+            var tenant = await db.Tenants.IgnoreQueryFilters().FirstOrDefaultAsync(t => t.Slug == slug && t.DeletedAt == null, ct);
+            if (tenant is null || await db.Subscriptions.IgnoreQueryFilters().AnyAsync(s => s.TenantId == tenant.Id, ct))
+            {
+                continue;
+            }
+
+            // The tenant's own sample people (its default domain, created here), not people synchronised or invited into it later.
+            var domain = "@" + await db.Domains.IgnoreQueryFilters().Where(d => d.TenantId == tenant.Id && d.IsDefault && d.DeletedAt == null)
+                .Select(d => d.Domain).FirstOrDefaultAsync(ct);
+            var people = await db.Users.IgnoreQueryFilters()
+                .Where(u => u.TenantId == tenant.Id && u.DeletedAt == null && u.AccountType == AccountType.Member && u.Status == UserStatus.Active &&
+                            u.Source == UserSource.Local && u.UserPrincipalName.EndsWith(domain))
+                .OrderBy(u => u.UserPrincipalName.StartsWith("admin@") ? 0 : 1).ThenBy(u => u.UserPrincipalName)
+                .Select(u => u.Id).Take(SampleLicensedPeople + 1).ToListAsync(ct);
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            foreach (var sku in skus)
+            {
+                await writer.SetSubscriptionAsync(tenant.Id, sku, 1000, null, Actor.System, ct);
+            }
+
+            foreach (var sku in skus.Where(s => s.EndsWith(".standard", StringComparison.Ordinal)))
+            {
+                foreach (var person in people)
+                {
+                    await writer.AssignLicenseAsync(tenant.Id, person, null, sku, Actor.System, ct);
+                }
+            }
+
+            await tx.CommitAsync(ct);
+            log.LogInformation("Sample tenant {Slug}: subscriptions for {Skus}; licences for {Count} people", slug, string.Join(", ", skus), people.Count);
+        }
+    }
+
     private async Task SeedTenantAsync(string name, string slug, string domain, string locale, string timeZone, string[] departments, int users, int seed,
         string password, CancellationToken ct)
     {

@@ -156,11 +156,13 @@ public static class TokenClaims
     }
 
     /// <summary>Principal for an application acting as itself (client credentials): idtyp = app.</summary>
-    public static ClaimsPrincipal ForApplication(ClientApplication app, IEnumerable<string> scopes, string resource, IReadOnlyList<string>? roles = null)
+    /// <param name="servedTenant">Contract 1.19: the tenant a platform product reads (client credentials with <c>tenant</c>); default the app's own.</param>
+    public static ClaimsPrincipal ForApplication(ClientApplication app, IEnumerable<string> scopes, string resource, IReadOnlyList<string>? roles = null,
+        Guid? servedTenant = null)
     {
         var id = new ClaimsIdentity(TokenValidationParameters.DefaultAuthenticationType, Claims.Name, Claims.Role);
         id.SetClaim(Claims.Subject, app.Id.ToString("D"))
-            .SetClaim(Tenant, app.TenantId.ToString("D"))
+            .SetClaim(Tenant, (servedTenant ?? app.TenantId).ToString("D"))
             .SetClaim(IdentityType, "app")
             .SetClaim(Version, ContractVersion);
         if (roles is { Count: > 0 })

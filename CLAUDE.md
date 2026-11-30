@@ -188,3 +188,21 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Legal holds are per product (`directory.legal_holds`, BUG-099): `users.legal_hold_until` is only the latest live one, written by
   `SetLegalHoldAsync`; never set the column directly.
 - Array claims (amr, roles, lic, groups, xms_cc) go through `TokenClaims.SetArray` (JSON_ARRAY, BUG-056); read them with `TokenClaims.HasValue`.
+
+## Contract 1.19 (public product clients, resource accounts)
+- Public clients: `"type": "public"` entries of `BID_PRODUCT_CLIENTS_FILE` (`ProductClient.PublicClientRedirect`, D43): code + refresh, the
+  product's resource only. `/internal/v1` and `/events/v1/poll` take only a product's **confidential** app — keep that on new product APIs.
+  Refresh lifetime of public clients: `publicClientRefreshTokenDays` (`TokenLifetimes.From(..., publicClient)`).
+- Resource accounts are users (`AccountType.Resource`, `ResourceKind`, D44). Never sign in: `SignInService.AccountGate`, `SessionService.CreateAsync`
+  and session checks refuse them — a new way in must end in `CompleteAsync`/`CreateAsync`; anything that gives a credential calls
+  `EnsureCanSignIn` in the writer. No licences (`Licensing` filters them; new seat/holder queries must too). Owner = `ManagerId`.
+- Directory filter strings use double quotes (`accountType eq "RESOURCE"`); single quotes are taken literally (`filter_invalid`).
+- Tests: `Contract119Tests`; product clients of the stack fixture include `bluedrive-desktop` (loopback) and `bluedrive-mobile`.
+- BlueSite is part of the BlueDrive resource (D45): `BID_RESOURCE_SITE` only triggers `ApplicationRegistry.MergeResourceAsync` at start; a new
+  table pointing at `apps.resources.id` with lasting meaning must be added to that merge.
+- Platform products read one tenant's directory with client credentials `tenant=<tid>` (`ProductTenants`, checked at issue and in `DirectoryAuth`).
+- Sample licences: `BID_SEED_SAMPLE_LICENSES=true` (dev only; the test stack leaves it off).
+- Page POSTs that continue the protocol (`/connect/`, `/saml/`) answer with a meta-refresh page (`ProtocolContinuationFilter`, BUG-122): Chrome
+  applies form-action to redirects after a form. Real-browser check: `python scripts/dev-query-mode-check.py [base]`. To try new code without
+  touching the shared dev DB: `createdb` a copy name (+ citext, pg_trgm), `BID_RUN_DB=<name> BID_ROLE=web BID_RUN_WEB_PORT=5190
+  BID_RUN_CONFIGURATION=Release sh scripts/dev-run.sh web`, browse http://127.0.0.1:5190, then `dropdb`.

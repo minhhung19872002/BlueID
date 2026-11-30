@@ -16,6 +16,23 @@ namespace BlueID.Api.Controllers;
 /// People of the administrator's tenant (/admin/v1, PROMPT 5, 6.3). No logic here: MediatR features. User
 /// administration also works for org-unit-scoped roles; the features check each target (AdminReach).
 /// </summary>
+/// <summary>
+/// Contract 1.19: resource accounts (shared mailbox, room, equipment). Only creation is here; afterwards they are users of
+/// /admin/v1/users (PATCH with capacity/location, rename, aliases, manager = owner, disable, delete, restore).
+/// </summary>
+[ApiController]
+[Route("admin/v1/resource-accounts")]
+public sealed class AdminResourceAccountsController(ISender mediator) : ControllerBase
+{
+    [HttpPost]
+    [RequirePermission(Permissions.UsersWrite)]
+    public async Task<ActionResult<ApiResponse<DirectoryUserDto>>> Create([FromBody] CreateResourceAccount body, CancellationToken ct)
+    {
+        var account = await mediator.Send(body, ct);
+        return Created($"/admin/v1/users/{account.Id}", ApiResponses.Ok(account));
+    }
+}
+
 [ApiController]
 [Route("admin/v1/users")]
 public sealed class AdminUsersController(ISender mediator) : ControllerBase

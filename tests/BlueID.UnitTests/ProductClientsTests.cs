@@ -19,7 +19,7 @@ public sealed class ProductClientsTests : IDisposable
                "eventEndpoint": "https://api.drive.example.com/blueid/events", "eventTypes": ["user.*", "group.member_added"] }]
             """));
         clients.Should().ContainSingle();
-        clients[0].Jwks.Keys.Should().ContainSingle(k => k.Kid == "k1");
+        clients[0].Jwks!.Keys.Should().ContainSingle(k => k.Kid == "k1");
         clients[0].PostLogoutRedirectUris.Should().BeEmpty();
         clients[0].EventTypes.Should().Equal("user.*", "group.member_added");
     }
@@ -48,6 +48,72 @@ public sealed class ProductClientsTests : IDisposable
             """.Replace("KEYS", PublicJwks, StringComparison.Ordinal));
         ProductClient.Load(file, allowPlainHttp: true).Should().ContainSingle();
         ((Action)(() => ProductClient.Load(file, allowPlainHttp: false))).Should().Throw<InvalidOperationException>().WithMessage("*https)*");
+    }
+
+    [Fact]
+    public void A_product_has_one_confidential_client_and_any_number_of_public_ones()
+    {
+        var clients = ProductClient.Load(allowPlainHttp: false, path: Write("""
+            [{ "clientId": "bluedrive", "name": "BlueDrive", "resource": "https://api.drive.example.com", "jwks": KEYS, "publicClientRefreshTokenDays": 60,
+               "tenantStatusBaseUrl": "https://drive-internal.example.com" },
+             { "type": "public", "clientId": "bluedrive-desktop", "name": "BlueDrive desktop", "resource": "https://api.drive.example.com",
+               "redirectUris": ["http://127.0.0.1/oauth/callback", "http://[::1]/oauth/callback"] },
+             { "type": "public", "clientId": "bluedrive-mobile", "name": "BlueDrive mobile", "resource": "https://api.drive.example.com",
+               "redirectUris": ["vn.bluestar.bluedrive:/oauth", "https://drive.example.com/app/oauth"] }]
+            """.Replace("KEYS", PublicJwks, StringComparison.Ordinal)));
+        clients.Select(c => (c.ClientId, c.Public)).Should().Equal(("bluedrive", false), ("bluedrive-desktop", true), ("bluedrive-mobile", true));
+        clients[0].PublicClientRefreshTokenDays.Should().Be(60);
+        clients[0].TenantStatusBaseUrl.Should().Be("https://drive-internal.example.com");
+        clients[1].Jwks.Should().BeNull();
+    }
+
+    // Contract 1.19: what a public (desktop, mobile) client may not carry or register.
+    [Theory]
+    [InlineData("""{ "jwks": KEYS }""", "\"jwks\" is not allowed")]
+    [InlineData("""{ "eventEndpoint": "https://api.x/blueid/events" }""", "\"eventEndpoint\" is not allowed")]
+    [InlineData("""{ "backchannelLogoutUri": "https://x/bc" }""", "\"backchannelLogoutUri\" is not allowed")]
+    [InlineData("""{ "refreshTokenDays": 30 }""", "\"refreshTokenDays\" is not allowed")]
+    [InlineData("""{ "publicClientRefreshTokenDays": 30 }""", "\"publicClientRefreshTokenDays\" is not allowed")]
+    [InlineData("""{ "tenantStatusBaseUrl": "https://x.example.com" }""", "\"tenantStatusBaseUrl\" is not allowed")]
+    [InlineData("""{ }""", "at least one redirect URI")]
+    [InlineData("""{ "redirectUris": ["http://localhost:8080/cb"] }""", "invalid redirect URI")]
+    [InlineData("""{ "redirectUris": ["http://app.example.com/cb"] }""", "invalid redirect URI")]
+    [InlineData("""{ "redirectUris": ["myapp:/cb"] }""", "invalid redirect URI")]
+    [InlineData("""{ "redirectUris": ["javascript:alert(1)"] }""", "invalid redirect URI")]
+    [InlineData("""{ "redirectUris": ["vn.example.app:/cb#frag"] }""", "invalid redirect URI")]
+    [InlineData("""{ "redirectUris": ["https://user@app.example.com/cb"] }""", "invalid redirect URI")]
+    [InlineData("""{ "type": "spa", "redirectUris": ["https://app.example.com/cb"] }""", "\"confidential\" or \"public\"")]
+    public void A_wrong_public_client_is_refused_with_the_reason(string extra, string reason)
+    {
+        var entry = System.Text.Json.Nodes.JsonNode.Parse("""{ "type": "public", "clientId": "x-app", "name": "X app", "resource": "https://api.x" }""")!.AsObject();
+        foreach (var (k, v) in System.Text.Json.Nodes.JsonNode.Parse(extra.Replace("KEYS", PublicJwks, StringComparison.Ordinal))!.AsObject())
+        {
+            entry[k] = v?.DeepClone();
+        }
+
+        ((Action)(() => ProductClient.Load(allowPlainHttp: false, path: Write("[" + entry.ToJsonString() + "]"))))
+            .Should().Throw<InvalidOperationException>().WithMessage("*" + reason + "*");
+    }
+
+    [Fact]
+    public void Two_confidential_clients_of_one_product_are_refused()
+    {
+        ((Action)(() => ProductClient.Load(allowPlainHttp: true, path: Write("""
+            [{ "clientId": "a", "name": "A", "resource": "https://api.x", "jwks": KEYS }, { "clientId": "b", "name": "B", "resource": "https://api.x", "jwks": KEYS }]
+            """.Replace("KEYS", PublicJwks, StringComparison.Ordinal))))).Should().Throw<InvalidOperationException>().WithMessage("*one confidential client per product*");
+    }
+
+    [Fact]
+    public void A_public_client_takes_the_resources_public_refresh_lifetime_and_the_tenant_still_shortens_it()
+    {
+        var overrides = BlueID.Application.OAuth.TokenLifetimes.Overrides(null, 7, 60);
+        BlueID.Application.OAuth.TokenLifetimes.From(null, null, overrides).Refresh.Should().Be(TimeSpan.FromDays(7));
+        BlueID.Application.OAuth.TokenLifetimes.From(null, null, overrides, publicClient: true).Refresh.Should().Be(TimeSpan.FromDays(60));
+        BlueID.Application.OAuth.TokenLifetimes.From(null, 20, overrides, publicClient: true).Refresh.Should().Be(TimeSpan.FromDays(20));
+        // Without a public value the resource's refresh lifetime holds for public clients too.
+        BlueID.Application.OAuth.TokenLifetimes.From(null, null, BlueID.Application.OAuth.TokenLifetimes.Overrides(null, 7), publicClient: true).Refresh
+            .Should().Be(TimeSpan.FromDays(7));
+        ((Action)(() => BlueID.Application.OAuth.TokenLifetimes.Overrides(null, null, 91))).Should().Throw<BlueID.Application.Common.ValidationFailedException>();
     }
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);

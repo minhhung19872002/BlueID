@@ -263,6 +263,11 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("scopes");
 
+                    b.Property<string>("StatusBaseUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("status_base_url");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
@@ -3768,6 +3773,10 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("business_phone");
 
+                    b.Property<int?>("Capacity")
+                        .HasColumnType("integer")
+                        .HasColumnName("capacity");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -3854,6 +3863,11 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("locale");
 
+                    b.Property<string>("Location")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("location");
+
                     b.Property<string>("Mail")
                         .HasMaxLength(320)
                         .HasColumnType("citext")
@@ -3882,6 +3896,11 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.Property<string>("PhotoKey")
                         .HasColumnType("text")
                         .HasColumnName("photo_key");
+
+                    b.Property<string>("ResourceKind")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("resource_kind");
 
                     b.Property<string>("SecurityStamp")
                         .IsRequired()
@@ -3975,7 +3994,14 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "DisplayName", "Id")
                         .HasDatabaseName("ix_users_tenant_id_display_name_id");
 
-                    b.ToTable("users", "directory");
+                    b.ToTable("users", "directory", t =>
+                        {
+                            t.HasCheckConstraint("ck_users_capacity", "capacity IS NULL OR (resource_kind = 'ROOM' AND capacity BETWEEN 1 AND 100000)");
+
+                            t.HasCheckConstraint("ck_users_location", "location IS NULL OR account_type = 'RESOURCE'");
+
+                            t.HasCheckConstraint("ck_users_resource_kind", "(account_type = 'RESOURCE') = (resource_kind IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("BlueID.Domain.UserAddress", b =>

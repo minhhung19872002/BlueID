@@ -19,6 +19,12 @@ public sealed class SessionService(BlueIdDbContext db, OAuth.BackchannelLogoutQu
 
     public async Task<Session> CreateAsync(User user, IReadOnlyList<string> amr, string? ip, string? userAgent, CancellationToken ct, Guid? parentSessionId = null)
     {
+        // Contract 1.19: every way in ends here; a resource account gets no session, whichever way asked (last line of defence).
+        if (user.AccountType == AccountType.Resource)
+        {
+            throw new InvalidOperationException("A resource account never signs in.");
+        }
+
         var now = clock.GetUtcNow();
         var s = new Session
         {
@@ -111,9 +117,10 @@ public sealed class SessionService(BlueIdDbContext db, OAuth.BackchannelLogoutQu
     private async Task<bool> StillHoldsAsync(Guid userId, Guid sessionId, Guid? parentSessionId, Guid? supportGrantId, AccountType accountType, User? loaded,
         DateTimeOffset lastSeenAt, DateTimeOffset now, CancellationToken ct)
     {
-        var valid = true;
+        // Contract 1.19: no session of a resource account holds.
+        var valid = accountType != AccountType.Resource;
         // A guest session lives as long as the home session it came from, and only while guest access holds (docs/00 D21).
-        if (parentSessionId is { } parentId)
+        if (valid && parentSessionId is { } parentId)
         {
             // A support session opens no guest sessions elsewhere (docs/00 D41): the other tenant granted nothing.
             valid = await db.Sessions.IgnoreQueryFilters().AsNoTracking()

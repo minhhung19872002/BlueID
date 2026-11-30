@@ -1062,3 +1062,71 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
   gửi lại; trang có bộ giới hạn đăng nhập. Dò mật khẩu tính theo địa chỉ IPv4 hoặc **dải IPv6 /64** (`GuessingKeyOf`): giới hạn
   300/phút, khoá theo (tài khoản, địa chỉ), phát hiện dò hàng loạt, mật khẩu ứng dụng.
 
+
+## D43. Máy khách công khai của sản phẩm (hợp đồng 1.19, 2026-11-30)
+
+- **Cùng tệp `BID_PRODUCT_CLIENTS_FILE`, thêm `"type": "public"`** (mặc định `"confidential"`): ứng dụng desktop và di động của sản
+  phẩm là cấu hình của người vận hành như ứng dụng bí mật (D36), không phải dữ liệu tenant sửa được. Mỗi sản phẩm **đúng một** ứng
+  dụng bí mật (nó mang cấu hình của tài nguyên: sự kiện, thời hạn thẻ), máy khách công khai thì bao nhiêu cũng được.
+- **Đăng ký chặt nhất RFC 8252 cho phép**: redirect loopback chỉ IP (`127.0.0.1`, `[::1]`, không `localhost` — §8.3), cổng tuỳ ý
+  (§7.3, `LoopbackRedirects` sẵn có); scheme riêng phải có dấu chấm (tên miền đảo, §7.1); `https`; http tới máy khác chỉ ở
+  Development. Máy khách công khai **không được khai** khoá, bí mật, `eventEndpoint`, `backchannelLogoutUri`, thời hạn: sai → không
+  khởi động (không nửa chừng).
+- **Chỉ mã + refresh, chỉ tài nguyên của sản phẩm**: không client credentials, Token Exchange, thiết bị; không `{issuer}/directory`
+  (nên không `internal.*`, `events.poll`, `directory.*`). Thêm chốt ở `/internal/v1` và `/events/v1/poll`: người gọi phải là ứng
+  dụng **bí mật** của sản phẩm — máy khách công khai gắn cùng tài nguyên không bao giờ "là sản phẩm", kể cả khi cấu hình sau này lỡ cấp
+  phạm vi.
+- **Thời hạn refresh riêng** `publicClientRefreshTokenDays` (1–90) khai trên ứng dụng bí mật của sản phẩm (là cấu hình của tài
+  nguyên), thay `refreshTokenDays` của tài nguyên cho máy khách công khai; tenant vẫn rút ngắn được (luật "ngắn hơn thắng" của 5.4),
+  mốc 90 ngày từ đăng nhập giữ nguyên. Thu hồi theo phiên như mọi máy khách.
+
+## D44. Tài khoản tài nguyên (hợp đồng 1.19, 2026-11-30)
+
+- **Là người dùng** (`AccountType.Resource`, `ResourceKind` SHARED_MAILBOX | ROOM | EQUIPMENT, `capacity`, `location`), không phải
+  bảng riêng: địa chỉ và bí danh dùng chung `user_addresses` (một không gian địa chỉ duy nhất với người và nhóm, ràng buộc CSDL sẵn
+  có), danh bạ, delta, sự kiện, xoá mềm/khôi phục/xoá hẳn đều có sẵn. Ràng buộc kiểm CSDL: có `resource_kind` khi và chỉ khi là
+  RESOURCE; `capacity` chỉ cho ROOM (1–100 000); `location` chỉ cho RESOURCE.
+- **Không đăng nhập, nhiều lớp**: `AccountGate` (hoàn tất đăng nhập, mật khẩu ứng dụng, đặt lại mật khẩu) trả `resource_account`;
+  `SessionService.CreateAsync` ném lỗi (mọi đường vào kết thúc ở đây) và phiên của tài khoản tài nguyên không bao giờ hợp lệ (phòng
+  khi có dòng phiên lọt vào); liên kết IdP không trả về/không tạo liên kết với tài khoản tài nguyên (`federated_user_not_found`, không
+  lộ loại tài khoản); không đặt được mật khẩu, MFA, vai trò quản trị, liên kết IdP (422 `resource_account_no_sign_in`). Đăng nhập bằng
+  mật khẩu không cần nhánh riêng: không có mật khẩu → luôn `bad_password` qua băm giả, như tên sai mật khẩu.
+- **Không giấy phép, không tính ghế** (cách hiểu chặt nhất của "không tính ghế", giống hộp thư dùng chung của Microsoft 365): gán trực
+  tiếp bị từ chối; giấy phép của nhóm bỏ qua tài khoản tài nguyên ở `EffectiveAsync`, `HoldersAsync`, `SeatsUsedAsync`. Sản phẩm biết
+  một hộp thư dùng chung tồn tại qua danh bạ/sự kiện, không qua giấy phép.
+- **Chủ sở hữu = `managerId`** (không thêm cột): một người của tenant; tài khoản tài nguyên không làm quản lý của ai
+  (`manager_not_a_person`).
+- **Không cho chọn `id`** khi tạo (kể cả để chuyển dữ liệu): `sub` ổn định và không bao giờ dùng lại; sản phẩm ánh xạ khoá của mình
+  sang `sub` BlueID cấp (hợp đồng 13).
+- **Ứng dụng bí mật của sản phẩm có thêm phạm vi uỷ quyền `directory.readwrite`**: để sản phẩm tự chạy bước chuyển hộp thư dùng
+  chung/phòng (hợp đồng 13) với thẻ của một quản trị viên tenant; thẻ chỉ ghi được trong vai trò quản trị của chính người đó (3.3), nên
+  sản phẩm không có thêm quyền của riêng nó (không cấp `directory.readwrite.all`).
+- Tạo ở cổng (**Tài khoản tài nguyên**) và `POST /admin/v1/resource-accounts` chỉ cho quản trị viên `directory.users.write` toàn tenant
+  (tài khoản tài nguyên không thuộc đơn vị tổ chức nào lúc tạo).
+
+## D45. Yêu cầu của BlueDrive và BlueMail gộp vào hợp đồng 1.19 (2026-11-30)
+
+- **BlueDrive + BlueSite = một tài nguyên** (quyết định của chủ sản phẩm): `https://api.drive.<domain>` mang phạm vi, giấy phép, vai trò
+  của cả hai. `BID_RESOURCE_SITE` không còn là sản phẩm (`OAuthSeeder.MergedProducts`); tài nguyên cũ (giá trị cũ của biến, hoặc tên
+  "BlueSite" ở tenant nền tảng) được gộp lúc khởi động bằng `ApplicationRegistry.MergeResourceAsync` — một giao dịch, idempotent, dời
+  mọi thứ trỏ vào id tài nguyên cũ có ý nghĩa lâu dài (gán vai trò ứng dụng, giữ pháp lý — ngày muộn hơn thắng, mật khẩu ứng dụng, luật
+  đổi thẻ, ứng dụng gắn tài nguyên) và chủ của scope OpenIddict. Không dời: lịch sử outbox/giao sự kiện (lịch sử, không phải trạng thái).
+  Hợp đồng gọi đây là thay đổi MINOR vì chưa sản phẩm nào phát hành dùng `api.site` (BlueSite chưa tích hợp BlueID; BlueDrive xin gộp trong khi chuyển).
+- **Sản phẩm của nền tảng đọc danh bạ theo tenant**: chọn `tenant=<tid>` ở client credentials (thay vì delta toàn nền tảng) — mọi API
+  danh bạ có sẵn (lọc, delta, ETag) dùng nguyên vẹn, phạm vi của thẻ là một tenant. Điều kiện "sản phẩm phục vụ tenant" = tenant hoạt
+  động/dùng thử + gói còn hiệu lực của một SKU của tài nguyên (`ProductTenants`), kiểm lúc cấp thẻ **và** mỗi lời gọi danh bạ (gói hết
+  là dừng ngay). Chỉ đọc (`directory.read.all`, `directory.delta`); ghi danh bạ của khách vẫn cần quản trị viên của khách.
+- **Sự kiện gói** `tenant.subscription_changed` thay cho `tenant.created`: tenant chưa có gói chưa dùng sản phẩm nào; sự kiện chỉ tới sản
+  phẩm sở hữu SKU.
+- **Cây đơn vị**: danh sách + sự kiện, không delta (cây nhỏ, đọc lại cả cây là đủ).
+- **Hạn mức dung lượng** không vào BlueID: gói của BlueID giữ ghế và thời hạn; thông số riêng của sản phẩm (dung lượng) sản phẩm tự suy
+  từ SKU.
+- **Giấy phép bằng API**: `POST|DELETE /directory/v1/users/{id}/licenses`, cùng luật với cổng; vai trò (mang quyền) chỉ qua cổng/`/admin/v1`.
+  Giấy phép mẫu ở dev theo công tắc riêng `BID_SEED_SAMPLE_LICENSES` (bộ phép thử không bật để các phép thử đếm ghế giữ nguyên), chỉ cho
+  tenant mẫu chưa có gói nào: gói mọi SKU (1000 ghế, không hết hạn), giấy phép `*.standard` gán **trực tiếp** cho quản trị viên và 10 người
+  đầu theo tên đăng nhập (người tạo cục bộ ở tên miền mặc định — không chọn người đồng bộ LDAP hay khách); chạy lúc khởi động nên CSDL dev
+  đang có cũng nhận, không cần `down -v`.
+- **`response_mode=query` trên Chrome (BUG-122)**: thay vì nới `form-action` của mọi trang đăng nhập theo `redirect_uri` (phải đoán ứng
+  dụng nào sẽ được trả về từ mọi trang, kể cả MFA/đồng ý/đổi mật khẩu), POST của trang Razor kết thúc bằng chuyển hướng vào giao thức
+  (`/connect/`, `/saml/`) trả trang meta refresh (`ProtocolContinuationFilter`, một chỗ cho mọi trang). CSP giữ nguyên `form-action 'self'`.
+

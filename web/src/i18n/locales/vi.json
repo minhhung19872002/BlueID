@@ -9,6 +9,7 @@
     "groups": "Nhóm",
     "organisation": "Tổ chức",
     "guests": "Khách mời",
+    "resources": "Tài khoản tài nguyên",
     "overview": "Tổng quan",
     "apps": "Ứng dụng",
     "sign_ins": "Nhật ký đăng nhập",
@@ -753,5 +754,34 @@
     "scim_url": "Địa chỉ gốc SCIM của ứng dụng",
     "scim_token": "Bearer token của ứng dụng",
     "token_keep": "Để trống để giữ token đã lưu."
+  },
+  "resources": {
+    "title": "Tài khoản tài nguyên",
+    "intro": "Hộp thư dùng chung, phòng và thiết bị: có địa chỉ và chủ sở hữu, không bao giờ đăng nhập và không tính giấy phép. Ai được đọc, gửi với tư cách hay đặt phòng do sản phẩm (BlueMail) quyết định.",
+    "all": "Tất cả",
+    "new": "Tạo tài khoản tài nguyên",
+    "created": "Đã tạo tài khoản tài nguyên.",
+    "saved": "Đã lưu.",
+    "name": "Tên",
+    "address": "Địa chỉ",
+    "kind_label": "Loại",
+    "capacity": "Sức chứa (người)",
+    "location": "Vị trí",
+    "owner": "Chủ sở hữu",
+    "owner_help": "Một người trong tổ chức; hiện là người quản lý trong danh bạ.",
+    "status": "Trạng thái",
+    "active": "Đang dùng",
+    "disabled": "Đã khoá",
+    "edit": "Sửa",
+    "enable": "Mở khoá",
+    "disable": "Khoá",
+    "delete": "Xoá",
+    "delete_confirm": "Xoá tài khoản tài nguyên này? Có thể khôi phục trong 30 ngày ở trang Người dùng.",
+    "more_in_users": "Địa chỉ (bí danh), chủ sở hữu và đổi tên nằm ở trang Người dùng.",
+    "kind": {
+      "SHARED_MAILBOX": "Hộp thư dùng chung",
+      "ROOM": "Phòng",
+      "EQUIPMENT": "Thiết bị"
+    }
   }
 }

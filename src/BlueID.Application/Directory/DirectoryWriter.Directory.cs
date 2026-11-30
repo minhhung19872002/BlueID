@@ -199,7 +199,12 @@ public sealed partial class DirectoryWriter
 
         if (managerId is { } m)
         {
-            await FindUserAsync(tenantId, m, ct);
+            // A person manages (owns, for a resource account — contract 1.19); a room or a shared mailbox manages nobody.
+            if ((await FindUserAsync(tenantId, m, ct)).AccountType == AccountType.Resource)
+            {
+                throw AppException.Unprocessable("manager_not_a_person");
+            }
+
             // No one manages themselves, directly or up the chain.
             var seen = new HashSet<Guid> { userId };
             for (Guid? cur = m; cur is { } c; )
@@ -952,6 +957,8 @@ public sealed partial class DirectoryWriter
             db.OrgUnits.Add(ou);
             await SaveUniqueAsync(ct, ("ux_org_units_name", "org_unit_name_taken"));
             await audit.WriteAsync(Audit(actor, tenantId, "org_unit.created", "org_unit", ou.Id, null, new { name = n, parentId }), ct);
+            // Contract 1.19 (R4 of BlueDrive): products follow the unit tree by events (and GET /directory/v1/orgUnits).
+            await ChangeAsync(tenantId, "org_unit", ou.Id, "created", new { id = ou.Id, parentId, name = n }, ct, "org_unit.created");
             return ou;
         }, ct);
     }
@@ -994,6 +1001,7 @@ public sealed partial class DirectoryWriter
         {
             await SaveUniqueAsync(ct, ("ux_org_units_name", "org_unit_name_taken"));
             await audit.WriteAsync(Audit(actor, tenantId, "org_unit.updated", "org_unit", id, before, new { ou.Name, ou.ParentId }), ct);
+            await ChangeAsync(tenantId, "org_unit", id, "updated", new { id, parentId = ou.ParentId, name = ou.Name }, ct, "org_unit.updated");
             return ou;
         }, ct);
     }
@@ -1013,6 +1021,7 @@ public sealed partial class DirectoryWriter
             ou.DeletedAt = clock.GetUtcNow();
             await db.SaveChangesAsync(ct);
             await audit.WriteAsync(Audit(actor, tenantId, "org_unit.deleted", "org_unit", id, new { ou.Name }, null), ct);
+            await ChangeAsync(tenantId, "org_unit", id, "deleted", new { id }, ct, "org_unit.deleted");
             return true;
         }, ct);
     }
@@ -1077,6 +1086,7 @@ public sealed partial class DirectoryWriter
             await db.SaveChangesAsync(ct);
             // Renewing a lapsed subscription (or ending one by a date in the past) changes what the holders may use (docs/05 7.2).
             await SubscriptionEventsAsync(tenantId, sku, wasLive, Licensing.Live(row, now), ct);
+            await SubscriptionChangedAsync(row, Licensing.Live(row, now), ct);
             if (await licensing.SeatsUsedAsync(tenantId, sku, ct) > await licensing.SeatsBoughtAsync(tenantId, sku, clock.GetUtcNow(), ct))
             {
                 throw AppException.Conflict("license_seats_in_use");
@@ -1089,6 +1099,12 @@ public sealed partial class DirectoryWriter
 
     public async Task AssignLicenseAsync(Guid tenantId, Guid? userId, Guid? groupId, string sku, Actor actor, CancellationToken ct)
     {
+        // Contract 1.19: a resource account takes no seat and holds no licence (group licences pass it by, Licensing).
+        if (userId is { } holder && await db.Users.IgnoreQueryFilters().AnyAsync(u => u.Id == holder && u.AccountType == AccountType.Resource, ct))
+        {
+            throw AppException.Unprocessable("resource_account_unlicensed");
+        }
+
         var users = await LicenseHoldersAsync(tenantId, userId, groupId, ct);
         if (!(await licensing.SkuOwnersAsync(ct)).ContainsKey(sku))
         {
@@ -1175,6 +1191,7 @@ public sealed partial class DirectoryWriter
                 row.Status = SubscriptionStatus.Expired;
                 await db.SaveChangesAsync(ct);
                 await SubscriptionEventsAsync(d.TenantId, d.ProductSku, true, false, ct);
+                await SubscriptionChangedAsync(row, false, ct);
                 await audit.WriteAsync(Audit(Actor.System, d.TenantId, "license.subscription_expired", "subscription", row.Id, null,
                     new { sku = d.ProductSku, validTo = end, row.IsTrial }), ct);
                 return 0;
@@ -1185,6 +1202,20 @@ public sealed partial class DirectoryWriter
     }
 
     /// <summary>The SKU appears for or disappears from everyone holding it when its subscription starts or stops giving it.</summary>
+    /// <summary>
+    /// Contract 1.19 (R8 of BlueDrive): tenant.subscription_changed to the product owning the SKU whenever a subscription is set, renewed,
+    /// changed or expires — a product prepares a new tenant (or its quota) without waiting for the first person to sign in.
+    /// </summary>
+    private async Task SubscriptionChangedAsync(Subscription row, bool live, CancellationToken ct)
+    {
+        if ((await licensing.SkuOwnersAsync(ct)).TryGetValue(row.ProductSku, out var resource))
+        {
+            await ChangeAsync(row.TenantId, "tenant", row.TenantId, "subscription_changed",
+                new { sku = row.ProductSku, live, seats = row.Seats, validFrom = row.ValidFrom, validTo = row.ValidTo, trial = row.IsTrial }, ct,
+                "tenant.subscription_changed", resource);
+        }
+    }
+
     private async Task SubscriptionEventsAsync(Guid tenantId, string sku, bool wasLive, bool isLive, CancellationToken ct)
     {
         if (wasLive == isLive)
@@ -1292,7 +1323,7 @@ public sealed partial class DirectoryWriter
 
     public async Task AssignAdminRoleAsync(Guid tenantId, Guid userId, string roleCode, AdminScope scope, Guid? orgUnitId, Actor actor, CancellationToken ct)
     {
-        await FindUserAsync(tenantId, userId, ct);
+        EnsureCanSignIn(await FindUserAsync(tenantId, userId, ct));
         if (!Security.AdminRoles.BuiltIn.ContainsKey(roleCode) || roleCode == Security.AdminRoles.PlatformAdmin)
         {
             throw new ValidationFailedException([new FieldError("role", "admin_role_unknown")]);

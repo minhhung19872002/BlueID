@@ -35,6 +35,11 @@ public sealed class ApiResource : Entity
     /// <summary>jsonb: ["mail.standard", ...].</summary>
     public string LicenseSkus { get; set; } = "[]";
     public string? EventEndpoint { get; set; }
+    /// <summary>
+    /// Contract 1.19 (R4 of BlueMail, R3 of BlueDrive): where BlueID asks {base}/blueid/tenants/{tid}/status when the identifier is not an
+    /// address that reaches the product (dev); null = the identifier itself. The status token's aud stays the identifier.
+    /// </summary>
+    public string? StatusBaseUrl { get; set; }
     /// <summary>The resource receives security events (pushed to EventEndpoint, or polled when it has none).</summary>
     public bool EventsEnabled { get; set; }
     /// <summary>jsonb array of event types it wants ("user.disabled"…); empty = all.</summary>

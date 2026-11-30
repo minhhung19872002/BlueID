@@ -1,5 +1,6 @@
 using BlueID.Application.Events;
 using BlueID.Application.Web;
+using BlueID.Domain;
 using BlueID.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -21,7 +22,7 @@ public sealed class EventsController(BlueIdDbContext db, EventPoll poll) : Contr
         var caller = (DirectoryCaller)HttpContext.Items[DirectoryCaller.ItemKey]!;
         // docs/05 7.4: a first-party application bound to its resource.
         var resourceId = caller.ApplicationId is { } appId
-            ? await db.ClientApplications.IgnoreQueryFilters().Where(a => a.Id == appId && a.DeletedAt == null && a.Enabled && a.FirstParty).Select(a => a.ResourceId).FirstOrDefaultAsync(ct)
+            ? await db.ClientApplications.IgnoreQueryFilters().Where(a => a.Id == appId && a.DeletedAt == null && a.Enabled && a.FirstParty && a.Kind == ApplicationKind.Confidential).Select(a => a.ResourceId).FirstOrDefaultAsync(ct)
             : null;
         if (resourceId is not { } rid || !await db.ApiResources.IgnoreQueryFilters().AnyAsync(r => r.Id == rid && r.EventsEnabled && r.DeletedAt == null, ct))
         {

@@ -53,7 +53,11 @@ public sealed class TenantDomain : Entity
     public Guid? FederationId { get; set; }
 }
 
-public enum AccountType { Member, Guest }
+/// <summary>Resource (contract 1.19): a shared mailbox, room or piece of equipment: an identity and addresses, never a sign-in.</summary>
+public enum AccountType { Member, Guest, Resource }
+
+/// <summary>What a resource account stands for (contract 1.19). Who may use it (read, send as, book) is the product's business.</summary>
+public enum ResourceKind { SharedMailbox, Room, Equipment }
 
 public enum UserSource { Local, Scim, LdapSync, Jit }
 
@@ -105,6 +109,12 @@ public sealed class User : Entity
     public DateTimeOffset? DeletedRestoreUntil { get; set; }
     /// <summary>A product reported a legal hold: a purge keeps a minimal record until then (PROMPT 6.3).</summary>
     public DateTimeOffset? LegalHoldUntil { get; set; }
+    /// <summary>Resource accounts only (set exactly when <see cref="AccountType"/> is Resource; a database check says so).</summary>
+    public ResourceKind? ResourceKind { get; set; }
+    /// <summary>Rooms only: how many people it seats.</summary>
+    public int? Capacity { get; set; }
+    /// <summary>Resource accounts: where it is (building, floor).</summary>
+    public string? Location { get; set; }
 }
 
 public enum AddressType { Primary, Alias }

@@ -103,7 +103,7 @@ public sealed partial class DirectoryWriter
 
     public async Task LinkFederatedIdentityAsync(Guid tenantId, Guid providerId, string subject, Guid userId, Actor actor, CancellationToken ct)
     {
-        await FindUserAsync(tenantId, userId, ct);
+        EnsureCanSignIn(await FindUserAsync(tenantId, userId, ct));
         await InTransactionAsync(async () =>
         {
             db.FederatedIdentities.Add(new FederatedIdentity { TenantId = tenantId, ProviderId = providerId, Subject = subject, UserId = userId });

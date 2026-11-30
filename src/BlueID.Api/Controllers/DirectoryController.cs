@@ -68,10 +68,41 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
     [RequireScope(Read, ReadAll, ReadWrite, ReadWriteAll)]
     public async Task<IActionResult> TransitiveMemberOf(string id, CancellationToken ct) => await MemberOfAsync(id, true, ct);
 
+    /// <summary>Contract 1.19 (R4 of BlueDrive): the whole organisation-unit tree of the tenant (id, parentId, name), one page.</summary>
+    [HttpGet("orgUnits")]
+    [RequireScope(Read, ReadAll, ReadWrite, ReadWriteAll)]
+    public async Task<IActionResult> OrgUnits(CancellationToken ct) =>
+        Ok(ApiResponses.Ok(new { items = await queries.OrgUnitsAsync(Caller.TenantId, ct), nextCursor = (string?)null }));
+
     [HttpGet("users/{id}/licenses")]
     [RequireScope(Read, ReadAll, ReadWrite, ReadWriteAll)]
     public async Task<IActionResult> Licenses(string id, CancellationToken ct) =>
         Ok(ApiResponses.Ok(new { items = await queries.LicensesAsync(await FindUserAsync(id, ct), ct), nextCursor = (string?)null }));
+
+    /// <summary>
+    /// Contract 1.19 (R9 of BlueDrive, R2 of BlueMail): assign a licence directly — a tenant administrator's delegated token
+    /// (directory.readwrite, licences.write) or an application with directory.readwrite.all. Same rules as the portal (seats are the
+    /// subscription's business, resource accounts hold none). Answers the person's licences.
+    /// </summary>
+    [HttpPost("users/{id}/licenses")]
+    [RequireScope(ReadWrite, ReadWriteAll)]
+    public async Task<IActionResult> AssignLicense(string id, [FromBody] LicenseBody body, CancellationToken ct)
+    {
+        await EnsureCanWriteAsync(Permissions.LicensesWrite, ct);
+        var user = await FindUserAsync(id, ct);
+        await writer.AssignLicenseAsync(Caller.TenantId, user.Id, null, body.Sku ?? "", Actor, ct);
+        return Ok(ApiResponses.Ok(new { items = await queries.LicensesAsync(user, ct), nextCursor = (string?)null }));
+    }
+
+    [HttpDelete("users/{id}/licenses/{sku}")]
+    [RequireScope(ReadWrite, ReadWriteAll)]
+    public async Task<IActionResult> RemoveLicense(string id, string sku, CancellationToken ct)
+    {
+        await EnsureCanWriteAsync(Permissions.LicensesWrite, ct);
+        var user = await FindUserAsync(id, ct);
+        await writer.RemoveLicenseAsync(Caller.TenantId, user.Id, null, sku, Actor, ct);
+        return Ok(ApiResponses.Ok(new { items = await queries.LicensesAsync(user, ct), nextCursor = (string?)null }));
+    }
 
     [HttpGet("users/{id}/photo")]
     [RequireScope(Read, ReadAll, ReadWrite, ReadWriteAll)]
@@ -100,8 +131,17 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
     public async Task<IActionResult> CreateUser([FromBody] DirectoryNewUser body, CancellationToken ct)
     {
         await EnsureCanWriteAsync(Permissions.UsersWrite, ct);
+        // Contract 1.19: accountType RESOURCE with resource { kind, capacity, location } makes a shared mailbox, room or equipment.
+        var resource = body.AccountType is "RESOURCE";
+        if (body.AccountType is not (null or "MEMBER" or "RESOURCE"))
+        {
+            throw new ValidationFailedException([new FieldError("accountType", "account_type_invalid")]);
+        }
+
         var user = await writer.CreateUserAsync(Caller.TenantId, new NewUser(body.UserPrincipalName ?? "", body.DisplayName ?? "", body.GivenName, body.FamilyName,
-            body.JobTitle, body.Department, body.Locale, body.TimeZone, body.Password, body.MustChangePassword ?? true, ExternalId: body.ExternalId), Actor, ct);
+            body.JobTitle, body.Department, body.Locale, body.TimeZone, body.Password, !resource && (body.MustChangePassword ?? true), ExternalId: body.ExternalId,
+            AccountType: resource ? AccountType.Resource : AccountType.Member, ResourceKind: body.Resource?.Kind, Capacity: body.Resource?.Capacity,
+            Location: body.Resource?.Location), Actor, ct);
         var dto = await queries.UserDtoAsync((await queries.FindUserAsync(Caller.TenantId, user.Id.ToString(), ct))!, ct);
         Response.Headers.ETag = dto.ETag;
         return Created($"/directory/v1/users/{user.Id}", ApiResponses.Ok(dto));
@@ -342,7 +382,10 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
     private ObjectResult NotFoundError(string code) => Error(HttpStatusCode.NotFound, code);
 
     public sealed record DirectoryNewUser(string? UserPrincipalName, string? DisplayName, string? GivenName, string? FamilyName, string? JobTitle,
-        string? Department, string? Locale, string? TimeZone, string? Password, bool? MustChangePassword, string? ExternalId);
+        string? Department, string? Locale, string? TimeZone, string? Password, bool? MustChangePassword, string? ExternalId,
+        string? AccountType = null, ResourceAccountInput? Resource = null);
 
     public sealed record DirectoryMember(string Type, Guid Id);
+
+    public sealed record LicenseBody(string? Sku);
 }

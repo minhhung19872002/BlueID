@@ -69,7 +69,7 @@ public sealed class FederatedSignIn(BlueIdDbContext db, IDirectoryWriter writer,
                             join u in db.Users.IgnoreQueryFilters() on f.UserId equals u.Id
                             where f.ProviderId == provider.Id && f.Subject == identity.Subject && f.DeletedAt == null && u.DeletedAt == null
                             select u).AsNoTracking().FirstOrDefaultAsync(ct);
-        if (linked is not null)
+        if (linked is not null && linked.AccountType != AccountType.Resource)
         {
             // A link holds only while the person's domain is still sent to this provider (BUG-084): moving the domain to another IdP, back to
             // passwords, or renaming the person into another domain ends what this provider can speak for.
@@ -119,6 +119,12 @@ public sealed class FederatedSignIn(BlueIdDbContext db, IDirectoryWriter writer,
             var display = identity.Attribute(map.DisplayName ?? "name") ?? (string.Join(' ', new[] { given, family }.Where(n => !string.IsNullOrWhiteSpace(n))) is
                 { Length: > 0 } joined ? joined : upn);
             existing = await writer.CreateUserAsync(provider.TenantId, new NewUser(upn, display, given, family, Source: UserSource.Jit), actor, ct);
+        }
+
+        // Contract 1.19: an IdP cannot speak for a resource account (a shared mailbox or room in a federated domain): not found, never linked.
+        if (existing.AccountType == AccountType.Resource)
+        {
+            throw new FederationException("federated_user_not_found");
         }
 
         await writer.LinkFederatedIdentityAsync(provider.TenantId, provider.Id, identity.Subject, existing.Id, actor, ct);

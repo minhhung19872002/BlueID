@@ -67,7 +67,12 @@ builder.Services.AddRazorPages(o =>
 {
     // Pages are anonymous by nature (sign-in); each page that needs a session says so with [Authorize]-like checks in code.
     o.Conventions.AllowAnonymousToFolder("/");
-}).AddMvcOptions(o => o.Filters.Add<BlueID.Web.Services.SupportPageFilter>()).AddViewLocalization();
+}).AddMvcOptions(o =>
+{
+    o.Filters.Add<BlueID.Web.Services.SupportPageFilter>();
+    // R6 of BlueMail (BUG-121a): a page POST that continues the protocol navigates by meta refresh, out of form-action's reach.
+    o.Filters.Add<BlueID.Web.Services.ProtocolContinuationFilter>();
+}).AddViewLocalization();
 builder.Services.AddHealthChecks().AddCheck<BlueID.Infrastructure.Health.DatabaseHealthCheck>("database", tags: ["ready"])
     .AddCheck<BlueID.Infrastructure.Health.ShutdownDrain>("shutdown", tags: ["ready"]);
 BlueID.Infrastructure.Health.ShutdownDrain.Register(builder.Services, builder.Configuration);
@@ -249,6 +254,12 @@ namespace BlueID.Web
             }
 
             await sp.GetRequiredService<BlueID.Application.Seeding.OAuthSeeder>().SeedAsync(CancellationToken.None);
+            // Contract 1.19 (R9): licences for the sample tenants, once the products' SKUs are registered (dev only, own switch).
+            if (string.Equals(config["BID_SEED_SAMPLE_DATA"], "true", StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(config["BID_SEED_SAMPLE_LICENSES"], "true", StringComparison.OrdinalIgnoreCase))
+            {
+                await seeder.SeedSampleLicensesAsync(["bluemail", "acme"], CancellationToken.None);
+            }
             await sp.GetRequiredService<ApplicationRegistry>().EnforceConformanceModeAsync(CancellationToken.None);
         }
     }

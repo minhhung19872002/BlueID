@@ -18,7 +18,7 @@ public sealed record AppRoleDefinition(string Value, string DisplayName);
 public sealed record ResourceDefinition(string Identifier, string Name, IReadOnlyList<ResourceScope> Scopes, IReadOnlyList<string>? LicenseSkus = null,
     string? EventEndpoint = null, IReadOnlyList<AppRoleDefinition>? AppRoles = null, GroupClaims GroupClaims = GroupClaims.None,
     bool EventsEnabled = false, IReadOnlyList<string>? EventTypes = null, string? EventBearerToken = null,
-    int? AccessTokenMinutes = null, int? RefreshTokenDays = null);
+    int? AccessTokenMinutes = null, int? RefreshTokenDays = null, int? PublicClientRefreshTokenDays = null, string? StatusBaseUrl = null);
 
 public sealed record ClientDefinition(
     string ClientId,
@@ -80,10 +80,11 @@ public sealed class ApplicationRegistry(
         row.AppRoles = JsonSerializer.Serialize((d.AppRoles ?? []).Select(r => new { value = r.Value, displayName = r.DisplayName }));
         row.GroupClaims = d.GroupClaims;
         row.EventEndpoint = d.EventEndpoint;
+        row.StatusBaseUrl = d.StatusBaseUrl;
         row.EventsEnabled = d.EventsEnabled || d.EventEndpoint is not null;
         row.EventTypes = JsonSerializer.Serialize(d.EventTypes ?? []);
         // docs/05 5.4: the resource may shorten token lifetimes (TokenLifetimes takes the shorter of tenant and resource).
-        row.TokenLifetimeOverrides = TokenLifetimes.Overrides(d.AccessTokenMinutes, d.RefreshTokenDays);
+        row.TokenLifetimeOverrides = TokenLifetimes.Overrides(d.AccessTokenMinutes, d.RefreshTokenDays, d.PublicClientRefreshTokenDays);
         row.EventAuth = d.EventBearerToken is { } bearer ? Events.EventAuth.Bearer(bearer, master) : "{}";
         foreach (var s in d.Scopes)
         {
@@ -109,6 +110,70 @@ public sealed class ApplicationRegistry(
 
         await db.SaveChangesAsync(ct);
         return row;
+    }
+
+    /// <summary>
+    /// Contract 1.19: one product's resource joins another's (BlueSite into BlueDrive). Everything that names the former resource moves
+    /// to the target in one transaction — scope owners, app role assignments, legal holds (the later date wins), app passwords,
+    /// exchange rules (a rule that becomes target → target goes), bound applications — and the former row is retired. Idempotent.
+    /// </summary>
+    public async Task MergeResourceAsync(string former, string target, CancellationToken ct)
+    {
+        var from = await db.ApiResources.IgnoreQueryFilters().FirstOrDefaultAsync(r => r.Identifier == former && r.DeletedAt == null, ct);
+        if (from is null)
+        {
+            return;
+        }
+
+        var into = await db.ApiResources.IgnoreQueryFilters().FirstOrDefaultAsync(r => r.Identifier == target && r.DeletedAt == null, ct);
+        await using var tx = db.Database.CurrentTransaction is null ? await db.Database.BeginTransactionAsync(ct) : null;
+        if (into is null)
+        {
+            // The target is new: the former row simply takes its identifier (its id stays, so nothing else has to move).
+            from.Identifier = target;
+            await db.SaveChangesAsync(ct);
+        }
+        else
+        {
+            var (f, t) = (from.Id, into.Id);
+            await db.Database.ExecuteSqlAsync($"""
+                UPDATE apps.app_role_assignments a SET deleted_at = now() WHERE a.resource_id = {f} AND a.deleted_at IS NULL AND EXISTS (
+                    SELECT 1 FROM apps.app_role_assignments b WHERE b.resource_id = {t} AND b.deleted_at IS NULL AND b.role = a.role
+                    AND b.user_id IS NOT DISTINCT FROM a.user_id AND b.group_id IS NOT DISTINCT FROM a.group_id AND b.application_id IS NOT DISTINCT FROM a.application_id);
+                UPDATE apps.app_role_assignments SET resource_id = {t} WHERE resource_id = {f} AND deleted_at IS NULL;
+                UPDATE directory.legal_holds b SET until = greatest(b.until, a.until) FROM directory.legal_holds a
+                    WHERE a.resource_id = {f} AND a.deleted_at IS NULL AND b.resource_id = {t} AND b.deleted_at IS NULL AND b.user_id = a.user_id;
+                UPDATE directory.legal_holds a SET deleted_at = now() WHERE a.resource_id = {f} AND a.deleted_at IS NULL AND EXISTS (
+                    SELECT 1 FROM directory.legal_holds b WHERE b.resource_id = {t} AND b.deleted_at IS NULL AND b.user_id = a.user_id);
+                UPDATE directory.legal_holds SET resource_id = {t} WHERE resource_id = {f} AND deleted_at IS NULL;
+                UPDATE auth.app_passwords SET resource_id = {t} WHERE resource_id = {f};
+                UPDATE apps.exchange_rules SET from_resource_id = {t} WHERE from_resource_id = {f};
+                UPDATE apps.exchange_rules SET to_resource_id = {t} WHERE to_resource_id = {f};
+                UPDATE apps.exchange_rules SET deleted_at = now() WHERE from_resource_id = to_resource_id AND deleted_at IS NULL;
+                UPDATE apps.applications SET resource_id = {t} WHERE resource_id = {f};
+                UPDATE apps.resources SET deleted_at = now() WHERE id = {f};
+                """, ct);
+        }
+
+        // OpenIddict scopes the former resource owned now belong to the target (EnsureResourceAsync refuses a scope of another resource).
+        foreach (var value in JsonSerializer.Deserialize<JsonElement[]>(from.Scopes)?.Select(s => s.GetProperty("value").GetString()!) ?? [])
+        {
+            if (await scopes.FindByNameAsync(value, ct) is { } scope)
+            {
+                var descriptor = new OpenIddictScopeDescriptor();
+                await scopes.PopulateAsync(descriptor, scope, ct);
+                if (descriptor.Resources.Remove(former))
+                {
+                    descriptor.Resources.Add(target);
+                    await scopes.UpdateAsync(scope, descriptor, ct);
+                }
+            }
+        }
+
+        if (tx is not null)
+        {
+            await tx.CommitAsync(ct);
+        }
     }
 
     public async Task<ClientApplication> EnsureClientAsync(Guid ownerTenantId, ClientDefinition d, CancellationToken ct)

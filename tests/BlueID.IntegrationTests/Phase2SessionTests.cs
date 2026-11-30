@@ -56,8 +56,9 @@ public sealed class Phase2SessionTests(StackFixture stack)
         };
         post.Headers.Add("Cookie", cookie + "; " + antiforgeryCookie);
         var allowed = await c.SendAsync(post);
-        allowed.StatusCode.Should().Be(HttpStatusCode.Redirect);
-        allowed.Headers.Location!.ToString().Should().StartWith("/connect/authorize?");
+        // BUG-122: the consent form continues the protocol by a new navigation (meta refresh), not a form redirect Chrome would block.
+        allowed.StatusCode.Should().Be(HttpStatusCode.OK);
+        (await allowed.Content.ReadAsStringAsync()).Should().Contain("http-equiv=\"refresh\" content=\"0;url=/connect/authorize?");
 
         // Consent remembered: no consent page, a code straight away, even with prompt=none.
         OAuthHelper.ErrorOf(await oauth.AuthorizeAsync(cookie, none)).Should().Be("none");

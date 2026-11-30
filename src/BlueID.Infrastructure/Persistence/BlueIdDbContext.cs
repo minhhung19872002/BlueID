@@ -124,6 +124,15 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.HasIndex(x => new { x.TenantId, x.Mail }).IsUnique().HasFilter("account_type = 'GUEST' AND deleted_at IS NULL").HasDatabaseName("ux_users_guest_mail");
             e.Property(x => x.EmployeeId).HasMaxLength(64);
             e.Property(x => x.UsageLocation).HasMaxLength(2);
+            e.Property(x => x.ResourceKind).UpperEnum().HasMaxLength(16);
+            e.Property(x => x.Location).HasMaxLength(256);
+            // Contract 1.19: a resource account has a kind and nothing else does; a capacity only for rooms.
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("ck_users_resource_kind", "(account_type = 'RESOURCE') = (resource_kind IS NOT NULL)");
+                t.HasCheckConstraint("ck_users_capacity", "capacity IS NULL OR (resource_kind = 'ROOM' AND capacity BETWEEN 1 AND 100000)");
+                t.HasCheckConstraint("ck_users_location", "location IS NULL OR account_type = 'RESOURCE'");
+            });
         });
         Owned<UserAddress>(b, "directory", "user_addresses", e =>
         {
@@ -387,6 +396,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.EventAuth).HasColumnType("jsonb");
             e.Property(x => x.EventTypes).HasColumnType("jsonb");
             e.Property(x => x.TokenLifetimeOverrides).HasColumnType("jsonb");
+            e.Property(x => x.StatusBaseUrl).HasMaxLength(2048);
             e.Property(x => x.GroupClaims).UpperEnum().HasMaxLength(16);
         });
         Owned<ClientApplication>(b, "apps", "applications", e =>

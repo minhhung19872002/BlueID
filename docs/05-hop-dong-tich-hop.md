@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.18** · Ngày: 2026-11-29 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.19** · Ngày: 2026-11-30 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -90,8 +90,7 @@ Mỗi sản phẩm là **một tài nguyên** (resource server) cộng **một h
 | BlueID (API danh bạ, nội bộ) | `{issuer}/directory` | `https://id.blue.test:54443/directory` |
 | BlueMail | `https://api.mail.<domain>` | `https://api.mail.blue.test` |
 | BlueChat | `https://api.chat.<domain>` | `https://api.chat.blue.test` |
-| BlueDrive | `https://api.drive.<domain>` | `https://api.drive.blue.test` |
-| BlueSite | `https://api.site.<domain>` | `https://api.site.blue.test` |
+| BlueDrive (gồm BlueSite, 1.19) | `https://api.drive.<domain>` | `https://api.drive.blue.test` |
 | Ứng dụng mẫu | — | `https://sample.blue.test:54443/api` |
 
 Tài nguyên đăng ký sẵn (bật khi BlueID có biến tương ứng; nhóm trong thẻ: `SECURITY`; `first_party = true`):
@@ -100,10 +99,59 @@ Tài nguyên đăng ký sẵn (bật khi BlueID có biến tương ứng; nhóm 
 |---|---|---|---|---|
 | BlueMail | `BID_RESOURCE_MAIL` | `mail.read`, `mail.send`, `mail.settings` | `mail.standard`, `mail.premium` | `Mail.Admin`, `Mail.ComplianceReader` |
 | BlueChat | `BID_RESOURCE_CHAT` | `chat.read`, `chat.write` | `chat.standard` | `Chat.Admin`, `Chat.ComplianceReader` |
-| BlueDrive | `BID_RESOURCE_DRIVE` | `drive.read`, `drive.write` | `drive.standard` | `Drive.Admin` |
-| BlueSite | `BID_RESOURCE_SITE` | `site.read`, `site.write`, `site.manage` | `site.standard` | `Site.Admin` |
+| BlueDrive + BlueSite (1.19) | `BID_RESOURCE_DRIVE` | `drive.read`, `drive.write`, `site.read`, `site.write`, `site.manage` | `drive.standard`, `site.standard` | `Drive.Admin`, `Site.Admin`; cho ứng dụng của tenant (thẻ `idtyp = app`): `Site.Read.All`, `Site.ReadWrite.All`, `Lists.ReadWrite.All` |
+
+(1.19) BlueDrive và BlueSite là **một** tài nguyên (một máy chủ, một ứng dụng web, một lần đăng nhập — như OneDrive và SharePoint):
+một thẻ mang đủ `lic`/`roles` của cả hai, không phải đổi `resource` giữa chừng. `BID_RESOURCE_SITE` không còn là sản phẩm riêng: để
+trống, hoặc nếu còn đặt thì tài nguyên cũ ở địa chỉ đó được **gộp vào** tài nguyên BlueDrive lúc khởi động (mục 14, dòng 1.19);
+đặt `BID_RESOURCE_SITE` mà không có `BID_RESOURCE_DRIVE` → BlueID.Web không khởi động.
 
 Ứng dụng (client) của sản phẩm: first-party, đa tenant, chỉ `private_key_jwt`, gắn với tài nguyên của sản phẩm — người vận hành BlueID khai nó trong tệp `BID_PRODUCT_CLIENTS_FILE` (`docs/00` D36, ví dụ và các bước: `docs/12` mục 4).
+
+**Máy khách công khai của sản phẩm (1.19)** — ứng dụng desktop và di động của sản phẩm (không giữ được bí mật, RFC 8252
+mục 8.4). Khai trong cùng tệp với `"type": "public"`; mỗi sản phẩm có **đúng một** ứng dụng bí mật (như trên) và **bao nhiêu
+máy khách công khai cũng được**:
+
+| | Máy khách công khai |
+|---|---|
+| Xác thực máy khách | `none` (không JWKS, không bí mật; khai `jwks`/`jwksFile` → BlueID.Web không khởi động) |
+| Luồng | Authorization Code + **PKCE `S256` bắt buộc** (thiếu hoặc `plain` → `invalid_request`), refresh token **xoay vòng** (dùng lại → thu hồi cả chuỗi, mục 4) |
+| Đích, phạm vi | Chỉ tài nguyên của sản phẩm và phạm vi của nó, cùng `openid profile email offline_access bid.locale`; không `{issuer}/directory`, không `internal.*`, `events.poll` |
+| Đồng ý | first-party: không hỏi; vẫn qua mọi kiểm của BlueID (tenant còn dùng ứng dụng, truy cập có điều kiện, gán nếu có) |
+| Redirect | Loopback `http://127.0.0.1/{đường dẫn}` hoặc `http://[::1]/…` với **cổng bất kỳ** lúc chạy (RFC 8252 mục 7.3; không nhận `localhost`); scheme riêng dạng tên miền đảo có dấu chấm (`vn.bluestar.bluedrive:/oauth`, mục 7.1); `https` đã khai (mục 7.2). Phần còn lại **khớp nguyên văn** |
+| Bị từ chối | Client credentials (`invalid_request`/`unauthorized_client`), Token Exchange, `/internal/v1` và `/events/v1/poll` (403 kể cả khi cầm thẻ người dùng của nó) |
+| `xms_cc` | Như mọi máy khách (`claims` ở authorize, mục 5.3) — giống `@blueid/client` |
+| Thời hạn | Refresh token theo `publicClientRefreshTokenDays` của tài nguyên nếu có (mục 5.4) |
+| Thu hồi | Theo phiên như máy khách khác: đăng xuất, khoá tài khoản, thu hồi phiên, đổi mật khẩu → refresh token hết hiệu lực |
+
+Không khai được cho máy khách công khai (khởi động báo lý do): `backchannelLogoutUri`, `eventEndpoint`, `eventBearerToken`,
+`eventTypes`, `accessTokenMinutes`, `refreshTokenDays`, `publicClientRefreshTokenDays`, `tenantStatusBaseUrl` — chúng thuộc ứng
+dụng bí mật của sản phẩm.
+
+(1.19) Ứng dụng bí mật của sản phẩm khai thêm được `tenantStatusBaseUrl` (https; dev: http): nơi BlueID hỏi tình trạng tenant
+khi `identifier` không phải địa chỉ tới được sản phẩm (dev) — mục 7.7.
+
+### 3.4. Sản phẩm của nền tảng đọc danh bạ của từng tenant (1.19)
+
+Thẻ client credentials của ứng dụng sản phẩm mang `tid` của tenant **nền tảng** (tenant sở hữu ứng dụng). Để đọc danh bạ và
+delta của tenant khách, ứng dụng **bí mật** first-party của sản phẩm xin thẻ với tham số `tenant`:
+
+```
+POST /connect/token
+grant_type=client_credentials & client_assertion=… & resource={issuer}/directory
+& scope=directory.read.all directory.delta & tenant=<tid>
+```
+
+- Chỉ cho tenant **sản phẩm phục vụ**: đang hoạt động (hoặc dùng thử) **và** có gói còn hiệu lực của ít nhất một SKU của tài nguyên
+  sản phẩm (mục 3.1). Không phải → `unauthorized_client`. Thẻ mang `tid` = tenant đó; `/directory/v1` (kể cả delta) trả dữ liệu
+  của tenant đó.
+- Chỉ `resource = {issuer}/directory` với `directory.read.all` và/hoặc `directory.delta`; phạm vi khác (`internal.*`,
+  `directory.readwrite.all`, phạm vi sản phẩm) cùng `tenant` → `invalid_request`. Không có `tenant`: như cũ (tenant của ứng dụng).
+- Kiểm lại ở **mỗi** lời gọi `/directory/v1`: gói hết hạn/bị ngừng, tenant tạm ngừng → thẻ đang cầm bị từ chối ngay (401/403), không
+  chờ hết hạn thẻ.
+- Danh sách tenant sản phẩm phục vụ: `GET /internal/v1/tenants` (phạm vi `internal.tenants.read`, mục 10), cùng sự kiện
+  `tenant.subscription_changed` (mục 7.2) để biết tenant mới.
+- Máy khách công khai không dùng được (không có client credentials).
 
 ### 3.2. Đích của thẻ (RFC 8707)
 
@@ -127,6 +175,7 @@ Tài nguyên đăng ký sẵn (bật khi BlueID có biến tương ứng; nhóm 
 | `internal.app_passwords.verify` | ứng dụng, chỉ tài nguyên đã đăng ký | `POST /internal/v1/app-passwords/verify` |
 | `internal.users.lookup` | ứng dụng | `GET /internal/v1/users/by-address` |
 | `internal.sessions.read` | ứng dụng | `GET /internal/v1/sessions/{sid}` |
+| `internal.tenants.read` | ứng dụng, chỉ tài nguyên đã đăng ký | (1.19) `GET /internal/v1/tenants` — tenant sản phẩm phục vụ (mục 3.4, 10) |
 
 Phạm vi OIDC chuẩn: `openid`, `profile`, `email`, `offline_access` (cấp refresh token). Thêm `bid.locale` (claim
 `locale`, `zoneinfo`, `hour_cycle` — gộp sẵn trong `profile`, phạm vi riêng cho ứng dụng chỉ cần cài đặt hiển thị).
@@ -144,8 +193,8 @@ Phạm vi OIDC chuẩn: `openid`, `profile`, `email`, `offline_access` (cấp re
 | Token Exchange (RFC 8693) | Theo danh sách cho phép (mục 9) |
 | PAR (RFC 9126) | Tuỳ chọn; ứng dụng có `require_par` thì bắt buộc |
 | `response_mode`: `query`, `form_post` | |
-| Xác thực máy khách: `private_key_jwt` (RFC 7523, **bắt buộc cho sản phẩm Blue**), `client_secret_basic` | `client_secret_post` chỉ cho ứng dụng được đăng ký riêng phương thức này (mặc định tắt, thêm ở 1.1); `client_secret_jwt` không hỗ trợ; `none` cho máy khách công khai (SPA, ứng dụng gốc) |
-| Ứng dụng gốc (RFC 8252): redirect loopback `http://127.0.0.1:{bất kỳ cổng}/path`, scheme riêng `com.example.app:/cb` | Cổng loopback là ngoại lệ duy nhất của "khớp chính xác" (RFC 8252 §7.3) |
+| Xác thực máy khách: `private_key_jwt` (RFC 7523, **bắt buộc cho ứng dụng bí mật của sản phẩm Blue**), `client_secret_basic` | `client_secret_post` chỉ cho ứng dụng được đăng ký riêng phương thức này (mặc định tắt, thêm ở 1.1); `client_secret_jwt` không hỗ trợ; `none` cho máy khách công khai (SPA, ứng dụng gốc; máy khách desktop/di động của sản phẩm Blue — 1.19, mục 3.1) |
+| Ứng dụng gốc (RFC 8252): redirect loopback `http://127.0.0.1:{bất kỳ cổng}/path`, scheme riêng `com.example.app:/cb` | Cổng loopback là ngoại lệ duy nhất của "khớp chính xác" (RFC 8252 §7.3). Máy khách công khai **không** dùng client credentials, Token Exchange, `/internal/v1`, `/events/v1/poll` (1.19) |
 
 ### 4.1. Khách mời và nhiều tổ chức (1.5)
 
@@ -379,7 +428,9 @@ Ví dụ access token của BlueMail (đã giải mã):
 Cấu hình (1.17): tenant — `GET|PUT /admin/v1/policies/tokens` `{ "accessTokenMinutes": 5–60|null, "refreshTokenDays": 1–90|null }`
 (quyền `policies.read`/`policies.write`; `null` = mặc định; ngoài giới hạn → 400 `policy_value_out_of_range`); tài nguyên — người
 vận hành khai cùng hai trường cho sản phẩm trong `BID_PRODUCT_CLIENTS_FILE` (D36). Khi cả hai có giá trị, **giá trị ngắn hơn** được
-dùng. Đọc lại ở mỗi lần cấp thẻ (kể cả làm mới). Thẻ ứng dụng (client credentials) theo tenant của ứng dụng; thẻ đổi (mục 9) không
+dùng. (1.19) Tài nguyên có thể khai thêm `publicClientRefreshTokenDays` (1–90) trên ứng dụng bí mật của sản phẩm: thời hạn refresh
+token cấp cho **máy khách công khai** của sản phẩm (desktop, di động) thay cho `refreshTokenDays` của tài nguyên; giá trị của tenant
+vẫn thắng khi ngắn hơn, mốc 90 ngày từ lần đăng nhập vẫn giữ. Đọc lại ở mỗi lần cấp thẻ (kể cả làm mới). Thẻ ứng dụng (client credentials) theo tenant của ứng dụng (1.19: với `tenant`, theo tenant đó — mục 3.4); thẻ đổi (mục 9) không
 quá 15 phút và không quá thẻ gốc. Sản phẩm **KHÔNG ĐƯỢC** giả định thời hạn cố định: đọc `expires_in`/`exp`.
 
 Đổi mật khẩu, khoá tài khoản, thu hồi phiên, xoá người dùng → **mọi refresh token và phiên** của người đó mất hiệu lực
@@ -441,7 +492,7 @@ gọi API danh bạ.
 
 | Loại | `bid_subject_type` | Payload |
 |---|---|---|
-| `user.created` | user | `{ "upn", "mail", "displayName", "accountType", "source" }` — (1.17, ghi rõ) giá trị **chữ thường** trong sự kiện: `accountType` `member \| guest`, `source` `local \| scim \| ldap_sync \| jit` (API mục 8.3 dùng chữ hoa) |
+| `user.created` | user | `{ "upn", "mail", "displayName", "accountType", "source" }` — (1.17, ghi rõ) giá trị **chữ thường** trong sự kiện: `accountType` `member \| guest \| resource` (`resource` từ 1.19), `source` `local \| scim \| ldap_sync \| jit` (API mục 8.3 dùng chữ hoa). (1.19) Tài khoản tài nguyên có thêm `"resourceKind"`: `shared_mailbox \| room \| equipment` |
 | `user.updated` | user | `{ "changed": ["displayName", "mail", …] }` (tên trường của đối tượng User mục 8.3) |
 | `user.disabled` | user | `{ "reason": "admin_action \| policy \| tenant_suspended \| sync" }` — **thu hồi ngay** |
 | `user.enabled` | user | `{}` |
@@ -458,6 +509,9 @@ gọi API danh bạ.
 | `tenant.resumed` | tenant | `{}` |
 | `tenant.domain_verified` | tenant | `{ "domain": "acme.vn" }` |
 | `tenant.domain_removed` | tenant | `{ "domain": "acme.vn" }` |
+| `tenant.subscription_changed` | tenant | (1.19) `{ "sku", "live": true\|false, "seats", "validFrom", "validTo"\|null, "trial" }` — gói của tenant được tạo, gia hạn, đổi (số ghế, ngày) hoặc hết hạn; **chỉ** tới sản phẩm sở hữu SKU đó. `live = true` lần đầu ⇒ tenant bắt đầu dùng sản phẩm (khởi tạo không chờ người đăng nhập đầu tiên) |
+| `org_unit.created`, `org_unit.updated` | org_unit | (1.19) `{ "id", "parentId"\|null, "name" }` — đơn vị tổ chức mới / đổi tên hoặc chuyển chỗ (cả cây đọc ở `GET /directory/v1/orgUnits`); người đổi đơn vị: `user.updated` với `changed` có `orgUnitId` |
+| `org_unit.deleted` | org_unit | (1.19) `{ "id" }` |
 | `tenant.deleted` | tenant | (1.18) `{ "deletedAt": "…" }` — tenant đã kết thúc (hết thời gian chờ sau khi người điều hành lên lịch xoá; trước đó tenant ở trạng thái tạm ngừng, đã có `tenant.suspended` với `reason = deletion_scheduled`). Sản phẩm **PHẢI** xoá mọi dữ liệu của tenant này; BlueID không gửi `user.deleted` cho từng người. Sự kiện cũ của tenant mất các trường cá nhân như mục 7.5a |
 | `app.consent_revoked` | user hoặc tenant | `{ "clientId", "scopes": [...] }` — (1.6) phát khi người dùng gỡ quyền ở "Tài khoản của tôi" (subject = user) hoặc quản trị viên rút đồng ý cho cả tổ chức (subject = tenant); refresh token của ứng dụng cho những người đó thôi hiệu lực ngay |
 | `role.assignment_changed` | user \| group \| app | `{ "added": ["Mail.Admin"], "removed": [] }` (vai trò của tài nguyên nhận) |
@@ -540,6 +594,8 @@ hiện tình trạng ở từng sản phẩm (chưa có thì trang ghi "không b
   tenant chưa; `null` = sản phẩm không đếm số đó. BlueID chờ tối đa 5 giây; mã khác 200, thân sai dạng, quá giờ → "không báo".
 - Gói `BlueID.AspNetCore`: `app.MapBlueIdTenantStatus("/blueid/tenants/{tid}/status")` + một `IBlueIdTenantStatusProvider`
   (ứng dụng mẫu: `samples/SampleProduct`).
+- (1.19) Ứng dụng bí mật của sản phẩm khai `tenantStatusBaseUrl` (mục 3.1) thì BlueID gọi `{tenantStatusBaseUrl}/blueid/tenants/{tid}/status`
+  thay cho `{identifier}/…`; `aud` của JWT **vẫn là identifier**. Dùng khi identifier không trỏ tới máy chạy sản phẩm (dev).
 
 ---
 
@@ -572,7 +628,7 @@ Xác thực: `Authorization: Bearer` access token với `aud = {issuer}/director
   `eq`/`ne`. `orderBy` ∈ `displayName` (mặc định), `userPrincipalName`. Thuộc tính lọc được:
   - User: `id`, `userPrincipalName`, `displayName`, `givenName`, `familyName`, `mail`, `jobTitle`, `department`, `office`,
     `employeeId`, `usageLocation`, `locale`, `externalId`, `managerId`, `orgUnitId`, `accountType`, `source`, `status`,
-    `accountEnabled`, `createdAt`, `updatedAt`.
+    `accountEnabled`, `createdAt`, `updatedAt`; (1.19) `resourceKind` (ví dụ `resourceKind eq "ROOM"`, `accountType eq "RESOURCE"`).
   - Group: `id`, `displayName`, `mail`, `externalId`, `type`, `membership`, `visibility`, `source`, `createdAt`.
 - Lỗi cú pháp/thuộc tính lạ: 400 `filter_invalid` (`message` nói lý do). Luật nhóm động dùng cùng ngôn ngữ, trừ `id` và ngày.
 
@@ -596,6 +652,8 @@ Xác thực: `Authorization: Bearer` access token với `aud = {issuer}/director
 ```
 
 `status` ∈ `ACTIVE`, `DISABLED`, `DELETED` (mở rộng được, mục 1). `source` ∈ `LOCAL`, `SCIM`, `LDAP_SYNC`, `JIT`.
+`accountType` ∈ `MEMBER`, `GUEST`, `RESOURCE` (1.19). (1.19) Trường `resource`: `null` với người; với tài khoản tài nguyên
+`{ "kind": "SHARED_MAILBOX" | "ROOM" | "EQUIPMENT", "capacity": 12 | null, "location": "HN-3, tầng 5" | null }` (mục 8.6).
 
 **Group**: `{ id, displayName, description, mail, type: SECURITY|DISTRIBUTION|MAIL_SECURITY, membership:
 ASSIGNED|DYNAMIC, dynamicRule, visibility: PUBLIC|PRIVATE, source, externalId, createdAt, updatedAt }`
@@ -614,6 +672,8 @@ ASSIGNED|DYNAMIC, dynamicRule, visibility: PUBLIC|PRIVATE, source, externalId, c
 | GET | `/users/{id}/memberOf`, `/users/{id}/transitiveMemberOf` | `directory.read` | Nhóm trực tiếp / bắc cầu |
 | GET | `/users/{id}/photo?size=48\|96\|240` | `directory.read` | Ảnh (`ETag`, `Cache-Control: private, max-age=3600`); 404 nếu không có |
 | GET | `/users/{id}/licenses` | `directory.read` | Giấy phép |
+| POST / DELETE | `/users/{id}/licenses` `{ "sku" }`, `/users/{id}/licenses/{sku}` | `directory.readwrite[.all]` | (1.19) Gán / gỡ giấy phép trực tiếp (quyền `licenses.write` của chính người dùng với thẻ uỷ quyền); trả danh sách giấy phép mới; SKU lạ → 400 `license_sku_unknown`, hết ghế → 409 `license_seats_in_use`, tài khoản tài nguyên → 422 `resource_account_unlicensed` |
+| GET | `/orgUnits` | `directory.read` | (1.19) Cả cây đơn vị tổ chức `{ items: [{ "id", "parentId", "name" }], nextCursor: null }` |
 | POST / PATCH / DELETE | `/users`, `/users/{id}` | `directory.readwrite[.all]` | Ghi (kiểm vai trò quản trị); `PATCH` cần `If-Match: <etag>` |
 | GET | `/groups`, `/groups/{id}` | `directory.read` | |
 | GET | `/groups/{id}/members`, `/groups/{id}/transitiveMembers`, `/groups/{id}/owners` | `directory.read` | |
@@ -651,6 +711,37 @@ Ghi rõ ở 1.3: vòng đầu của `groups/delta` mang toàn bộ thành viên 
 `membersDelta` là **kết quả ròng** của cả vòng (thêm rồi bớt cùng một thành viên trong vòng thì không xuất hiện). Con trỏ
 trang và `deltaToken` là chuỗi mờ, gắn với tenant và loại (`users`/`groups`); dùng nhầm → 400 `cursor_invalid` /
 `delta_token_invalid`.
+
+---
+
+### 8.6. Tài khoản tài nguyên (1.19)
+
+Hộp thư dùng chung, phòng họp, thiết bị — như Microsoft 365. Là **người dùng** của tenant với `accountType = "RESOURCE"` và
+`resource.kind` ∈ `SHARED_MAILBOX`, `ROOM`, `EQUIPMENT`:
+
+- **Danh tính và địa chỉ**: `sub` ổn định như mọi người dùng; địa chỉ chính (= `userPrincipalName`) và bí danh nằm trong **cùng
+  không gian địa chỉ duy nhất** với người và nhóm (trùng → 409 `upn_taken` / `address_taken`), chỉ ở tên miền đã xác minh của tenant.
+  `displayName`; `capacity` (chỉ phòng, 1–100 000) và `location` (tối đa 256 ký tự).
+- **Chủ sở hữu** = `managerId` (một người — `MEMBER` hay `GUEST` — của tenant; tài khoản tài nguyên không làm quản lý/chủ của ai: 422
+  `manager_not_a_person`). `GET /users/{id}/directReports` của người đó liệt kê cả tài khoản tài nguyên họ sở hữu.
+- **Không bao giờ đăng nhập**, bằng mọi cách: mật khẩu, passkey, mã một lần, liên kết IdP (SAML/OIDC, kể cả JIT trùng địa chỉ),
+  mật khẩu ứng dụng (`verify` → `invalid`), đặt lại mật khẩu. Không đặt được mật khẩu, yếu tố thứ hai, vai trò quản trị, liên kết
+  IdP (422 `resource_account_no_sign_in`); không có phiên, không có thẻ.
+- **Không tính ghế, không giữ giấy phép**: gán trực tiếp → 422 `resource_account_unlicensed`; giấy phép của nhóm có nó làm thành
+  viên không áp lên nó; `licenses` luôn rỗng.
+- **Quyền dùng** (ai đọc, ai gửi với tư cách, ai gửi thay, ai đặt phòng) là việc **của sản phẩm**; BlueID chỉ giữ danh tính, địa
+  chỉ và chủ sở hữu.
+- Danh bạ: có trong `/users` (lọc `accountType eq "RESOURCE"`, `resourceKind eq "ROOM"`), `/users/delta`, `/users/{id}`; sự kiện
+  `user.*` như người dùng thường (`user.created` mang `accountType = "resource"`, `resourceKind`; `user.updated` với `changed`
+  gồm `capacity`, `location`; `user.disabled`, `user.deleted`…). API nội bộ `by-address` trả thêm `accountType` và `resource`
+  (mục 10).
+- Tạo: `POST /admin/v1/resource-accounts` `{ "kind", "userPrincipalName", "displayName", "capacity"?, "location"?, "managerId"? }`
+  → 201 User (quyền `directory.users.write` toàn tenant), cổng quản trị: **Tài khoản tài nguyên**; hoặc `POST /directory/v1/users`
+  với `"accountType": "RESOURCE", "resource": { "kind", "capacity"?, "location"? }` (không kèm `password` → nếu có: 422
+  `resource_account_no_sign_in`; `accountType` khác `MEMBER`/`RESOURCE` → 400 `account_type_invalid`). Sửa: `PATCH` người
+  dùng như thường, thêm `capacity` (chỉ phòng; đổi được, không bỏ được) và `location` (`""` để bỏ) — sai → 400
+  `resource_capacity_invalid` / `resource_location_invalid`. Đổi tên, bí danh, chủ sở hữu (`PUT …/manager`), khoá, xoá mềm, khôi
+  phục, xoá hẳn: như người dùng.
 
 ---
 
@@ -698,12 +789,13 @@ Giới hạn tốc độ theo máy khách. Khuôn trả lời như 8.1.
 | Phương thức | Đường dẫn | Phạm vi | Yêu cầu → Trả lời |
 |---|---|---|---|
 | POST | `/internal/v1/app-passwords/verify` | `internal.app_passwords.verify` | `{ "username": "lan@acme.vn", "password": "…", "clientIp": "203.0.113.5", "protocol": "imap" }` → `200 { "valid": true, "sub", "tid", "appPasswordId" }` hoặc `200 { "valid": false, "reason": "invalid" | "locked" | "disabled_by_policy" | "blocked_by_policy" (1.7) | "federated_domain" (1.18: tên miền đã giao cho IdP của tổ chức, BUG-083) }`. Mật khẩu ứng dụng chỉ hợp lệ cho **tài nguyên của máy khách gọi**; tài khoản/tenant bị khoá → `invalid` (không lộ lý do). Cùng kiểm tra trạng thái tài khoản, tenant và chính sách như đăng nhập web. Giới hạn dò theo tài khoản và `clientIp` |
-| GET | `/internal/v1/users/by-address?address=lan@acme.vn` | `internal.users.lookup` | `{ "sub", "tid", "status", "primary": "lan@acme.vn", "isAlias": false }` hoặc 404 `address_not_found`. Cho máy chủ thư nhận thư (địa chỉ duy nhất toàn hệ thống; nhóm có thư trả `"groupId"` thay `sub`) |
+| GET | `/internal/v1/users/by-address?address=lan@acme.vn` | `internal.users.lookup` | `{ "sub", "tid", "status", "primary": "lan@acme.vn", "isAlias": false, "accountType": "MEMBER", "resource": null }` hoặc 404 `address_not_found`. Cho máy chủ thư nhận thư (địa chỉ duy nhất toàn hệ thống; nhóm có thư trả `"groupId"` thay `sub`). (1.19) `accountType` và `resource` (`{ "kind", "capacity", "location" }` cho hộp thư dùng chung/phòng/thiết bị, mục 8.6) |
 | GET | `/internal/v1/sessions/{sid}` | `internal.sessions.read` | `{ "active": true, "sub", "tid", "revokedAt": null, "revokeReason": null }` — `active` = phiên chưa thu hồi, chưa hết hạn, người dùng còn hoạt động; 404 `session_not_found` |
+| GET | `/internal/v1/tenants?top=200&cursor=…` | `internal.tenants.read` | (1.19) Tenant sản phẩm phục vụ (mục 3.4): `{ "items": [{ "id", "name", "status", "defaultLocale", "defaultTimeZone", "dataRegion", "subscriptions": [{ "sku", "seats", "validFrom", "validTo", "trial" }] }], "nextCursor" }` — chỉ SKU của tài nguyên người gọi; sắp theo `id` |
 | PUT | `/internal/v1/users/{sub}/legal-hold` | `internal.users.legal_hold` | (1.4) `{ "until": "2027-11-29T00:00:00Z" }` (hoặc `null` để bỏ) → `204`. Sản phẩm phải giữ dữ liệu của người này vì lý do pháp lý: khi bị xoá hẳn, BlueID xoá mật khẩu, MFA, phiên, mật khẩu ứng dụng, địa chỉ và thông tin cá nhân nhưng **giữ một bản ghi tối thiểu** (`sub`, `tid`) tới `until`, rồi mới xoá hẳn |
 
-Người gọi phải là ứng dụng first-party **gắn với tài nguyên** (`resource` của ứng dụng, mục 3.1); ứng dụng khác → `403
-forbidden`. Nhóm có thư ở `by-address` trả `{ "groupId", "tid", "primary", "isAlias": false }`. Giới hạn mặc định 6000
+Người gọi phải là ứng dụng first-party **bí mật gắn với tài nguyên** (`resource` của ứng dụng, mục 3.1); ứng dụng khác — kể cả
+máy khách công khai của sản phẩm (1.19) → `403 forbidden`. Nhóm có thư ở `by-address` trả `{ "groupId", "tid", "primary", "isAlias": false }`. Giới hạn mặc định 6000
 yêu cầu/phút cho mỗi máy khách (`BID_INTERNAL_LIMIT_PER_MINUTE`), vượt → `429 rate_limited`.
 
 **Mật khẩu ứng dụng** (1.4, ghi rõ): người dùng tạo ở cổng (`/me/v1/app-passwords`, cần đã đăng nhập trong 30 phút),
@@ -789,6 +881,8 @@ nút); sản phẩm nhiều nút đăng ký `IBlueIdRevocations` / `IBlueIdEvent
 | `user_still_provisioned` | 409 | (1.18) Xoá hẳn người dùng còn hoạt động ở ứng dụng nhận SCIM (BUG-076) |
 | `provisioning_client_name_taken`, `provisioning_client_has_no_token`, `external_id_taken` | 409 | (1.9) |
 | `provisioning_client_invalid`, `provisioning_key_invalid`, `provisioning_key_rsa_required`, `external_id_invalid` | 400 | (1.9) Trong `errors[].code` của `validation_failed` |
+| `resource_kind_invalid`, `resource_capacity_invalid`, `resource_location_invalid`, `account_type_invalid` | 400 | (1.19) Tài khoản tài nguyên (mục 8.6); trong `errors[].code` của `validation_failed` |
+| `resource_account_no_sign_in`, `resource_account_unlicensed`, `manager_not_a_person` | 422 | (1.19) Tài khoản tài nguyên không đăng nhập, không giữ giấy phép, không làm chủ/quản lý (mục 8.6) |
 
 Lỗi OAuth/OIDC dùng đúng mã của RFC 6749/OIDC; SCIM dùng `scimType` của RFC 7644.
 
@@ -812,7 +906,52 @@ BlueMail hiện có BlueID nhúng (`BlueMail.Identity`, docs/00 D3 của BlueMai
 
 Băm mật khẩu Argon2id hiện có của BlueMail: xem `docs/00` D1 (kiểm được khi nhập, băm lại khi đăng nhập).
 
+**Hộp thư dùng chung và phòng của BlueMail (1.19)** — thay yêu cầu R1 (giữ chỗ địa chỉ) của BlueMail bằng tài khoản tài nguyên
+(mục 8.6):
+
+| Hiện tại ở BlueMail | BlueID 1.19 | Việc của BlueMail |
+|---|---|---|
+| `SharedMailbox { Id, Email, Name }` | Tài khoản tài nguyên `SHARED_MAILBOX`: `userPrincipalName = Email`, `displayName = Name` | Tạo ở BlueID (dưới), lưu `sub` BlueID cấp vào cột mới (vd. `SharedMailbox.BlueIdSub`, duy nhất); hộp thư vẫn khoá bằng `Id` của mình |
+| `SharedMailboxMember { UserId, CanRead, CanSendAs, CanSendOnBehalf }` | **Không** chuyển — quyền dùng là việc của sản phẩm | Giữ nguyên; `UserId` đã là `sub` (mục trên) |
+| `Room { Name, Email, Capacity, Location, Disabled }` | Tài khoản tài nguyên `ROOM` (`capacity`, `location`); `Disabled = true` → khoá (`POST /admin/v1/users/{id}/disable`) | Như hộp thư dùng chung; `RoomBooking` giữ nguyên |
+| Bí danh của hộp thư/phòng (nếu có) | Bí danh của tài khoản tài nguyên (`POST /admin/v1/users/{id}/aliases`) | Thêm sau khi tạo |
+| Kiểm trùng địa chỉ trước khi tạo (`by-address` → 404) | BlueID giữ duy nhất: tạo trùng → 409 `upn_taken`/`address_taken` | Bỏ kiểm tạm và cảnh báo rủi ro trùng; tạo mới **ở BlueID trước**, rồi mới tạo hộp thư/phòng |
+| Nhận thư tới địa chỉ hộp thư/phòng | `by-address` trả `sub`, `accountType = "RESOURCE"`, `resource.kind` | Định tuyến theo `resource.kind`; tra `sub` → `SharedMailbox`/`Room` qua cột `BlueIdSub` |
+| Hộp thư/phòng bị xoá ở BlueMail | `DELETE /admin/v1/users/{id}` (xoá mềm 30 ngày, `user.deleted`) | Nghe `user.deleted`/`user.disabled` của `sub` đó: khoá hộp thư/phòng |
+
+Các bước chuyển (một lần cho mỗi tenant, trên dữ liệu thật của BlueMail):
+
+1. Với mỗi `SharedMailbox` và `Room` chưa có `BlueIdSub`: gọi `POST /directory/v1/users` bằng thẻ **uỷ quyền của một quản trị
+   viên tenant** qua ứng dụng `bluemail` (`resource = {issuer}/directory`, `scope = directory.readwrite` — 1.19 thêm phạm vi này cho
+   ứng dụng bí mật của sản phẩm; thẻ chỉ ghi được trong vai trò quản trị của chính người đó, mục 3.3, 8.4), thân
+   `{ "userPrincipalName": Email, "displayName": Name, "accountType": "RESOURCE", "resource": { "kind": "SHARED_MAILBOX" | "ROOM",
+   "capacity": Capacity, "location": Location } }`; hoặc quản trị viên tạo bằng tay ở cổng BlueID (**Tài khoản tài nguyên**).
+2. Ghi `data.id` của câu trả lời vào `BlueIdSub`. 409 `upn_taken`/`address_taken`: địa chỉ đã thuộc người/nhóm khác ở BlueID —
+   **dừng với hộp thư đó**, báo quản trị viên (không ghép tự động: hai đối tượng khác nhau đang dùng chung một địa chỉ). Chạy lại
+   được: bản ghi đã có `BlueIdSub` bị bỏ qua; nếu lần trước dừng sau khi BlueID tạo nhưng trước khi ghi `BlueIdSub`, tra
+   `by-address` thấy `accountType = "RESOURCE"` cùng tenant → ghi `sub` đó.
+3. Chủ sở hữu (tuỳ chọn): `PUT /admin/v1/users/{sub}/manager` hoặc `managerId` lúc tạo ở cổng.
+4. `Disabled` của phòng → khoá tài khoản tài nguyên tương ứng.
+5. Từ đó, tạo/xoá/đổi tên hộp thư dùng chung và phòng **bắt đầu ở BlueID** (cổng hoặc API), BlueMail nghe `user.*`.
+
 ---
+
+### 13.1. Yêu cầu của sản phẩm xử lý ở 1.19
+
+Yêu cầu R1–R9 của BlueDrive (`docs/chuyen-sang-blueid.md` mục 6 của BlueDrive) và các yêu cầu tương ứng của BlueMail:
+
+| Yêu cầu | 1.19 | Ở đâu / lý do |
+|---|---|---|
+| R1 BlueDrive, R3 BlueMail — máy khách công khai | ✅ | Mục 3.1. BlueDrive desktop, ONLYOFFICE desktop, di động: mỗi ứng dụng một mục `"type": "public"`. Ứng dụng thư của hãng khác (Thunderbird, Outlook, iOS Mail) dùng `client_id` và redirect **của hãng** (thường `http://localhost`, không được nhận — RFC 8252 mục 8.3) nên không khai thay được; chúng dùng mật khẩu ứng dụng (mục 10) tới khi có cách đăng ký riêng |
+| R2 BlueDrive — BlueDrive + BlueSite một tài nguyên | ✅ | Mục 3.1; cách chuyển ở mục 14 (dòng 1.19) |
+| R3 BlueDrive, R4 BlueMail — địa chỉ tình trạng tenant ở dev | ✅ | `tenantStatusBaseUrl` (mục 3.1, 7.7) |
+| R4 BlueDrive — cây đơn vị tổ chức | ◐ | `GET /directory/v1/orgUnits` (mục 8.4) + sự kiện `org_unit.*` (mục 7.2); người đổi đơn vị: `user.updated`. **Không có delta riêng cho đơn vị**: cây nhỏ (độ sâu có giới hạn), đọc lại cả cây khi khởi động hoặc khi lỡ sự kiện là đủ và đơn giản hơn một luồng delta thứ ba |
+| R5 BlueDrive và BlueMail — danh bạ/delta của từng tenant | ✅ | Mục 3.4: ứng dụng **bí mật** first-party của sản phẩm, `grant_type=client_credentials`, `resource={issuer}/directory`, `scope=directory.read.all directory.delta` (ứng dụng sản phẩm có sẵn hai phạm vi này), **`tenant=<tid>`** chọn tenant — mọi tenant đang hoạt động có gói còn hiệu lực của một SKU của sản phẩm; danh sách các tenant đó: `GET /internal/v1/tenants` (phạm vi `internal.tenants.read`, mục 10) |
+| R6 BlueMail — `response_mode=query` không quay về sản phẩm trên Chrome | ✅ | Lỗi của BlueID (BUG-122): Chrome áp `form-action 'self'` của trang đăng nhập lên cả chuỗi chuyển hướng sau khi gửi form. Từ 1.19, POST của trang đăng nhập/đồng ý/MFA… tiếp tục giao thức (`/connect/authorize`, SAML) bằng một trang điều hướng meta refresh — điều hướng mới, ngoài tầm `form-action`; `response_mode=query` và `form_post` đều quay về được. Không đổi gì ở phía sản phẩm |
+| R6 BlueDrive — vai trò ứng dụng cho API BlueSite | ✅ | `Site.Read.All`, `Site.ReadWrite.All`, `Lists.ReadWrite.All` trong khai báo tài nguyên (mục 3.1); quản trị viên tenant gán cho ứng dụng của mình như mọi vai trò ứng dụng, thẻ client credentials mang `roles` |
+| R7 BlueDrive — hạn mức theo gói | ◐ | BlueID cho biết **gói** của tenant (SKU, số ghế, ngày, dùng thử) ở `GET /internal/v1/tenants` và `tenant.subscription_changed`. **Không có `storageQuotaBytes`**: dung lượng là việc của sản phẩm — gói của BlueID chỉ giữ ghế và thời hạn, không giữ thông số riêng của từng sản phẩm; sản phẩm suy hạn mức từ SKU (và số ghế) trong cấu hình của mình |
+| R8 BlueDrive — sự kiện tenant mới / gói được bật | ✅ | `tenant.subscription_changed` (mục 7.2), `live = true` lần đầu ⇒ khởi tạo. Không thêm `tenant.created`: tenant chưa có gói thì chưa dùng sản phẩm nào, sự kiện gói đủ và đúng lúc hơn |
+| R9 BlueDrive, R2 BlueMail — gán giấy phép/vai trò cho seeder, e2e | ◐ | Giấy phép: `POST|DELETE /directory/v1/users/{id}/licenses` (mục 8.4) với thẻ uỷ quyền `directory.readwrite` của quản trị viên tenant (ứng dụng sản phẩm có phạm vi này từ 1.19) hoặc ứng dụng `directory.readwrite.all`; BlueID dev (`BID_SEED_SAMPLE_LICENSES=true`, R7 của BlueMail) cấp sẵn gói còn hiệu lực cho mọi SKU ở `bluemail.test`, `acme.test` và giấy phép `mail/chat/drive/site.standard` cho quản trị viên cùng 10 người mỗi tenant (danh sách: `docs/12` mục 5), áp cả cho CSDL dev đang có. **Vai trò** (quản trị, ứng dụng) không gán qua `/directory/v1`: chúng mang quyền, nên chỉ quản trị viên gán ở cổng hoặc `/admin/v1` |
 
 ## 14. Lịch sử thay đổi hợp đồng
 
@@ -826,6 +965,7 @@ Băm mật khẩu Argon2id hiện có của BlueMail: xem `docs/00` D1 (kiểm �
 | 1.5 | 2026-11-29 | Thêm (Phase 6, trước khi có sản phẩm nào tích hợp): Device Authorization và Token Exchange chạy thật (đã có trong 1.0, nay ghi chi tiết: trang `/device`, luật đổi thẻ và API quản trị của nó, claim `act`, trả lời không có refresh token), `grant_types_supported` thêm hai grant đó; PAR bắt buộc theo ứng dụng có phép thử; ES256 theo ứng dụng, JWKS có khoá EC; cổng loopback tuỳ ý (đã có trong 1.0) chạy thật; `IBlueIdTokenExchange` trong gói. Khách mời và nhiều tổ chức (mục 4.1): tham số `bid_tenant`, phiên khách gắn phiên gốc, giới hạn danh bạ của khách, API khách mời và cài đặt liên tenant, mã lỗi mới. Không đổi gì sẵn có |
 | 1.6 | 2026-11-29 | Ghi rõ (Phase 7): `app.consent_revoked` bắt đầu được phát (đã có từ 1.0) và việc rút đồng ý dừng refresh token ngay; bí mật của ứng dụng có hạn dùng — bí mật hết hạn bị từ chối như bí mật sai (`invalid_client`); mã lỗi mới của API quản trị. Không đổi gì sẵn có |
 | 1.18 | 2026-11-29 | Thêm (Phase 12, quản trị tenant của nền tảng): sự kiện `tenant.deleted` (mục 7.2, 7.5); endpoint mỗi sản phẩm phải có `GET {resource}/blueid/tenants/{tid}/status` (mục 7.7, gói `MapBlueIdTenantStatus`); phiên hỗ trợ: `amr` `support` và `act { sub, bid_support }` (mục 5.3); API quản trị tenant của nền tảng (mục 9); mã lỗi mới (mục 12). Sửa: `amr`, `roles`, `lic`, `groups`, `xms_cc` luôn là mảng JSON như đã ghi (BUG-056). Ứng dụng do tenant đăng ký có thể bắt buộc PAR và chọn chữ ký ES256 (BUG-057). Tenant có thể tắt việc người dùng tự đồng ý (`PATCH /admin/v1/tenant { usersMayConsent }`): ứng dụng không phải first-party chưa có đồng ý của quản trị viên thì authorize trả `access_denied` (BUG-058). `GET /admin/v1/reports/expiring-secrets` thêm trường `kind` (`client_secret`, `saml_signing_certificate`, `idp_signing_certificate`) và gồm cả chứng chỉ (BUG-059). Thương hiệu: `PUT /admin/v1/branding` nhận thêm `termsUrl`, `privacyUrl` (https); `PUT|DELETE /admin/v1/branding/background` `{ image }` (BUG-061). Ứng dụng nhiều tenant của nhà phát hành khác: `POST /admin/v1/applications` nhận `multiTenant`; `GET|POST /admin/v1/applications/external` (`{ clientId }`), `DELETE …/external/{id}`; ứng dụng chưa được tenant thêm → authorize `access_denied`, làm mới `invalid_grant`; mã lỗi `application_not_multi_tenant` (422), `application_already_added` (409) (BUG-063). Giấy phép chỉ có hiệu lực khi gói của SKU còn sống — gói hết hạn phát `user.license_changed` `removed` (D37, BUG-055). Thẻ đổi từ phiên hỗ trợ giữ người điều hành ở `act.act` (BUG-065). Mã lỗi `slug_reserved` (400) khi tạo tenant (BUG-071); `outbound_token_required_for_new_url` (400), `user_still_provisioned` (409) (BUG-076/077). Xoá/khoá quản trị viên toàn cục còn hoạt động cuối cùng (cả SCIM `DELETE`, `active:false`) → 409 `last_global_admin`; SCIM PUT không có `active` giữ nguyên trạng thái (BUG-078/079). `app-passwords/verify` thêm lý do `federated_domain` (BUG-083). Mã lỗi 403 `target_is_administrator`, `group_is_privileged`; `/directory/v1` thay mặt người theo quyền của người, delta 403 cho người không đọc được toàn tenant (BUG-094..097). Phép thử: `Phase12SubscriptionTests`, `Phase12TenantAdminTests`, `Phase12TenantLifecycleTests`, `Phase2Tests` (amr mảng), `Phase6Tests.Token_exchange_from_a_support_session_keeps_the_operator_as_the_prior_actor`. Không bỏ, không đổi nghĩa gì sẵn có |
+| 1.19 | 2026-11-30 | Thêm: máy khách công khai của sản phẩm (`"type": "public"` trong `BID_PRODUCT_CLIENTS_FILE`, mục 3.1, 4): ứng dụng desktop (loopback cổng tuỳ ý) và di động (scheme riêng, https), PKCE S256 bắt buộc, chỉ mã + refresh xoay vòng, chỉ tài nguyên của sản phẩm, không client credentials / Token Exchange / `/internal/v1` / `/events/v1/poll`; thời hạn refresh `publicClientRefreshTokenDays` theo tài nguyên (mục 5.4); mỗi sản phẩm một ứng dụng bí mật, nhiều máy khách công khai. Tài khoản tài nguyên (mục 8.6): `accountType` thêm giá trị `RESOURCE`, trường `resource { kind, capacity, location }` ở User, thuộc tính lọc `resourceKind`, `user.created` mang `accountType = "resource"` và `resourceKind`, `by-address` thêm `accountType` và `resource`, `POST /admin/v1/resource-accounts`, `POST /directory/v1/users` nhận `accountType`/`resource`, `PATCH` người dùng nhận `capacity`/`location`; không đăng nhập, không giấy phép, chủ sở hữu = `managerId`; mã lỗi mới (mục 12); cách chuyển hộp thư dùng chung và phòng của BlueMail (mục 13); ứng dụng bí mật của sản phẩm có thêm phạm vi uỷ quyền `directory.readwrite` (ghi theo vai trò quản trị của chính người dùng, mục 3.3) để sản phẩm tự chạy được bước chuyển đó. Yêu cầu của BlueDrive và BlueMail (mục 13.1): **BlueDrive và BlueSite thành một tài nguyên** — `BID_RESOURCE_DRIVE` mang phạm vi, giấy phép, vai trò của cả hai, `BID_RESOURCE_SITE` bỏ; **cách chuyển**: bỏ `BID_RESOURCE_SITE` (hoặc để nguyên giá trị cũ) và khởi động lại — tài nguyên BlueSite cũ (theo giá trị đó hoặc theo tên) được gộp vào BlueDrive trong một giao dịch: chủ của phạm vi `site.*`, gán vai trò ứng dụng, giữ pháp lý (ngày muộn hơn thắng), mật khẩu ứng dụng, luật đổi thẻ, ứng dụng gắn tài nguyên chuyển sang BlueDrive, dòng cũ bị xoá mềm; thẻ `aud = api.site…` đang lưu hành hết hạn theo thời hạn thường (chưa sản phẩm nào phát hành dùng `api.site`); mục `BID_PRODUCT_CLIENTS_FILE` trỏ `api.site…` phải đổi sang identifier BlueDrive (không thì không khởi động, có thông báo). Thêm: client credentials `tenant=<tid>` cho sản phẩm của nền tảng (mục 3.4), `GET /internal/v1/tenants` và phạm vi `internal.tenants.read`, `tenantStatusBaseUrl` (7.7), vai trò `Site.Read.All`/`Site.ReadWrite.All`/`Lists.ReadWrite.All`, `GET /directory/v1/orgUnits`, sự kiện `org_unit.*` và `tenant.subscription_changed`, `POST|DELETE /directory/v1/users/{id}/licenses`. Phép thử: `Contract119Tests`, `ProductClientsTests`. Gói `BlueID.AspNetCore` và `@blueid/client` 1.19.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.17 | 2026-11-29 | Thêm (Phase 12): `GET|PUT /admin/v1/policies/tokens` và thời hạn theo tài nguyên (mục 5.4, đã hứa từ 1.0 nhưng chưa làm — BUG-050). Sửa cho đúng hợp đồng: phản hồi 429 `rate_limited` có `Retry-After` (BUG-048); thẻ của tenant đang tạm ngừng gọi `/directory/v1` nhận 403 `tenant_suspended` thay vì 401 (BUG-049). Phép thử: `Phase12ProductsTests.Token_lifetimes_…`, `RateLimitResponseTests`, `Phase12TenantSuspendTests`. Cũng theo soát hợp đồng ↔ mã: `user.disabled` từ nguồn cấp phát (SCIM, tác tử) mang `reason = sync` như đã ghi (trước đó phát `provisioning`, BUG-051); `count` vắng mặt khi không có `count=true` (trước đó `null`); `/events/v1/poll` chỉ nhận ứng dụng first-party như mục 7.4. Ghi rõ (đúng như đang chạy): lý do phiên khách ở `user.sessions_revoked`, chữ thường trong payload `user.created`, các mã không thử lại khi đẩy SET/đăng xuất kênh sau, đích của `given_name`/`family_name`/`ver`/`acct`, mã lỗi còn thiếu ở mục 12. Không đổi gì sẵn có |
 | 1.16 | 2026-11-29 | Thêm (Phase 12): tài nguyên BlueDrive (`drive.read`, `drive.write`, giấy phép `drive.standard`, vai trò `Drive.Admin`) và BlueSite (`site.read`, `site.write`, `site.manage`, `site.standard`, `Site.Admin`) đăng ký sẵn như BlueMail/BlueChat; bảng tài nguyên đăng ký sẵn ở mục 3.1; ứng dụng first-party của sản phẩm khai qua `BID_PRODUCT_CLIENTS_FILE` (D36). Ghi rõ mục 7.1: nghĩa của mẫu `eventTypes` (`user.*`), đã có trong ví dụ từ 1.0 nhưng chưa được làm (BUG-046); bỏ điều kiện "tenant đã bật dịch vụ" chưa từng tồn tại — sản phẩm nền tảng nhận sự kiện của mọi tenant như đặc tả (BUG-047). Phép thử: `Phase12ProductsTests`. Không đổi gì sẵn có |
 | 1.15 | 2026-11-29 | Thêm (Phase 12): `prompt=select_account` (OIDC Core 3.1.2.1) mở trang chọn tài khoản của BlueID; đăng xuất (RP-Initiated Logout) kết thúc mọi tài khoản đang đăng nhập trên trình duyệt đó. Không đổi gì sẵn có |

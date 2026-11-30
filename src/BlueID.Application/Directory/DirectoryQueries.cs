@@ -14,13 +14,20 @@ public sealed record AddressDto(string Address, AddressType Type);
 
 public sealed record PhotoDto(string Etag);
 
+/// <summary>Contract 1.19: what a resource account (accountType RESOURCE) stands for; null for people.</summary>
+public sealed record ResourceAccountDto(ResourceKind Kind, int? Capacity, string? Location);
+
+/// <summary>Contract 1.19: the resource part of a request that creates a resource account (a missing kind is an error, not a default).</summary>
+public sealed record ResourceAccountInput(ResourceKind? Kind, int? Capacity, string? Location);
+
 /// <summary>The User object of docs/05 8.3 (directory API and admin portal).</summary>
 public sealed record DirectoryUserDto(
     Guid Id, Guid TenantId, string UserPrincipalName, string DisplayName, string? GivenName, string? FamilyName, string? Mail,
     IReadOnlyList<AddressDto> Addresses, string? JobTitle, string? Department, string? Office, string? MobilePhone, string? BusinessPhone,
     string? EmployeeId, Guid? ManagerId, Guid? OrgUnitId, AccountType AccountType, Guid? HomeTenantId, UserSource Source, string? ExternalId,
     UserStatus Status, bool AccountEnabled, string? Locale, string? TimeZone, string? HourCycle, string? UsageLocation, IReadOnlyList<string> Licenses,
-    PhotoDto? Photo, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? LastSignInAt, DateTimeOffset? DeletedAt, DateTimeOffset? RestoreUntil)
+    PhotoDto? Photo, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? LastSignInAt, DateTimeOffset? DeletedAt, DateTimeOffset? RestoreUntil,
+    ResourceAccountDto? Resource = null)
 {
     /// <summary>Weak validator for If-Match (changes whenever the row changes).</summary>
     public string ETag => DirectoryQueries.ETagOf(UpdatedAt);
@@ -139,7 +146,8 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
             addresses[u.Id].Select(a => new AddressDto(a.Address, a.Type)).ToList(), u.JobTitle, u.Department, u.Office, u.MobilePhone, u.BusinessPhone,
             u.EmployeeId, u.ManagerId, u.OrgUnitId, u.AccountType, u.HomeTenantId, u.Source, u.ExternalId, u.Status, u.Status == UserStatus.Active, u.Locale,
             u.TimeZone, u.HourCycle, u.UsageLocation, lic[u.Id].Order(StringComparer.Ordinal).ToList(), u.PhotoKey is null ? null : new PhotoDto(u.PhotoKey),
-            u.CreatedAt, u.UpdatedAt, u.LastSignInAt, u.DeletedAt, u.DeletedRestoreUntil)).ToList();
+            u.CreatedAt, u.UpdatedAt, u.LastSignInAt, u.DeletedAt, u.DeletedRestoreUntil,
+            u.ResourceKind is { } kind ? new ResourceAccountDto(kind, u.Capacity, u.Location) : null)).ToList();
     }
 
     public async Task<DirectoryUserDto> UserDtoAsync(User user, CancellationToken ct) => (await ToDtosAsync([user], ct))[0];

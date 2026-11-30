@@ -38,7 +38,14 @@ public sealed class Licensing(BlueIdDbContext db, TimeProvider clock)
         if (result.Values.Any(s => s.Count > 0))
         {
             var now = clock.GetUtcNow();
-            var tenants = await db.Users.IgnoreQueryFilters().Where(u => ids.Contains(u.Id)).Select(u => new { u.Id, u.TenantId }).ToDictionaryAsync(x => x.Id, x => x.TenantId, ct);
+            var holders = await db.Users.IgnoreQueryFilters().Where(u => ids.Contains(u.Id)).Select(u => new { u.Id, u.TenantId, u.AccountType }).ToListAsync(ct);
+            // Contract 1.19: a resource account holds no licence, also through a group it is a member of.
+            foreach (var r in holders.Where(h => h.AccountType == Domain.AccountType.Resource))
+            {
+                result[r.Id].Clear();
+            }
+
+            var tenants = holders.ToDictionary(x => x.Id, x => x.TenantId);
             var tenantIds = tenants.Values.Distinct().ToList();
             var live = (await db.Subscriptions.IgnoreQueryFilters()
                     .Where(s => tenantIds.Contains(s.TenantId) && s.DeletedAt == null && s.Status == Domain.SubscriptionStatus.Active &&
@@ -61,7 +68,7 @@ public sealed class Licensing(BlueIdDbContext db, TimeProvider clock)
     public async Task<List<Guid>> HoldersAsync(Guid tenantId, string sku, CancellationToken ct) =>
         await db.Database.SqlQuery<Guid>($"""
             SELECT DISTINCT u.id AS value FROM directory.users u
-            WHERE u.tenant_id = {tenantId} AND u.deleted_at IS NULL AND (
+            WHERE u.tenant_id = {tenantId} AND u.deleted_at IS NULL AND u.account_type <> 'RESOURCE' AND (
                 EXISTS (SELECT 1 FROM tenant.license_assignments a WHERE a.user_id = u.id AND a.product_sku = {sku} AND a.deleted_at IS NULL)
                 OR EXISTS (SELECT 1 FROM directory.group_members m
                            JOIN tenant.license_assignments a ON a.group_id = m.group_id AND a.product_sku = {sku} AND a.deleted_at IS NULL
@@ -90,7 +97,7 @@ public sealed class Licensing(BlueIdDbContext db, TimeProvider clock)
     public async Task<int> SeatsUsedAsync(Guid tenantId, string sku, CancellationToken ct) =>
         (await db.Database.SqlQuery<int>($"""
             SELECT count(DISTINCT u.id)::int AS value FROM directory.users u
-            WHERE u.tenant_id = {tenantId} AND u.deleted_at IS NULL AND (
+            WHERE u.tenant_id = {tenantId} AND u.deleted_at IS NULL AND u.account_type <> 'RESOURCE' AND (
                 EXISTS (SELECT 1 FROM tenant.license_assignments a WHERE a.user_id = u.id AND a.product_sku = {sku} AND a.deleted_at IS NULL)
                 OR EXISTS (SELECT 1 FROM directory.group_members m
                            JOIN tenant.license_assignments a ON a.group_id = m.group_id AND a.product_sku = {sku} AND a.deleted_at IS NULL

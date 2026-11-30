@@ -84,11 +84,11 @@ public sealed class GetTenantProductStatusHandler(BlueIdDbContext db, ICurrentUs
         var directory = settings.Issuer + Seeding.OAuthSeeder.DirectoryResourceSuffix;
         var products = await db.ApiResources.IgnoreQueryFilters().AsNoTracking()
             .Where(x => x.TenantId == platform && x.DeletedAt == null && x.Identifier != directory)
-            .OrderBy(x => x.Name).Select(x => new { x.Identifier, x.Name }).ToListAsync(ct);
-        return await Task.WhenAll(products.Select(p => AskAsync(p.Identifier, p.Name, r.TenantId, ct)));
+            .OrderBy(x => x.Name).Select(x => new { x.Identifier, x.Name, x.StatusBaseUrl }).ToListAsync(ct);
+        return await Task.WhenAll(products.Select(p => AskAsync(p.Identifier, p.Name, r.TenantId, ct, p.StatusBaseUrl)));
     }
 
-    private async Task<ProductTenantStatusDto> AskAsync(string resource, string name, Guid tenantId, CancellationToken ct)
+    private async Task<ProductTenantStatusDto> AskAsync(string resource, string name, Guid tenantId, CancellationToken ct, string? statusBaseUrl = null)
     {
         var notReported = new ProductTenantStatusDto(resource, name, "not_reported", null, null, null);
         try
@@ -107,7 +107,8 @@ public sealed class GetTenantProductStatusHandler(BlueIdDbContext db, ICurrentUs
             });
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
             timeout.CancelAfter(TimeSpan.FromSeconds(5));
-            using var req = new HttpRequestMessage(HttpMethod.Get, resource.TrimEnd('/') + "/blueid/tenants/" + tenantId.ToString("D") + "/status");
+            // Contract 1.19: the product may name where it answers (dev: the identifier does not reach the machine); aud stays the identifier.
+            using var req = new HttpRequestMessage(HttpMethod.Get, (statusBaseUrl ?? resource).TrimEnd('/') + "/blueid/tenants/" + tenantId.ToString("D") + "/status");
             req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
             using var res = await http.CreateClient(HttpClientName).SendAsync(req, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             if (!res.IsSuccessStatusCode)

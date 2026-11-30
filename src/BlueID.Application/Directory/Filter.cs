@@ -379,6 +379,8 @@ public static class FilterAttributes
         ["managerId"] = new(FilterKind.Id, u => u.ManagerId),
         ["orgUnitId"] = new(FilterKind.Id, u => u.OrgUnitId),
         ["accountType"] = new(FilterKind.Choice, u => u.AccountType, typeof(AccountType)),
+        // Contract 1.19: resource accounts by kind (people have none).
+        ["resourceKind"] = new(FilterKind.Choice, u => u.ResourceKind, typeof(ResourceKind)),
         ["source"] = new(FilterKind.Choice, u => u.Source, typeof(UserSource)),
         ["status"] = new(FilterKind.Choice, u => u.Status, typeof(UserStatus)),
         ["accountEnabled"] = new(FilterKind.Flag, u => u.Status == UserStatus.Active),

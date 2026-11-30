@@ -62,6 +62,29 @@ public sealed class CreateUserHandler(IDirectoryWriter writer, ICurrentUser me, 
     }
 }
 
+/// <summary>
+/// Contract 1.19: a resource account — shared mailbox, room or equipment. An identity with addresses in the tenant's one address space,
+/// never a sign-in, no licence; the manager is its owner. Tenant-wide administrators only (it belongs to no org unit).
+/// </summary>
+public sealed record CreateResourceAccount(ResourceKind? Kind, string? UserPrincipalName, string? DisplayName, int? Capacity, string? Location, Guid? ManagerId)
+    : IRequest<DirectoryUserDto>;
+
+public sealed class CreateResourceAccountHandler(IDirectoryWriter writer, ICurrentUser me, AdminReach reach, DirectoryQueries queries)
+    : IRequestHandler<CreateResourceAccount, DirectoryUserDto>
+{
+    public async Task<DirectoryUserDto> Handle(CreateResourceAccount r, CancellationToken ct)
+    {
+        if (!await reach.TenantWideAsync(Permissions.UsersWrite, ct))
+        {
+            throw AppException.Forbidden("org_unit_outside_scope");
+        }
+
+        var id = await writer.CreateResourceAccountAsync(me.TenantId, new NewUser(r.UserPrincipalName ?? "", r.DisplayName ?? "",
+            AccountType: AccountType.Resource, ResourceKind: r.Kind, Capacity: r.Capacity, Location: r.Location), r.ManagerId, me.Actor, ct);
+        return await queries.UserDtoAsync((await queries.FindUserAsync(me.TenantId, id.ToString(), ct))!, ct);
+    }
+}
+
 public sealed record UpdateUser(Guid Id, UserPatch Patch) : IRequest<DirectoryUserDto>;
 
 public sealed class UpdateUserHandler(IDirectoryWriter writer, ICurrentUser me, AdminReach reach, DirectoryQueries queries) : IRequestHandler<UpdateUser, DirectoryUserDto>

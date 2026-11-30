@@ -88,7 +88,6 @@ public sealed class StackFixture : IAsyncLifetime
             ["BID_SEED_USER_PASSWORD"] = UserPassword,
             ["BID_RESOURCE_MAIL"] = "https://api.mail.test",
             ["BID_RESOURCE_DRIVE"] = "https://api.drive.test",
-            ["BID_RESOURCE_SITE"] = "https://api.site.test",
             ["BID_PRODUCT_CLIENTS_FILE"] = WriteProductClients(),
             ["BID_SAMPLE_URL"] = SampleUrl,
             ["BID_SAMPLE_JWKS_FILE"] = WriteSampleKeys(),
@@ -217,8 +216,16 @@ public sealed class StackFixture : IAsyncLifetime
         File.WriteAllText(path, JsonSerializer.Serialize(new[]
         {
             new { clientId = "bluedrive", name = "BlueDrive", resource = "https://api.drive.test", redirectUris = new[] { "https://drive.test/signin-oidc" },
-                postLogoutRedirectUris = new[] { "https://drive.test/signout-callback-oidc" }, jwksFile = "bluedrive.jwks.json" },
-        }));
+                postLogoutRedirectUris = new[] { "https://drive.test/signout-callback-oidc" }, jwksFile = "bluedrive.jwks.json",
+                publicClientRefreshTokenDays = (int?)45 },
+        }).TrimEnd(']') + "," + JsonSerializer.Serialize(new object[]
+        {
+            // Contract 1.19: the product's desktop (loopback, any port) and mobile (private-use scheme, https) applications.
+            new { type = "public", clientId = "bluedrive-desktop", name = "BlueDrive for desktop", resource = "https://api.drive.test",
+                redirectUris = new[] { "http://127.0.0.1/oauth/callback" } },
+            new { type = "public", clientId = "bluedrive-mobile", name = "BlueDrive for mobile", resource = "https://api.drive.test",
+                redirectUris = new[] { "vn.bluestar.bluedrive:/oauth", "https://drive.test/app/oauth" } },
+        }).TrimStart('['));
         return path;
     }
 

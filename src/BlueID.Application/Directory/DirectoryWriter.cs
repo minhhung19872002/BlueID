@@ -30,7 +30,11 @@ public sealed record NewUser(
     bool MustChangePassword = false,
     UserSource Source = UserSource.Local,
     string? ExternalId = null,
-    Guid? Id = null);
+    Guid? Id = null,
+    AccountType AccountType = AccountType.Member,
+    ResourceKind? ResourceKind = null,
+    int? Capacity = null,
+    string? Location = null);
 
 public sealed record UserPatch(
     string? DisplayName = null,
@@ -45,7 +49,9 @@ public sealed record UserPatch(
     string? TimeZone = null,
     string? HourCycle = null,
     string? EmployeeId = null,
-    string? UsageLocation = null);
+    string? UsageLocation = null,
+    int? Capacity = null,
+    string? Location = null);
 
 /// <summary>
 /// The only path that writes the directory (PROMPT 11). Every change writes directory.change_log and events.outbox in
@@ -58,6 +64,9 @@ public partial interface IDirectoryWriter
     /// <summary>A domain whose labels mix scripts (Latin + Cyrillic…) needs <paramref name="confirmMixedScript"/> (PROMPT 0.2).</summary>
     Task<TenantDomain> AddDomainAsync(Guid tenantId, string domain, bool verified, bool isDefault, Actor actor, CancellationToken ct, bool confirmMixedScript = false);
     Task<User> CreateUserAsync(Guid tenantId, NewUser input, Actor actor, CancellationToken ct);
+
+    /// <summary>Contract 1.19: a resource account and its owner (manager) in one transaction; returns its id.</summary>
+    Task<Guid> CreateResourceAccountAsync(Guid tenantId, NewUser input, Guid? ownerId, Actor actor, CancellationToken ct);
     Task<User> UpdateUserAsync(Guid tenantId, Guid userId, UserPatch patch, Actor actor, CancellationToken ct);
     Task SetUserEnabledAsync(Guid tenantId, Guid userId, bool enabled, string reason, Actor actor, CancellationToken ct);
     Task AssignAdminRoleAsync(Guid tenantId, Guid userId, string roleCode, Actor actor, CancellationToken ct);
@@ -181,7 +190,25 @@ public sealed partial class DirectoryWriter(
             errors.Add(new FieldError("timeZone", "time_zone_invalid"));
         }
 
-        if (input.Password is { } pw)
+        // Contract 1.19: a resource account (shared mailbox, room, equipment) has its kind, never a password; guests come by invitation only.
+        if (input.AccountType == AccountType.Guest)
+        {
+            throw new InvalidOperationException("Guests are created by invitation (DirectoryWriter.Guests).");
+        }
+
+        var resource = input.AccountType == AccountType.Resource;
+        if (resource != input.ResourceKind.HasValue)
+        {
+            errors.Add(new FieldError("resource.kind", "resource_kind_invalid"));
+        }
+
+        if (resource && input.Password is not null)
+        {
+            errors.Add(new FieldError("password", "resource_account_no_sign_in"));
+        }
+
+        errors.AddRange(ResourceFieldErrors(input.ResourceKind, input.Capacity, input.Location));
+        if (input.Password is { } pw && !resource)
         {
             var policy = await policies.PasswordAsync(tenantId, ct);
             errors.AddRange(PasswordRules.Check(pw, policy, new User { UserPrincipalName = input.UserPrincipalName, DisplayName = displayName }));
@@ -218,6 +245,10 @@ public sealed partial class DirectoryWriter(
             TimeZone = input.TimeZone,
             Source = input.Source,
             ExternalId = input.ExternalId,
+            AccountType = input.AccountType,
+            ResourceKind = input.ResourceKind,
+            Capacity = input.Capacity,
+            Location = Clean(input.Location),
         };
         if (input.Id is { } id)
         {
@@ -235,11 +266,40 @@ public sealed partial class DirectoryWriter(
                 await passwords.SetAsync(user, password, input.MustChangePassword, ct);
             }
 
-            await ChangeAsync(tenantId, "user", user.Id, "created",
-                new { upn, mail = upn, displayName, accountType = "member", source = EnumConversions.ToUpperName(user.Source).ToLowerInvariant() }, ct, "user.created");
+            var created = new Dictionary<string, object?>
+            {
+                ["upn"] = upn, ["mail"] = upn, ["displayName"] = displayName, ["accountType"] = EnumConversions.ToUpperName(user.AccountType).ToLowerInvariant(),
+                ["source"] = EnumConversions.ToUpperName(user.Source).ToLowerInvariant(),
+            };
+            if (user.ResourceKind is { } kind)
+            {
+                // Contract 1.19 (7.2): what a resource account stands for, in the payload's lower case.
+                created["resourceKind"] = EnumConversions.ToUpperName(kind).ToLowerInvariant();
+            }
+
+            await ChangeAsync(tenantId, "user", user.Id, "created", created, ct, "user.created");
             await audit.WriteAsync(Audit(actor, tenantId, "user.created", "user", user.Id, null, new { upn, displayName }), ct);
             await RecomputeDynamicForUserAsync(user, actor, ct);
             return user;
+        }, ct);
+    }
+
+    public async Task<Guid> CreateResourceAccountAsync(Guid tenantId, NewUser input, Guid? ownerId, Actor actor, CancellationToken ct)
+    {
+        if (input.AccountType != AccountType.Resource)
+        {
+            throw new ValidationFailedException([new FieldError("resource.kind", "resource_kind_invalid")]);
+        }
+
+        return await InTransactionAsync(async () =>
+        {
+            var user = await CreateUserAsync(tenantId, input, actor, ct);
+            if (ownerId is { } owner)
+            {
+                await SetManagerAsync(tenantId, user.Id, owner, actor, ct);
+            }
+
+            return user.Id;
         }, ct);
     }
 
@@ -301,6 +361,21 @@ public sealed partial class DirectoryWriter(
         }
 
         Set("usageLocation", patch.UsageLocation, () => user.UsageLocation, v => user.UsageLocation = v);
+        // Contract 1.19: capacity (rooms) and location (resource accounts); a capacity can be changed, not removed.
+        // An empty location clears it on a resource account; on a person any location is refused.
+        var resourceErrors = ResourceFieldErrors(user.ResourceKind, patch.Capacity, patch.Location).ToList();
+        if (resourceErrors.Count > 0)
+        {
+            throw new ValidationFailedException(resourceErrors);
+        }
+
+        if (patch.Capacity is { } capacity && user.Capacity != capacity)
+        {
+            user.Capacity = capacity;
+            changed.Add("capacity");
+        }
+
+        Set("location", patch.Location, () => user.Location, v => user.Location = v);
         if (changed.Count == 0)
         {
             return user;
@@ -471,6 +546,7 @@ public sealed partial class DirectoryWriter(
     public async Task<User> ChangePasswordAsync(Guid tenantId, Guid userId, string newPassword, bool mustChange, string reason, Actor actor, CancellationToken ct)
     {
         var user = await FindUserAsync(tenantId, userId, ct);
+        EnsureCanSignIn(user);
         var current = await passwords.CurrentAsync(userId, ct);
         if (current is not null && await passwords.VerifyAsync(user, current, newPassword, ct))
         {
@@ -497,6 +573,7 @@ public sealed partial class DirectoryWriter(
     public async Task<bool> AddMfaMethodAsync(Guid tenantId, Guid userId, MfaMethod method, IReadOnlyList<byte[]> recoveryCodeHashes, Actor actor, CancellationToken ct)
     {
         var user = await FindUserAsync(tenantId, userId, ct);
+        EnsureCanSignIn(user);
         if (method.UserId != userId || method.TenantId != tenantId || method.Type == MfaMethodType.RecoveryCodes)
         {
             throw AppException.Unprocessable("mfa_method_invalid");
@@ -867,6 +944,29 @@ public sealed partial class DirectoryWriter(
     }
 
     private Guid CurrentTxn { get; set; }
+
+    /// <summary>Contract 1.19: a resource account never signs in, so it gets nothing to sign in with (password, second factor, IdP link, roles).</summary>
+    private static void EnsureCanSignIn(User user)
+    {
+        if (user.AccountType == AccountType.Resource)
+        {
+            throw AppException.Unprocessable("resource_account_no_sign_in");
+        }
+    }
+
+    /// <summary>Contract 1.19: capacity only for rooms (1–100 000); location only for resource accounts, at most 256 characters.</summary>
+    private static IEnumerable<FieldError> ResourceFieldErrors(ResourceKind? kind, int? capacity, string? location)
+    {
+        if (capacity is { } c && (kind != ResourceKind.Room || c is < 1 or > 100_000))
+        {
+            yield return new FieldError("resource.capacity", "resource_capacity_invalid");
+        }
+
+        if (location is not null && (kind is null || Identifiers.CleanText(location).Length > 256))
+        {
+            yield return new FieldError("resource.location", "resource_location_invalid");
+        }
+    }
 
     private async Task<T> InTransactionAsync<T>(Func<Task<T>> work, CancellationToken ct)
     {

@@ -57,7 +57,13 @@ public sealed class InternalController(BlueIdDbContext db, AppPasswords appPassw
             ? await db.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(x => x.Id == uid && x.DeletedAt == null, ct)
             : null;
         return user is null ? Error(HttpStatusCode.NotFound, "address_not_found")
-            : Ok(ApiResponses.Ok(new { sub = user.Id, tid = user.TenantId, status = user.Status, primary = user.Mail, isAlias = row!.Type == AddressType.Alias }));
+            : Ok(ApiResponses.Ok(new
+            {
+                sub = user.Id, tid = user.TenantId, status = user.Status, primary = user.Mail, isAlias = row!.Type == AddressType.Alias,
+                // Contract 1.19: a shared mailbox, room or equipment says so (people: MEMBER/GUEST, resource null).
+                accountType = user.AccountType,
+                resource = user.ResourceKind is { } kind ? new { kind, capacity = user.Capacity, location = user.Location } : null,
+            }));
     }
 
     [HttpGet("sessions/{sid:guid}")]
@@ -87,12 +93,43 @@ public sealed class InternalController(BlueIdDbContext db, AppPasswords appPassw
         return NoContent();
     }
 
+    /// <summary>
+    /// Contract 1.19 (R5, R7): the tenants the calling product serves — active or trial, with a live subscription of one of its SKUs —
+    /// with those subscriptions (seats, dates, trial). Ordered by id, cursor = the last id of the previous page.
+    /// </summary>
+    [HttpGet("tenants")]
+    [RequireScope("internal.tenants.read")]
+    public async Task<IActionResult> Tenants([FromQuery] Guid? cursor, [FromQuery] int top = 200, CancellationToken ct = default)
+    {
+        var product = await ProductAsync(ct);
+        var skus = await BlueID.Application.OAuth.ProductTenants.SkusAsync(db, product.ResourceId!.Value, ct);
+        var now = DateTimeOffset.UtcNow;
+        top = Math.Clamp(top, 1, 1000);
+        var page = await BlueID.Application.OAuth.ProductTenants.Served(db, skus, now).AsNoTracking()
+            .Where(t => cursor == null || t.Id.CompareTo(cursor.Value) > 0).OrderBy(t => t.Id).Take(top + 1)
+            .Select(t => new { t.Id, t.Name, t.Status, t.DefaultLocale, t.DefaultTimeZone, t.DataRegion }).ToListAsync(ct);
+        var ids = page.Take(top).Select(t => t.Id).ToList();
+        var subscriptions = (await db.Subscriptions.IgnoreQueryFilters().AsNoTracking()
+                .Where(s => ids.Contains(s.TenantId) && skus.Contains(s.ProductSku) && s.DeletedAt == null && s.Status == SubscriptionStatus.Active &&
+                            s.ValidFrom <= now && (s.ValidTo == null || s.ValidTo > now))
+                .Select(s => new { s.TenantId, s.ProductSku, s.Seats, s.ValidFrom, s.ValidTo, s.IsTrial }).ToListAsync(ct))
+            .ToLookup(s => s.TenantId);
+        var items = page.Take(top).Select(t => new
+        {
+            id = t.Id, name = t.Name, status = t.Status, defaultLocale = t.DefaultLocale, defaultTimeZone = t.DefaultTimeZone, dataRegion = t.DataRegion,
+            subscriptions = subscriptions[t.Id].OrderBy(s => s.ProductSku, StringComparer.Ordinal)
+                .Select(s => new { sku = s.ProductSku, seats = s.Seats, validFrom = s.ValidFrom, validTo = s.ValidTo, trial = s.IsTrial }),
+        });
+        return Ok(ApiResponses.Ok(new { items, nextCursor = page.Count > top ? page[top - 1].Id.ToString("D") : null }));
+    }
+
     private async Task<ClientApplication> ProductAsync(CancellationToken ct)
     {
         var app = Caller.ApplicationId is { } id
             ? await db.ClientApplications.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(a => a.Id == id && a.DeletedAt == null, ct)
             : null;
-        return app is { FirstParty: true, ResourceId: not null } ? app : throw AppException.Forbidden();
+        // A product's confidential application only: its public (desktop, mobile) clients never act as the product (contract 1.19).
+        return app is { FirstParty: true, ResourceId: not null, Kind: ApplicationKind.Confidential } ? app : throw AppException.Forbidden();
     }
 
     private ObjectResult Error(HttpStatusCode status, string code) => new(ApiResponses.Error(HttpContext, code)) { StatusCode = (int)status };

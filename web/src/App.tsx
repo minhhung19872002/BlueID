@@ -16,6 +16,7 @@ import { UsersPage } from "./pages/UsersPage";
 import { TenantsPage } from "./pages/TenantsPage";
 import { TenantDetailPage } from "./pages/TenantDetailPage";
 import { GuestsPage } from "./pages/GuestsPage";
+import { ResourceAccountsPage } from "./pages/ResourceAccountsPage";
 import { AuditPage, OverviewPage, ReportsPage, SignInLogsPage } from "./pages/InsightPages";
 import { AppsPage } from "./pages/AppsPage";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -54,6 +55,7 @@ function Shell({ me }: { me: Me }) {
     ...(canUsers ? [{ key: "/admin/users", label: <Link to="/admin/users">{t("nav.users")}</Link> }] : []),
     ...(canGroups ? [{ key: "/admin/groups", label: <Link to="/admin/groups">{t("nav.groups")}</Link> }] : []),
     ...(canUsers ? [{ key: "/admin/guests", label: <Link to="/admin/guests">{t("nav.guests")}</Link> }] : []),
+    ...(canUsers ? [{ key: "/admin/resources", label: <Link to="/admin/resources">{t("nav.resources")}</Link> }] : []),
     ...(canUsers ? [{ key: "/admin/organisation", label: <Link to="/admin/organisation">{t("nav.organisation")}</Link> }] : []),
     ...(canApps ? [{ key: "/admin/apps", label: <Link to="/admin/apps">{t("nav.apps")}</Link> }] : []),
     ...(canApps ? [{ key: "/admin/enterprise-apps", label: <Link to="/admin/enterprise-apps">{t("nav.enterprise_apps")}</Link> }] : []),
@@ -102,6 +104,7 @@ function Shell({ me }: { me: Me }) {
               {canUsers && <Route path="/admin/users" element={<UsersPage me={me} prefs={prefs} />} />}
               {canGroups && <Route path="/admin/groups" element={<GroupsPage me={me} />} />}
               {canUsers && <Route path="/admin/guests" element={<GuestsPage me={me} prefs={prefs} />} />}
+              {canUsers && <Route path="/admin/resources" element={<ResourceAccountsPage me={me} />} />}
               {canUsers && <Route path="/admin/organisation" element={<OrganisationPage me={me} prefs={prefs} />} />}
               {canTenants && <Route path="/platform/tenants" element={<TenantsPage />} />}
               {canTenants && <Route path="/platform/tenants/:id" element={<TenantDetailPage prefs={prefs} />} />}

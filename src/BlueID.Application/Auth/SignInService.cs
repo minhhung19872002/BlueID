@@ -273,7 +273,9 @@ public sealed class SignInService(
 
     /// <summary>The same account and tenant rule for every way in (lesson 8); null = allowed.</summary>
     public static string? AccountGate(User user, Tenant? tenant) =>
-        user.Status != UserStatus.Active || user.DeletedAt is not null ? "user_disabled"
+        // Contract 1.19: a resource account (shared mailbox, room, equipment) never signs in, whatever the way.
+        user.AccountType == AccountType.Resource ? "resource_account"
+        : user.Status != UserStatus.Active || user.DeletedAt is not null ? "user_disabled"
         : tenant is null || tenant.Status is not (TenantStatus.Active or TenantStatus.Trial) ? "tenant_inactive"
         : null;
 

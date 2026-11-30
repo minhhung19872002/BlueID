@@ -33,6 +33,7 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
         new("internal.users.lookup", "Look up users by address (Blue products only)", true),
         new("internal.sessions.read", "Read the state of sign-in sessions (Blue products only)", true),
         new("internal.users.legal_hold", "Report a legal hold on a person's data (Blue products only)", true),
+        new("internal.tenants.read", "List the organisations the product serves and their subscriptions (Blue products only)", true),
         new("events.poll", "Fetch the security events of the product's resource (RFC 8936)", true),
     ];
 
@@ -82,38 +83,83 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
         ("BID_RESOURCE_CHAT", id => new ResourceDefinition(id, "BlueChat",
             [new("chat.read", "Read your conversations"), new("chat.write", "Send messages as you")], ["chat.standard"],
             AppRoles: [new("Chat.Admin", "Chat administrator"), new("Chat.ComplianceReader", "Chat compliance reader")], GroupClaims: GroupClaims.Security)),
+        // Contract 1.19 (R2 of BlueDrive): BlueDrive and BlueSite are one server, one web application, one sign-in — one resource, like
+        // OneDrive and SharePoint. BID_RESOURCE_SITE is no longer a product of its own (MergedProducts).
         ("BID_RESOURCE_DRIVE", id => new ResourceDefinition(id, "BlueDrive",
-            [new("drive.read", "Read your files"), new("drive.write", "Create and change your files")], ["drive.standard"],
-            AppRoles: [new("Drive.Admin", "Drive administrator")], GroupClaims: GroupClaims.Security)),
-        ("BID_RESOURCE_SITE", id => new ResourceDefinition(id, "BlueSite",
-            [new("site.read", "Read your sites"), new("site.write", "Change the content of your sites"),
-                new("site.manage", "Create sites and manage their settings and members")], ["site.standard"],
-            AppRoles: [new("Site.Admin", "Site administrator")], GroupClaims: GroupClaims.Security)),
+            [new("drive.read", "Read your files"), new("drive.write", "Create and change your files"),
+                new("site.read", "Read your sites"), new("site.write", "Change the content of your sites"),
+                new("site.manage", "Create sites and manage their settings and members")],
+            ["drive.standard", "site.standard"],
+            AppRoles:
+            [
+                new("Drive.Admin", "Drive administrator"), new("Site.Admin", "Site administrator"),
+                // Contract 1.19 (R6): roles a tenant gives its own applications (client credentials, idtyp = app) for the BlueSite API.
+                new("Site.Read.All", "Read all sites (application)"), new("Site.ReadWrite.All", "Read and change all sites (application)"),
+                new("Lists.ReadWrite.All", "Read and change all lists (application)"),
+            ],
+            GroupClaims: GroupClaims.Security)),
     ];
+
+    /// <summary>
+    /// Contract 1.19: former product variables merged into another product's resource (variable → the variable of the resource it joined).
+    /// A resource registered under the old variable before is merged into the new one at start (ApplicationRegistry.MergeResourceAsync).
+    /// </summary>
+    public static readonly (string Variable, string Into, string FormerName)[] MergedProducts = [("BID_RESOURCE_SITE", "BID_RESOURCE_DRIVE", "BlueSite")];
 
     /// <summary>What a product's own application may ask for besides its resource's scopes (same set as the sample product).</summary>
     public static readonly string[] ProductClientDirectoryScopes =
     [
-        "directory.read", "directory.read.all", "directory.delta", "events.poll", "internal.app_passwords.verify", "internal.users.lookup",
+        // directory.readwrite (1.19): delegated only — a token writes what the signed-in administrator may (docs/05 3.3), e.g. a product's
+        // own migration of its shared mailboxes and rooms to resource accounts (docs/05 13).
+        "directory.read", "directory.readwrite", "directory.read.all", "directory.delta", "events.poll", "internal.app_passwords.verify", "internal.users.lookup",
         "internal.sessions.read", "internal.users.legal_hold",
+        "internal.tenants.read",
     ];
 
     private async Task SeedProductsAsync(Guid platformId, CancellationToken ct)
     {
         var clients = config["BID_PRODUCT_CLIENTS_FILE"] is { Length: > 0 } file ? ProductClient.Load(file, allowPlainHttp: !env.IsProduction()) : [];
+        foreach (var (variable, into, formerName) in MergedProducts)
+        {
+            var target = config[into] is { Length: > 0 } t ? t : null;
+            var old = config[variable] is { Length: > 0 } o ? o : null;
+            if (target is null)
+            {
+                if (old is not null)
+                {
+                    throw new InvalidOperationException($"{variable} is merged into {into} (contract 1.19): set {into} to the product's resource identifier.");
+                }
+
+                continue;
+            }
+
+            // The former resource (the old variable's value, or one seeded under the former name) joins the merged one: scopes, role
+            // assignments, legal holds, app passwords, exchange rules and bound applications move; the old row is retired.
+            var formers = await db.ApiResources.IgnoreQueryFilters()
+                .Where(r => r.TenantId == platformId && r.DeletedAt == null && r.Identifier != target && (r.Identifier == old || r.Name == formerName))
+                .Select(r => r.Identifier).ToListAsync(ct);
+            foreach (var former in formers)
+            {
+                await registry.MergeResourceAsync(former, target, ct);
+                log.LogWarning("Resource {Former} merged into {Target} (contract 1.19: {Variable} joined {Into})", former, target, variable, into);
+            }
+        }
+
         var resources = new Dictionary<string, ResourceDefinition>(StringComparer.Ordinal);
         foreach (var (variable, define) in Products)
         {
             if (config[variable] is { Length: > 0 } identifier)
             {
                 var d = define(identifier);
-                // The product's events are configured with its application (one file for the product's whole registration).
-                if (clients.FirstOrDefault(c => c.Resource == identifier) is { } owner)
+                // The product's events and token lifetimes are configured with its confidential application (one file for the
+                // product's whole registration; public clients carry none of it).
+                if (clients.FirstOrDefault(c => c.Resource == identifier && !c.Public) is { } owner)
                 {
                     d = d with
                     {
                         EventEndpoint = owner.EventEndpoint, EventBearerToken = owner.EventBearerToken, EventTypes = owner.EventTypes,
                         AccessTokenMinutes = owner.AccessTokenMinutes, RefreshTokenDays = owner.RefreshTokenDays,
+                        PublicClientRefreshTokenDays = owner.PublicClientRefreshTokenDays, StatusBaseUrl = owner.TenantStatusBaseUrl,
                     };
                 }
 
@@ -128,7 +174,22 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
             if (!resources.TryGetValue(c.Resource, out var resource))
             {
                 throw new InvalidOperationException(
-                    $"BID_PRODUCT_CLIENTS_FILE: {c.ClientId} names resource {c.Resource}, which is not one of the BID_RESOURCE_* products set.");
+                    $"BID_PRODUCT_CLIENTS_FILE: {c.ClientId} names resource {c.Resource}, which is not one of the BID_RESOURCE_* products set" +
+                    (c.Resource == config["BID_RESOURCE_SITE"] ? " (BlueSite is part of the BlueDrive resource since contract 1.19: use BID_RESOURCE_DRIVE's identifier)." : "."));
+            }
+
+            if (c.Public)
+            {
+                // Contract 1.19: a desktop or mobile application of the product. Code (PKCE S256, required by the registry) and
+                // refresh only, the product's own resource and scopes only: no client credentials, no token exchange, nothing of
+                // the directory, the internal API or the event poll.
+                await registry.EnsureClientAsync(platformId, new ClientDefinition(
+                    c.ClientId, c.Name, ApplicationKind.Public, c.RedirectUris, c.PostLogoutRedirectUris,
+                    [GrantTypes.AuthorizationCode, GrantTypes.RefreshToken], [c.Resource],
+                    [.. ApplicationRegistry.OidcScopes, .. resource.Scopes.Select(s => s.Value)],
+                    FirstParty: true, MultiTenant: true, ResourceIdentifier: c.Resource, RequirePar: c.RequirePar,
+                    TokenSigningAlgorithm: c.TokenSigningAlgorithm), ct);
+                continue;
             }
 
             await registry.EnsureClientAsync(platformId, new ClientDefinition(

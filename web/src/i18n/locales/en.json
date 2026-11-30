@@ -9,6 +9,7 @@
     "groups": "Groups",
     "organisation": "Organisation",
     "guests": "Guests",
+    "resources": "Resource accounts",
     "overview": "Overview",
     "apps": "Applications",
     "sign_ins": "Sign-in logs",
@@ -753,5 +754,34 @@
     "scim_url": "Application's SCIM base URL",
     "scim_token": "Application's bearer token",
     "token_keep": "Leave empty to keep the stored token."
+  },
+  "resources": {
+    "title": "Resource accounts",
+    "intro": "Shared mailboxes, rooms and equipment: an address and an owner, never a sign-in and no licence. Who may read, send as or book is set in the product (BlueMail).",
+    "all": "All",
+    "new": "New resource account",
+    "created": "Resource account created.",
+    "saved": "Saved.",
+    "name": "Name",
+    "address": "Address",
+    "kind_label": "Kind",
+    "capacity": "Capacity (people)",
+    "location": "Location",
+    "owner": "Owner",
+    "owner_help": "A person in the organisation; shown as the manager in the directory.",
+    "status": "Status",
+    "active": "Active",
+    "disabled": "Disabled",
+    "edit": "Edit",
+    "enable": "Enable",
+    "disable": "Disable",
+    "delete": "Delete",
+    "delete_confirm": "Delete this resource account? It can be restored for 30 days from Users.",
+    "more_in_users": "Addresses (aliases), the owner and renaming are on the Users page.",
+    "kind": {
+      "SHARED_MAILBOX": "Shared mailbox",
+      "ROOM": "Room",
+      "EQUIPMENT": "Equipment"
+    }
   }
 }

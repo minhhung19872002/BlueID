@@ -10,6 +10,7 @@ Hợp đồng là `docs/05` (tài liệu duy nhất bắt buộc đọc); tài l
 | Web có máy chủ (BlueMail web, BlueDrive web) | **BFF** (khuyến nghị) | Máy chủ giữ thẻ, trình duyệt chỉ có cookie `__Host-` `HttpOnly` `SameSite=Lax`; XSS không lấy được thẻ (draft-ietf-oauth-browser-based-apps) |
 | SPA/PWA không có máy chủ riêng | `@blueid/client` | Code + PKCE, thẻ chỉ trong bộ nhớ, làm mới bằng refresh token xoay vòng |
 | API, máy chủ thư, worker | `BlueID.AspNetCore` | Kiểm thẻ, nhận sự kiện, danh bạ, mật khẩu ứng dụng |
+| Ứng dụng desktop, di động (BlueDrive cho máy tính/điện thoại) | **Máy khách công khai** (1.19) + thư viện OAuth cho ứng dụng gốc (ví dụ AppAuth) | Không giữ được bí mật (RFC 8252): trình duyệt hệ thống, PKCE `S256`, redirect loopback `127.0.0.1` cổng tuỳ ý hoặc scheme riêng; refresh token xoay vòng; chỉ gọi API của chính sản phẩm (hợp đồng 3.1) |
 
 ## 2. Đăng ký sản phẩm ở BlueID
 
@@ -18,6 +19,8 @@ Một **tài nguyên** (identifier = `aud` của thẻ, ví dụ `https://api.ma
 trò ứng dụng; và một **ứng dụng** first-party, `private_key_jwt` (JWKS), **gắn với tài nguyên đó** — ứng dụng này vừa đăng
 nhập người dùng (BFF) vừa gọi `/directory/v1`, `/internal/v1`, `/events/v1/poll` bằng client credentials. Sản phẩm Blue:
 tài nguyên bật bằng `BID_RESOURCE_*`, ứng dụng khai trong `BID_PRODUCT_CLIENTS_FILE` (D36; từng bước ở `docs/12` mục 4).
+Ứng dụng desktop và di động của sản phẩm là các mục `"type": "public"` trong cùng tệp (hợp đồng 1.19 mục 3.1, D43): không khoá,
+không gọi `/directory/v1`, `/internal/v1`, `/events/v1/poll` — những việc đó luôn đi qua máy chủ của sản phẩm.
 
 ## 3. `BlueID.AspNetCore`
 

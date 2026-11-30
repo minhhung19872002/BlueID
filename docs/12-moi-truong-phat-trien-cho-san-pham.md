@@ -86,8 +86,7 @@ Hai phần (hợp đồng mục 3.1): **tài nguyên** (định danh = `aud` c�
    |---|---|---|---|---|
    | BlueMail | `https://api.mail.blue.test` | `mail.read`, `mail.send`, `mail.settings` | `mail.standard`, `mail.premium` | `Mail.Admin`, `Mail.ComplianceReader` |
    | BlueChat | `https://api.chat.blue.test` | `chat.read`, `chat.write` | `chat.standard` | `Chat.Admin`, `Chat.ComplianceReader` |
-   | BlueDrive | `https://api.drive.blue.test` | `drive.read`, `drive.write` | `drive.standard` | `Drive.Admin` |
-   | BlueSite | `https://api.site.blue.test` | `site.read`, `site.write`, `site.manage` | `site.standard` | `Site.Admin` |
+   | BlueDrive + BlueSite (1.19: một tài nguyên) | `https://api.drive.blue.test` | `drive.read`, `drive.write`, `site.read`, `site.write`, `site.manage` | `drive.standard`, `site.standard` | `Drive.Admin`, `Site.Admin`, `Site.Read.All`, `Site.ReadWrite.All`, `Lists.ReadWrite.All` |
 
    Sản phẩm mới chưa có trong bảng: thêm vào `OAuthSeeder.Products` qua một thay đổi hợp đồng (`docs/05` mục 1 và 14).
 
@@ -121,6 +120,37 @@ Hai phần (hợp đồng mục 3.1): **tài nguyên** (định danh = `aud` c�
    và `backchannelLogoutUri` (tuỳ chọn) là nơi BlueID gọi tới. Trường lạ, khoá riêng trong JWKS, tài nguyên chưa bật → BlueID.Web
    **không khởi động** và nói lý do (D36).
 
+   **Ứng dụng desktop và di động của sản phẩm** (hợp đồng 1.19, mục 3.1; D43): thêm mục `"type": "public"` vào cùng tệp — không
+   khoá, không bí mật; BlueID bắt PKCE `S256`, chỉ cho mã + refresh tới tài nguyên của sản phẩm:
+
+   ```json
+   [
+     { "clientId": "bluedrive", "name": "BlueDrive", "resource": "https://api.drive.blue.test", "jwksFile": "bluedrive.jwks.json",
+       "redirectUris": ["http://localhost:5200/signin-oidc"], "publicClientRefreshTokenDays": 60 },
+     { "type": "public", "clientId": "bluedrive-desktop", "name": "BlueDrive cho máy tính", "resource": "https://api.drive.blue.test",
+       "redirectUris": ["http://127.0.0.1/oauth/callback"] },
+     { "type": "public", "clientId": "bluedrive-mobile", "name": "BlueDrive cho điện thoại", "resource": "https://api.drive.blue.test",
+       "redirectUris": ["vn.bluestar.bluedrive:/oauth", "https://drive.blue.test/app/oauth"] }
+   ]
+   ```
+
+   - Desktop: mở một cổng ngẫu nhiên trên `127.0.0.1` lúc đăng nhập, gửi `redirect_uri=http://127.0.0.1:{cổng}/oauth/callback`
+     (cổng tuỳ ý, phần còn lại đúng như đã khai; `localhost` không được nhận — RFC 8252 mục 8.3), mở trình duyệt hệ thống tới
+     `/connect/authorize`, đổi mã ở `/connect/token` với `client_id` và `code_verifier` (không `client_assertion`).
+   - Di động: scheme riêng dạng tên miền đảo (phải có dấu chấm) hoặc liên kết `https` của ứng dụng (App Links/Universal Links).
+   - Máy khách công khai không khai được `jwks`, `eventEndpoint`, `backchannelLogoutUri`, thời hạn thẻ; thời hạn refresh của
+     chúng là `publicClientRefreshTokenDays` trên mục bí mật của sản phẩm (không có thì như `refreshTokenDays`).
+
+   **Tình trạng tenant ở dev** (hợp đồng 7.7): identifier `https://api.drive.blue.test` không trỏ tới máy dev, nên khai thêm trên mục
+   bí mật của sản phẩm `"tenantStatusBaseUrl": "http://localhost:5200"` — BlueID hỏi `http://localhost:5200/blueid/tenants/{tid}/status`
+   (JWT vẫn có `aud` = identifier).
+
+   **Danh bạ của từng tenant** (hợp đồng 3.4): ứng dụng sản phẩm xin thẻ client credentials với `tenant=<tid>`,
+   `resource=https://id.blue.test:54443/directory`, `scope=directory.read.all directory.delta`; danh sách tenant có gói của sản phẩm:
+   `GET /internal/v1/tenants` (phạm vi `internal.tenants.read`). BlueID dev cấp sẵn gói mọi SKU cho `bluemail.test` và `acme.test`
+   (`BID_SEED_SAMPLE_LICENSES=true`, giấy phép gán cho nhóm toàn công ty) nên hai tenant này dùng được ngay; DB dev cũ được cấp ở lần
+   khởi động `web` kế tiếp nếu tenant chưa có gói nào.
+
 4. **Khởi động lại** `sh scripts/dev-run.sh web` (nó tự thêm `BID_PRODUCT_CLIENTS_FILE` khi tệp có mặt). Ứng dụng có: code + PKCE,
    refresh, client credentials, token exchange; phạm vi OIDC, phạm vi của tài nguyên mình, `directory.read`, `directory.read.all`,
    `directory.delta`, `events.poll`, `internal.*`.
@@ -152,8 +182,21 @@ Mỗi tenant mẫu có một đơn vị tổ chức và một nhóm bảo mật 
 phòng ban (chỉ có ở CSDL seed sau 2026-11-30; CSDL dev cũ giữ dữ liệu cũ — `down -v` để seed lại). Những người còn lại của mỗi tenant có tên sinh ngẫu nhiên (cố định giữa các lần seed): xem ở cổng quản trị → Người dùng khi đăng
 nhập `admin@…`, hoặc `GET /admin/v1/users`. Người cuối cùng của mỗi tenant bị **tắt** (để thử trường hợp tài khoản bị khoá).
 
-Để người dùng có thẻ của sản phẩm với giấy phép/vai trò: đăng nhập `admin@acme.test` → Người dùng → chọn người → Giấy phép
-(`drive.standard`) / Vai trò ứng dụng (`Drive.Admin`); thẻ kế tiếp mang `licenses` / `roles` (hợp đồng 5.3). Khoá một người ở cổng
+**Gói và giấy phép mẫu** (hợp đồng 1.19, `BID_SEED_SAMPLE_LICENSES=true` trong `deploy/.env.dev`): hai tenant mẫu có gói **đang hiệu
+lực, 1000 ghế, không hết hạn** cho mọi SKU đã đăng ký (`mail.standard`, `mail.premium`, `chat.standard`, `drive.standard`,
+`site.standard` — chỉ SKU của các `BID_RESOURCE_*` đang bật; thêm `sample.standard` khi ứng dụng mẫu bật), và 11 người dưới đây có
+sẵn giấy phép **`mail.standard`, `chat.standard`, `drive.standard`, `site.standard`** (cùng `sample.standard`; không `mail.premium`). Luật chọn: quản trị viên, rồi 10 người đầu theo tên đăng nhập trong số người
+tạo sẵn ở tên miền của tenant (không tính người đồng bộ LDAP `doitac.test` hay khách). CSDL dev đang có cũng được cấp ở lần khởi động
+`sh scripts/dev-run.sh web` kế tiếp — **không cần `down -v`** — miễn tenant chưa có gói nào (tenant đã có gói thì để nguyên).
+
+| Tenant | Người có giấy phép mẫu |
+|---|---|
+| `acme.test` | `admin@acme.test`, `agnieszka.tupou@acme.test`, `ana.ivanova@acme.test`, `ana.nguyen@acme.test`, `ana.sharma@acme.test`, `ana.wang@acme.test`, `aroha.muller@acme.test`, `aroha.nguyen@acme.test`, `bjorn.lindqvist@acme.test`, `bjorn.sato@acme.test`, `chloe.le@acme.test` |
+| `bluemail.test` | `admin@bluemail.test`, `aarav.kim@bluemail.test`, `ahmet.ivanova@bluemail.test`, `ahmet.okafor@bluemail.test`, `amara.ivanova@bluemail.test`, `amara.ngata@bluemail.test`, `dmitri.garcia@bluemail.test`, `dmitri.haddad@bluemail.test`, `elif.sharma@bluemail.test`, `emma.smith@bluemail.test`, `fatima.garcia@bluemail.test` |
+
+Gán thêm: đăng nhập `admin@acme.test` → Người dùng → chọn người → Giấy phép / Vai trò ứng dụng (`Drive.Admin`); hoặc bằng API
+`POST /directory/v1/users/{id}/licenses` `{ "sku": "drive.standard" }` (hợp đồng 8.4, thẻ uỷ quyền `directory.readwrite` của quản trị
+viên tenant). Thẻ kế tiếp mang `lic` / `roles` (hợp đồng 5.3). Khoá một người ở cổng
 → sản phẩm nhận `user.disabled` trong vài giây (hợp đồng 7).
 
 ## 6. Kiểm nhanh

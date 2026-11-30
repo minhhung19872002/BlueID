@@ -7,6 +7,22 @@
     "postLogoutRedirectUris": ["http://localhost:5200/signout-callback-oidc"],
     "backchannelLogoutUri": "http://localhost:5200/blueid/backchannel-logout",
     "eventEndpoint": "http://localhost:5200/blueid/events",
+    "tenantStatusBaseUrl": "http://localhost:5200",
+    "publicClientRefreshTokenDays": 60,
     "jwksFile": "bluedrive.jwks.json"
+  },
+  {
+    "type": "public",
+    "clientId": "bluedrive-desktop",
+    "name": "BlueDrive for desktop",
+    "resource": "https://api.drive.blue.test",
+    "redirectUris": ["http://127.0.0.1/callback"]
+  },
+  {
+    "type": "public",
+    "clientId": "bluedrive-mobile",
+    "name": "BlueDrive for mobile",
+    "resource": "https://api.drive.blue.test",
+    "redirectUris": ["vn.bluestar.bluedrive:/oauth"]
   }
 ]

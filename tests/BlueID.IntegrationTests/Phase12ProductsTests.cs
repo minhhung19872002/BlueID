@@ -19,37 +19,37 @@ namespace BlueID.IntegrationTests;
 public sealed class Phase12ProductsTests(StackFixture stack)
 {
     private const string Drive = "https://api.drive.test";
-    private const string Site = "https://api.site.test";
+    private const string Mail = "https://api.mail.test";
     private const string Secret = "product-backend-secret-0123456789";
 
-    [Theory]
-    [InlineData(Drive, "BlueDrive", new[] { "drive.read", "drive.write" }, "drive.standard", "Drive.Admin")]
-    [InlineData(Site, "BlueSite", new[] { "site.read", "site.write", "site.manage" }, "site.standard", "Site.Admin")]
-    public async Task The_product_resource_is_seeded_with_its_scopes_licence_and_role(string identifier, string name, string[] scopes, string sku, string role)
+    [Fact]
+    public async Task BlueDrive_and_BlueSite_are_one_resource_with_both_scopes_licences_and_roles()
     {
+        // Contract 1.19 (R2 of BlueDrive): one server, one sign-in — one resource; BlueSite's application roles for tenant apps too (R6).
         await using var scope = stack.WebScope();
         var db = scope.ServiceProvider.GetRequiredService<Infrastructure.Persistence.BlueIdDbContext>();
-        var row = await db.ApiResources.IgnoreQueryFilters().SingleAsync(r => r.Identifier == identifier && r.DeletedAt == null);
-        row.Name.Should().Be(name);
-        Values(row.Scopes, "value").Should().BeEquivalentTo(scopes);
-        JsonSerializer.Deserialize<string[]>(row.LicenseSkus).Should().Equal(sku);
-        Values(row.AppRoles, "value").Should().Equal(role);
+        var row = await db.ApiResources.IgnoreQueryFilters().SingleAsync(r => r.Identifier == Drive && r.DeletedAt == null);
+        row.Name.Should().Be("BlueDrive");
+        Values(row.Scopes, "value").Should().BeEquivalentTo("drive.read", "drive.write", "site.read", "site.write", "site.manage");
+        JsonSerializer.Deserialize<string[]>(row.LicenseSkus).Should().Equal("drive.standard", "site.standard");
+        Values(row.AppRoles, "value").Should().Equal("Drive.Admin", "Site.Admin", "Site.Read.All", "Site.ReadWrite.All", "Lists.ReadWrite.All");
+        (await db.ApiResources.IgnoreQueryFilters().AnyAsync(r => r.Name == "BlueSite" && r.DeletedAt == null)).Should().BeFalse();
     }
 
     [Fact]
-    public async Task A_product_backend_gets_tokens_for_drive_and_site_with_their_scopes_only()
+    public async Task A_product_backend_gets_one_token_with_drive_and_site_scopes_and_never_another_products()
     {
         await using (var scope = stack.WebScope())
         {
             var sp = scope.ServiceProvider;
             var platform = sp.GetRequiredService<Infrastructure.Persistence.BlueIdDbContext>().IgnoreQueryFiltersFirst(TenantType.Platform);
             await sp.GetRequiredService<ApplicationRegistry>().EnsureClientAsync(platform, new ClientDefinition("t-products", "Drive and Site backend",
-                ApplicationKind.Confidential, [], [], [GrantTypes.ClientCredentials], [Drive, Site],
-                ["drive.read", "drive.write", "site.read", "site.write", "site.manage"], ClientSecret: Secret, FirstParty: true, MultiTenant: true), default);
+                ApplicationKind.Confidential, [], [], [GrantTypes.ClientCredentials], [Drive, Mail],
+                ["drive.read", "drive.write", "site.read", "site.write", "site.manage", "mail.read"], ClientSecret: Secret, FirstParty: true, MultiTenant: true), default);
         }
 
         var oauth = new OAuthHelper(stack);
-        foreach (var (resource, scopes) in new[] { (Drive, "drive.read drive.write"), (Site, "site.read site.write site.manage") })
+        foreach (var (resource, scopes) in new[] { (Drive, "drive.read drive.write site.read site.write site.manage"), (Mail, "mail.read") })
         {
             var t = await oauth.TokenAsync(new Dictionary<string, string> { ["grant_type"] = "client_credentials", ["scope"] = scopes, ["resource"] = resource },
                 ("t-products", Secret));
@@ -60,7 +60,7 @@ public sealed class Phase12ProductsTests(StackFixture stack)
         }
 
         // A scope of one product never goes into a token for the other (docs/05 3.2).
-        var mixed = await oauth.TokenAsync(new Dictionary<string, string> { ["grant_type"] = "client_credentials", ["scope"] = "drive.read", ["resource"] = Site },
+        var mixed = await oauth.TokenAsync(new Dictionary<string, string> { ["grant_type"] = "client_credentials", ["scope"] = "drive.read", ["resource"] = Mail },
             ("t-products", Secret));
         mixed.Status.Should().Be(HttpStatusCode.BadRequest);
         mixed.Error.Should().BeOneOf("invalid_scope", "invalid_target");
@@ -89,7 +89,7 @@ public sealed class Phase12ProductsTests(StackFixture stack)
         (await api.SendAsync(lookup)).StatusCode.Should().Be(HttpStatusCode.OK);
 
         // Only its own product's scopes, and only with its own key.
-        (await oauth.TokenAsync(Form("site.read", Site, stack.DriveKey))).Status.Should().Be(HttpStatusCode.BadRequest);
+        (await oauth.TokenAsync(Form("mail.read", Mail, stack.DriveKey))).Status.Should().Be(HttpStatusCode.BadRequest);
         using var other = RSA.Create(2048);
         (await oauth.TokenAsync(Form("drive.read", Drive, other))).Error.Should().Be("invalid_client");
 
