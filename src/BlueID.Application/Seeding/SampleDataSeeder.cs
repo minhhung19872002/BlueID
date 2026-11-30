@@ -60,7 +60,9 @@ public sealed class SampleDataSeeder(BlueIdDbContext db, IDirectoryWriter writer
     /// Contract 1.19 (R9 of BlueDrive, R7 of BlueMail): sample tenants that have no subscription at all get a live one (1000 seats, no end)
     /// for every SKU of the registered products, and their administrator plus the first <see cref="SampleLicensedPeople"/> other people
     /// (by sign-in name) get every ".standard" SKU — mail, chat, drive, site — so products' seeders and e2e tests find licensed people.
-    /// Runs after the products are registered; a tenant with any subscription is left alone (works on an existing dev database).
+    /// Runs after the products are registered, at every start, and only fills what is missing: a SKU without a subscription gets one
+    /// (existing subscriptions are never changed), a sample person without a licence gets it; a second run changes nothing (existing dev
+    /// databases get it too).
     /// </summary>
     public async Task SeedSampleLicensesAsync(IReadOnlyList<string> slugs, CancellationToken ct)
     {
@@ -75,10 +77,13 @@ public sealed class SampleDataSeeder(BlueIdDbContext db, IDirectoryWriter writer
         foreach (var slug in slugs)
         {
             var tenant = await db.Tenants.IgnoreQueryFilters().FirstOrDefaultAsync(t => t.Slug == slug && t.DeletedAt == null, ct);
-            if (tenant is null || await db.Subscriptions.IgnoreQueryFilters().AnyAsync(s => s.TenantId == tenant.Id, ct))
+            if (tenant is null)
             {
                 continue;
             }
+
+            var subscribed = await db.Subscriptions.IgnoreQueryFilters().Where(s => s.TenantId == tenant.Id && s.DeletedAt == null)
+                .Select(s => s.ProductSku).ToListAsync(ct);
 
             // The tenant's own sample people (its default domain, created here), not people synchronised or invited into it later.
             var domain = "@" + await db.Domains.IgnoreQueryFilters().Where(d => d.TenantId == tenant.Id && d.IsDefault && d.DeletedAt == null)
@@ -88,22 +93,39 @@ public sealed class SampleDataSeeder(BlueIdDbContext db, IDirectoryWriter writer
                             u.Source == UserSource.Local && u.UserPrincipalName.EndsWith(domain))
                 .OrderBy(u => u.UserPrincipalName.StartsWith("admin@") ? 0 : 1).ThenBy(u => u.UserPrincipalName)
                 .Select(u => u.Id).Take(SampleLicensedPeople + 1).ToListAsync(ct);
-            await using var tx = await db.Database.BeginTransactionAsync(ct);
-            foreach (var sku in skus)
+            var held = (await db.LicenseAssignments.IgnoreQueryFilters()
+                    .Where(a => a.TenantId == tenant.Id && a.DeletedAt == null && a.UserId != null && people.Contains(a.UserId.Value))
+                    .Select(a => new { a.UserId, a.ProductSku }).ToListAsync(ct))
+                .Select(a => (a.UserId!.Value, a.ProductSku)).ToHashSet();
+            var newSubscriptions = skus.Except(subscribed, StringComparer.Ordinal).ToList();
+            foreach (var sku in newSubscriptions)
             {
                 await writer.SetSubscriptionAsync(tenant.Id, sku, 1000, null, Actor.System, ct);
             }
 
+            var assigned = 0;
             foreach (var sku in skus.Where(s => s.EndsWith(".standard", StringComparison.Ordinal)))
             {
-                foreach (var person in people)
+                foreach (var person in people.Where(p => !held.Contains((p, sku))))
                 {
-                    await writer.AssignLicenseAsync(tenant.Id, person, null, sku, Actor.System, ct);
+                    try
+                    {
+                        await writer.AssignLicenseAsync(tenant.Id, person, null, sku, Actor.System, ct);
+                        assigned++;
+                    }
+                    catch (Common.AppException e)
+                    {
+                        // An existing subscription with too few seats (or ended) is the developer's own setting: leave it, say so.
+                        log.LogWarning("Sample licence {Sku} not given in {Slug}: {Reason}", sku, slug, e.Code);
+                        break;
+                    }
                 }
             }
 
-            await tx.CommitAsync(ct);
-            log.LogInformation("Sample tenant {Slug}: subscriptions for {Skus}; licences for {Count} people", slug, string.Join(", ", skus), people.Count);
+            if (newSubscriptions.Count > 0 || assigned > 0)
+            {
+                log.LogInformation("Sample tenant {Slug}: new subscriptions {Skus}; {Count} licences given", slug, string.Join(", ", newSubscriptions), assigned);
+            }
         }
     }
 

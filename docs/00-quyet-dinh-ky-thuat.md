@@ -1122,8 +1122,8 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
 - **Hạn mức dung lượng** không vào BlueID: gói của BlueID giữ ghế và thời hạn; thông số riêng của sản phẩm (dung lượng) sản phẩm tự suy
   từ SKU.
 - **Giấy phép bằng API**: `POST|DELETE /directory/v1/users/{id}/licenses`, cùng luật với cổng; vai trò (mang quyền) chỉ qua cổng/`/admin/v1`.
-  Giấy phép mẫu ở dev theo công tắc riêng `BID_SEED_SAMPLE_LICENSES` (bộ phép thử không bật để các phép thử đếm ghế giữ nguyên), chỉ cho
-  tenant mẫu chưa có gói nào: gói mọi SKU (1000 ghế, không hết hạn), giấy phép `*.standard` gán **trực tiếp** cho quản trị viên và 10 người
+  Giấy phép mẫu ở dev theo công tắc riêng `BID_SEED_SAMPLE_LICENSES` (bộ phép thử không bật để các phép thử đếm ghế giữ nguyên), mỗi lần
+  khởi động chỉ điền phần còn thiếu (CSDL dev đã có gói do người phát triển tạo vẫn nhận phần còn lại; gói đã có không bị sửa): gói mọi SKU (1000 ghế, không hết hạn), giấy phép `*.standard` gán **trực tiếp** cho quản trị viên và 10 người
   đầu theo tên đăng nhập (người tạo cục bộ ở tên miền mặc định — không chọn người đồng bộ LDAP hay khách); chạy lúc khởi động nên CSDL dev
   đang có cũng nhận, không cần `down -v`.
 - **`response_mode=query` trên Chrome (BUG-122)**: thay vì nới `form-action` của mọi trang đăng nhập theo `redirect_uri` (phải đoán ứng

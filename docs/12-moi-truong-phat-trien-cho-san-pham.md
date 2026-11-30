@@ -187,7 +187,8 @@ lực, 1000 ghế, không hết hạn** cho mọi SKU đã đăng ký (`mail.sta
 `site.standard` — chỉ SKU của các `BID_RESOURCE_*` đang bật; thêm `sample.standard` khi ứng dụng mẫu bật), và 11 người dưới đây có
 sẵn giấy phép **`mail.standard`, `chat.standard`, `drive.standard`, `site.standard`** (cùng `sample.standard`; không `mail.premium`). Luật chọn: quản trị viên, rồi 10 người đầu theo tên đăng nhập trong số người
 tạo sẵn ở tên miền của tenant (không tính người đồng bộ LDAP `doitac.test` hay khách). CSDL dev đang có cũng được cấp ở lần khởi động
-`sh scripts/dev-run.sh web` kế tiếp — **không cần `down -v`** — miễn tenant chưa có gói nào (tenant đã có gói thì để nguyên).
+`sh scripts/dev-run.sh web` kế tiếp — **không cần `down -v`**: mỗi lần khởi động BlueID chỉ **điền phần còn thiếu** (SKU chưa có gói thì
+tạo gói; gói đã có — kể cả số ghế bạn đặt — giữ nguyên; người mẫu thiếu giấy phép thì gán).
 
 | Tenant | Người có giấy phép mẫu |
 |---|---|

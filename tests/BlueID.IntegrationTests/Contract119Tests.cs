@@ -468,8 +468,9 @@ public sealed class Contract119Tests(StackFixture stack)
         (await world.CallAsync(token, HttpMethod.Post, $"/directory/v1/users/{person.Id}/licenses", new { sku = "nope.standard" })).Status
             .Should().Be(HttpStatusCode.BadRequest);
 
-        // Sample licences: a tenant without subscriptions gets every registered SKU, its people the ".standard" ones; a second run changes nothing.
-        var (sample, slug) = await NewTenantAsync("sample", null);
+        // Sample licences fill what is missing: a tenant that already has one subscription (10 seats) keeps it as it is and gets the other
+        // SKUs; its people get the ".standard" licences; a second run changes nothing.
+        var (sample, slug) = await NewTenantAsync("sample", "mail.standard");
         await using var scope = stack.WebScope();
         var seeder = scope.ServiceProvider.GetRequiredService<BlueID.Application.Seeding.SampleDataSeeder>();
         await seeder.SeedSampleLicensesAsync([slug], default);
@@ -477,6 +478,8 @@ public sealed class Contract119Tests(StackFixture stack)
         var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
         var skus = await db.Subscriptions.IgnoreQueryFilters().Where(s => s.TenantId == sample && s.DeletedAt == null).Select(s => s.ProductSku).ToListAsync();
         skus.Should().Contain(["drive.standard", "site.standard", "mail.standard"]).And.OnlyHaveUniqueItems();
+        (await db.Subscriptions.IgnoreQueryFilters().SingleAsync(s => s.TenantId == sample && s.ProductSku == "mail.standard" && s.DeletedAt == null))
+            .Seats.Should().Be(10, "an existing subscription is never changed");
         var first = await db.Users.IgnoreQueryFilters().Where(u => u.TenantId == sample && u.UserPrincipalName.StartsWith("first@")).Select(u => u.Id).SingleAsync();
         (await scope.ServiceProvider.GetRequiredService<Licensing>().EffectiveAsync([first], default))[first]
             .Should().Contain(["drive.standard", "site.standard", "mail.standard"]).And.NotContain("mail.premium");
