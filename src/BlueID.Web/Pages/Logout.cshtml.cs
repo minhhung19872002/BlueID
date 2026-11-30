@@ -31,6 +31,7 @@ public sealed class LogoutModel(SessionService sessions) : PageModel
 
         BrowserAccounts.Write(HttpContext, []);
         await HttpContext.SignOutAsync(SessionCookie.Scheme);
-        return RedirectToPage("/Login");
+        // The same page, now saying it is done (and offering to sign in again).
+        return RedirectToPage("/Logout");
     }
 }

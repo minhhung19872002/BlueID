@@ -54,9 +54,10 @@ def main():
     logout = {
         "match": issuer + "/connect/logout*",
         "tasks": [
-            # No valid id_token_hint: BlueID shows its signed-out page instead of redirecting (screenshot for review).
+            # No valid id_token_hint: BlueID asks (BUG-107) — the person confirms — then shows its signed-out page (screenshot for review).
             {"task": "Signed out page", "optional": True, "match": issuer + "/logout*",
-             "commands": [["wait", "id", "signed-out", 10, "signed out", "update-image-placeholder-optional"]]},
+             "commands": [["click", "id", "logout-confirm", "optional"],
+                          ["wait", "id", "signed-out", 10, "signed out", "update-image-placeholder-optional"]]},
             # Unregistered / modified post_logout_redirect_uri: BlueID's error page (screenshot for review).
             {"task": "Error page", "optional": True, "match": issuer + "/oauth-error*",
              "commands": [["wait", "id", "oauth-error-code", 10, "invalid_request", "update-image-placeholder-optional"]]},
