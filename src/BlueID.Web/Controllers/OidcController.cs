@@ -163,6 +163,14 @@ public sealed class OidcController(
         var scopes = request.GetScopes().ToList();
         if (!app.FirstParty)
         {
+            // BUG-103: scopes needing an administrator's consent are granted by that consent only; asking for one without it is refused,
+            // never offered to the person on the consent page.
+            var adminOnly = await AdminConsentScopes.OfAsync(db, scopes, ct);
+            if (adminOnly.Count > 0 && !adminOnly.IsSubsetOf(await AdminConsentScopes.GrantedByAdminAsync(db, app.Id, user.TenantId, ct)))
+            {
+                return Fail(Errors.AccessDenied, "An administrator of the organisation must approve this application for these permissions.");
+            }
+
             var granted = await GrantedScopesAsync(app, user, ct);
             // PROMPT 6.5: a tenant can keep people from consenting themselves; then only an administrator's consent lets the app in.
             var usersMayConsent = await db.Tenants.IgnoreQueryFilters().Where(t => t.Id == user.TenantId).Select(t => t.UsersMayConsent).FirstAsync(ct);
@@ -263,70 +271,86 @@ public sealed class OidcController(
                 return Fail(Errors.InvalidGrant, "The refresh token was already used.");
             }
 
-            if (stored is null || !Guid.TryParse(stored.GetClaim(Claims.Subject), out var userId) || !Guid.TryParse(stored.GetClaim(TokenClaims.Session), out var sessionId))
+            // The refresh token was reserved above; if no tokens come out of this request (refused, or an error), the reservation is
+            // released, so a later honest retry is not taken for a reuse that ends the session (BUG-104).
+            var reserved = request.IsRefreshTokenGrantType() ? stored?.GetTokenId() : null;
+            var issued = false;
+            try
             {
-                return Fail(Errors.InvalidGrant, "The grant is incomplete.");
-            }
 
-            // Every code redemption and refresh asks again: the session must still be live, the user and tenant active
-            // (the same rule as the browser, lesson 8).
-            // One round trip for session, person and tenant (P12-08).
-            if (await sessions.LoadValidAsync(userId, sessionId, ct) is not { } loaded)
-            {
-                return Fail(Errors.InvalidGrant, "The session is no longer valid.");
-            }
-
-            var (session, user) = loaded;
-
-            // docs/05 5.4: refresh tokens slide 14 days but never outlive 90 days from the sign-in.
-            if (request.IsRefreshTokenGrantType() && clock.GetUtcNow() - session.CreatedAt > MaxRefreshAge)
-            {
-                return Fail(Errors.InvalidGrant, "Sign in again.");
-            }
-
-            var resource = stored.GetResources().FirstOrDefault();
-            // Conditional access again at every refresh and device code (docs/00 D23): a policy switched on, a new block, a
-            // sign-in frequency, all reach applications within one access token lifetime. No interaction here: sign in again.
-            if (!request.IsAuthorizationCodeGrantType())
-            {
-                var clientType = request.IsDeviceCodeGrantType() ? Application.Access.ClientTypes.MobileDesktop
-                    : stored.GetClaim(TokenClaims.ClientType) ?? Application.Access.ClientTypes.Browser;
-                var decision = await access.EvaluateAsync(new Application.Access.AccessContext(user, app.ClientId, HttpContext.Connection.RemoteIpAddress?.ToString(),
-                    clientType, TokenClaims.AmrOf(session), session.CreatedAt), ct, riskWithoutPolicies: false);
-                if (!decision.Satisfied)
+                if (stored is null || !Guid.TryParse(stored.GetClaim(Claims.Subject), out var userId) || !Guid.TryParse(stored.GetClaim(TokenClaims.Session), out var sessionId))
                 {
-                    await signIn.LogPolicyBlockAsync(user, app.ClientId, resource, HttpContext.Connection.RemoteIpAddress?.ToString(),
-                        Request.Headers.UserAgent.ToString(), decision, ct);
-                    return Fail(Errors.InvalidGrant, "A conditional access policy of the organisation requires signing in again.");
+                    return Fail(Errors.InvalidGrant, "The grant is incomplete.");
+                }
+
+                // Every code redemption and refresh asks again: the session must still be live, the user and tenant active
+                // (the same rule as the browser, lesson 8).
+                // One round trip for session, person and tenant (P12-08).
+                if (await sessions.LoadValidAsync(userId, sessionId, ct) is not { } loaded)
+                {
+                    return Fail(Errors.InvalidGrant, "The session is no longer valid.");
+                }
+
+                var (session, user) = loaded;
+
+                // docs/05 5.4: refresh tokens slide 14 days but never outlive 90 days from the sign-in.
+                if (request.IsRefreshTokenGrantType() && clock.GetUtcNow() - session.CreatedAt > MaxRefreshAge)
+                {
+                    return Fail(Errors.InvalidGrant, "Sign in again.");
+                }
+
+                var resource = stored.GetResources().FirstOrDefault();
+                // Conditional access again at every refresh and device code (docs/00 D23): a policy switched on, a new block, a
+                // sign-in frequency, all reach applications within one access token lifetime. No interaction here: sign in again.
+                if (!request.IsAuthorizationCodeGrantType())
+                {
+                    var clientType = request.IsDeviceCodeGrantType() ? Application.Access.ClientTypes.MobileDesktop
+                        : stored.GetClaim(TokenClaims.ClientType) ?? Application.Access.ClientTypes.Browser;
+                    var decision = await access.EvaluateAsync(new Application.Access.AccessContext(user, app.ClientId, HttpContext.Connection.RemoteIpAddress?.ToString(),
+                        clientType, TokenClaims.AmrOf(session), session.CreatedAt), ct, riskWithoutPolicies: false);
+                    if (!decision.Satisfied)
+                    {
+                        await signIn.LogPolicyBlockAsync(user, app.ClientId, resource, HttpContext.Connection.RemoteIpAddress?.ToString(),
+                            Request.Headers.UserAgent.ToString(), decision, ct);
+                        return Fail(Errors.InvalidGrant, "A conditional access policy of the organisation requires signing in again.");
+                    }
+                }
+
+                // Removed by the person's organisation since the tokens were issued (PROMPT 6.5): no new tokens.
+                if (!await AvailableToTenantAsync(app, user.TenantId, ct))
+                {
+                    return Fail(Errors.InvalidGrant, "The organisation no longer uses this application.");
+                }
+
+                // Unassigned since the tokens were issued (PROMPT 6.11): no new tokens.
+                if (app.AssignmentRequired && !await appAccess.AllowedAsync(app.Id, true, user.Id, ct))
+                {
+                    return Fail(Errors.InvalidGrant, "The person is no longer assigned to this application.");
+                }
+
+                // Roles, licences and groups are read again at every refresh: a change reaches the next access token.
+                var principal = TokenClaims.ForUser(user, new TokenClaims.SessionFacts(session.Id, session.CreatedAt, TokenClaims.AmrOf(session)), stored.GetScopes(), resource,
+                    await directoryClaims.ForUserAsync(user, resource, ct), TokenClaims.HasValue(stored, TokenClaims.ClientCapabilities, "cp1"));
+                if (stored.GetClaim(TokenClaims.ClientType) is { } kept)
+                {
+                    principal.SetClaim(TokenClaims.ClientType, kept);
+                }
+
+                await SupportActorAsync(principal, session, ct);
+
+                // docs/05 5.4: lifetimes of the tenant and the resource (the 90-day cap from the sign-in is checked above).
+                var life = await lifetimes.ForAsync(user.TenantId, resource, ct);
+                principal.SetAccessTokenLifetime(life.Access).SetRefreshTokenLifetime(life.Refresh);
+                issued = true;
+                return SignIn(principal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+            }
+            finally
+            {
+                if (!issued && reserved is not null)
+                {
+                    await db.Database.ExecuteSqlAsync($"DELETE FROM auth.used_tokens WHERE kind = 'refresh' AND value = {reserved}", CancellationToken.None);
                 }
             }
-
-            // Removed by the person's organisation since the tokens were issued (PROMPT 6.5): no new tokens.
-            if (!await AvailableToTenantAsync(app, user.TenantId, ct))
-            {
-                return Fail(Errors.InvalidGrant, "The organisation no longer uses this application.");
-            }
-
-            // Unassigned since the tokens were issued (PROMPT 6.11): no new tokens.
-            if (app.AssignmentRequired && !await appAccess.AllowedAsync(app.Id, true, user.Id, ct))
-            {
-                return Fail(Errors.InvalidGrant, "The person is no longer assigned to this application.");
-            }
-
-            // Roles, licences and groups are read again at every refresh: a change reaches the next access token.
-            var principal = TokenClaims.ForUser(user, new TokenClaims.SessionFacts(session.Id, session.CreatedAt, TokenClaims.AmrOf(session)), stored.GetScopes(), resource,
-                await directoryClaims.ForUserAsync(user, resource, ct), TokenClaims.HasValue(stored, TokenClaims.ClientCapabilities, "cp1"));
-            if (stored.GetClaim(TokenClaims.ClientType) is { } kept)
-            {
-                principal.SetClaim(TokenClaims.ClientType, kept);
-            }
-
-            await SupportActorAsync(principal, session, ct);
-
-            // docs/05 5.4: lifetimes of the tenant and the resource (the 90-day cap from the sign-in is checked above).
-            var life = await lifetimes.ForAsync(user.TenantId, resource, ct);
-            principal.SetAccessTokenLifetime(life.Access).SetRefreshTokenLifetime(life.Refresh);
-            return SignIn(principal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
         }
 
         if (request.IsClientCredentialsGrantType())
@@ -537,6 +561,13 @@ public sealed class OidcController(
         // and is never sent to a URI an attacker chose (BUG-016).
         var request = HttpContext.GetOpenIddictServerRequest();
         var hint = (await HttpContext.AuthenticateAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme)).Principal;
+        // BUG-107: a request without a valid id_token_hint may come from any site (a top-level GET carries the Lax cookie): it ends
+        // nothing; the BlueID page asks the person, who signs out there (anti-forgery checked POST).
+        if (hint?.GetClaim(Claims.Subject) is null)
+        {
+            return Redirect("/logout");
+        }
+
         var cookie = await HttpContext.AuthenticateAsync(SessionCookie.Scheme);
         if (cookie.Succeeded && Guid.TryParse(cookie.Principal!.FindFirstValue(BidClaims.Session), out var sid))
         {

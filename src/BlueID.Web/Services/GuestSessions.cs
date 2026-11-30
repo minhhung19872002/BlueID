@@ -50,6 +50,15 @@ public sealed class GuestSessions(BlueIdDbContext db, SignInService signIn)
 
         var session = await signIn.CompleteAsync(guest, amr, http.Connection.RemoteIpAddress?.ToString(), http.Request.Headers.UserAgent.ToString(), null,
             amr.Contains("mfa"), false, null, ct, parentSessionId);
+        if (session is not null && parentSessionId is { } home)
+        {
+            // BUG-109: no credentials were asked for — the person authenticated when the home session began. That time is the guest
+            // session's (auth_time, max_age, prompt=login), so switching away and back never counts as signing in again.
+            var authenticatedAt = await db.Sessions.IgnoreQueryFilters().Where(s => s.Id == home).Select(s => s.CreatedAt).FirstAsync(ct);
+            await db.Sessions.IgnoreQueryFilters().Where(s => s.Id == session.Id).ExecuteUpdateAsync(u => u.SetProperty(s => s.CreatedAt, authenticatedAt), ct);
+            session.CreatedAt = authenticatedAt;
+        }
+
         if (session is not null)
         {
             await http.SignInAsync(SessionCookie.Scheme, SessionCookie.Principal(guest, session),

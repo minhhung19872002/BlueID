@@ -50,6 +50,8 @@ public sealed class ConsentModel(BlueIdDbContext db, IOpenIddictScopeManager sco
         }
 
         var scopes = Permissions.Select(p => p.Scope).ToHashSet(StringComparer.Ordinal);
+        // A person's consent never covers what needs an administrator's (BUG-103), whatever the return URL asked for.
+        scopes.ExceptWith(await Application.OAuth.AdminConsentScopes.OfAsync(db, scopes, ct));
         var existing = await db.Consents.IgnoreQueryFilters()
             .FirstOrDefaultAsync(c => c.ApplicationId == App!.Id && c.TenantId == tenantId && c.UserId == userId && c.RevokedAt == null && c.DeletedAt == null, ct);
         if (existing is null)

@@ -404,5 +404,6 @@
   "error.outbound_token_required_for_new_url": "Hãy nhập lại token khi đổi địa chỉ: token đã lưu chỉ được gửi tới địa chỉ mà nó được cấp cho.",
   "oauth_error.saml_support_session": "Phiên hỗ trợ không đăng nhập vào ứng dụng SAML: ứng dụng không thể biết đó là người điều hành đang thao tác.",
   "error.target_is_administrator": "Chỉ quản trị viên toàn cục mới được thay đổi tài khoản của một quản trị viên khác.",
-  "error.group_is_privileged": "Nhóm này mang vai trò trong sản phẩm hoặc được nêu trong một chính sách truy cập: chỉ quản trị viên toàn cục được thay đổi thành viên của nó."
+  "error.group_is_privileged": "Nhóm này mang vai trò trong sản phẩm hoặc được nêu trong một chính sách truy cập: chỉ quản trị viên toàn cục được thay đổi thành viên của nó.",
+  "error.scope_product_only": "Quyền này chỉ dành cho các sản phẩm Blue, không cấp cho ứng dụng riêng của tổ chức."
 }

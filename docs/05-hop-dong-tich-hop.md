@@ -390,7 +390,8 @@ ngay; access token đang cầm bị sản phẩm từ chối qua sự kiện (m�
 ## 6. Đăng xuất
 
 - **RP-Initiated Logout 1.0**: `GET/POST /connect/logout?id_token_hint=…&post_logout_redirect_uri=…&state=…`;
-  `post_logout_redirect_uri` phải khớp chính xác danh sách đã đăng ký.
+  `post_logout_redirect_uri` phải khớp chính xác danh sách đã đăng ký. (1.18, BUG-107) Không có `id_token_hint` hợp lệ → BlueID không
+  kết thúc gì mà đưa người dùng tới trang đăng xuất của BlueID để xác nhận; sản phẩm **NÊN** luôn gửi `id_token_hint`.
 - **Back-Channel Logout 1.0**: khi phiên BlueID kết thúc (người dùng đăng xuất, quản trị viên thu hồi, khoá tài khoản),
   BlueID `POST` `logout_token` (form `application/x-www-form-urlencoded`) tới `backchannel_logout_uri` của **mọi ứng dụng
   đã dùng phiên đó**. Logout token có `iss`, `aud` (= `client_id`), `iat`, `exp` (2 phút), `jti`, `sub`, `sid`, `tid`,

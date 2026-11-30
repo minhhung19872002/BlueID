@@ -113,11 +113,20 @@ public sealed class DeviceModel(BlueIdDbContext db, OAuthTargets targets, Direct
         await backchannel.RecordClientAsync(session.Id, user.TenantId, user.Id, App.ClientId, ct);
         var principal = TokenClaims.ForUser(user, new TokenClaims.SessionFacts(session.Id, session.CreatedAt, TokenClaims.AmrOf(session)), scopes, resource,
             await directoryClaims.ForUserAsync(user, resource, ct));
+        // The chain keeps its client type (BUG-105): later refreshes meet the policies for mobile and desktop apps, as the approval did.
+        principal.SetClaim(TokenClaims.ClientType, Application.Access.ClientTypes.MobileDesktop);
         return SignIn(principal, new AuthenticationProperties { RedirectUri = "/device?done=1" }, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     }
 
     private async Task<bool> ConsentAsync(User user, IReadOnlyList<string> scopes, CancellationToken ct)
     {
+        // Scopes needing an administrator's consent: only that consent covers them (BUG-103).
+        var adminOnly = await AdminConsentScopes.OfAsync(db, scopes, ct);
+        if (adminOnly.Count > 0 && !adminOnly.IsSubsetOf(await AdminConsentScopes.GrantedByAdminAsync(db, App!.Id, user.TenantId, ct)))
+        {
+            return false;
+        }
+
         var rows = await db.Consents.IgnoreQueryFilters()
             .Where(c => c.ApplicationId == App!.Id && c.TenantId == user.TenantId && c.RevokedAt == null && c.DeletedAt == null && (c.UserId == null || c.UserId == user.Id))
             .ToListAsync(ct);

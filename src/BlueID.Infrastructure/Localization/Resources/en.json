@@ -404,5 +404,6 @@
   "error.outbound_token_required_for_new_url": "Enter the token again when you change the address: the stored token is only sent to the address it was given for.",
   "oauth_error.saml_support_session": "A support session does not sign in to SAML applications: the application could not tell that an operator is acting.",
   "error.target_is_administrator": "Only a global administrator can change another administrator's account.",
-  "error.group_is_privileged": "This group grants product roles or is named by a conditional access policy: only a global administrator can change who is in it."
+  "error.group_is_privileged": "This group grants product roles or is named by a conditional access policy: only a global administrator can change who is in it.",
+  "error.scope_product_only": "This permission is only for Blue products and cannot be given to an organisation's own application."
 }

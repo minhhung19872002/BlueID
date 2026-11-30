@@ -118,6 +118,9 @@ public sealed partial class Phase6GuestTests(StackFixture stack)
         guest.UserPrincipalName.Should().Be($"lan.vis_{HomeDomain}#ext#@{ResDomain}");
         var guestSession = await DbAsync(db => db.Sessions.IgnoreQueryFilters().AsNoTracking().Where(s => s.UserId == guestId).OrderBy(s => s.CreatedAt).LastAsync());
         guestSession.ParentSessionId.Should().NotBeNull();
+        // BUG-109: no credentials asked at the switch — the guest session was authenticated when the home session was (auth_time, max_age).
+        var homeSession = await DbAsync(db => db.Sessions.IgnoreQueryFilters().AsNoTracking().FirstAsync(s => s.Id == guestSession.ParentSessionId));
+        guestSession.CreatedAt.Should().BeCloseTo(homeSession.CreatedAt, TimeSpan.FromMilliseconds(1));
 
         // Tokens of the guest: tid = the organisation, home_tid, acct = guest; the directory shows only themselves.
         var oauth = new OAuthHelper(stack);

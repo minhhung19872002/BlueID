@@ -105,9 +105,25 @@ public sealed class Phase2SessionTests(StackFixture stack)
         OAuthHelper.ErrorOf(a).Should().Be("none");
         var sid = await SessionIdOf(upn);
 
-        // RP-initiated logout at BlueID.
+        // RP-initiated logout at BlueID. Without an id_token_hint it may come from any site: nothing ends, the person is asked (BUG-107).
         using var c = stack.Web.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
-        using var req = new HttpRequestMessage(HttpMethod.Get, "/connect/logout");
+        using (var bare = new HttpRequestMessage(HttpMethod.Get, "/connect/logout"))
+        {
+            bare.Headers.Add("Cookie", cookie);
+            var asked = await c.SendAsync(bare);
+            asked.StatusCode.Should().Be(HttpStatusCode.Redirect);
+            asked.Headers.Location!.ToString().Should().Be("/logout");
+        }
+
+        await using (var check = stack.WebScope())
+        {
+            (await check.ServiceProvider.GetRequiredService<BlueIdDbContext>().Sessions.IgnoreQueryFilters().Where(x => x.Id == sid).Select(x => x.RevokedAt).SingleAsync())
+                .Should().BeNull("a hint-less logout request ends nothing");
+        }
+
+        // With the id_token of this session as hint: signed out.
+        var tokens = await oauth.SignInAndGetTokensAsync(cookie, "openid profile");
+        using var req = new HttpRequestMessage(HttpMethod.Get, "/connect/logout?id_token_hint=" + Uri.EscapeDataString(tokens.Body.GetProperty("id_token").GetString()!));
         req.Headers.Add("Cookie", cookie);
         (await c.SendAsync(req)).StatusCode.Should().Be(HttpStatusCode.Redirect);
 

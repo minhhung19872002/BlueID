@@ -233,6 +233,12 @@ public sealed class AppHandlers(BlueIdDbContext db, ICurrentUser me, Application
                 continue;
             }
 
+            // Scopes of the products' own back office (BUG-103) are never given to an application a tenant registers.
+            if (AdminConsentScopes.ProductOnly(scope))
+            {
+                throw new ValidationFailedException([new FieldError("scopes", "scope_product_only")]);
+            }
+
             var entity = await scopeManager.FindByNameAsync(scope, ct) ?? throw new ValidationFailedException([new FieldError("scopes", "scope_unknown")]);
             resources.UnionWith(await scopeManager.GetResourcesAsync(entity, ct));
         }

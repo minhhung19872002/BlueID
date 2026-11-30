@@ -341,6 +341,22 @@ public sealed class Phase2NegativeTests(StackFixture stack)
         var replay = Assertion(stack.SampleKey, "sample-test");
         (await oauth.TokenAsync(Form(replay))).Status.Should().Be(HttpStatusCode.OK);
         (await oauth.TokenAsync(Form(replay))).Error.Should().Be("invalid_client", "a client assertion is good once (jti)");
+
+        // BUG-106: once at every endpoint that authenticates clients, not only the token endpoint.
+        async Task<HttpStatusCode> RevokeAsync(string assertion)
+        {
+            using var c = stack.Web.CreateClient();
+            using var res = await c.PostAsync("/connect/revoke", new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["token"] = "not-a-token", ["client_id"] = "sample-product", ["client_assertion_type"] = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+                ["client_assertion"] = assertion,
+            }));
+            return res.StatusCode;
+        }
+
+        var once = Assertion(stack.SampleKey, "sample-test");
+        (await RevokeAsync(once)).Should().Be(HttpStatusCode.OK);
+        (await RevokeAsync(once)).Should().BeOneOf([HttpStatusCode.BadRequest, HttpStatusCode.Unauthorized], "the same assertion again is refused (invalid_client)");
     }
 
     [Fact]

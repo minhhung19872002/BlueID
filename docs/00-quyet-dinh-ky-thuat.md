@@ -1041,4 +1041,11 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
   một sản phẩm chỉ gỡ được của mình; giữ cũ (trước bảng mới) thành "sản phẩm không rõ", tự hết theo ngày. Kéo sự kiện: SET bên nhận đã
   từ chối (`setErrs`) không trả lại nữa. Gói `BlueID.AspNetCore` coi `tenant.deleted` như tạm ngừng vĩnh viễn. Kiểm mật khẩu ứng dụng:
   tên không tồn tại đi cùng đường, cùng đếm và cùng khoá như tên có thật.
+- **Lõi OIDC (rà soát cùng ngày, BUG-103..109)**: phạm vi tài nguyên đánh dấu "cần quản trị viên đồng ý" chỉ được cấp bởi đồng ý của
+  quản trị viên (cả authorize, trang đồng ý, duyệt thiết bị) — thiếu là `access_denied`, không mở trang đồng ý cho người dùng; ứng dụng
+  tenant tự đăng ký không xin được `internal.*`, `events.poll` (`scope_product_only`). Refresh bị từ chối (chính sách, gỡ gán, hạn 90
+  ngày, lỗi) trả lại chỗ đã giữ của refresh token — lần thử lại không bị coi là dùng lại. Chuỗi thẻ của device flow mang loại
+  `mobileDesktop`. Assertion `private_key_jwt` một lần ở **mọi** endpoint. `/connect/logout` không có `id_token_hint` hợp lệ không kết
+  thúc gì — trang BlueID hỏi và đăng xuất bằng POST (chuẩn RP-Initiated Logout: "SHOULD ask"). Introspection báo `active: false` khi
+  phiên của thẻ không còn. Phiên khách mở bằng `/switch` mang thời điểm xác thực của phiên nhà (`auth_time`, `max_age`, `prompt=login`).
 
