@@ -7,3 +7,11 @@
 .ant-list-item-meta, .ant-list-item-meta-content {
   min-width: 0;
 }
+/* Inline forms: on a narrow screen the label and its field wrap instead of widening the page (375 px check, guests page). */
+.ant-form-inline .ant-form-item {
+  min-width: 0;
+  max-width: 100%;
+}
+.ant-form-inline .ant-form-item-row {
+  flex-wrap: wrap;
+}

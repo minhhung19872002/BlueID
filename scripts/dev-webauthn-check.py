@@ -58,7 +58,8 @@ def sign_out(page):
     page.goto(BASE + "/logout?ui_locales=en")
     if page.locator("form button[type=submit]").count():
         page.click("form button[type=submit]")
-        page.wait_for_url("**/login**")
+        # The confirmed sign-out ends on BlueID's signed-out page (BUG-119), not on /login.
+        page.wait_for_selector("#signed-out")
 
 
 def mailpit_has(subject, to):
