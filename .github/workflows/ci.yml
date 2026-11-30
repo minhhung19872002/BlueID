@@ -33,7 +33,7 @@ jobs:
       - name: Integration packages (what release-packages.yml publishes)
         run: |
           dotnet pack src/BlueID.AspNetCore -c Release --no-build --nologo -o out/nuget
-          (cd clients/js && npm ci --no-audit --no-fund && npx vitest run && npm run build && npm pack --dry-run)
+          (cd clients/js && npm ci --no-audit --no-fund && npx vitest run && npm run build && mkdir -p ../../out/npm && npm pack --pack-destination ../../out/npm)
       - name: Unit and integration tests (Testcontainers)
         run: dotnet test BlueID.slnx -c Release --no-build --nologo --logger "trx;LogFilePrefix=results"
       - uses: actions/upload-artifact@v4

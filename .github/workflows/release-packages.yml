@@ -59,6 +59,8 @@ jobs:
             p.publishConfig = { registry: "https://npm.pkg.github.com" };
             fs.writeFileSync("package.json", JSON.stringify(p, null, 2) + "\n");
           '
+          # npm pack does not create the destination (BUG-120: the v1.18.0 run stopped here).
+          mkdir -p ../../out/npm
           npm pack --pack-destination ../../out/npm
 
       - name: Publish BlueID.AspNetCore
