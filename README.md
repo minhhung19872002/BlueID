@@ -24,22 +24,32 @@ directory API.
 | 9 | Federation with customers' IdPs: SAML 2.0 SP (XSW-hardened `SignedXml`), OIDC RP (PKCE), home-realm discovery by domain, JIT and linking; contract 1.8 | ✅ done |
 | 10 | SCIM 2.0 server (independent client: scim2-tester), BlueID Connect (AD/LDAP sync: 10 000 OpenLDAP people, rerun without duplicates), pass-through authentication over an outbound agent channel; contract 1.9 | ✅ done |
 | 11 | Third-party applications: BlueID as SAML 2.0 IdP (checked with Keycloak as SP), assignment for SAML and OIDC applications, outbound SCIM push, "My applications"; contract 1.10 | ✅ done |
-| 12 | Completion: `docker compose up -d` with sample data (smoke 10/10), high availability tried for real (2 web + 2 api, a copy stopped under load: 0 failed requests), erasure without trace (whole-database scan test), export, real backup/restore (6/6), k6 (directory p95 71 ms, sign-in page p95 2.8 ms, anti-guessing), SSRF guard, ASVS L2 + STRIDE, handover docs 01–04; contract 1.11 | ✅ done (token refresh 350–375/s on a shared 8-core machine vs 500/s target open) |
+| 12 | Completion: `docker compose up -d` with sample data (smoke 10/10), high availability tried for real (2 web + 2 api, a copy stopped under load: 0 failed requests), erasure without trace (whole-database scan test), export, real backup/restore (6/6), k6 (directory p95 71 ms, sign-in page p95 2.8 ms, anti-guessing), SSRF guard, ASVS L2 + STRIDE, handover docs 01–04; contract 1.11 | ✅ done |
+| After 12 | Security review of every area (BUG-065…123 fixed with tests); integration packages published (1.18.1 → 1.20.0); contract 1.19 (public product clients, resource accounts, BlueDrive + BlueSite one resource, per-tenant directory for platform products, Chrome `response_mode=query` fix) and 1.20 (org-unit delta, SKU limits, package reference); master key in Vault/OpenBao (ASVS 6.4 ✅); ES256 default for Blue product applications | ✅ done |
 
-All phases done (2026-11-29). Open: token refresh measured at 350–375/s through the production compose (2 web copies) on an 8-core / 16-thread machine that
-also ran the load generator and other projects, against the 500/s target (CPU-bound; docs/00 "Bằng chứng Phase 12"). Open items:
+All phases done. The "token refresh ≥ 500/s" target was dropped from the specification by the owner on 2026-11-30 (docs/00 D47: no
+dedicated machine; measured 219–411/s on a shared, saturated machine — `tests/perf/dedicated-refresh.sh` is ready for a real one).
+
+**State on 2026-11-30 (paused by the owner):**
+- `main` = contract **1.20**; packages `BlueID.AspNetCore` / `@blueid/client` **1.20.0** on GitHub Packages; CI green.
+- Products: BlueMail and BlueChat on package 1.19.0 (committed), BlueDrive's version line changed to 1.19.0 but not committed (its own
+  session); moving to 1.20.0 brings `IBlueIdTenants` and `DeltaRound.IsFullSync`.
+- Dev stack: BlueID dev web (5090) running; **dev api (5091) stopped** (Claude Code ended it for low memory) — start it again with
+  `sh scripts/dev-run.sh api`.
+
+Open items (by decision, reasons in the docs):
 - Country-level locations and a richer sign-in risk need an offline GeoIP / reputation source (D23, D32); "new network" notices are done.
 - A guest directory policy wider than "own profile" (D21).
-- OBS-001, OBS-002 (docs/08): unexplained one-off integration test failures, not reproduced since.
-- SAML: encrypted assertions, signed AuthnRequests and SAML single logout are not supported yet (D24).
-- SAML IdP: single logout and signed AuthnRequest checking are not offered yet; group push over outbound SCIM (people only today) (D26).
-- SCIM: the deliberate differences of D25 (sign-in names as userName, one locale field, one phone per type…); bulk, sort and
-  ETags are not offered. Connect does not install itself as a Windows service / systemd unit yet (it runs as `blueid-connect run`).
+- SAML: encrypted assertions, signed AuthnRequests and SAML single logout are not supported yet (D24); SAML IdP: single logout and signed
+  AuthnRequest checking, group push over outbound SCIM (D26).
+- SCIM: the deliberate differences of D25; bulk, sort and ETags are not offered. Connect does not install itself as a Windows service /
+  systemd unit yet (it runs as `blueid-connect run`).
+- Mail apps of other vendors (Thunderbird, Outlook, iOS Mail) only do OAuth with built-in providers: they use app passwords (docs/05 13.1).
+- RPO below one hour needs continuous WAL archiving; multi-node PostgreSQL (Patroni) is left to the operator (docs/03, docs/04).
 - Conformance REVIEW screenshots need a human review before an official OpenID certification (docs/07).
-- Tests: 188 unit, 157 integration, 4 portal vitest, 7 `@blueid/client` vitest — all green; OpenID conformance 0 failed;
-  `scripts/dev-connect-check.py` 13 PASS (10 000 LDAP people), `scripts/dev-scim-conformance.py` 161 passed; real browser:
-  `scripts/dev-portal-check.py` 38 PASS, `scripts/dev-saml-idp-check.py` 5 PASS, `scripts/dev-federation-check.py` (Keycloak) all PASS, `scripts/dev-guests-check.py`,
-  `scripts/dev-events-check.py`, `scripts/dev-webauthn-check.py`.
+- OBS-001, OBS-002 (docs/08): unexplained one-off integration test failures, not reproduced since.
+- Tests: 241 unit, 272 integration (real PostgreSQL, Valkey, Vault, Keycloak, CoreDNS, OpenLDAP containers), portal and
+  `@blueid/client` vitest — all green; OpenID conformance 0 failed; real browser checks (`scripts/dev-*-check.py`) all PASS on 2026-11-30.
 
 ## BlueID Connect (Phase 10)
 
