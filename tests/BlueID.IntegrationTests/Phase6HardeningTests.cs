@@ -140,6 +140,13 @@ public sealed partial class Phase6Tests
             ["grant_type"] = GrantTypes.DeviceCode, ["device_code"] = start.GetProperty("device_code").GetString()!, ["client_id"] = DeviceClient,
         });
         tokens.Status.Should().Be(HttpStatusCode.OK, tokens.Body.ToString());
+        // Control: without the policy the chain refreshes.
+        var control = await oauth.TokenAsync(new Dictionary<string, string>
+        {
+            ["grant_type"] = "refresh_token", ["refresh_token"] = tokens.RefreshToken!, ["client_id"] = DeviceClient,
+        });
+        control.Status.Should().Be(HttpStatusCode.OK, control.Body.ToString());
+        tokens = control;
 
         // A policy for mobile and desktop applications only, switched on after the device was approved.
         (await stack.ApiAsync(admin, HttpMethod.Post, "/admin/v1/access/policies", new
