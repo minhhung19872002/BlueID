@@ -179,6 +179,10 @@ public sealed class BlueIdEventProcessor(IOptions<BlueIdOptions> options, Config
             case "tenant.resumed":
                 await revocations.ResumeTenantAsync(e.TenantId, ct);
                 break;
+            case "tenant.deleted":
+                // docs/05 7.5 (1.18): every token of the tenant is refused for good; no tenant.resumed follows (BUG-101).
+                await revocations.SuspendTenantAsync(e.TenantId, e.Toe, ct);
+                break;
         }
     }
 

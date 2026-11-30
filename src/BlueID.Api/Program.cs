@@ -35,7 +35,9 @@ builder.Services.AddRateLimiter(o =>
     var internalLimit = testing ? 100_000 : int.TryParse(builder.Configuration["BID_INTERNAL_LIMIT_PER_MINUTE"], out var n) ? n : 6000;
     o.AddPolicy(BlueID.Api.Controllers.InternalLimits.PerClient, http => BlueID.Infrastructure.RateLimiting.SharedCounter.FixedWindow(
         http.RequestServices.GetRequiredService<BlueID.Infrastructure.RateLimiting.SharedCounter>(), BlueID.Api.Controllers.InternalLimits.PerClient,
-        ClientOf(http.Request.Headers.Authorization.ToString()), internalLimit, TimeSpan.FromMinutes(1)));
+        // BUG-098: the bucket of a verified caller only (set by the middleware below); anything else is counted per address, so a forged
+        // client_id never empties a product's bucket and junk tokens never get fresh ones.
+        http.Items[VerifiedInternalClient] as string ?? "ip:" + http.Connection.RemoteIpAddress, internalLimit, TimeSpan.FromMinutes(1)));
     o.OnRejected = (ctx, _) => new ValueTask(ApiResponses.WriteRateLimitedAsync(ctx));
 });
 builder.Services.AddControllers()
@@ -86,6 +88,21 @@ app.UseRequestLocalization(o =>
     o.RequestCultureProviders.Insert(0, new UserCultureProvider());
 });
 app.UseRouting();
+// /internal/v1: authenticate the bearer before the limiter so it can count per verified application (the handler keeps the result, so
+// [RequireScope] does not validate twice).
+app.Use(async (http, next) =>
+{
+    if (http.Request.Path.StartsWithSegments("/internal/v1") && http.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.Ordinal))
+    {
+        var auth = await Microsoft.AspNetCore.Authentication.AuthenticationHttpContextExtensions.AuthenticateAsync(http, BlueID.Application.Web.DirectoryBearer.Scheme);
+        if (auth.Succeeded && auth.Principal?.FindFirst("client_id")?.Value is { Length: > 0 } client)
+        {
+            http.Items[VerifiedInternalClient] = "client:" + client;
+        }
+    }
+
+    await next();
+});
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseMiddleware<TenantFromSessionMiddleware>();
@@ -98,16 +115,8 @@ app.MapFallback((HttpContext http) => ApiResponses.WriteErrorAsync(http, HttpSta
 
 app.Run();
 
-// The partition key only: the token is fully validated afterwards by [RequireScope].
-static string ClientOf(string authorization)
+public partial class Program
 {
-    try
-    {
-        return authorization.StartsWith("Bearer ", StringComparison.Ordinal) &&
-               new Microsoft.IdentityModel.JsonWebTokens.JsonWebToken(authorization[7..]).TryGetPayloadValue<string>("client_id", out var id) ? id : "anonymous";
-    }
-    catch (ArgumentException)
-    {
-        return "anonymous";
-    }
+    /// <summary>HttpContext.Items key: the client_id of an /internal/v1 caller whose bearer token validated.</summary>
+    public const string VerifiedInternalClient = "bid_internal_client";
 }

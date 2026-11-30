@@ -326,6 +326,17 @@ public sealed class EmergencyAccount : Entity
     public Guid UserId { get; set; }
 }
 
+/// <summary>
+/// One product's legal hold on a person (BUG-099): each product sets and lifts only its own; users.legal_hold_until is the latest live
+/// one, so one product never lifts another's.
+/// </summary>
+public sealed class LegalHold : Entity
+{
+    public Guid UserId { get; set; }
+    public Guid ResourceId { get; set; }
+    public DateTimeOffset Until { get; set; }
+}
+
 public enum IdentityProviderType { Saml, Oidc }
 
 /// <summary>

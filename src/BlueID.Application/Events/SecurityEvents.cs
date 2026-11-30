@@ -247,7 +247,10 @@ public sealed class EventPoll(IServiceScopeFactory scopes, SetFactory sets, Time
             var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
             var since = clock.GetUtcNow() - EventPusher.GiveUpAfter - KeepFailed;
             var rows = max == 0 ? [] : await db.EventDeliveries.AsNoTracking()
-                .Where(d => d.ResourceId == resourceId && (d.Status == DeliveryStatus.Pending || d.Status == DeliveryStatus.Failed) && d.CreatedAt > since)
+                // A SET the product itself refused (setErrs, "poll …") is not served again (BUG-100): it would come first in every answer and
+                // keep newer events — user.disabled, tenant.suspended — from a polling product. Push failures stay pollable (docs/05 7.4).
+                .Where(d => d.ResourceId == resourceId && d.CreatedAt > since &&
+                            (d.Status == DeliveryStatus.Pending || (d.Status == DeliveryStatus.Failed && (d.LastError == null || !d.LastError.StartsWith("poll ")))))
                 .OrderBy(d => d.Id).Take(max + 1).ToListAsync(ct);
             if (rows.Count > 0 || clock.GetUtcNow() >= deadline)
             {

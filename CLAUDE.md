@@ -185,4 +185,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Support sessions (D41, BUG-065): the marker comes from `sessions.support_grant_id` on every cookie check (`SessionCookie.SupportClaimAsync`), never
   from how the cookie was built; any new write path (API filter, Razor POST) must refuse via `SessionCookie.SupportWriteRefused`. Tenant export
   drops secret-looking columns and jsonb properties (`TenantExport.IsSecret`): name new secret columns so they match, or add the table to `SkippedTables`.
+- Legal holds are per product (`directory.legal_holds`, BUG-099): `users.legal_hold_until` is only the latest live one, written by
+  `SetLegalHoldAsync`; never set the column directly.
 - Array claims (amr, roles, lic, groups, xms_cc) go through `TokenClaims.SetArray` (JSON_ARRAY, BUG-056); read them with `TokenClaims.HasValue`.

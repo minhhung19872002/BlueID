@@ -419,6 +419,10 @@ public sealed partial class DirectoryWriter
             await db.AppAssignments.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             await db.ProvisionedObjects.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             await db.EmergencyAccounts.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            if (!held)
+            {
+                await db.LegalHolds.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            }
             // Support grants for or by the person (docs/00 D41); the audit chain keeps that they happened.
             await db.SupportGrants.IgnoreQueryFilters().Where(x => x.UserId == userId || x.OperatorId == userId).ExecuteDeleteAsync(ct);
             if (held)

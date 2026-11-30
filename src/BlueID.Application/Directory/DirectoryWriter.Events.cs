@@ -12,7 +12,7 @@ public partial interface IDirectoryWriter
     Task RevokeAppPasswordAsync(Guid tenantId, Guid userId, Guid appPasswordId, Actor actor, CancellationToken ct);
 
     /// <summary>A product holds the person's data for legal reasons until <paramref name="until"/> (null lifts it).</summary>
-    Task SetLegalHoldAsync(Guid tenantId, Guid userId, DateTimeOffset? until, Actor actor, CancellationToken ct);
+    Task SetLegalHoldAsync(Guid tenantId, Guid userId, Guid resourceId, DateTimeOffset? until, Actor actor, CancellationToken ct);
 }
 
 public sealed partial class DirectoryWriter
@@ -58,16 +58,39 @@ public sealed partial class DirectoryWriter
         }
     }
 
-    public async Task SetLegalHoldAsync(Guid tenantId, Guid userId, DateTimeOffset? until, Actor actor, CancellationToken ct)
+    public async Task SetLegalHoldAsync(Guid tenantId, Guid userId, Guid resourceId, DateTimeOffset? until, Actor actor, CancellationToken ct)
     {
         var user = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == userId && u.TenantId == tenantId, ct)
                    ?? throw AppException.NotFound("user_not_found");
         await InTransactionAsync(async () =>
         {
-            var before = user.LegalHoldUntil;
-            user.LegalHoldUntil = until;
+            await LockTenantAsync(tenantId, ct);
+            var now = clock.GetUtcNow();
+            var row = await db.LegalHolds.IgnoreQueryFilters().FirstOrDefaultAsync(h => h.UserId == userId && h.ResourceId == resourceId && h.DeletedAt == null, ct);
+            var before = row?.Until;
+            if (until is null)
+            {
+                if (row is not null)
+                {
+                    row.DeletedAt = now;
+                }
+            }
+            else if (row is null)
+            {
+                db.LegalHolds.Add(new LegalHold { TenantId = tenantId, UserId = userId, ResourceId = resourceId, Until = until.Value });
+            }
+            else
+            {
+                row.Until = until.Value;
+            }
+
             await db.SaveChangesAsync(ct);
-            await audit.WriteAsync(Audit(actor, tenantId, "user.legal_hold", "user", userId, new { until = before }, new { until }), ct);
+            // The person's hold is the latest of every product's (one product lifts only its own, BUG-099).
+            user.LegalHoldUntil = await db.LegalHolds.IgnoreQueryFilters().Where(h => h.UserId == userId && h.DeletedAt == null)
+                .MaxAsync(h => (DateTimeOffset?)h.Until, ct);
+            await db.SaveChangesAsync(ct);
+            await audit.WriteAsync(Audit(actor, tenantId, "user.legal_hold", "user", userId, new { until = before, resourceId }, new { until, resourceId,
+                effective = user.LegalHoldUntil }), ct);
             return true;
         }, ct);
     }

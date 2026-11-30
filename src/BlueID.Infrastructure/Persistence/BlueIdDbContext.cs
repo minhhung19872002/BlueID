@@ -61,6 +61,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<AccessPolicy> AccessPolicies => Set<AccessPolicy>();
     public DbSet<NamedLocation> NamedLocations => Set<NamedLocation>();
     public DbSet<EmergencyAccount> EmergencyAccounts => Set<EmergencyAccount>();
+    public DbSet<LegalHold> LegalHolds => Set<LegalHold>();
     public DbSet<IdentityProvider> IdentityProviders => Set<IdentityProvider>();
     public DbSet<FederatedIdentity> FederatedIdentities => Set<FederatedIdentity>();
     public DbSet<ProvisioningClient> ProvisioningClients => Set<ProvisioningClient>();
@@ -510,6 +511,10 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
         Owned<EmergencyAccount>(b, "policy", "emergency_accounts", e =>
         {
             e.HasIndex(x => new { x.TenantId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_emergency_accounts_user");
+        });
+        Owned<LegalHold>(b, "directory", "legal_holds", e =>
+        {
+            e.HasIndex(x => new { x.UserId, x.ResourceId }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_legal_holds_user_resource");
         });
         Owned<TenantLogo>(b, "tenant", "logos", e =>
         {

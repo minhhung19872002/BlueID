@@ -74,20 +74,27 @@ public sealed class AppPasswords(BlueIdDbContext db, MasterKey master, PolicyRea
 
         var typed = Normalize(password);
         var hash = Hash(user?.Id ?? Guid.Empty, typed);
-        if (user is null)
-        {
-            return new AppPasswordCheck(false, null, null, null, "invalid");
-        }
-
-        var pairKey = $"ap:u:{user.Id:N}|ip:{clientIp ?? "-"}";
-        var accountKey = $"ap:u:{user.Id:N}";
+        // BUG-102: a name that does not exist goes the same way as one that does — same lookups, same counting, "locked" after the same
+        // number of tries — so neither the answer nor its time tells whether the account exists. Unknown names count under a hash of the name.
+        var subject = user is not null ? "u:" + user.Id.ToString("N")
+            : "n:" + Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(upn ?? username ?? "")))[..32];
+        var pairKey = $"ap:{subject}|ip:{clientIp ?? "-"}";
+        var accountKey = $"ap:{subject}";
         if (await db.Lockouts.AsNoTracking().AnyAsync(l => (l.Key == pairKey || l.Key == accountKey) && l.Until > now, ct))
         {
             return new AppPasswordCheck(false, null, null, null, "locked");
         }
 
+        var owner = user?.Id ?? Guid.Empty;
         var candidates = await db.AppPasswords.IgnoreQueryFilters()
-            .Where(a => a.UserId == user.Id && a.ResourceId == resourceId && a.RevokedAt == null && a.DeletedAt == null).ToListAsync(ct);
+            .Where(a => a.UserId == owner && a.ResourceId == resourceId && a.RevokedAt == null && a.DeletedAt == null).ToListAsync(ct);
+        if (user is null)
+        {
+            await FailAsync(pairKey, Guid.Empty, SignInService.FreeFailures, ct);
+            await FailAsync(accountKey, Guid.Empty, SignInService.FreeAccountFailures, ct);
+            return new AppPasswordCheck(false, null, null, null, "invalid");
+        }
+
         AppPassword? match = null;
         foreach (var c in candidates)
         {

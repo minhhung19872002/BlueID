@@ -1035,4 +1035,10 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
   nhóm riêng tư; delta chỉ cho ứng dụng hoặc người đọc được toàn tenant. Người quản lý gán cho ai đó phải nằm trong phạm vi.
 - **Rủi ro còn lại (chấp nhận)**: nhóm **động** đặc quyền nhận người theo thuộc tính; quản trị viên người dùng đổi thuộc tính (phòng ban…)
   của một người thường có thể đưa người đó vào nhóm. Khuyến nghị trong docs/02: nhóm mang quyền nên là nhóm gán tay.
+- **Sự kiện, API nội bộ, gói sản phẩm (rà soát cùng ngày, BUG-098..102)**: giới hạn `/internal/v1` tính theo ứng dụng **đã xác thực**
+  (token kiểm trước bộ giới hạn); token không hợp lệ tính theo địa chỉ — `client_id` giả không làm cạn hạn mức của sản phẩm thật.
+  Giữ dữ liệu vì pháp lý lưu **theo từng sản phẩm** (`directory.legal_holds`); `users.legal_hold_until` là mốc muộn nhất còn hiệu lực —
+  một sản phẩm chỉ gỡ được của mình; giữ cũ (trước bảng mới) thành "sản phẩm không rõ", tự hết theo ngày. Kéo sự kiện: SET bên nhận đã
+  từ chối (`setErrs`) không trả lại nữa. Gói `BlueID.AspNetCore` coi `tenant.deleted` như tạm ngừng vĩnh viễn. Kiểm mật khẩu ứng dụng:
+  tên không tồn tại đi cùng đường, cùng đếm và cùng khoá như tên có thật.
 

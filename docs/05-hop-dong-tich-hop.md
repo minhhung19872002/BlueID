@@ -485,8 +485,9 @@ gọi API danh bạ.
 cách xác thực). Sự kiện trả về là của tài nguyên gắn với ứng dụng gọi. Thân JSON theo RFC 8936:
 `{ "ack": ["jti…"], "setErrs": { "jti": { "err", "description" } }, "maxEvents": 100, "returnImmediately": false }` →
 `{ "sets": { "jti": "<SET>" }, "moreAvailable": true }`. Kéo dài tối đa 30 giây khi không có sự kiện. Trả về sự kiện
-chưa giao và sự kiện `FAILED` (trong 72 giờ + 7 ngày). Sự kiện đã `ack` ở kéo cũng được coi là đã giao cho đẩy, và
-ngược lại; `setErrs` chuyển sự kiện sang `FAILED`. Ứng dụng không gắn tài nguyên nhận sự kiện → `403
+chưa giao và sự kiện `FAILED` vì đẩy không tới được (trong 72 giờ + 7 ngày). Sự kiện đã `ack` ở kéo cũng được coi là đã giao cho đẩy,
+và ngược lại; `setErrs` chuyển sự kiện sang `FAILED` và (1.18, BUG-100) **không trả lại nữa** — bên nhận đã đọc và từ chối nó, trả lại
+sẽ chặn các sự kiện mới hơn. Ứng dụng không gắn tài nguyên nhận sự kiện → `403
 { "err": "access_denied" }`.
 
 ### 7.5. Bên nhận phải làm gì khi thu hồi

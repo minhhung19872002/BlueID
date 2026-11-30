@@ -83,7 +83,7 @@ public sealed class InternalController(BlueIdDbContext db, AppPasswords appPassw
     {
         var product = await ProductAsync(ct);
         var user = await db.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(u => u.Id == sub, ct) ?? throw AppException.NotFound("user_not_found");
-        await writer.SetLegalHoldAsync(user.TenantId, sub, body.Until, new Actor(product.Id, product.ClientId, null, null, "app"), ct);
+        await writer.SetLegalHoldAsync(user.TenantId, sub, product.ResourceId!.Value, body.Until, new Actor(product.Id, product.ClientId, null, null, "app"), ct);
         return NoContent();
     }
 

@@ -15,7 +15,7 @@ namespace BlueID.IntegrationTests;
 
 /// <summary>Phase 5 (docs/06 P5): security events (push + poll), re-challenge, app passwords, /internal/v1, the integration package.</summary>
 [Collection(StackCollection.Name)]
-public sealed class Phase5Tests(StackFixture stack)
+public sealed partial class Phase5Tests(StackFixture stack)
 {
     private readonly DirectoryWorld world = new(stack);
 
@@ -155,8 +155,19 @@ public sealed class Phase5Tests(StackFixture stack)
             mine.Select(x => x.Type).Should().Equal(["user.created", "user.disabled", "user.enabled", "user.disabled", "user.enabled"],
                 "nothing lost (a repeat of the interrupted push is allowed, jti tells the receiver)");
             Received.All.Where(x => x.SubjectId == user.Id.ToString("D")).Select(x => x.Seq).Should().BeInAscendingOrder("never out of order within the subject");
-            (await world.DbAsync(db => db.EventDeliveries.AsNoTracking().CountAsync(d => d.SubjectId == user.Id && d.Status != DeliveryStatus.Delivered &&
-                d.ResourceId == db.ApiResources.IgnoreQueryFilters().Where(r => r.Identifier == StackFixture.SampleApi).Select(r => r.Id).First()))).Should().Be(0);
+            // The receiver has the events before BlueID records the delivery (OBS-002): wait for the rows to settle, then expect none left.
+            var left = -1;
+            for (var i = 0; i < 100 && left != 0; i++)
+            {
+                left = await world.DbAsync(db => db.EventDeliveries.AsNoTracking().CountAsync(d => d.SubjectId == user.Id && d.Status != DeliveryStatus.Delivered &&
+                    d.ResourceId == db.ApiResources.IgnoreQueryFilters().Where(r => r.Identifier == StackFixture.SampleApi).Select(r => r.Id).First()));
+                if (left != 0)
+                {
+                    await Task.Delay(100);
+                }
+            }
+
+            left.Should().Be(0);
         }
         finally
         {
