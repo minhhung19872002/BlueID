@@ -30,6 +30,7 @@ public sealed class BlueIdOptions
     /// <summary>PEM of the client's RSA or EC private key (its public half is registered in BlueID).</summary>
     public string? PrivateKeyPem { get; set; }
 
+    /// <summary>The <c>kid</c> of that key in the JWKS registered at BlueID (the client assertion's header names it).</summary>
     public string? KeyId { get; set; }
 
     /// <summary>The bearer token BlueID sends with pushed SETs (eventAuth = bearer), if configured; checked in fixed time.</summary>
@@ -47,20 +48,24 @@ public sealed class BlueIdOptions
     internal string IssuerWithSlash => Issuer.EndsWith('/') ? Issuer : Issuer + "/";
 }
 
+/// <summary>Names the package registers.</summary>
 public static class BlueIdDefaults
 {
     /// <summary>The authentication scheme of BlueID access tokens.</summary>
     public const string Scheme = "BlueID";
 
+    /// <summary>The named <see cref="System.Net.Http.HttpClient"/> every call to BlueID goes through (configure proxies on it).</summary>
     public const string HttpClient = "BlueID";
 }
 
+/// <summary>Registration of the package.</summary>
 public static class BlueIdServiceCollectionExtensions
 {
     /// <summary>
     /// Token validation per docs/05 5.2 (RS256/ES256, typ at+jwt, exact issuer and audience, 60 s skew, keys from
     /// JWKS with rotation), revocations from security events (docs/05 7.5) answered with insufficient_claims (7.6), and
-    /// the clients of the directory, the internal API and event polling.
+    /// the clients of the directory, the internal API and event polling. Shared stores (<see cref="IBlueIdRevocations"/>,
+    /// <see cref="IBlueIdEventStore"/>) registered <b>before</b> this call are kept (TryAdd); otherwise the in-memory ones are used.
     /// </summary>
     public static IServiceCollection AddBlueId(this IServiceCollection services, Action<BlueIdOptions> configure)
     {
@@ -71,6 +76,7 @@ public static class BlueIdServiceCollectionExtensions
         services.TryAddSingleton<BlueIdEventProcessor>();
         services.TryAddSingleton<BlueIdTokenClient>();
         services.TryAddSingleton<IBlueIdDirectoryClient, BlueIdDirectoryClient>();
+        services.TryAddSingleton<IBlueIdTenants, BlueIdTenants>();
         services.TryAddSingleton<IBlueIdAppPasswords, BlueIdAppPasswords>();
         services.TryAddSingleton<IBlueIdTokenExchange, BlueIdTokenExchange>();
         services.TryAddSingleton<BlueIdEventPoller>();
@@ -137,7 +143,7 @@ public static class BlueIdServiceCollectionExtensions
 
     internal const string RevokedKey = "blueid.revoked";
 
-    /// <summary>WWW-Authenticate of docs/05 7.6.</summary>
+    /// <summary>The <c>WWW-Authenticate</c> value of docs/05 7.6: <c>insufficient_claims</c> asking for a token with <c>nbf</c> after the revocation.</summary>
     public static string Challenge(Revocation r)
     {
         var claims = JsonSerializer.Serialize(new { access_token = new { nbf = new { essential = true, value = r.Toe.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture) } } });
@@ -159,33 +165,47 @@ public static class BlueIdServiceCollectionExtensions
 }
 
 /// <summary>A token issued before this moment, for this reason, is no longer accepted.</summary>
+/// <param name="Reason"><c>user_disabled</c>, <c>user_deleted</c>, <c>password_changed</c>, <c>sessions_revoked</c>, <c>tenant_suspended</c>.</param>
+/// <param name="Toe">The event's time: user revocations refuse tokens with <c>iat</c> at or before it.</param>
 public sealed record Revocation(string Reason, DateTimeOffset Toe);
 
 /// <summary>
 /// "This user / session / tenant was revoked at …" (docs/05 7.5), fed by security events, read on every request. The
-/// default keeps it in memory; a product with several nodes registers a shared implementation (each node also
-/// receives every event when polling, or the product fans pushes out).
+/// default keeps it in memory; a product with several processes registers a shared implementation before <c>AddBlueId</c>
+/// (docs/11 "Tham chiếu gói": PostgreSQL, Valkey) — a pushed event reaches one process only.
 /// </summary>
+/// <remarks>
+/// Rules every implementation keeps (the in-memory one does, <c>Phase5PrimitivesTests</c>): a user revocation refuses tokens with
+/// <c>iat</c> ≤ its time and never weakens (an older event does not replace a newer one); a session revocation refuses every token of
+/// the session; a suspended tenant refuses every token of the tenant until resumed; user and session revocations may be forgotten after
+/// <see cref="BlueIdOptions.RevocationRetention"/>, tenant ones are kept.
+/// </remarks>
 public interface IBlueIdRevocations
 {
+    /// <summary>The user's tokens issued at or before <paramref name="toe"/> are refused (user.disabled, user.deleted, password change, all sessions revoked).</summary>
     Task RevokeUserAsync(string tid, string sub, DateTimeOffset toe, string reason, CancellationToken ct);
 
+    /// <summary>Every token of these sessions (<c>sid</c>) is refused.</summary>
     Task RevokeSessionsAsync(IEnumerable<string> sids, DateTimeOffset toe, string reason, CancellationToken ct);
 
+    /// <summary>Every token of the tenant is refused until <see cref="ResumeTenantAsync"/> (tenant.suspended; tenant.deleted for good).</summary>
     Task SuspendTenantAsync(string tid, DateTimeOffset toe, CancellationToken ct);
 
+    /// <summary>The tenant's tokens are accepted again (tenant.resumed); user and session revocations stay.</summary>
     Task ResumeTenantAsync(string tid, CancellationToken ct);
 
     /// <summary>The revocation that applies to a token, or null.</summary>
     Task<Revocation?> CheckAsync(ClaimsPrincipal token, CancellationToken ct);
 }
 
+/// <summary>The default <see cref="IBlueIdRevocations"/>: memory of this process only (one-process products, tests).</summary>
 public sealed class InMemoryRevocations(IOptions<BlueIdOptions> options, TimeProvider clock) : IBlueIdRevocations
 {
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Revocation> _users = new(StringComparer.Ordinal);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Revocation> _sessions = new(StringComparer.Ordinal);
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Revocation> _tenants = new(StringComparer.Ordinal);
 
+    /// <inheritdoc />
     public Task RevokeUserAsync(string tid, string sub, DateTimeOffset toe, string reason, CancellationToken ct)
     {
         _users.AddOrUpdate(sub, new Revocation(reason, toe), (_, old) => toe >= old.Toe ? new Revocation(reason, toe) : old);
@@ -193,6 +213,7 @@ public sealed class InMemoryRevocations(IOptions<BlueIdOptions> options, TimePro
         return Task.CompletedTask;
     }
 
+    /// <inheritdoc />
     public Task RevokeSessionsAsync(IEnumerable<string> sids, DateTimeOffset toe, string reason, CancellationToken ct)
     {
         foreach (var sid in sids)
@@ -204,18 +225,21 @@ public sealed class InMemoryRevocations(IOptions<BlueIdOptions> options, TimePro
         return Task.CompletedTask;
     }
 
+    /// <inheritdoc />
     public Task SuspendTenantAsync(string tid, DateTimeOffset toe, CancellationToken ct)
     {
         _tenants[tid] = new Revocation("tenant_suspended", toe);
         return Task.CompletedTask;
     }
 
+    /// <inheritdoc />
     public Task ResumeTenantAsync(string tid, CancellationToken ct)
     {
         _tenants.TryRemove(tid, out _);
         return Task.CompletedTask;
     }
 
+    /// <inheritdoc />
     public Task<Revocation?> CheckAsync(ClaimsPrincipal token, CancellationToken ct)
     {
         if (token.FindFirst("tid")?.Value is { } tid && _tenants.TryGetValue(tid, out var t))
@@ -254,18 +278,31 @@ public sealed class InMemoryRevocations(IOptions<BlueIdOptions> options, TimePro
     }
 }
 
-/// <summary>Client credentials tokens of the product's own client (private_key_jwt, RFC 7523), cached until shortly before expiry.</summary>
+/// <summary>
+/// Client credentials tokens of the product's own client (private_key_jwt, RFC 7523), cached per resource, scope and tenant until one
+/// minute before expiry. Used by the package's clients; use it for calls of your own to BlueID.
+/// </summary>
 public sealed class BlueIdTokenClient(IOptions<BlueIdOptions> options, IHttpClientFactory http, ConfigurationManager<OpenIdConnectConfiguration> config,
     TimeProvider clock) : IDisposable
 {
     private readonly SemaphoreSlim _lock = new(1, 1);
 
+    /// <summary>Releases the cache lock.</summary>
     public void Dispose() => _lock.Dispose();
     private readonly Dictionary<string, (string Token, DateTimeOffset Until)> _cache = new(StringComparer.Ordinal);
 
-    public async Task<string> GetAsync(string resource, string scope, CancellationToken ct)
+    /// <summary>A token of the application's own tenant for <paramref name="resource"/> and <paramref name="scope"/>.</summary>
+    /// <exception cref="BlueIdException">BlueID refused the request.</exception>
+    public Task<string> GetAsync(string resource, string scope, CancellationToken ct) => GetAsync(resource, scope, null, ct);
+
+    /// <summary>
+    /// A token for <paramref name="resource"/> and <paramref name="scope"/>; with <paramref name="tenantId"/>, one that reads that served
+    /// tenant's directory (contract 1.19, docs/05 3.4: directory resource, <c>directory.read.all</c> / <c>directory.delta</c> only).
+    /// </summary>
+    /// <exception cref="BlueIdException">BlueID refused the request (for a tenant: it is not served — no live subscription).</exception>
+    public async Task<string> GetAsync(string resource, string scope, string? tenantId, CancellationToken ct)
     {
-        var key = resource + " " + scope;
+        var key = resource + " " + scope + " " + tenantId;
         await _lock.WaitAsync(ct);
         try
         {
@@ -277,7 +314,7 @@ public sealed class BlueIdTokenClient(IOptions<BlueIdOptions> options, IHttpClie
             var o = options.Value;
             var meta = await config.GetConfigurationAsync(ct);
             using var client = http.CreateClient(BlueIdDefaults.HttpClient);
-            using var res = await client.PostAsync(meta.TokenEndpoint, new FormUrlEncodedContent(new Dictionary<string, string>
+            var form = new Dictionary<string, string>
             {
                 ["grant_type"] = "client_credentials",
                 ["client_id"] = o.ClientId ?? throw new InvalidOperationException("BlueIdOptions.ClientId is required for calls to BlueID."),
@@ -285,7 +322,13 @@ public sealed class BlueIdTokenClient(IOptions<BlueIdOptions> options, IHttpClie
                 ["client_assertion"] = CreateAssertion(o, meta.Issuer),
                 ["resource"] = resource,
                 ["scope"] = scope,
-            }), ct);
+            };
+            if (tenantId is not null)
+            {
+                form["tenant"] = tenantId;
+            }
+
+            using var res = await client.PostAsync(meta.TokenEndpoint, new FormUrlEncodedContent(form), ct);
             var body = await res.Content.ReadAsStringAsync(ct);
             if (!res.IsSuccessStatusCode)
             {
@@ -304,7 +347,7 @@ public sealed class BlueIdTokenClient(IOptions<BlueIdOptions> options, IHttpClie
         }
     }
 
-    /// <summary>RFC 7523 client assertion with the explicit type BlueID requires (docs/05 4).</summary>
+    /// <summary>RFC 7523 client assertion with the explicit type BlueID requires (docs/05 4): RS256 or ES256 by the key, 2 minutes, unique jti.</summary>
     public static string CreateAssertion(BlueIdOptions o, string audience)
     {
         var pem = o.PrivateKeyPem ?? throw new InvalidOperationException("BlueIdOptions.PrivateKeyPem is required for calls to BlueID.");
@@ -359,6 +402,7 @@ public sealed class BlueIdTokenClient(IOptions<BlueIdOptions> options, IHttpClie
     }
 }
 
+/// <summary>BlueID refused or could not answer a call of the package (the message carries BlueID's status and error; never a secret).</summary>
 public sealed class BlueIdException(string message) : Exception(message);
 
 internal static class Fixed

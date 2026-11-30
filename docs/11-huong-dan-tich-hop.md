@@ -171,3 +171,213 @@ npm thay `${GITHUB_PACKAGES_TOKEN}` lúc chạy; thiếu biến thì `npm instal
 đã cho kho sản phẩm quyền đọc gói ở trang Package settings → Manage Actions access. Cách thay thế: lưu token `read:packages` thành
 secret `BLUEID_PACKAGES_TOKEN` (GitHub cấm tên secret bắt đầu bằng `GITHUB_`) và đặt `GITHUB_PACKAGES_TOKEN: ${{ secrets.BLUEID_PACKAGES_TOKEN }}`
 — kho BlueMail đã có secret này (2026-11-30).
+
+## 7. Tham chiếu gói `BlueID.AspNetCore` (1.20)
+
+Chú thích XML của mọi kiểu và thành viên công khai đi kèm gói NuGet (IDE hiện khi rê chuột). Mục này ghi **hợp đồng hành vi** của gói:
+điều được **đảm bảo** (mỗi điều có phép thử, tên ở cuối dòng), điều **không được dựa vào** (chi tiết bên trong, có thể đổi trong bản
+MINOR), và cách làm khi **chạy nhiều máy chủ**. Không cần dịch ngược gói: điều gì không ghi ở đây là chi tiết bên trong.
+
+Phép thử: `PackageGuaranteeTests` (gói thật, SET thật do BlueID ký), `SharedStoreTests` (luật của bộ lưu, trên bộ nhớ, PostgreSQL,
+Valkey thật), `Phase5PrimitivesTests` (luật thu hồi), `PackageDocsTests` (mọi kiểu công khai có chú thích; mọi interface có mục dưới).
+
+### Đăng ký: `AddBlueId`, `MapBlueIdEvents`, `MapBlueIdTenantStatus`
+
+```csharp
+// Nhiều máy chủ: đăng ký bộ lưu dùng chung TRƯỚC AddBlueId (AddBlueId chỉ thêm bản trong bộ nhớ khi chưa có).
+builder.Services.AddSingleton<IBlueIdRevocations>(sp => new PostgresBlueIdRevocations(data, sp.GetRequiredService<IOptions<BlueIdOptions>>()));
+builder.Services.AddSingleton<IBlueIdEventStore>(new PostgresBlueIdEventStore(data));
+builder.Services.AddBlueId(o => { o.Issuer = "https://id.example.com/"; o.Resource = "https://api.drive.example.com";
+    o.ClientId = "bluedrive"; o.PrivateKeyPem = File.ReadAllText(keyFile); o.KeyId = "bluedrive-1"; });
+builder.Services.AddScoped<IBlueIdEventHandler, DriveEventHandler>();
+builder.Services.AddScoped<IBlueIdTenantStatusProvider, DriveTenantStatus>();
+app.MapBlueIdEvents();                                   // POST /blueid/events
+app.MapBlueIdTenantStatus();                             // GET /blueid/tenants/{tid}/status
+```
+
+**`MapBlueIdEvents`** — bộ nhận đẩy (RFC 8935). Đảm bảo: `202` khi nhận (kể cả trùng lặp hay sự kiện cũ đã được bao); `400 { err,
+description }` khi từ chối hẳn — sai bearer (so trong thời gian cố định khi đặt `EventBearerToken`), sai `Content-Type`, SET không hợp lệ
+(chữ ký, issuer, audience) — BlueID không gửi lại; **`500` khi một handler ném lỗi**, do chính gói trả, bất kể middleware lỗi của sản
+phẩm — BlueID gửi lại (`The_push_endpoint_answers_202_400_and_500_as_documented`). Endpoint cho phép ẩn danh: chữ ký SET là xác thực.
+
+**`MapBlueIdTenantStatus`** — đảm bảo: `401` nếu thiếu/sai thẻ hỏi (chữ ký BlueID, `typ = blueid-status+jwt`, `aud` = tài nguyên,
+`tid` trùng đường dẫn, ≤ 2 phút); `404` khi chưa đăng ký `IBlueIdTenantStatusProvider`; `200 { provisioned, activeUsers, storageBytes }`.
+
+**Thẻ truy cập** (`BlueIdDefaults.Scheme = "BlueID"`): RS256/ES256, `typ = at+jwt`, issuer và audience chính xác, lệch giờ 60 giây,
+khoá từ JWKS (làm mới khi gặp `kid` lạ); thẻ bị thu hồi → 401 với `insufficient_claims` (hợp đồng 7.6).
+
+### `IBlueIdEventHandler`
+
+Phản ứng của sản phẩm với sự kiện (hợp đồng 7.2). Đăng ký bao nhiêu cũng được.
+
+Đảm bảo:
+- Chỉ nhận sự kiện **đã kiểm** (chữ ký từ JWKS của BlueID, `typ`, issuer, audience = tài nguyên của mình); sự kiện của tài nguyên khác
+  hay chữ ký lạ bị từ chối, không tới handler (`Handlers_see_verified_events_once_in_subject_order_and_an_older_one_is_dropped`).
+- **Thu hồi đã được ghi trước khi handler chạy**: trong handler của `user.disabled`, thẻ cũ của người đó đã bị từ chối
+  (`The_revocation_is_recorded_before_the_handlers_run`).
+- Mỗi tiến trình xử lý **một sự kiện một lúc**; mỗi sự kiện trong **một DI scope riêng**; các handler chạy theo thứ tự đăng ký
+  (`One_event_at_a_time_per_process_each_in_a_scope_of_its_own`).
+- Sự kiện của **cùng một đối tượng** tới handler theo `Seq` tăng dần: BlueID giữ sự kiện sau tới khi sự kiện trước được nhận hay bị bỏ
+  hẳn, gói bỏ sự kiện trùng `jti` và sự kiện có `Seq` không lớn hơn số đã xử lý.
+- **Handler ném lỗi** → sự kiện không được đánh dấu đã xử lý: đẩy trả 500, kéo không xác nhận; BlueID gửi lại (thử lại tới 72 giờ); khi
+  đó **mọi** handler chạy lại, kể cả handler đã chạy xong lần trước
+  (`A_failing_handler_leaves_the_event_unhandled_and_every_handler_runs_again`). → Handler phải **idempotent**.
+
+Không được dựa vào:
+- **Đúng một lần** — chỉ "ít nhất một lần".
+- Thứ tự giữa các đối tượng khác nhau; giữa các tiến trình.
+- Mọi sự kiện đều tới: sự kiện cũ hơn một sự kiện đã xử lý của cùng đối tượng bị bỏ (BlueID đã bỏ cuộc với nó, hoặc tiến trình khác
+  đã xử lý sự kiện mới hơn). Trạng thái đúng luôn đọc lại được ở `/directory/v1` (delta).
+- Payload chỉ có những trường hôm nay: bản MINOR thêm trường, thêm loại sự kiện — bỏ qua cái không biết.
+- Cách gói khoá thứ tự (một khoá trong tiến trình) — có thể đổi.
+
+Nhiều máy chủ (R13 của BlueDrive): thứ tự "một sự kiện một lúc" chỉ **trong một tiến trình**; gói **không** có khoá phân tán. Một sự
+kiện đẩy tới **một** tiến trình, nhưng cùng một sự kiện **có thể tới handler hai lần** ở hai tiến trình (BlueID gửi lại sau lỗi hay
+quá giờ trong khi tiến trình kia vẫn đang xử lý; kéo và đẩy cùng bật) — bộ lưu dùng chung chỉ giảm chứ không loại trừ việc đó, vì
+`SeenAsync` → handler → `MarkAsync` không nguyên tử. Handler idempotent là đủ và là cách được đảm bảo. Nếu một handler cần đúng thứ tự giữa các máy, dùng khoá phân tán theo đối tượng trong handler
+(ví dụ `pg_advisory_xact_lock(hashtext(e.SubjectId))`).
+
+### `IBlueIdEventStore`
+
+Chống trùng `jti` (≥ 7 ngày) và `Seq` cao nhất đã xử lý của mỗi đối tượng. Mặc định trong bộ nhớ tiến trình (mất khi khởi động lại: sự
+kiện tới lại được xử lý lại — handler idempotent).
+
+Luật cho bản cài (R10 của BlueDrive — mọi bản cài đúng luật: `Every_store_deduplicates_and_never_lowers_a_subjects_sequence`):
+- `SeenAsync(jti)`: `false` khi chưa từng đánh dấu; `true` sau `MarkAsync` cùng `jti`, ít nhất 7 ngày.
+- `LastSeqAsync(subjectType, subjectId)`: `0` khi chưa có; ngược lại số lớn nhất đã đánh dấu, riêng theo **cặp** loại + mã đối tượng.
+- `MarkAsync(jti, subjectType, subjectId, seq)`: ghi `jti`, nâng `seq` của đối tượng lên `seq` nếu lớn hơn — **không bao giờ hạ**.
+- Gói gọi, cho mỗi SET hợp lệ: `SeenAsync` → (nếu chưa thấy) `LastSeqAsync` → (nếu `Seq` lớn hơn) ghi thu hồi → mọi handler →
+  `MarkAsync`. Handler ném lỗi → không `MarkAsync`.
+- `MarkAsync` **không cần** nguyên tử với `SeenAsync` (gói không dựa vào việc đó, xem `IBlueIdEventHandler` "Nhiều máy chủ"); chỉ phần
+  "nâng không hạ" của `seq` cần là một bước (mẫu: `GREATEST`, Lua).
+
+Không được dựa vào: gói gọi các hàm này bao nhiêu lần, khoá nào bao quanh.
+
+Nhiều máy chủ: dùng bản chung để tiến trình B không xử lý lại điều A đã xử lý — mẫu PostgreSQL và Valkey dưới.
+
+### `IBlueIdRevocations`
+
+"Người / phiên / tenant này bị thu hồi lúc …" (hợp đồng 7.5), đọc ở **mỗi** yêu cầu có thẻ.
+
+**Sự kiện gói tự ghi thu hồi** trước handler (R11 của BlueDrive — đầy đủ, `Exactly_the_listed_events_record_a_revocation`):
+
+| Sự kiện | Gói gọi | `reason` |
+|---|---|---|
+| `user.disabled` | `RevokeUserAsync(tid, sub, toe, …)` | `user_disabled` |
+| `user.deleted` | `RevokeUserAsync` | `user_deleted` |
+| `user.credentials_changed` với `kind = password` | `RevokeUserAsync` | `password_changed` |
+| `user.sessions_revoked` **không** có `sessionIds` | `RevokeUserAsync` | `sessions_revoked` |
+| `user.sessions_revoked` **có** `sessionIds` | `RevokeSessionsAsync(sessionIds, toe, …)` — chỉ các phiên đó, **không** thu hồi người | `sessions_revoked` |
+| `tenant.suspended` | `SuspendTenantAsync(tid, toe)` | `tenant_suspended` |
+| `tenant.deleted` | `SuspendTenantAsync(tid, toe)` — không có `tenant.resumed` nào theo sau: từ chối mãi mãi | `tenant_suspended` |
+| `tenant.resumed` | `ResumeTenantAsync(tid)` | — |
+
+**Không** ghi thu hồi: `user.credentials_changed` loại khác (`mfa_added`, `app_password_revoked`… — mật khẩu ứng dụng là việc của
+handler: xoá đệm của bạn), `app.consent_revoked` (BlueID dừng refresh token ngay; thẻ truy cập đang có sống tới hết hạn, ≤ 60 phút),
+`user.license_changed`, mọi sự kiện khác. Muốn chặn ngay theo sự kiện nào khác thì gọi `IBlueIdRevocations` trong handler của bạn.
+Thu hồi người dùng theo **`sub`** (duy nhất toàn hệ thống); `tid` được truyền để bản cài nào muốn chia theo tenant thì chia, không bắt
+buộc. Giá trị `reason` mới có thể xuất hiện ở bản MINOR.
+
+Đảm bảo (mọi bản cài — `Every_store_keeps_the_revocation_rules`, `Phase5PrimitivesTests`):
+- Thu hồi người dùng từ chối thẻ có `iat` ≤ thời điểm sự kiện; thẻ cấp sau đó dùng được (người đăng nhập lại).
+- Không bao giờ yếu đi: sự kiện cũ hơn không thay thu hồi mới hơn.
+- Thu hồi phiên từ chối mọi thẻ của phiên (`sid`).
+- Tenant tạm ngừng (`tenant.suspended`, `tenant.deleted`) từ chối mọi thẻ của tenant tới `tenant.resumed` (bị xoá: mãi mãi).
+- Thẻ bị từ chối → 401 với `insufficient_claims` và `nbf` = thời điểm thu hồi
+  (`Guards_answer_401_without_a_token_403_without_the_value_and_insufficient_claims_once_revoked`).
+
+Không được dựa vào: thu hồi người dùng/phiên còn sau `RevocationRetention` (mặc định 75 phút — dài hơn thẻ truy cập dài nhất, 60
+phút); khoá lưu và cách gói tra.
+
+Nhiều máy chủ: **bắt buộc bản dùng chung** — sự kiện đẩy tới một tiến trình, các tiến trình khác phải từ chối cùng thẻ
+(`Two_processes_sharing_a_store_see_each_others_revocations_and_handled_events`). Hoặc mỗi tiến trình bật `PollEvents` (mỗi tiến
+trình kéo đủ sự kiện) — nhưng vẫn nên dùng chung `IBlueIdEventStore`.
+
+#### Mẫu PostgreSQL và Valkey
+
+Mã đầy đủ, chép vào sản phẩm: `samples/SharedStores/PostgresBlueIdStores.cs` (bảng `blueid_event_jti`, `blueid_event_seq`,
+`blueid_revocations`; tăng `Seq` bằng `GREATEST`, thu hồi không yếu đi bằng `ON CONFLICT … WHERE EXCLUDED.toe >= …`) và
+`samples/SharedStores/ValkeyBlueIdStores.cs` (khoá `blueid:*`, bước nguyên tử bằng Lua, thu hồi người/phiên hết hạn theo
+`RevocationRetention`, tenant không hết hạn). Bộ thử của BlueID biên dịch hai tệp này và chạy cùng luật với bản trong bộ nhớ trên
+PostgreSQL 16 và Valkey 8 thật — đổi mẫu mà sai luật thì bộ thử đỏ.
+
+```csharp
+// PostgreSQL (Npgsql)
+var data = NpgsqlDataSource.Create(builder.Configuration.GetConnectionString("Drive")!);
+await PostgresBlueIdStores.EnsureSchemaAsync(data, CancellationToken.None);   // hoặc đưa DDL vào migration của bạn
+builder.Services.AddSingleton<IBlueIdEventStore>(new PostgresBlueIdEventStore(data));
+builder.Services.AddSingleton<IBlueIdRevocations>(sp => new PostgresBlueIdRevocations(data, sp.GetRequiredService<IOptions<BlueIdOptions>>()));
+
+// Valkey (StackExchange.Redis) — Valkey phải giữ dữ liệu qua khởi động lại (AOF/RDB), không thì quên thu hồi tới 75 phút
+var valkey = await ConnectionMultiplexer.ConnectAsync(builder.Configuration["Valkey"]!);
+builder.Services.AddSingleton<IBlueIdEventStore>(new ValkeyBlueIdEventStore(valkey));
+builder.Services.AddSingleton<IBlueIdRevocations>(sp => new ValkeyBlueIdRevocations(valkey, sp.GetRequiredService<IOptions<BlueIdOptions>>()));
+```
+
+### `IBlueIdDirectoryClient`
+
+API danh bạ bằng ứng dụng của sản phẩm (client credentials), **tenant của chính ứng dụng**; danh bạ của tenant khách: `IBlueIdTenants.Directory`.
+
+Đảm bảo: `GetUserAsync` trả `null` khi 404, nhận `lan@acme.vn` hay `upn:lan@acme.vn`; `DeltaAsync` đọc **hết** các trang của một vòng
+(`users`, `groups`, `orgUnits` từ 1.20) rồi mới trả, không trả nửa vòng; token hết hạn (410) → tự đồng bộ lại từ đầu và
+**`DeltaRound.IsFullSync = true`** — khi đó mọi đối tượng của bạn không có trong `Items` đã không còn ở BlueID, xoá đi
+(`The_directory_client_reads_a_served_tenant_and_says_when_a_round_is_a_full_sync`); lỗi khác → `BlueIdException`.
+
+Không được dựa vào: kích thước trang, số lần gọi BlueID, thứ tự trong `Items`, độ dài/dạng của `DeltaToken` (chuỗi mờ).
+
+Nhiều máy chủ: chỉ **một** tiến trình chạy vòng delta (công việc nền có khoá), lưu `DeltaToken` cùng giao dịch với dữ liệu vòng đó mang
+về; mất token → `DeltaAsync(kind, null)` lại.
+
+### `IBlueIdTenants`
+
+(1.19, R5) Tenant sản phẩm phục vụ (hợp đồng 3.4): `ListAsync` (`GET /internal/v1/tenants`, kèm gói và hạn mức — 1.20) và
+`Directory(tid)` — một `IBlueIdDirectoryClient` đọc danh bạ của tenant đó (client credentials với `tenant=<tid>`).
+
+Đảm bảo: chỉ tenant đang hoạt động/dùng thử có gói còn hiệu lực; khi tenant thôi được phục vụ (gói hết, tạm ngừng) các lời gọi của
+`Directory(tid)` ném `BlueIdException` ngay cả với thẻ đã có; thẻ được giữ riêng cho từng tenant.
+
+Không được dựa vào: thứ tự trang ngoài "theo `id`"; số tenant mỗi trang.
+
+Nhiều máy chủ: như `IBlueIdDirectoryClient` — một tiến trình đồng bộ, sự kiện `tenant.subscription_changed` báo tenant mới.
+
+### `IBlueIdTokenExchange`
+
+Gọi sản phẩm khác thay người dùng (RFC 8693, hợp đồng 9). Đảm bảo: một lần gọi BlueID mỗi lần đổi, không lưu đệm; bị từ chối →
+`BlueIdException` (không có luật đổi: `invalid_target`; thẻ/phiên của người dùng hết hiệu lực: `invalid_grant`); `ExpiresAt` từ
+`expires_in`. Không được dựa vào: thời hạn thẻ đổi (≤ 15 phút và không quá thẻ gốc) — đọc `ExpiresAt`. Nhiều máy chủ: không trạng thái.
+
+### `IBlueIdAppPasswords`
+
+Kiểm mật khẩu ứng dụng (IMAP, SMTP…). Đảm bảo: mật khẩu sai là **kết quả** (`Valid = false`, `Reason`), không phải ngoại lệ;
+`BlueIdException` chỉ khi BlueID không trả lời được; BlueID đếm sai theo tài khoản và theo `clientIp` — luôn truyền địa chỉ thật của
+máy khách. Không được dựa vào: danh sách `Reason` là đủ (giá trị lạ = "invalid"). Nhiều máy chủ: không trạng thái.
+
+### `IBlueIdTenantStatusProvider`
+
+Trả lời câu hỏi tình trạng tenant của người điều hành nền tảng (hợp đồng 7.7) qua `MapBlueIdTenantStatus`. Đảm bảo: chỉ được gọi sau
+khi câu hỏi của BlueID đã được kiểm; BlueID chờ 5 giây. Không được dựa vào: tần suất hỏi.
+
+### `RequireScope`, `RequireRole`, `RequireLicense`, `RequireBlueId`
+
+Canh endpoint. Đảm bảo: không có/sai thẻ → 401 `WWW-Authenticate: Bearer`; thẻ bị thu hồi → 401 `insufficient_claims`; trong **một**
+danh sách, **một** giá trị là đủ; nhiều thuộc tính (MVC) hay nhiều danh sách (`RequireBlueId(scopes:…, roles:…)`) thì **tất cả** phải
+đạt, thiếu → 403 (`RequireScope` kèm `insufficient_scope`)
+(`Guards_answer_401_without_a_token_403_without_the_value_and_insufficient_claims_once_revoked`). `RequireScope` đọc cả `scp` lẫn
+`scope`. So khớp phân biệt hoa thường.
+
+### `BlueIdTokenClient` và metadata của BlueID
+
+(R12 của BlueDrive) Gói **công bố** cách lấy thẻ ứng dụng và metadata — không cần tự làm client credentials:
+
+```csharp
+// Thẻ ứng dụng (private_key_jwt bằng BlueIdOptions.ClientId/PrivateKeyPem/KeyId), đệm sẵn:
+var token = await tokens.GetAsync(options.Value.Issuer.TrimEnd('/') + "/directory", "internal.users.lookup", ct);   // BlueIdTokenClient tokens
+// Metadata (discovery + JWKS, làm mới khi gặp kid lạ) — cùng bản gói dùng để kiểm thẻ:
+var meta = await sp.GetRequiredService<ConfigurationManager<OpenIdConnectConfiguration>>().GetConfigurationAsync(ct);
+// HttpClient đi qua BackchannelHandler (proxy, thử nghiệm):
+using var http = sp.GetRequiredService<IHttpClientFactory>().CreateClient(BlueIdDefaults.HttpClient);
+```
+
+Đảm bảo: thẻ lưu đệm theo tài nguyên + phạm vi + tenant tới 1 phút trước khi hết hạn; client assertion ký RS256/ES256 theo khoá, 2 phút,
+`jti` riêng; bị từ chối → `BlueIdException`; metadata là một bản dùng chung (singleton) làm mới tự động mỗi giờ. Không được dựa vào:
+thời điểm làm mới thẻ hay metadata.

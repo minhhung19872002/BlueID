@@ -6,6 +6,9 @@
     <Authors>BlueID</Authors>
     <Description>BlueID integration for ASP.NET Core products: token validation, scope/role/licence checks, security events, re-challenge, directory and app-password clients.</Description>
     <IsPackable>true</IsPackable>
+    <!-- Contract 1.20: XML documentation ships in the NuGet package (IDE tooltips). With TreatWarningsAsErrors a public member
+         without documentation (CS1591) fails the build; PackageDocsTests also reads the file. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />

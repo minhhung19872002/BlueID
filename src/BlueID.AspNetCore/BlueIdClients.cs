@@ -12,25 +12,71 @@ using Microsoft.Extensions.Options;
 namespace BlueID.AspNetCore;
 
 /// <summary>A page of a directory list (docs/05 8.2).</summary>
+/// <param name="Items">The objects of this page, as the directory API returns them (docs/05 8.3).</param>
+/// <param name="NextCursor">The cursor of the next page; null on the last page.</param>
 public sealed record DirectoryPage(IReadOnlyList<JsonElement> Items, string? NextCursor);
 
 /// <summary>One full delta round (docs/05 8.5): every changed object, and the token for next time.</summary>
-public sealed record DeltaRound(IReadOnlyList<JsonElement> Items, string DeltaToken);
+/// <param name="Items">Each changed object once, in its latest state; removed ones as <c>{ "id", "@removed": { "reason" } }</c>.</param>
+/// <param name="DeltaToken">Pass it to the next <see cref="IBlueIdDirectoryClient.DeltaAsync"/>; keep it with the data it brought.</param>
+/// <param name="IsFullSync">
+/// True when <see cref="Items"/> is the whole live set, not only changes: the first round, or a round restarted because the token
+/// had expired (410). Then every object of yours that is not in <see cref="Items"/> no longer exists at BlueID — remove it.
+/// </param>
+public sealed record DeltaRound(IReadOnlyList<JsonElement> Items, string DeltaToken, bool IsFullSync = false);
 
-/// <summary>The directory API (docs/05 8) with the product's own client (directory.read.all / directory.delta).</summary>
+/// <summary>
+/// The directory API (docs/05 8) with the product's own application (client credentials, <c>directory.read.all</c> /
+/// <c>directory.delta</c>). Registered by <see cref="BlueIdServiceCollectionExtensions.AddBlueId"/>; it reads the tenant of the
+/// application itself — for each tenant the product serves use <see cref="IBlueIdTenants.Directory"/>.
+/// </summary>
 public interface IBlueIdDirectoryClient
 {
-    /// <summary>A user by id or sign-in name (lan@acme.vn or upn:lan@acme.vn); null when not found.</summary>
+    /// <summary>A user by id or sign-in name (<c>lan@acme.vn</c> or <c>upn:lan@acme.vn</c>); null when not found.</summary>
+    /// <exception cref="BlueIdException">BlueID answered anything but 200 or 404.</exception>
     Task<JsonElement?> GetUserAsync(string idOrUpn, CancellationToken ct);
 
+    /// <summary>One page of users (docs/05 8.2): <paramref name="filter"/> in BlueID's filter language, <paramref name="top"/> ≤ 999.</summary>
+    /// <exception cref="BlueIdException">BlueID refused the request (bad filter, missing permission…).</exception>
     Task<DirectoryPage> ListUsersAsync(string? filter, string? cursor, int top, CancellationToken ct);
 
-    /// <summary>Reads users/delta or groups/delta to the end; <paramref name="deltaToken"/> null = full initial sync.</summary>
+    /// <summary>
+    /// Reads <c>users/delta</c>, <c>groups/delta</c> or <c>orgUnits/delta</c> (contract 1.20) to the end of the round, following
+    /// every page. <paramref name="deltaToken"/> null = initial full sync. An expired token (410) starts a full sync by itself and
+    /// says so with <see cref="DeltaRound.IsFullSync"/>.
+    /// </summary>
+    /// <param name="kind"><c>users</c>, <c>groups</c> or <c>orgUnits</c>.</param>
+    /// <param name="deltaToken">The token of the previous round, or null for a full sync.</param>
+    /// <param name="ct">Cancels the round (nothing is returned partly).</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="kind"/> is none of the three.</exception>
+    /// <exception cref="BlueIdException">BlueID refused a page (the round is not returned partly).</exception>
     Task<DeltaRound> DeltaAsync(string kind, string? deltaToken, CancellationToken ct);
 }
 
-public sealed class BlueIdDirectoryClient(IOptions<BlueIdOptions> options, BlueIdTokenClient tokens, IHttpClientFactory http) : IBlueIdDirectoryClient
+/// <summary>The default <see cref="IBlueIdDirectoryClient"/>: HTTP to <c>{issuer}directory/v1</c>, tokens from <see cref="BlueIdTokenClient"/>.</summary>
+public sealed class BlueIdDirectoryClient : IBlueIdDirectoryClient
 {
+    private readonly IOptions<BlueIdOptions> _options;
+    private readonly BlueIdTokenClient _tokens;
+    private readonly IHttpClientFactory _http;
+    private readonly string? _tenant;
+
+    /// <summary>The client of the application's own tenant (what dependency injection builds).</summary>
+    public BlueIdDirectoryClient(IOptions<BlueIdOptions> options, BlueIdTokenClient tokens, IHttpClientFactory http)
+        : this(options, tokens, http, null)
+    {
+    }
+
+    /// <summary>A client of one tenant the product serves (contract 1.19, docs/05 3.4); null = the application's own tenant.</summary>
+    public BlueIdDirectoryClient(IOptions<BlueIdOptions> options, BlueIdTokenClient tokens, IHttpClientFactory http, string? tenantId)
+    {
+        _options = options;
+        _tokens = tokens;
+        _http = http;
+        _tenant = tenantId;
+    }
+
+    /// <inheritdoc />
     public async Task<JsonElement?> GetUserAsync(string idOrUpn, CancellationToken ct)
     {
         // docs/05 8.4: a sign-in name is addressed as "upn:<address>".
@@ -39,6 +85,7 @@ public sealed class BlueIdDirectoryClient(IOptions<BlueIdOptions> options, BlueI
         return status == HttpStatusCode.NotFound ? null : body.GetProperty("data").Clone();
     }
 
+    /// <inheritdoc />
     public async Task<DirectoryPage> ListUsersAsync(string? filter, string? cursor, int top, CancellationToken ct)
     {
         var q = $"users?top={top}" + (filter is null ? "" : "&filter=" + Uri.EscapeDataString(filter)) + (cursor is null ? "" : "&cursor=" + Uri.EscapeDataString(cursor));
@@ -48,11 +95,12 @@ public sealed class BlueIdDirectoryClient(IOptions<BlueIdOptions> options, BlueI
             data.GetProperty("nextCursor").ValueKind == JsonValueKind.String ? data.GetProperty("nextCursor").GetString() : null);
     }
 
+    /// <inheritdoc />
     public async Task<DeltaRound> DeltaAsync(string kind, string? deltaToken, CancellationToken ct)
     {
-        if (kind is not ("users" or "groups"))
+        if (kind is not ("users" or "groups" or "orgUnits"))
         {
-            throw new ArgumentOutOfRangeException(nameof(kind));
+            throw new ArgumentOutOfRangeException(nameof(kind), kind, "users, groups or orgUnits");
         }
 
         var items = new List<JsonElement>();
@@ -64,7 +112,7 @@ public sealed class BlueIdDirectoryClient(IOptions<BlueIdOptions> options, BlueI
             var (status, body) = await GetAsync(q, "directory.delta", ct);
             if (status == HttpStatusCode.Gone)
             {
-                // docs/05 8.5: the token expired; start again from a full sync.
+                // docs/05 8.5: the token expired; start again from a full sync (IsFullSync tells the caller).
                 return await DeltaAsync(kind, null, ct);
             }
 
@@ -76,15 +124,15 @@ public sealed class BlueIdDirectoryClient(IOptions<BlueIdOptions> options, BlueI
                 continue;
             }
 
-            return new DeltaRound(items, data.GetProperty("deltaToken").GetString()!);
+            return new DeltaRound(items, data.GetProperty("deltaToken").GetString()!, deltaToken is null);
         }
     }
 
     private async Task<(HttpStatusCode Status, JsonElement Body)> GetAsync(string path, string scope, CancellationToken ct)
     {
-        var o = options.Value;
-        var token = await tokens.GetAsync(o.IssuerWithSlash + "directory", scope, ct);
-        using var client = http.CreateClient(BlueIdDefaults.HttpClient);
+        var o = _options.Value;
+        var token = await _tokens.GetAsync(o.IssuerWithSlash + "directory", scope, _tenant, ct);
+        using var client = _http.CreateClient(BlueIdDefaults.HttpClient);
         using var req = new HttpRequestMessage(HttpMethod.Get, o.IssuerWithSlash + "directory/v1/" + path);
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         using var res = await client.SendAsync(req, ct);
@@ -98,17 +146,108 @@ public sealed class BlueIdDirectoryClient(IOptions<BlueIdOptions> options, BlueI
     }
 }
 
+/// <summary>A subscription of a tenant to one of the product's SKUs (docs/05 10, <c>GET /internal/v1/tenants</c>).</summary>
+/// <param name="Sku">The SKU, one of the product's resource.</param>
+/// <param name="Seats">Seats bought.</param>
+/// <param name="ValidFrom">Start of the subscription.</param>
+/// <param name="ValidTo">End of the subscription; null = no end date.</param>
+/// <param name="Trial">A trial subscription.</param>
+/// <param name="Limits">Contract 1.20: the SKU's named limits for this tenant (the product's defaults, overridden by the subscription).</param>
+public sealed record BlueIdSubscription(string Sku, int Seats, DateTimeOffset ValidFrom, DateTimeOffset? ValidTo, bool Trial, IReadOnlyDictionary<string, long> Limits);
+
+/// <summary>A tenant the product serves: active or trial, with a live subscription of one of the product's SKUs (docs/05 3.4).</summary>
+/// <param name="Id">The tenant id (<c>tid</c>).</param>
+/// <param name="Name">The tenant's name.</param>
+/// <param name="Status"><c>ACTIVE</c> or <c>TRIAL</c> (treat other values as "other", docs/05 1).</param>
+/// <param name="Subscriptions">Its live subscriptions of the product's SKUs.</param>
+public sealed record BlueIdServedTenant(string Id, string Name, string Status, IReadOnlyList<BlueIdSubscription> Subscriptions);
+
+/// <summary>A page of <see cref="IBlueIdTenants.ListAsync"/>.</summary>
+/// <param name="Items">The tenants of this page, ordered by id.</param>
+/// <param name="NextCursor">The cursor of the next page; null on the last page.</param>
+public sealed record ServedTenantsPage(IReadOnlyList<BlueIdServedTenant> Items, string? NextCursor);
+
+/// <summary>
+/// Contract 1.19 (R5): a platform product reads each tenant it serves. Needs the scopes <c>internal.tenants.read</c>,
+/// <c>directory.read.all</c> and <c>directory.delta</c> on the product's application (Blue products have them).
+/// </summary>
+public interface IBlueIdTenants
+{
+    /// <summary>One page of the tenants the product serves, with their subscriptions (<c>GET /internal/v1/tenants</c>).</summary>
+    /// <exception cref="BlueIdException">BlueID refused the request.</exception>
+    Task<ServedTenantsPage> ListAsync(string? cursor, CancellationToken ct);
+
+    /// <summary>
+    /// The directory of one served tenant (client credentials with <c>tenant=&lt;tid&gt;</c>). Its calls throw
+    /// <see cref="BlueIdException"/> once the tenant is no longer served (subscription ended, tenant suspended).
+    /// </summary>
+    IBlueIdDirectoryClient Directory(string tenantId);
+}
+
+/// <summary>The default <see cref="IBlueIdTenants"/>.</summary>
+public sealed class BlueIdTenants(IOptions<BlueIdOptions> options, BlueIdTokenClient tokens, IHttpClientFactory http) : IBlueIdTenants
+{
+    /// <inheritdoc />
+    public async Task<ServedTenantsPage> ListAsync(string? cursor, CancellationToken ct)
+    {
+        var o = options.Value;
+        var token = await tokens.GetAsync(o.IssuerWithSlash + "directory", "internal.tenants.read", ct);
+        using var client = http.CreateClient(BlueIdDefaults.HttpClient);
+        using var req = new HttpRequestMessage(HttpMethod.Get, o.IssuerWithSlash + "internal/v1/tenants?top=200" +
+            (cursor is null ? "" : "&cursor=" + Uri.EscapeDataString(cursor)));
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var res = await client.SendAsync(req, ct);
+        var text = await res.Content.ReadAsStringAsync(ct);
+        if (!res.IsSuccessStatusCode)
+        {
+            throw new BlueIdException($"Served tenants: {(int)res.StatusCode} {text}");
+        }
+
+        var data = JsonDocument.Parse(text).RootElement.GetProperty("data");
+        var items = data.GetProperty("items").EnumerateArray().Select(t => new BlueIdServedTenant(
+            t.GetProperty("id").GetString()!, t.GetProperty("name").GetString()!, t.GetProperty("status").GetString()!,
+            t.GetProperty("subscriptions").EnumerateArray().Select(s => new BlueIdSubscription(
+                s.GetProperty("sku").GetString()!, s.GetProperty("seats").GetInt32(), s.GetProperty("validFrom").GetDateTimeOffset(),
+                s.GetProperty("validTo").ValueKind == JsonValueKind.Null ? null : s.GetProperty("validTo").GetDateTimeOffset(), s.GetProperty("trial").GetBoolean(),
+                s.TryGetProperty("limits", out var l) && l.ValueKind == JsonValueKind.Object
+                    ? l.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetInt64(), StringComparer.Ordinal)
+                    : new Dictionary<string, long>(StringComparer.Ordinal))).ToList())).ToList();
+        return new ServedTenantsPage(items, data.GetProperty("nextCursor").ValueKind == JsonValueKind.String ? data.GetProperty("nextCursor").GetString() : null);
+    }
+
+    /// <inheritdoc />
+    public IBlueIdDirectoryClient Directory(string tenantId) => new BlueIdDirectoryClient(options, tokens, http, tenantId);
+}
+
 /// <summary>Result of an app-password check (docs/05 10).</summary>
+/// <param name="Valid">The password is good for this product and the account may use it now.</param>
+/// <param name="Sub">The person's <c>sub</c> when valid.</param>
+/// <param name="Tid">The person's tenant when valid.</param>
+/// <param name="AppPasswordId">Which app password matched (its revocation arrives as <c>user.credentials_changed</c>).</param>
+/// <param name="Reason">When not valid: <c>invalid</c>, <c>locked</c>, <c>disabled_by_policy</c>, <c>blocked_by_policy</c>, <c>federated_domain</c> (treat others as "invalid").</param>
 public sealed record AppPasswordResult(bool Valid, string? Sub, string? Tid, string? AppPasswordId, string? Reason);
 
-/// <summary>Checks an app password for this product (IMAP, SMTP, CalDAV…) through /internal/v1.</summary>
+/// <summary>Checks an app password for this product (IMAP, SMTP, CalDAV…) through <c>/internal/v1</c> (scope <c>internal.app_passwords.verify</c>).</summary>
 public interface IBlueIdAppPasswords
 {
+    /// <summary>
+    /// Asks BlueID whether <paramref name="password"/> is an app password of <paramref name="username"/> for this product. A wrong
+    /// password is a result (<c>Valid = false</c>), not an exception; BlueID counts failures per account and per
+    /// <paramref name="clientIp"/>, so always pass the client's address.
+    /// </summary>
+    /// <param name="username">The sign-in name or any address of the person.</param>
+    /// <param name="password">The app password as typed (spaces and dashes are ignored by BlueID).</param>
+    /// <param name="clientIp">The client's IP address (for BlueID's guessing limits); null only when unknown.</param>
+    /// <param name="protocol">What the person uses (<c>imap</c>, <c>smtp</c>…), for BlueID's sign-in log.</param>
+    /// <param name="ct">Cancels the call.</param>
+    /// <exception cref="BlueIdException">BlueID could not answer (not a wrong password).</exception>
     Task<AppPasswordResult> VerifyAsync(string username, string password, string? clientIp, string protocol, CancellationToken ct);
 }
 
+/// <summary>The default <see cref="IBlueIdAppPasswords"/>.</summary>
 public sealed class BlueIdAppPasswords(IOptions<BlueIdOptions> options, BlueIdTokenClient tokens, IHttpClientFactory http) : IBlueIdAppPasswords
 {
+    /// <inheritdoc />
     public async Task<AppPasswordResult> VerifyAsync(string username, string password, string? clientIp, string protocol, CancellationToken ct)
     {
         var o = options.Value;
@@ -133,13 +272,16 @@ public sealed class BlueIdAppPasswords(IOptions<BlueIdOptions> options, BlueIdTo
 }
 
 /// <summary>
-/// Endpoint guards for products (docs/05 11): a valid BlueID access token, not revoked, with one of the listed values
-/// in scp (delegated) / scope, roles, or lic. Unauthenticated → 401 (with insufficient_claims when revoked), lacking → 403.
+/// Endpoint guards for MVC controllers (docs/05 11): a valid BlueID access token, not revoked, with <b>one of</b> the listed values in
+/// <c>scp</c>/<c>scope</c>, <c>roles</c> or <c>lic</c>. Several attributes on one endpoint must <b>all</b> pass. No or bad token → 401
+/// (<c>WWW-Authenticate: Bearer</c>; a revoked token gets <c>insufficient_claims</c>, docs/05 7.6); token without the value → 403.
 /// </summary>
 public abstract class BlueIdRequirementAttribute(string claim, string[] values) : Attribute, IAsyncAuthorizationFilter
 {
+    /// <summary>The accepted values: any one of them is enough.</summary>
     public IReadOnlyList<string> Values { get; } = values;
 
+    /// <summary>Runs the check (called by MVC before the action).</summary>
     public async Task OnAuthorizationAsync(AuthorizationFilterContext context)
     {
         var principal = await context.HttpContext.AuthenticateBlueIdAsync();
@@ -166,6 +308,7 @@ public abstract class BlueIdRequirementAttribute(string claim, string[] values) 
         }
     }
 
+    /// <summary>Whether <paramref name="p"/> carries one of <paramref name="values"/> in <paramref name="claim"/> (<c>scp</c> also reads <c>scope</c>; ordinal match).</summary>
     public static bool Has(ClaimsPrincipal p, string claim, IReadOnlyList<string> values)
     {
         var granted = claim == "scp"
@@ -175,18 +318,25 @@ public abstract class BlueIdRequirementAttribute(string claim, string[] values) 
     }
 }
 
+/// <summary>Requires one of the delegated scopes (<c>scp</c>/<c>scope</c>), for example <c>[RequireScope("mail.read")]</c>; 403 with <c>insufficient_scope</c> otherwise.</summary>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true)]
 public sealed class RequireScopeAttribute(params string[] scopes) : BlueIdRequirementAttribute("scp", scopes);
 
+/// <summary>Requires one of the application roles (<c>roles</c>), for example <c>[RequireRole("Mail.Admin")]</c>.</summary>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true)]
 public sealed class RequireRoleAttribute(params string[] roles) : BlueIdRequirementAttribute("roles", roles);
 
+/// <summary>Requires one of the licences (<c>lic</c>), for example <c>[RequireLicense("mail.standard", "mail.premium")]</c>.</summary>
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true)]
 public sealed class RequireLicenseAttribute(params string[] skus) : BlueIdRequirementAttribute("lic", skus);
 
-/// <summary>The same guards for minimal APIs: <c>app.MapGet(...).RequireBlueId(scopes: ["mail.read"])</c>.</summary>
+/// <summary>The same guards for minimal APIs.</summary>
 public static class BlueIdEndpointFilters
 {
+    /// <summary>
+    /// <c>app.MapGet(...).RequireBlueId(scopes: ["mail.read"])</c>: a valid, unrevoked BlueID token (401 otherwise, with
+    /// <c>insufficient_claims</c> when revoked); within each list one value is enough, and each given list must be satisfied (403).
+    /// </summary>
     public static TBuilder RequireBlueId<TBuilder>(this TBuilder builder, string[]? scopes = null, string[]? roles = null, string[]? licenses = null)
         where TBuilder : Microsoft.AspNetCore.Builder.IEndpointConventionBuilder =>
         Microsoft.AspNetCore.Http.EndpointFilterExtensions.AddEndpointFilter(builder, async (ctx, next) =>
@@ -213,6 +363,8 @@ public static class BlueIdEndpointFilters
 }
 
 /// <summary>An access token obtained by Token Exchange, with its expiry.</summary>
+/// <param name="AccessToken">The token for the target product (never longer-lived than the user's own, at most 15 minutes).</param>
+/// <param name="ExpiresAt">When it expires (from <c>expires_in</c>); exchange again after that, do not cache past it.</param>
 public sealed record ExchangedToken(string AccessToken, DateTimeOffset ExpiresAt);
 
 /// <summary>
@@ -221,13 +373,24 @@ public sealed record ExchangedToken(string AccessToken, DateTimeOffset ExpiresAt
 /// </summary>
 public interface IBlueIdTokenExchange
 {
+    /// <summary>Trades <paramref name="userAccessToken"/> (issued for this product) for one for <paramref name="targetResource"/>.</summary>
+    /// <param name="userAccessToken">The user's access token this product received (its <c>aud</c> is this product).</param>
+    /// <param name="targetResource">The identifier of the product to call.</param>
+    /// <param name="scope">Scopes of the target to ask for; null = what the rule allows.</param>
+    /// <param name="ct">Cancels the call.</param>
+    /// <exception cref="BlueIdException">
+    /// BlueID refused: no exchange rule (<c>invalid_target</c>), the user's token or session is no longer good (<c>invalid_grant</c>), a
+    /// policy blocks it. Nothing is retried.
+    /// </exception>
     Task<ExchangedToken> ExchangeAsync(string userAccessToken, string targetResource, string? scope, CancellationToken ct);
 }
 
+/// <summary>The default <see cref="IBlueIdTokenExchange"/>: one request to BlueID's token endpoint per call (no cache).</summary>
 public sealed class BlueIdTokenExchange(IOptions<BlueIdOptions> options, IHttpClientFactory http,
     Microsoft.IdentityModel.Protocols.ConfigurationManager<Microsoft.IdentityModel.Protocols.OpenIdConnect.OpenIdConnectConfiguration> config, TimeProvider clock)
     : IBlueIdTokenExchange
 {
+    /// <inheritdoc />
     public async Task<ExchangedToken> ExchangeAsync(string userAccessToken, string targetResource, string? scope, CancellationToken ct)
     {
         var o = options.Value;

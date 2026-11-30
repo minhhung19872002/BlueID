@@ -1161,3 +1161,16 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
   hình người vận hành, cùng tệp sản phẩm), ghi đè theo gói của tenant bởi người điều hành nền tảng. Trước đó (1.19) đã chọn không làm vì
   "là việc của sản phẩm" — chủ dự án muốn hạn mức đi cùng gói, nơi người điều hành bán gói.
 
+## D49. Tài liệu tham chiếu của gói `BlueID.AspNetCore` là hợp đồng hành vi (1.20, 2026-11-30, chủ dự án)
+
+- Sản phẩm không được phải dịch ngược gói (BlueDrive đã phải làm): chú thích XML đi kèm gói (thiếu → build hỏng, CS1591 với
+  `TreatWarningsAsErrors`), docs/11 mục 7 ghi đảm bảo / điều không được dựa vào / nhiều máy chủ cho từng interface; điều không ghi là
+  chi tiết bên trong. Mỗi đảm bảo có phép thử chạy gói thật với SET thật; interface công khai mới phải có mục ở docs/11 (phép thử quét).
+- Mẫu bộ lưu dùng chung (PostgreSQL, Valkey) nằm trong `samples/SharedStores`, được bộ thử biên dịch và chạy cùng luật với bản trong bộ
+  nhớ — tài liệu không chứa mã không chạy.
+- Viết tài liệu làm lộ ba chỗ thiếu, sửa luôn (bổ sung, không phá API): `IBlueIdTenants` (R5 của 1.19 không dùng được qua gói),
+  `DeltaRound.IsFullSync` (token hết hạn → đồng bộ lại mà sản phẩm không biết phải xoá đối tượng đã mất), bộ nhận đẩy tự trả 500 khi handler
+  lỗi (trước đó tuỳ middleware của sản phẩm).
+- R13 (khoá phân tán / nhận-giữ nguyên tử): không thêm — thêm thành viên vào `IBlueIdEventStore` phá bản cài của sản phẩm, và giao lại sau
+  lỗi/quá giờ vẫn có thể tới hai nút; handler idempotent là đảm bảo duy nhất, ghi rõ.
+

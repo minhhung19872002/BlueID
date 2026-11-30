@@ -157,6 +157,9 @@ public sealed class StackFixture : IAsyncLifetime
             new HttpMessageInvoker(target(), disposeHandler: false).SendAsync(request, cancellationToken);
     }
 
+    /// <summary>A handler that reaches this BlueID the way a product does through Caddy (for package instances built by tests).</summary>
+    public HttpMessageHandler BlueIdHandler() => new SplitHandler(Web.Server.CreateHandler(), Api.Server.CreateHandler());
+
     /// <summary>Caddy's routing (deploy/caddy/Caddyfile): directory, admin, me, internal and SCIM go to BlueID.Api, the rest to BlueID.Web.</summary>
     private sealed class SplitHandler(HttpMessageHandler web, HttpMessageHandler api) : HttpMessageHandler
     {

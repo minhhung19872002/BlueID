@@ -18,6 +18,10 @@
     <ProjectReference Include="..\..\src\BlueID.Web\BlueID.Web.csproj" />
     <ProjectReference Include="..\..\src\BlueID.Api\BlueID.Api.csproj" />
     <ProjectReference Include="..\..\samples\SampleProduct\SampleProduct.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- docs/11 "Tham chiếu gói": the shared-store examples products copy, compiled and run against real PostgreSQL and Valkey. -->
+    <Compile Include="..\..\samples\SharedStores\*.cs" LinkBase="SharedStores" />
     <ProjectReference Include="..\..\src\BlueID.Connect\BlueID.Connect.csproj" />
   </ItemGroup>
 </Project>

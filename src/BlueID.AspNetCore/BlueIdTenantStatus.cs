@@ -11,14 +11,19 @@ using Microsoft.IdentityModel.Tokens;
 namespace BlueID.AspNetCore;
 
 /// <summary>What the product knows of one BlueID tenant (docs/05 7.7): null = the product does not count it.</summary>
+/// <param name="Provisioned">The product has set the tenant up (its data exists).</param>
+/// <param name="ActiveUsers">People using the product in that tenant; null = not counted.</param>
+/// <param name="StorageBytes">Storage the tenant uses in the product; null = not counted.</param>
 public sealed record BlueIdTenantStatus(bool Provisioned, long? ActiveUsers = null, long? StorageBytes = null);
 
-/// <summary>The product answers BlueID's tenant status question (the platform operators' tenant page).</summary>
+/// <summary>The product answers BlueID's tenant status question (the platform operators' tenant page). Register one (scoped or singleton).</summary>
 public interface IBlueIdTenantStatusProvider
 {
+    /// <summary>The status of <paramref name="tenantId"/>; called only after BlueID's question was verified. BlueID waits 5 seconds.</summary>
     Task<BlueIdTenantStatus> GetAsync(string tenantId, CancellationToken ct);
 }
 
+/// <summary>The tenant status endpoint of docs/05 7.7.</summary>
 public static class BlueIdTenantStatusEndpoint
 {
     /// <summary>The token type BlueID puts on the status question (never an access token, never a SET).</summary>
@@ -27,7 +32,8 @@ public static class BlueIdTenantStatusEndpoint
     /// <summary>
     /// <c>GET {resource}/blueid/tenants/{tid}/status</c> (docs/05 7.7): BlueID asks with a short JWT signed by its keys (aud = this
     /// product's resource, tid = the tenant asked about, at most two minutes). 401 without a valid one; 200
-    /// <c>{ "provisioned", "activeUsers", "storageBytes" }</c> otherwise. Register an <see cref="IBlueIdTenantStatusProvider"/>.
+    /// <c>{ "provisioned", "activeUsers", "storageBytes" }</c> otherwise; 404 when no <see cref="IBlueIdTenantStatusProvider"/> is
+    /// registered. Register one.
     /// </summary>
     public static IEndpointConventionBuilder MapBlueIdTenantStatus(this IEndpointRouteBuilder app, string pattern = "/blueid/tenants/{tid}/status") =>
         app.MapGet(pattern, async (HttpContext http, string tid, IOptions<BlueIdOptions> options, ConfigurationManager<OpenIdConnectConfiguration> config,
