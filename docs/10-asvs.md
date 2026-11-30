@@ -168,6 +168,15 @@ Ranh giới tin cậy: (1) trình duyệt ↔ Caddy (Internet); (2) sản phẩm
 | T | Ghi đồng thời làm mất thay đổi (thương hiệu, luật Token Exchange) | Khoá tư vấn theo tenant/cặp trong transaction, đọc lại trước khi ghi; phép thử song song thật | BUG-070 |
 | S | Tenant chiếm tên máy của dịch vụ qua tên miền ban đầu đã xác minh | Slug dành riêng + nhãn issuer → `slug_reserved` | BUG-071 |
 | E | Giấy phép còn hiệu lực sau khi gói hết hạn | Giấy phép chỉ tính khi gói còn sống; hết hạn phát `user.license_changed` | D37, BUG-055 |
+| E | Quản trị viên cấp thấp chiếm tài khoản quản trị viên mạnh hơn | Tài khoản quản trị viên chỉ quản trị viên toàn cục đổi được; nhóm đặc quyền (mang vai trò sản phẩm / trong chính sách) chỉ quản trị viên toàn cục sửa | BUG-094, BUG-095 |
+| E | Mật khẩu vượt MFA bằng ghi danh yếu tố mới | Vé ghi bước; ghi danh chỉ cho người chưa có yếu tố, kiểm ở mọi handler | BUG-091 |
+| E | Phạm vi cần quản trị viên đồng ý được người dùng tự cấp | Chỉ đồng ý của quản trị viên cấp; phạm vi riêng của sản phẩm không cấp cho ứng dụng tenant | BUG-103 |
+| S | Danh tính liên kết cũ / email chưa xác minh từ IdP khách | Liên kết kiểm tên miền hiện tại; `email` chỉ khi `email_verified`; passkey/mật khẩu ứng dụng không dùng cho tên miền liên kết | BUG-083..085 |
+| S | Đoán mã một lần song song | Mọi mã (TOTP, thư, khôi phục, khách) giữ chỗ lượt thử trước khi so | BUG-086, BUG-092 |
+| I | Dò tài khoản qua thời gian / câu trả lời (mật khẩu ứng dụng, khách, xác thực chuyển tiếp) | Cùng đường, cùng đếm, cùng thời gian; đệm theo thời gian trả lời của tác tử | BUG-102, BUG-116, BUG-118 |
+| T | Tác tử Connect đọc thiếu → tắt hàng loạt | Ngưỡng tắt mỗi lượt, đọc rỗng không tắt, mã LDAP khác Success là lỗi | BUG-110 |
+| D | Làm cạn giới hạn API nội bộ của sản phẩm bằng token giả | Giới hạn theo ứng dụng đã xác thực, còn lại theo địa chỉ | BUG-098 |
+| R | Một sản phẩm gỡ lệnh giữ pháp lý của sản phẩm khác | Lệnh giữ theo sản phẩm, mốc chung là muộn nhất | BUG-099 |
 
 ## Còn lại (theo dõi)
 
