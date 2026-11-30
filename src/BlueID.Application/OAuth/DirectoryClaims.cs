@@ -7,7 +7,8 @@ using Microsoft.EntityFrameworkCore;
 namespace BlueID.Application.OAuth;
 
 /// <summary>What the directory adds to a token for one resource (docs/05 5.3): roles, lic, groups / hasgroups.</summary>
-public sealed record ResourceFacts(IReadOnlyList<string> Roles, IReadOnlyList<string> Licenses, IReadOnlyList<string>? Groups, bool HasGroups)
+public sealed record ResourceFacts(IReadOnlyList<string> Roles, IReadOnlyList<string> Licenses, IReadOnlyList<string>? Groups, bool HasGroups,
+    string? LifetimeOverrides = null)
 {
     public static readonly ResourceFacts None = new([], [], null, false);
 }
@@ -60,7 +61,7 @@ public sealed class DirectoryClaims(BlueIdDbContext db, GroupGraph graph, Licens
             }
         }
 
-        return new ResourceFacts(roles, lic, groupClaim, hasGroups);
+        return new ResourceFacts(roles, lic, groupClaim, hasGroups, resource.TokenLifetimeOverrides);
     }
 
     /// <summary>App roles given to an application acting as itself (client credentials) on a resource.</summary>

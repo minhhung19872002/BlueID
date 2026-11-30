@@ -291,7 +291,7 @@ public sealed class OidcController(
                     return Fail(Errors.InvalidGrant, "The session is no longer valid.");
                 }
 
-                var (session, user) = loaded;
+                var (session, user, tenantAccess, tenantRefresh) = loaded;
 
                 // docs/05 5.4: refresh tokens slide 14 days but never outlive 90 days from the sign-in.
                 if (request.IsRefreshTokenGrantType() && clock.GetUtcNow() - session.CreatedAt > MaxRefreshAge)
@@ -329,8 +329,9 @@ public sealed class OidcController(
                 }
 
                 // Roles, licences and groups are read again at every refresh: a change reaches the next access token.
+                var facts = await directoryClaims.ForUserAsync(user, resource, ct);
                 var principal = TokenClaims.ForUser(user, new TokenClaims.SessionFacts(session.Id, session.CreatedAt, TokenClaims.AmrOf(session)), stored.GetScopes(), resource,
-                    await directoryClaims.ForUserAsync(user, resource, ct), TokenClaims.HasValue(stored, TokenClaims.ClientCapabilities, "cp1"));
+                    facts, TokenClaims.HasValue(stored, TokenClaims.ClientCapabilities, "cp1"));
                 if (stored.GetClaim(TokenClaims.ClientType) is { } kept)
                 {
                     principal.SetClaim(TokenClaims.ClientType, kept);
@@ -339,7 +340,8 @@ public sealed class OidcController(
                 await SupportActorAsync(principal, session, ct);
 
                 // docs/05 5.4: lifetimes of the tenant and the resource (the 90-day cap from the sign-in is checked above).
-                var life = await lifetimes.ForAsync(user.TenantId, resource, ct);
+                // From what the session and the resource reads already brought (P12-08): the same rule as TokenLifetimes.ForAsync.
+                var life = TokenLifetimes.From(tenantAccess, tenantRefresh, facts.LifetimeOverrides);
                 principal.SetAccessTokenLifetime(life.Access).SetRefreshTokenLifetime(life.Refresh);
                 issued = true;
                 return SignIn(principal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
@@ -452,7 +454,7 @@ public sealed class OidcController(
             return Fail(Errors.InvalidGrant, "The user's session is no longer valid.");
         }
 
-        var (session, user) = loaded;
+        var (session, user, _, _) = loaded;
 
         // Conditional access (BUG-089), as at refresh: for the calling product and for the product's own applications whose token is asked
         // for — a policy on BlueChat is not stepped around by asking BlueMail to exchange. No interaction here: sign in again.

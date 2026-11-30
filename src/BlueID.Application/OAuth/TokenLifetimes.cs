@@ -31,10 +31,16 @@ public sealed class TokenLifetimes(BlueIdDbContext db)
                    (SELECT p.refresh_token_days FROM policy.token_policies p WHERE p.tenant_id = {tenantId} AND p.deleted_at IS NULL) AS tenant_refresh,
                    (SELECT r.token_lifetime_overrides::text FROM apps.resources r WHERE r.identifier = {resource} AND r.deleted_at IS NULL LIMIT 1) AS resource_overrides
             """).SingleAsync(ct);
-        var (resourceAccess, resourceRefresh) = ParseOverrides(row.ResourceOverrides);
+        return From(row.TenantAccess, row.TenantRefresh, row.ResourceOverrides);
+    }
+
+    /// <summary>The same rule from values already read (the refresh path reads them with the session and the resource, P12-08).</summary>
+    public static Lifetimes From(int? tenantAccessMinutes, int? tenantRefreshDays, string? resourceOverrides)
+    {
+        var (resourceAccess, resourceRefresh) = ParseOverrides(resourceOverrides);
         return new Lifetimes(
-            Shortest(DefaultAccess, row.TenantAccess, resourceAccess, TimeSpan.FromMinutes),
-            Shortest(DefaultRefresh, row.TenantRefresh, resourceRefresh, TimeSpan.FromDays));
+            Shortest(DefaultAccess, tenantAccessMinutes, resourceAccess, TimeSpan.FromMinutes),
+            Shortest(DefaultRefresh, tenantRefreshDays, resourceRefresh, TimeSpan.FromDays));
     }
 
     /// <summary>The JSON kept in apps.resources.token_lifetime_overrides; values checked against the limits of docs/05 5.4.</summary>
