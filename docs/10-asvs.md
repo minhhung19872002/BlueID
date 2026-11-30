@@ -73,7 +73,7 @@ Mục tiêu PROMPT 7: ASVS mức 2. Bảng theo chương; mỗi dòng gom các y
 | 6.1.1–6.1.3 | Dữ liệu nhạy cảm mã hoá khi lưu | ✅ | AES-GCM với khoá chủ theo mục đích: khoá ký, TOTP, bí mật IdP khách, token đẩy SCIM, chứng chỉ SAML, Data Protection |
 | 6.2.1–6.2.8 | Thuật toán chuẩn, không tự viết mật mã | ✅ | Chỉ `System.Security.Cryptography` (quy tắc dự án); so bí mật `FixedTimeEquals` |
 | 6.3.1–6.3.3 | Số ngẫu nhiên an toàn | ✅ | `RandomNumberGenerator` cho mọi mã, token, salt |
-| 6.4.1–6.4.2 | Quản lý bí mật | ◐ | Khoá chủ từ biến môi trường; HSM/KMS ngoài phạm vi bản này (PROMPT 7) |
+| 6.4.1–6.4.2 | Quản lý bí mật | ✅ | Khoá chủ trong HashiCorp Vault / OpenBao: bản bọc Transit + AppRole chỉ gỡ bọc, token tự thu hồi, kiểm toán ở Vault (D48, docs/03 mục 4a; `VaultMasterKeyTests` với Vault thật); khoá Transit không xuất được — khoá gốc không bao giờ nằm ở BlueID. Biến môi trường vẫn được nhận cho bản cài đơn giản. HSM phần cứng: qua Vault (seal HSM) nếu người vận hành cần |
 
 ## V7 Xử lý lỗi và ghi nhật ký
 

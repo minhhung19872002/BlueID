@@ -261,6 +261,15 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
         return Ok(ApiResponses.Ok(await queries.DeltaAsync(Caller.TenantId, "groups", deltaToken, cursor, top, ct)));
     }
 
+    /// <summary>Contract 1.20 (R4 of BlueDrive): delta of the organisation-unit tree (docs/05 8.5).</summary>
+    [HttpGet("orgUnits/delta")]
+    [RequireScope(Delta)]
+    public async Task<IActionResult> OrgUnitsDelta([FromQuery] string? deltaToken, [FromQuery] string? cursor, [FromQuery] int top = 100, CancellationToken ct = default)
+    {
+        await EnsureDeltaAsync(ct);
+        return Ok(ApiResponses.Ok(await queries.DeltaAsync(Caller.TenantId, "orgUnits", deltaToken, cursor, top, ct)));
+    }
+
     // ---------------- Tenant ----------------
 
     [HttpGet("domains")]

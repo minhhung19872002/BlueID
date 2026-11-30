@@ -7,7 +7,7 @@ Tài liệu vận hành cho người trực hệ thống. Mọi lệnh dưới �
 | Thứ | Ở đâu | Mất thì sao |
 |---|---|---|
 | CSDL PostgreSQL | volume `pgdata` | Mất toàn bộ danh bạ, phiên, khoá ký (đã mã hoá), nhật ký |
-| **Khoá chủ** `BID_MASTER_KEY` | biến môi trường (file `.env` của người vận hành, kho bí mật) — **không** nằm trong CSDL hay bản sao lưu | Không đọc được khoá ký, bí mật TOTP, bí mật máy khách IdP khách, token đẩy SCIM, chứng chỉ ký SAML, khoá cookie (mục 5) |
+| **Khoá chủ** `BID_MASTER_KEY` | biến môi trường (file `.env` của người vận hành, kho bí mật), **hoặc** HashiCorp Vault / OpenBao (mục 4a, D48) — **không** nằm trong CSDL hay bản sao lưu | Không đọc được khoá ký, bí mật TOTP, bí mật máy khách IdP khách, token đẩy SCIM, chứng chỉ ký SAML, khoá cookie (mục 5) |
 | Cấu hình `.env` | máy chủ | Dựng lại được từ `deploy/.env.example` nếu còn khoá chủ và mật khẩu CSDL |
 | Chứng chỉ TLS | volume `caddydata` | Caddy tự xin lại (ACME) |
 
@@ -62,6 +62,24 @@ delta từ đầu (`/directory/v1/.../delta` không có token).
   khởi động) và cuối cùng Caddy. Lộ `ca.key` hoặc khoá của một nút: xoá cả thư mục, tạo CA mới, thay tệp trên mọi máy rồi khởi động lại —
   không có danh sách thu hồi, chứng chỉ của CA cũ hết tác dụng khi không còn ai tin CA đó. Ghi lịch gia hạn trước ngày hết hạn
   (`openssl x509 -enddate -noout -in node.crt`).
+
+## 4a. Khoá chủ trong Vault (D48)
+
+Thay vì đặt khoá chủ vào biến môi trường, để Vault (hoặc OpenBao — cùng API) giữ: BlueID chỉ có **bản đã bọc** bằng khoá Transit
+(không xuất được, không rời Vault) và một AppRole **chỉ được gỡ bọc**. Lúc khởi động BlueID đăng nhập AppRole, nhờ Transit gỡ bọc,
+thu hồi token của mình; mỗi lần gỡ có trong nhật ký kiểm toán của Vault; gỡ AppRole là lần khởi động sau không có khoá.
+
+1. Một lần, với token người vận hành (`VAULT_ADDR`, `VAULT_TOKEN` trong biến môi trường):
+   `python scripts/ops/vault-master-key.py setup` → in `BID_VAULT_ADDR`, `BID_VAULT_TRANSIT_KEY`, `BID_VAULT_ROLE_ID`, `BID_VAULT_SECRET_ID`.
+2. Bọc **khoá đang dùng** (không phải khoá mới — dữ liệu đã mã hoá vẫn đọc được): `BID_MASTER_KEY=… python scripts/ops/vault-master-key.py wrap`
+   → `BID_MASTER_KEY_WRAPPED=vault:v1:…`.
+3. Trong `.env` của bản triển khai: thêm các dòng trên, **xoá** `BID_MASTER_KEY` (đặt cả hai → BlueID không khởi động). Vault riêng
+   tư: `BID_VAULT_CA_FILE` (gắn tệp CA vào container). Địa chỉ Vault phải `https` (http chỉ tới địa chỉ loopback).
+4. Kiểm: `python scripts/ops/vault-master-key.py check` (gỡ bằng AppRole như BlueID, không in khoá); khởi động lại `web`, `api`, `worker`.
+
+Vault chưa mở (sealed) hay chưa chạy: BlueID chờ tối đa khoảng 60 giây rồi dừng với lý do; Vault từ chối (sai secret, mất quyền): dừng
+ngay. **Bản sao khoá chủ vẫn phải giữ** (mục 5): mất khoá Transit của Vault mà không có bản sao khoá chủ cũng là mất khoá chủ. Đổi
+`BID_VAULT_SECRET_ID` định kỳ: tạo secret mới (`setup` chạy lại an toàn, in secret mới), cập nhật `.env`, khởi động lại, huỷ secret cũ.
 
 ## 5. Mất khoá chủ
 

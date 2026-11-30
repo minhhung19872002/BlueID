@@ -20,6 +20,7 @@ Mọi gói NuGet/npm và image phải có ở đây trước khi dùng (từ Pha
 | osixia/openldap (OpenLDAP) | 1.5.0 | MIT (image) / OpenLDAP Public License | Thư mục khách cho Connect |
 | Mailpit | 1.30.0 | MIT | Máy nhận thư dev |
 | CoreDNS (image `coredns/coredns:1.12.1`) | 1.12.1 | Apache-2.0 | Máy chủ DNS thật trong phép thử tích hợp (xác minh tên miền bằng TXT) |
+| HashiCorp Vault (image `hashicorp/vault:1.18.3`) | 1.18.3 | BUSL-1.1 | Vault thật trong phép thử khoá chủ (D48) — chỉ chạy thử, không phân phối. Bản triển khai dùng Vault hay OpenBao (MPL-2.0, cùng API) của người vận hành; BlueID chỉ nói HTTP API, không kèm mã của Vault |
 
 ## NuGet (`Directory.Packages.props`)
 

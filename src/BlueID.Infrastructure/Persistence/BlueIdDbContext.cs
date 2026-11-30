@@ -313,6 +313,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.ProductSku).HasMaxLength(64);
             e.Property(x => x.Status).UpperEnum().HasMaxLength(16);
             e.HasIndex(x => new { x.TenantId, x.ProductSku });
+            e.Property(x => x.Limits).HasColumnType("jsonb");
         });
         Owned<LicenseAssignment>(b, "tenant", "license_assignments", e =>
         {
@@ -397,6 +398,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.EventTypes).HasColumnType("jsonb");
             e.Property(x => x.TokenLifetimeOverrides).HasColumnType("jsonb");
             e.Property(x => x.StatusBaseUrl).HasMaxLength(2048);
+            e.Property(x => x.SkuLimits).HasColumnType("jsonb");
             e.Property(x => x.GroupClaims).UpperEnum().HasMaxLength(16);
         });
         Owned<ClientApplication>(b, "apps", "applications", e =>

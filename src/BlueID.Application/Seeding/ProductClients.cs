@@ -29,7 +29,8 @@ public sealed record ProductClient(
     bool RequirePar,
     string TokenSigningAlgorithm,
     int? PublicClientRefreshTokenDays,
-    string? TenantStatusBaseUrl = null)
+    string? TenantStatusBaseUrl = null,
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, long>>? SkuLimits = null)
 {
     /// <summary>An event type of docs/05 7.2 ("user.disabled") or a prefix pattern of whole segments ("user.*").</summary>
     private static readonly System.Text.RegularExpressions.Regex EventTypePattern =
@@ -82,7 +83,7 @@ public sealed record ProductClient(
                     ("eventEndpoint", e.EventEndpoint is not null), ("eventBearerToken", e.EventBearerToken is not null), ("eventTypes", e.EventTypes is not null),
                     ("accessTokenMinutes", e.AccessTokenMinutes is not null), ("refreshTokenDays", e.RefreshTokenDays is not null),
                     ("publicClientRefreshTokenDays", e.PublicClientRefreshTokenDays is not null),
-                    ("tenantStatusBaseUrl", e.TenantStatusBaseUrl is not null),
+                    ("tenantStatusBaseUrl", e.TenantStatusBaseUrl is not null), ("skuLimits", e.SkuLimits is not null),
                 }.FirstOrDefault(f => f.Set).Field;
                 if (refused is not null)
                 {
@@ -139,6 +140,14 @@ public sealed record ProductClient(
                     $"refreshTokenDays and publicClientRefreshTokenDays {OAuth.TokenLifetimes.MinRefreshDays}–{OAuth.TokenLifetimes.MaxRefreshDays}).");
             }
 
+            foreach (var (sku, limits) in e.SkuLimits ?? [])
+            {
+                if (Directory.SkuLimits.Problem(limits) is { } problem)
+                {
+                    throw new InvalidOperationException($"BID_PRODUCT_CLIENTS_FILE: {clientId} has invalid skuLimits for {sku}: {problem}.");
+                }
+            }
+
             if (e.TokenSigningAlgorithm is not (null or "RS256" or "ES256"))
             {
                 throw new InvalidOperationException($"BID_PRODUCT_CLIENTS_FILE: {clientId} has tokenSigningAlgorithm \"{e.TokenSigningAlgorithm}\" (RS256 or ES256).");
@@ -154,7 +163,7 @@ public sealed record ProductClient(
                 e.AccessTokenMinutes, e.RefreshTokenDays, e.RequirePar ?? false,
                 // D46: Blue products' applications sign with ES256 unless the file says RS256 (products accept both since contract 1.5).
                 e.TokenSigningAlgorithm ?? "ES256", e.PublicClientRefreshTokenDays,
-                e.TenantStatusBaseUrl));
+                e.TenantStatusBaseUrl, e.SkuLimits?.ToDictionary(k => k.Key, k => (IReadOnlyDictionary<string, long>)k.Value)));
         }
 
         var duplicate = result.GroupBy(c => c.ClientId, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1)
@@ -212,5 +221,6 @@ public sealed record ProductClient(
         bool? RequirePar,
         string? TokenSigningAlgorithm,
         int? PublicClientRefreshTokenDays,
-        string? TenantStatusBaseUrl);
+        string? TenantStatusBaseUrl,
+        Dictionary<string, Dictionary<string, long>>? SkuLimits);
 }

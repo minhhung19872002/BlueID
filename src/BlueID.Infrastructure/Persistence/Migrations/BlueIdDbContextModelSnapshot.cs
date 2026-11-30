@@ -263,6 +263,11 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("scopes");
 
+                    b.Property<string>("SkuLimits")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("sku_limits");
+
                     b.Property<string>("StatusBaseUrl")
                         .HasMaxLength(2048)
                         .HasColumnType("character varying(2048)")
@@ -3229,6 +3234,10 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsTrial")
                         .HasColumnType("boolean")
                         .HasColumnName("is_trial");
+
+                    b.Property<string>("Limits")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("limits");
 
                     b.Property<string>("ProductSku")
                         .IsRequired()

@@ -65,7 +65,8 @@ public partial interface IDirectoryWriter
     Task DeleteOrgUnitAsync(Guid tenantId, Guid id, Actor actor, CancellationToken ct);
 
     // Licences and roles
-    Task<Subscription> SetSubscriptionAsync(Guid tenantId, string sku, int seats, DateTimeOffset? validTo, Actor actor, CancellationToken ct, bool isTrial = false);
+    Task<Subscription> SetSubscriptionAsync(Guid tenantId, string sku, int seats, DateTimeOffset? validTo, Actor actor, CancellationToken ct, bool isTrial = false,
+        IReadOnlyDictionary<string, long>? limits = null);
 
     /// <summary>Marks subscriptions past their end EXPIRED and tells the products (user.license_changed); returns how many ended.</summary>
     Task<int> ExpireSubscriptionsAsync(CancellationToken ct);
@@ -1043,8 +1044,11 @@ public sealed partial class DirectoryWriter
 
     // ---------------- Licences ----------------
 
-    public async Task<Subscription> SetSubscriptionAsync(Guid tenantId, string sku, int seats, DateTimeOffset? validTo, Actor actor, CancellationToken ct, bool isTrial = false)
+    public async Task<Subscription> SetSubscriptionAsync(Guid tenantId, string sku, int seats, DateTimeOffset? validTo, Actor actor, CancellationToken ct, bool isTrial = false,
+        IReadOnlyDictionary<string, long>? limits = null)
     {
+        // Contract 1.20: null keeps the subscription's limits; an empty set goes back to the SKU's defaults.
+        SkuLimits.Check(limits, "limits");
         if (isTrial && validTo is null)
         {
             throw new ValidationFailedException([new FieldError("validTo", "subscription_trial_needs_end")]);
@@ -1081,6 +1085,11 @@ public sealed partial class DirectoryWriter
 
             row.Seats = seats;
             row.ValidTo = validTo;
+            if (limits is not null)
+            {
+                row.Limits = limits.Count == 0 ? null : JsonSerializer.Serialize(limits);
+            }
+
             row.IsTrial = isTrial;
             row.Status = SubscriptionStatus.Active;
             await db.SaveChangesAsync(ct);
@@ -1210,9 +1219,13 @@ public sealed partial class DirectoryWriter
     {
         if ((await licensing.SkuOwnersAsync(ct)).TryGetValue(row.ProductSku, out var resource))
         {
+            var defaults = await db.ApiResources.IgnoreQueryFilters().Where(r => r.Id == resource).Select(r => r.SkuLimits).FirstOrDefaultAsync(ct);
             await ChangeAsync(row.TenantId, "tenant", row.TenantId, "subscription_changed",
-                new { sku = row.ProductSku, live, seats = row.Seats, validFrom = row.ValidFrom, validTo = row.ValidTo, trial = row.IsTrial }, ct,
-                "tenant.subscription_changed", resource);
+                new
+                {
+                    sku = row.ProductSku, live, seats = row.Seats, validFrom = row.ValidFrom, validTo = row.ValidTo, trial = row.IsTrial,
+                    limits = SkuLimits.Effective(defaults, row.ProductSku, row.Limits),
+                }, ct, "tenant.subscription_changed", resource);
         }
     }
 

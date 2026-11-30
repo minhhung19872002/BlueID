@@ -224,6 +224,7 @@
   "error.license_seats_in_use": "More people use this licence than the new number of seats.",
   "error.license_sku_unknown": "Unknown product licence.",
   "error.manager_cycle": "A person cannot manage themselves, directly or through others.",
+  "error.subscription_limits_invalid": "Limits are named with camelCase letters and digits (at most 20), each a whole number of zero or more.",
   "error.resource_kind_invalid": "Choose what the resource account is: shared mailbox, room or equipment (only for resource accounts).",
   "error.resource_account_no_sign_in": "A resource account (shared mailbox, room, equipment) never signs in: it has no password, second factor, administrator role or sign-in through an identity provider.",
   "error.resource_capacity_invalid": "A capacity is for rooms only, from 1 to 100,000 people.",

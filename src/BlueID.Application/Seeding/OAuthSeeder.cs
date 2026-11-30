@@ -161,6 +161,7 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
                         EventEndpoint = owner.EventEndpoint, EventBearerToken = owner.EventBearerToken, EventTypes = owner.EventTypes,
                         AccessTokenMinutes = owner.AccessTokenMinutes, RefreshTokenDays = owner.RefreshTokenDays,
                         PublicClientRefreshTokenDays = owner.PublicClientRefreshTokenDays, StatusBaseUrl = owner.TenantStatusBaseUrl,
+                        SkuLimits = owner.SkuLimits,
                     };
                 }
 

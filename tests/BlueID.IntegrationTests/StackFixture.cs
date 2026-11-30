@@ -217,7 +217,9 @@ public sealed class StackFixture : IAsyncLifetime
         {
             new { clientId = "bluedrive", name = "BlueDrive", resource = "https://api.drive.test", redirectUris = new[] { "https://drive.test/signin-oidc" },
                 postLogoutRedirectUris = new[] { "https://drive.test/signout-callback-oidc" }, jwksFile = "bluedrive.jwks.json",
-                publicClientRefreshTokenDays = (int?)45 },
+                publicClientRefreshTokenDays = (int?)45,
+                // Contract 1.20: named limits of the product's SKUs (Contract120Tests).
+                skuLimits = new Dictionary<string, Dictionary<string, long>> { ["drive.standard"] = new() { ["storageBytesPerSeat"] = 1_000, ["sitesPerTenant"] = 7 } } },
         }).TrimEnd(']') + "," + JsonSerializer.Serialize(new object[]
         {
             // Contract 1.19: the product's desktop (loopback, any port) and mobile (private-use scheme, https) applications.

@@ -28,6 +28,17 @@ public sealed class MasterKey
     public static MasterKey Load(IConfiguration c)
     {
         var v = c["BID_MASTER_KEY"];
+        // docs/00 D48: the key may instead be kept by Vault (wrapped by Transit); one source only, never a guess between two.
+        if (VaultMasterKey.Configured(c))
+        {
+            if (!string.IsNullOrWhiteSpace(v))
+            {
+                throw new InvalidOperationException("Set BID_MASTER_KEY or BID_MASTER_KEY_WRAPPED (Vault), not both.");
+            }
+
+            return new MasterKey(VaultMasterKey.Unwrap(c));
+        }
+
         if (string.IsNullOrWhiteSpace(v))
         {
             throw new InvalidOperationException("BID_MASTER_KEY is required (32 random bytes, base64: openssl rand -base64 32).");

@@ -338,9 +338,10 @@ public sealed class TenantStructureHandlers(IDirectoryWriter writer, ICurrentUse
 // ---------------- Licences, roles ----------------
 
 public sealed record SubscriptionDto(string Sku, string? Resource, int Seats, int Used, DateTimeOffset? ValidTo, SubscriptionStatus Status, bool IsTrial = false,
-    bool ExpiresSoon = false);
+    bool ExpiresSoon = false, IReadOnlyDictionary<string, long>? Limits = null);
 public sealed record ListSubscriptions : IRequest<IReadOnlyList<SubscriptionDto>>;
-public sealed record SetTenantSubscription(Guid TenantId, string Sku, int Seats, DateTimeOffset? ValidTo, bool IsTrial = false) : IRequest<SubscriptionDto>;
+public sealed record SetTenantSubscription(Guid TenantId, string Sku, int Seats, DateTimeOffset? ValidTo, bool IsTrial = false,
+    Dictionary<string, long>? Limits = null) : IRequest<SubscriptionDto>;
 
 public sealed record AppRoleDto(string Value, string DisplayName);
 public sealed record ResourceDto(Guid Id, string Identifier, string Name, IReadOnlyList<AppRoleDto> AppRoles, IReadOnlyList<string> LicenseSkus);
@@ -370,7 +371,7 @@ public sealed class EntitlementHandlers(IDirectoryWriter writer, ICurrentUser me
             throw AppException.NotFound("tenant_not_found");
         }
 
-        await writer.SetSubscriptionAsync(r.TenantId, r.Sku ?? "", r.Seats, r.ValidTo, me.Actor, ct, r.IsTrial);
+        await writer.SetSubscriptionAsync(r.TenantId, r.Sku ?? "", r.Seats, r.ValidTo, me.Actor, ct, r.IsTrial, r.Limits);
         return (await SubscriptionsAsync(r.TenantId, ct)).First(s => s.Sku == r.Sku);
     }
 
@@ -381,7 +382,9 @@ public sealed class EntitlementHandlers(IDirectoryWriter writer, ICurrentUser me
     {
         var now = clock.GetUtcNow();
         var owners = await licensing.SkuOwnersAsync(ct);
-        var resources = await db.ApiResources.IgnoreQueryFilters().AsNoTracking().ToDictionaryAsync(x => x.Id, x => x.Identifier, ct);
+        var resourceRows = await db.ApiResources.IgnoreQueryFilters().AsNoTracking().Select(x => new { x.Id, x.Identifier, x.SkuLimits }).ToListAsync(ct);
+        var resources = resourceRows.ToDictionary(x => x.Id, x => x.Identifier);
+        var skuLimits = resourceRows.ToDictionary(x => x.Id, x => x.SkuLimits);
         var rows = await db.Subscriptions.IgnoreQueryFilters().AsNoTracking().Where(s => s.TenantId == tenantId && s.DeletedAt == null)
             .OrderBy(s => s.ProductSku).ToListAsync(ct);
         var result = new List<SubscriptionDto>();
@@ -390,7 +393,8 @@ public sealed class EntitlementHandlers(IDirectoryWriter writer, ICurrentUser me
             result.Add(new SubscriptionDto(s.ProductSku, owners.TryGetValue(s.ProductSku, out var rid) ? resources.GetValueOrDefault(rid) : null, s.Seats,
                 await licensing.SeatsUsedAsync(tenantId, s.ProductSku, ct), s.ValidTo,
                 s.ValidTo is { } to && to <= now ? SubscriptionStatus.Expired : s.Status, s.IsTrial,
-                s.Status == SubscriptionStatus.Active && s.ValidTo is { } end && end > now && end - now <= SubscriptionMonitor.WarnBefore));
+                s.Status == SubscriptionStatus.Active && s.ValidTo is { } end && end > now && end - now <= SubscriptionMonitor.WarnBefore,
+                SkuLimits.Effective(rid != Guid.Empty ? skuLimits.GetValueOrDefault(rid) : null, s.ProductSku, s.Limits)));
         }
 
         return result;

@@ -224,6 +224,7 @@
   "error.license_seats_in_use": "Số người đang dùng giấy phép nhiều hơn số chỗ mới.",
   "error.license_sku_unknown": "Giấy phép sản phẩm không tồn tại.",
   "error.manager_cycle": "Một người không thể là quản lý của chính mình, trực tiếp hay gián tiếp.",
+  "error.subscription_limits_invalid": "Tên hạn mức là chữ và số dạng camelCase (tối đa 20), mỗi giá trị là số nguyên không âm.",
   "error.resource_kind_invalid": "Chọn loại tài khoản tài nguyên: hộp thư dùng chung, phòng hay thiết bị (chỉ cho tài khoản tài nguyên).",
   "error.resource_account_no_sign_in": "Tài khoản tài nguyên (hộp thư dùng chung, phòng, thiết bị) không bao giờ đăng nhập: không có mật khẩu, yếu tố thứ hai, vai trò quản trị hay đăng nhập qua nhà cung cấp danh tính.",
   "error.resource_capacity_invalid": "Sức chứa chỉ dành cho phòng, từ 1 đến 100.000 người.",

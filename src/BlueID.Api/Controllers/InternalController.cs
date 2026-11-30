@@ -112,13 +112,19 @@ public sealed class InternalController(BlueIdDbContext db, AppPasswords appPassw
         var subscriptions = (await db.Subscriptions.IgnoreQueryFilters().AsNoTracking()
                 .Where(s => ids.Contains(s.TenantId) && skus.Contains(s.ProductSku) && s.DeletedAt == null && s.Status == SubscriptionStatus.Active &&
                             s.ValidFrom <= now && (s.ValidTo == null || s.ValidTo > now))
-                .Select(s => new { s.TenantId, s.ProductSku, s.Seats, s.ValidFrom, s.ValidTo, s.IsTrial }).ToListAsync(ct))
+                .Select(s => new { s.TenantId, s.ProductSku, s.Seats, s.ValidFrom, s.ValidTo, s.IsTrial, s.Limits }).ToListAsync(ct))
             .ToLookup(s => s.TenantId);
+        var defaults = await db.ApiResources.IgnoreQueryFilters().Where(r => r.Id == product.ResourceId).Select(r => r.SkuLimits).FirstOrDefaultAsync(ct);
         var items = page.Take(top).Select(t => new
         {
             id = t.Id, name = t.Name, status = t.Status, defaultLocale = t.DefaultLocale, defaultTimeZone = t.DefaultTimeZone, dataRegion = t.DataRegion,
             subscriptions = subscriptions[t.Id].OrderBy(s => s.ProductSku, StringComparer.Ordinal)
-                .Select(s => new { sku = s.ProductSku, seats = s.Seats, validFrom = s.ValidFrom, validTo = s.ValidTo, trial = s.IsTrial }),
+                .Select(s => new
+                {
+                    sku = s.ProductSku, seats = s.Seats, validFrom = s.ValidFrom, validTo = s.ValidTo, trial = s.IsTrial,
+                    // Contract 1.20: the SKU's limits for this tenant (defaults of the product, overridden by the subscription).
+                    limits = Application.Directory.SkuLimits.Effective(defaults, s.ProductSku, s.Limits),
+                }),
         });
         return Ok(ApiResponses.Ok(new { items, nextCursor = page.Count > top ? page[top - 1].Id.ToString("D") : null }));
     }

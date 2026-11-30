@@ -1147,3 +1147,17 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
   triển khác (219–411 lượt/giây, CPU bão hoà). P12-08, P12-08b chuyển sang ⏭️ (bỏ qua có lý do); số đo và `tests/perf/` giữ lại để đo khi có
   máy riêng (`tests/perf/dedicated-refresh.sh`). Hai chỉ tiêu hiệu năng còn lại (trang đăng nhập p95 < 300 ms, danh bạ p95 < 200 ms) giữ.
 
+## D48. Khoá chủ trong Vault/OpenBao; delta cây đơn vị và hạn mức theo SKU (hợp đồng 1.20, 2026-11-30, chủ dự án)
+
+- **Khoá chủ** (ASVS 6.4, trước đây ◐ "HSM/KMS ngoài phạm vi"): chủ dự án chọn HashiCorp Vault. Cách **bọc khoá** (envelope) với Transit,
+  không gọi Vault cho mỗi lần mã hoá: BlueID mã hoá dữ liệu ở mọi yêu cầu (khoá ký, TOTP, cookie) — đi qua mạng mỗi lần sẽ đặt Vault
+  vào đường cấp thẻ; khoá chủ chỉ ở trong bộ nhớ như trước, nhưng không còn ở đĩa/biến môi trường. AppRole chỉ có quyền `decrypt`
+  trên đúng khoá đó (bọc là việc của người vận hành), token tối đa 3 lượt dùng, 5 phút, tự thu hồi sau khi gỡ. Một nguồn khoá duy nhất
+  (đặt cả hai → không khởi động). `https` bắt buộc trừ loopback; CA riêng qua `BID_VAULT_CA_FILE`. Vault sealed/chưa chạy: chờ có hạn
+  rồi dừng (không treo); bị từ chối: dừng ngay. Đọc không thêm gói nào (HTTP của .NET). OpenBao dùng được (cùng API, giấy phép MPL).
+- **Delta cây đơn vị**: dùng cùng cơ chế delta theo `change_seq` (đơn vị ghi change log từ 1.19); trước đó (1.19) đã chọn không làm
+  vì cây nhỏ — chủ dự án muốn có để BlueDrive đồng bộ như người và nhóm.
+- **Hạn mức theo SKU**: con số có tên do sản phẩm đặt và hiểu (BlueID không diễn giải, không nhân ghế); mặc định khai với sản phẩm (cấu
+  hình người vận hành, cùng tệp sản phẩm), ghi đè theo gói của tenant bởi người điều hành nền tảng. Trước đó (1.19) đã chọn không làm vì
+  "là việc của sản phẩm" — chủ dự án muốn hạn mức đi cùng gói, nơi người điều hành bán gói.
+

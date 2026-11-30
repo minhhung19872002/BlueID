@@ -77,6 +77,7 @@ public sealed class ProductClientsTests : IDisposable
     [InlineData("""{ "refreshTokenDays": 30 }""", "\"refreshTokenDays\" is not allowed")]
     [InlineData("""{ "publicClientRefreshTokenDays": 30 }""", "\"publicClientRefreshTokenDays\" is not allowed")]
     [InlineData("""{ "tenantStatusBaseUrl": "https://x.example.com" }""", "\"tenantStatusBaseUrl\" is not allowed")]
+    [InlineData("""{ "skuLimits": { "x.standard": { "storageBytesPerSeat": 1 } } }""", "\"skuLimits\" is not allowed")]
     [InlineData("""{ }""", "at least one redirect URI")]
     [InlineData("""{ "redirectUris": ["http://localhost:8080/cb"] }""", "invalid redirect URI")]
     [InlineData("""{ "redirectUris": ["http://app.example.com/cb"] }""", "invalid redirect URI")]
@@ -104,6 +105,26 @@ public sealed class ProductClientsTests : IDisposable
             [{ "clientId": "legacy", "name": "Legacy", "resource": "https://api.legacy.example.com", "jwks": KEYS, "tokenSigningAlgorithm": "RS256" }]
             """.Replace("KEYS", PublicJwks, StringComparison.Ordinal)));
         clients.Single().TokenSigningAlgorithm.Should().Be("RS256");
+    }
+
+    [Theory]
+    [InlineData("""{ "drive.standard": { "Storage": 1 } }""", "not a limit name")]
+    [InlineData("""{ "drive.standard": { "storage-bytes": 1 } }""", "not a limit name")]
+    [InlineData("""{ "drive.standard": { "storageBytes": -1 } }""", "non-negative")]
+    public void Sku_limits_with_bad_names_or_values_stop_the_start(string limits, string reason) =>
+        ((Action)(() => ProductClient.Load(allowPlainHttp: false, path: Write(("""
+            [{ "clientId": "d", "name": "D", "resource": "https://api.d.example.com", "jwks": KEYS, "skuLimits": LIMITS }]
+            """).Replace("KEYS", PublicJwks, StringComparison.Ordinal).Replace("LIMITS", limits, StringComparison.Ordinal)))))
+            .Should().Throw<InvalidOperationException>().WithMessage("*" + reason + "*");
+
+    [Fact]
+    public void Effective_limits_are_the_skus_defaults_with_the_subscriptions_names_replaced()
+    {
+        const string defaults = """{"drive.standard":{"storageBytesPerSeat":1000,"sitesPerTenant":7},"site.standard":{"x":1}}""";
+        BlueID.Application.Directory.SkuLimits.Effective(defaults, "drive.standard", """{"storageBytesPerSeat":5000}""")
+            .Should().BeEquivalentTo(new Dictionary<string, long> { ["storageBytesPerSeat"] = 5000, ["sitesPerTenant"] = 7 });
+        BlueID.Application.Directory.SkuLimits.Effective(defaults, "other.standard", null).Should().BeEmpty();
+        BlueID.Application.Directory.SkuLimits.Problem(Enumerable.Range(0, 21).ToDictionary(i => "n" + i, _ => 1L)).Should().Contain("at most 20");
     }
 
     [Fact]

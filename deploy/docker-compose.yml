@@ -17,7 +17,16 @@ x-app: &app
     BID_DB_NAME: ${BID_DB_NAME:-blueid}
     BID_DB_MAX_POOL: ${BID_DB_MAX_POOL:-50}
     BID_ISSUER: https://${BID_HOST:?}
-    BID_MASTER_KEY: ${BID_MASTER_KEY:?}
+    # The master key: either the key itself, or (docs/00 D48) its Transit-wrapped form and an AppRole of Vault/OpenBao — one of the two.
+    BID_MASTER_KEY: ${BID_MASTER_KEY:-}
+    BID_MASTER_KEY_WRAPPED: ${BID_MASTER_KEY_WRAPPED:-}
+    BID_VAULT_ADDR: ${BID_VAULT_ADDR:-}
+    BID_VAULT_ROLE_ID: ${BID_VAULT_ROLE_ID:-}
+    BID_VAULT_SECRET_ID: ${BID_VAULT_SECRET_ID:-}
+    BID_VAULT_TRANSIT_KEY: ${BID_VAULT_TRANSIT_KEY:-}
+    BID_VAULT_TRANSIT_MOUNT: ${BID_VAULT_TRANSIT_MOUNT:-}
+    BID_VAULT_APPROLE_MOUNT: ${BID_VAULT_APPROLE_MOUNT:-}
+    BID_VAULT_CA_FILE: ${BID_VAULT_CA_FILE:-}
     BID_TRUSTED_PROXIES: ${BID_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
     # Request-rate limits counted across every copy (docs/00 D29).
     BID_VALKEY: valkey:6379,password=${BID_VALKEY_PASSWORD:?}

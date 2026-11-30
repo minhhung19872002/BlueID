@@ -59,6 +59,8 @@ public sealed class Subscription : Entity
     public bool IsTrial { get; set; }
     /// <summary>When the "expires soon" mail went out for the current ValidTo (cleared when ValidTo changes).</summary>
     public DateTimeOffset? ExpiryWarnedAt { get; set; }
+    /// <summary>Contract 1.20: jsonb { "name": n } overriding the SKU's default limits for this tenant; null = the defaults.</summary>
+    public string? Limits { get; set; }
 }
 
 /// <summary>A licence given to a user directly or to a group (its direct user members), docs/00 D18.</summary>

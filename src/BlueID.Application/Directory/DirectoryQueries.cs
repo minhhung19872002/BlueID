@@ -330,15 +330,19 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
             state = new DeltaState(kind, tenantId, from, to, null, null, clock.GetUtcNow().UtcTicks);
         }
 
-        var objectType = kind == "users" ? "user" : "group";
+        // Contract 1.20 (R4 of BlueDrive): organisation units too, on the same change_seq (org_unit rows since 1.19).
+        var objectType = kind switch { "users" => "user", "orgUnits" => "org_unit", _ => "group" };
         List<(Guid Id, long Seq)> page;
         if (state.From < 0)
         {
             // Initial round: live objects by id.
             var after = state.AfterId ?? Guid.Empty;
-            var ids = kind == "users"
-                ? await db.Users.IgnoreQueryFilters().Where(u => u.TenantId == tenantId && u.DeletedAt == null && u.Id > after).OrderBy(u => u.Id).Select(u => u.Id).Take(top + 1).ToListAsync(ct)
-                : await db.Groups.IgnoreQueryFilters().Where(g => g.TenantId == tenantId && g.DeletedAt == null && g.Id > after).OrderBy(g => g.Id).Select(g => g.Id).Take(top + 1).ToListAsync(ct);
+            var ids = kind switch
+            {
+                "users" => await db.Users.IgnoreQueryFilters().Where(u => u.TenantId == tenantId && u.DeletedAt == null && u.Id > after).OrderBy(u => u.Id).Select(u => u.Id).Take(top + 1).ToListAsync(ct),
+                "orgUnits" => await db.OrgUnits.IgnoreQueryFilters().Where(o => o.TenantId == tenantId && o.DeletedAt == null && o.Id > after).OrderBy(o => o.Id).Select(o => o.Id).Take(top + 1).ToListAsync(ct),
+                _ => await db.Groups.IgnoreQueryFilters().Where(g => g.TenantId == tenantId && g.DeletedAt == null && g.Id > after).OrderBy(g => g.Id).Select(g => g.Id).Take(top + 1).ToListAsync(ct),
+            };
             page = ids.Select(i => (i, 0L)).ToList();
         }
         else
@@ -355,8 +359,12 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
 
         var more = page.Count > top;
         page = page.Take(top).ToList();
-        var items = kind == "users" ? await UserDeltaItemsAsync(tenantId, page.Select(p => p.Id).ToList(), ct)
-            : await GroupDeltaItemsAsync(tenantId, page.Select(p => p.Id).ToList(), state, ct);
+        var items = kind switch
+        {
+            "users" => await UserDeltaItemsAsync(tenantId, page.Select(p => p.Id).ToList(), ct),
+            "orgUnits" => await OrgUnitDeltaItemsAsync(tenantId, page.Select(p => p.Id).ToList(), ct),
+            _ => await GroupDeltaItemsAsync(tenantId, page.Select(p => p.Id).ToList(), state, ct),
+        };
         if (more)
         {
             var last = page[^1];
@@ -364,6 +372,19 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
         }
 
         return new DeltaPage(items, null, WriteDelta(new DeltaState(kind, tenantId, state.To, state.To, null, null, clock.GetUtcNow().UtcTicks)));
+    }
+
+    /// <summary>Contract 1.20: an org unit as GET /orgUnits shows it, or @removed (units are only soft-deleted: "deleted").</summary>
+    private async Task<List<JsonElement>> OrgUnitDeltaItemsAsync(Guid tenantId, List<Guid> ids, CancellationToken ct)
+    {
+        var units = await db.OrgUnits.IgnoreQueryFilters().AsNoTracking().Where(o => ids.Contains(o.Id) && o.TenantId == tenantId).ToDictionaryAsync(o => o.Id, ct);
+        return ids.Select(id => units.TryGetValue(id, out var o) && o.DeletedAt == null
+                ? JsonSerializer.SerializeToElement(new OrgUnitDto(o.Id, o.ParentId, o.Name), Web.WebJson.Options)
+                : JsonSerializer.SerializeToElement(new Dictionary<string, object>
+                {
+                    ["id"] = id, ["@removed"] = new { reason = units.ContainsKey(id) ? "deleted" : "hardDeleted" },
+                }, Web.WebJson.Options))
+            .ToList();
     }
 
     private async Task<List<JsonElement>> UserDeltaItemsAsync(Guid tenantId, List<Guid> ids, CancellationToken ct)

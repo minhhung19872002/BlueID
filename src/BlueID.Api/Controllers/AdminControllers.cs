@@ -367,9 +367,10 @@ public sealed class PlatformTenantsController(ISender mediator) : ControllerBase
     [HttpPut("{id:guid}/subscriptions/{sku}")]
     [RequirePermission(Permissions.PlatformSubscriptionsWrite)]
     public async Task<ApiResponse<SubscriptionDto>> SetSubscription(Guid id, string sku, [FromBody] SubscriptionBody body, CancellationToken ct) =>
-        ApiResponses.Ok(await mediator.Send(new SetTenantSubscription(id, sku, body.Seats, body.ValidTo, body.IsTrial), ct));
+        ApiResponses.Ok(await mediator.Send(new SetTenantSubscription(id, sku, body.Seats, body.ValidTo, body.IsTrial, body.Limits), ct));
 
-    public sealed record SubscriptionBody(int Seats, DateTimeOffset? ValidTo, bool IsTrial = false);
+    /// <param name="Limits">Contract 1.20: overrides of the SKU's limits for this tenant; null keeps them, {} goes back to the defaults.</param>
+    public sealed record SubscriptionBody(int Seats, DateTimeOffset? ValidTo, bool IsTrial = false, Dictionary<string, long>? Limits = null);
 
     /// <summary>Every session of the tenant ends; sign-in, refresh and its applications' tokens are refused until resumed.</summary>
     [HttpPost("{id:guid}/suspend")]

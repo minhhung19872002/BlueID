@@ -202,6 +202,10 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   table pointing at `apps.resources.id` with lasting meaning must be added to that merge.
 - Platform products read one tenant's directory with client credentials `tenant=<tid>` (`ProductTenants`, checked at issue and in `DirectoryAuth`).
 - Sample licences: `BID_SEED_SAMPLE_LICENSES=true` (dev only; the test stack leaves it off).
+- Contract 1.20: `/directory/v1/orgUnits/delta` (same delta machinery, object type `org_unit`); SKU limits (`Directory/SkuLimits`, `skuLimits` in the
+  product file, `limits` on subscriptions) are opaque named numbers — never interpret them in BlueID.
+- Master key in Vault/OpenBao (D48): `Infrastructure/Security/VaultMasterKey` (Transit unwrap at start, AppRole decrypt-only), ops script
+  `scripts/ops/vault-master-key.py setup|wrap|check`; tests `VaultMasterKeyTests` run a real `hashicorp/vault:1.18.3` container.
 - Page POSTs that continue the protocol (`/connect/`, `/saml/`) answer with a meta-refresh page (`ProtocolContinuationFilter`, BUG-122): Chrome
   applies form-action to redirects after a form. Real-browser check: `python scripts/dev-query-mode-check.py [base]`. To try new code without
   touching the shared dev DB: `createdb` a copy name (+ citext, pg_trgm), `BID_RUN_DB=<name> BID_ROLE=web BID_RUN_WEB_PORT=5190
