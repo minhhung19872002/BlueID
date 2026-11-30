@@ -25,10 +25,11 @@ public sealed class PassThroughWorker(SignedClient client, IDirectorySource dire
                 await OnceAsync(20, ct);
                 failures = 0;
             }
-            catch (Exception e) when (e is HttpRequestException or TaskCanceledException or ConnectException && !ct.IsCancellationRequested)
+            catch (Exception e) when (!ct.IsCancellationRequested)
             {
+                // BUG-112: any failure (an unexpected answer included) costs one check, never the worker.
                 failures++;
-                log.LogWarning("Pass-through channel: {Error}", e.Message);
+                log.LogWarning("Pass-through channel: {Error}", e.GetType().Name + ": " + e.Message);
                 await Task.Delay(TimeSpan.FromSeconds(Math.Min(30, 2 * failures)), ct);
             }
         }
@@ -64,14 +65,20 @@ public sealed class PassThroughWorker(SignedClient client, IDirectorySource dire
         string? userName, password;
         try
         {
-            var plain = new JsonWebTokenHandler().DecryptToken(new JsonWebToken(task["jwe"]!.ToString()),
-                new TokenValidationParameters { TokenDecryptionKey = new RsaSecurityKey(key) });
+            var jwe = new JsonWebToken(task["jwe"]?.ToString() ?? throw new ArgumentException("no jwe"));
+            // BUG-113: only what BlueID sends (RSA-OAEP, A256CBC-HS512); RSA1_5 and anything else are refused before decrypting.
+            if (jwe.Alg != SecurityAlgorithms.RsaOAEP || jwe.Enc != SecurityAlgorithms.Aes256CbcHmacSha512)
+            {
+                throw new ArgumentException("unexpected JWE algorithms");
+            }
+
+            var plain = new JsonWebTokenHandler().DecryptToken(jwe, new TokenValidationParameters { TokenDecryptionKey = new RsaSecurityKey(key) });
             using var payload = JsonDocument.Parse(plain);
             var rid = payload.RootElement.GetProperty("rid").GetString();
             userName = payload.RootElement.GetProperty("upn").GetString();
             password = payload.RootElement.GetProperty("pwd").GetString();
             // The ciphertext must be for this very check and this very person.
-            if (rid != id || !string.Equals(userName, task["userName"]?.ToString(), StringComparison.Ordinal))
+            if (rid != id || string.IsNullOrEmpty(userName) || !string.Equals(userName, task["userName"]?.ToString(), StringComparison.Ordinal))
             {
                 log.LogWarning("Pass-through check {Id} refused: its content does not match the request", id);
                 return "invalid";

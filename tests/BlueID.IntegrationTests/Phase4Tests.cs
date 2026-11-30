@@ -516,6 +516,7 @@ public sealed class Phase4Tests(StackFixture stack)
         using var c = stack.Api.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { HandleCookies = false });
         using var req = new HttpRequestMessage(HttpMethod.Get, "/admin/v1/users/export.csv");
         req.Headers.Add("Cookie", admin);
+        req.Headers.Add("X-BlueID-CSRF", "1");
         var res = await c.SendAsync(req);
         res.Content.Headers.ContentType!.MediaType.Should().Be("text/csv");
         var text = await res.Content.ReadAsStringAsync();

@@ -1048,4 +1048,10 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
   `mobileDesktop`. Assertion `private_key_jwt` một lần ở **mọi** endpoint. `/connect/logout` không có `id_token_hint` hợp lệ không kết
   thúc gì — trang BlueID hỏi và đăng xuất bằng POST (chuẩn RP-Initiated Logout: "SHOULD ask"). Introspection báo `active: false` khi
   phiên của thẻ không còn. Phiên khách mở bằng `/switch` mang thời điểm xác thực của phiên nhà (`auth_time`, `max_age`, `prompt=login`).
+- **BlueID Connect và portal (rà soát cùng ngày, BUG-110..114)**: đồng bộ đầy đủ không tắt quá 20 % tài khoản đang hoạt động trong một
+  lượt (luôn cho phép tới 10) và không tắt gì khi đọc rỗng — đọc thiếu (mất quyền đọc, thuộc tính không còn thấy) không giống người nghỉ
+  việc; `Sync:MaxDisablePercent` nâng ngưỡng cho đợt nghỉ việc lớn thật. Tìm kiếm LDAP kết thúc khác `Success` (referral…) là lỗi đọc.
+  `keygen` tạo khoá chỉ chủ sở hữu đọc được (0600 / ACL chủ sở hữu) và không ghi đè khoá có sẵn. Hai vòng lặp (đồng bộ, xác thực chuyển
+  tiếp) sống qua mọi lỗi. JWE chỉ nhận RSA-OAEP + A256CBC-HS512. Xuất dữ liệu quản trị (GET) cần header `X-BlueID-CSRF` như mọi lệnh
+  ghi: điều hướng từ trang khác không ghi kiểm toán giả.
 

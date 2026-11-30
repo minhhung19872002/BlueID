@@ -67,8 +67,18 @@ public sealed class SyncReport
 /// Unchanged people are not written. A full run also switches off people that left the directory (they can be restored
 /// by an administrator; nothing is deleted). Groups come after people, with their members as BlueID ids.
 /// </summary>
-public sealed class SyncEngine(SignedClient client, IDirectorySource directory, ILogger<SyncEngine> log, int parallelism = 8)
+public sealed class SyncEngine(SignedClient client, IDirectorySource directory, ILogger<SyncEngine> log, int parallelism = 8,
+    double maxDisableShare = SyncEngine.DefaultMaxDisableShare)
 {
+    /// <summary>
+    /// BUG-110: a full sync switches off at most this share of the active synced accounts in one run (and always up to
+    /// <see cref="AlwaysAllowedDisables"/>); more looks like a short read (lost read rights, an attribute no longer visible), not people
+    /// leaving. Sync:MaxDisablePercent raises it for a real mass departure.
+    /// </summary>
+    public const double DefaultMaxDisableShare = 0.2;
+
+    public const int AlwaysAllowedDisables = 10;
+
     private const string Enterprise = "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User";
 
     public async Task<SyncReport> RunAsync(DateTimeOffset? changedSince, CancellationToken ct)
@@ -131,6 +141,15 @@ public sealed class SyncEngine(SignedClient client, IDirectorySource directory, 
             // Left the directory: switch off (once).
             var present = people.Select(p => p.ExternalId).ToHashSet(StringComparer.Ordinal);
             var gone = existing.Where(kv => !present.Contains(kv.Key) && kv.Value["active"]?.GetValue<bool>() == true).Select(kv => kv.Value).ToList();
+            var active = existing.Count(kv => kv.Value["active"]?.GetValue<bool>() == true);
+            if (gone.Count > 0 && (people.Count == 0 || (gone.Count > AlwaysAllowedDisables && gone.Count > active * maxDisableShare)))
+            {
+                log.LogError("Refusing to switch off {Gone} of {Active} accounts in one run: the directory read looks incomplete (Sync:MaxDisablePercent)",
+                    gone.Count, active);
+                report.Error($"refused to switch off {gone.Count} of {active} accounts: directory read looks incomplete");
+                gone = [];
+            }
+
             await ForEachAsync(gone, async u =>
             {
                 var a = await client.SendAsync(HttpMethod.Patch, $"{client.ScimBase}/Users/{u["id"]}", new JsonObject

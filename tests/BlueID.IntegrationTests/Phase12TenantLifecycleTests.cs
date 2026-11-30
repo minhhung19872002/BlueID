@@ -152,8 +152,16 @@ public sealed class Phase12TenantLifecycleTests(StackFixture stack)
         // Export: every table of the tenant, without secrets.
         using (var api = stack.Api.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false }))
         {
+            // BUG-114: a navigation from elsewhere (no CSRF header) neither exports nor records an export.
+            using (var bare = new HttpRequestMessage(HttpMethod.Get, $"/admin/v1/platform/tenants/{tenant.Id}/export"))
+            {
+                bare.Headers.Add("Cookie", op);
+                (await api.SendAsync(bare)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+            }
+
             using var req = new HttpRequestMessage(HttpMethod.Get, $"/admin/v1/platform/tenants/{tenant.Id}/export");
             req.Headers.Add("Cookie", op);
+            req.Headers.Add("X-BlueID-CSRF", "1");
             var res = await api.SendAsync(req);
             res.StatusCode.Should().Be(HttpStatusCode.OK);
             using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());

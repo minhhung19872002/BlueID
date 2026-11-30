@@ -55,7 +55,9 @@ Settings: `appsettings.json` next to the program or `CONNECT_<Section>__<Name>` 
 `KeyFile`; `Ldap:Host`, `Port`, `Security` (ldaps | starttls), `BindDn`, `BindPassword`, `UserBase`, `GroupBase`, attribute names
 (defaults: OpenLDAP inetOrgPerson; for AD set `IdAttribute=objectGUID`, `UserNameAttribute=userPrincipalName`,
 `DepartmentAttribute=department`, `ChangedAttribute=whenChanged`, `AccountControlAttribute=userAccountControl`, filters);
-`PassThrough:Enabled`. Dev acceptance: `python scripts/dev-connect-check.py`.
+`PassThrough:Enabled`; `Sync:MaxDisablePercent` (default 20: a full sync never switches off more of the active accounts in one run —
+a short directory read is not a mass departure; raise it once for a real one). `keygen` writes the key for its owner only and never
+overwrites an existing file. Dev acceptance: `python scripts/dev-connect-check.py`.
 
 ## Integration packages (Phase 5)
 

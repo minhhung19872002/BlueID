@@ -183,7 +183,11 @@ public sealed class CsrfHeaderMiddleware(RequestDelegate next)
 {
     public Task InvokeAsync(HttpContext http)
     {
-        if (!HttpMethods.IsGet(http.Request.Method) && !HttpMethods.IsHead(http.Request.Method) && !HttpMethods.IsOptions(http.Request.Method) &&
+        // Administration exports are GETs that record an audit entry and stream a whole tenant (BUG-114): they need the header too, so a
+        // navigation from another site neither runs them nor leaves a forged "exported" entry. The portal downloads them with fetch.
+        var write = !HttpMethods.IsGet(http.Request.Method) && !HttpMethods.IsHead(http.Request.Method) && !HttpMethods.IsOptions(http.Request.Method);
+        var adminExport = http.Request.Path.StartsWithSegments("/admin/v1") && http.Request.Path.Value!.Contains("/export", StringComparison.Ordinal);
+        if ((write || adminExport) &&
             http.Request.Cookies.Keys.Any(k => k.EndsWith("bid_session", StringComparison.Ordinal)) &&
             !http.Request.Headers.ContainsKey(SessionCookie.CsrfHeader))
         {

@@ -205,6 +205,7 @@ public sealed class Phase12SupportHardeningTests(StackFixture stack)
         using var api = stack.Api.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
         using var req = new HttpRequestMessage(HttpMethod.Get, $"/admin/v1/platform/tenants/{tenant.Id}/export");
         req.Headers.Add("Cookie", op);
+        req.Headers.Add("X-BlueID-CSRF", "1");
         using var doc = JsonDocument.Parse(await (await api.SendAsync(req)).Content.ReadAsStringAsync());
         var tables = doc.RootElement.GetProperty("tables");
         tables.TryGetProperty("auth.mail_messages", out _).Should().BeFalse();

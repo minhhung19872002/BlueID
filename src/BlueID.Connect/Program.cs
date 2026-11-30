@@ -19,8 +19,37 @@ if (command == "keygen")
         return 2;
     }
 
+    // BUG-111: the key is the agent's identity — created for the owner only, and an existing key is never overwritten.
+    if (File.Exists(args[1]))
+    {
+        Console.Error.WriteLine($"{args[1]} exists: refusing to overwrite the agent key.");
+        return 2;
+    }
+
     using var rsa = RSA.Create(3072);
-    await File.WriteAllTextAsync(args[1], rsa.ExportPkcs8PrivateKeyPem());
+    var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+    if (!OperatingSystem.IsWindows())
+    {
+        options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+    }
+
+    await using (var file = new FileStream(args[1], options))
+    await using (var writer = new StreamWriter(file))
+    {
+        await writer.WriteAsync(rsa.ExportPkcs8PrivateKeyPem());
+    }
+
+    if (OperatingSystem.IsWindows())
+    {
+        // Owner only: no inherited access for other local accounts.
+        var info = new FileInfo(args[1]);
+        var acl = new System.Security.AccessControl.FileSecurity();
+        acl.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        acl.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(System.Security.Principal.WindowsIdentity.GetCurrent().User!,
+            System.Security.AccessControl.FileSystemRights.FullControl, System.Security.AccessControl.AccessControlType.Allow));
+        info.SetAccessControl(acl);
+    }
+
     var jwk = JsonWebKeyConverter.ConvertFromRSASecurityKey(new RsaSecurityKey(rsa.ExportParameters(false)));
     Console.WriteLine(JsonSerializer.Serialize(new { kty = "RSA", n = jwk.N, e = jwk.E }));
     return 0;
@@ -85,7 +114,8 @@ if (blueId["CaFile"] is { Length: > 0 } caFile)
 
 using var http = new HttpClient(handler) { BaseAddress = new Uri(blueId["BaseUrl"] ?? issuer), Timeout = Timeout.InfiniteTimeSpan };
 var client = new SignedClient(http, issuer, tenantId, clientId, key);
-var engine = new SyncEngine(client, directory, loggers.CreateLogger<SyncEngine>(), config.GetValue("Sync:Parallelism", 8));
+var engine = new SyncEngine(client, directory, loggers.CreateLogger<SyncEngine>(), config.GetValue("Sync:Parallelism", 8),
+    config.GetValue("Sync:MaxDisablePercent", SyncEngine.DefaultMaxDisableShare * 100) / 100);
 var statePath = config["Sync:StateFile"] ?? Path.Combine(AppContext.BaseDirectory, "connect-state.json");
 using var stop = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) =>
@@ -144,9 +174,10 @@ tasks.Add(Task.Run(async () =>
                 lastFull = DateTimeOffset.UtcNow;
             }
         }
-        catch (Exception e) when (e is ConnectException or HttpRequestException or System.DirectoryServices.Protocols.LdapException && !stop.IsCancellationRequested)
+        catch (Exception e) when (!stop.IsCancellationRequested)
         {
-            log.LogError("Sync failed: {Error}", e.Message);
+            // BUG-112: any failure ends this run, never the loop (a dead loop would leave the process up and syncing stopped, silently).
+            log.LogError("Sync failed: {Error}", e.GetType().Name + ": " + e.Message);
         }
 
         try

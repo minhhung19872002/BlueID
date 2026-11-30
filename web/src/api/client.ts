@@ -288,7 +288,7 @@ export interface BulkResult {
 
 /** Downloads a file from the API with the session cookie (export). */
 export async function download(path: string, fileName: string): Promise<void> {
-  const res = await fetch(path, { credentials: "same-origin" });
+  const res = await fetch(path, { credentials: "same-origin", headers: { "X-BlueID-CSRF": "1" } });
   if (!res.ok) throw new ApiFailure(res.status, [], res.statusText);
   const url = URL.createObjectURL(await res.blob());
   const a = document.createElement("a");

@@ -168,6 +168,12 @@ public sealed class LdapDirectory(LdapOptions o, ILogger<LdapDirectory> log) : I
         {
             ct.ThrowIfCancellationRequested();
             var response = (SearchResponse)connection.SendRequest(request);
+            // BUG-110: a referral or any other non-success ends the read as a failure — a short read must never look like people leaving.
+            if (response.ResultCode != ResultCode.Success)
+            {
+                throw new ConnectException($"LDAP search under {baseDn} ended with {response.ResultCode}");
+            }
+
             foreach (SearchResultEntry e in response.Entries)
             {
                 yield return e;

@@ -117,6 +117,43 @@ public sealed partial class Phase6Tests
         (await check.ServiceProvider.GetRequiredService<BlueIdDbContext>().Consents.IgnoreQueryFilters()
             .AnyAsync(c => c.UserId == person.Id && c.RevokedAt == null)).Should().BeTrue("recorded like /consent");
     }
+
+    [Fact]
+    public async Task A_device_flow_chain_stays_a_mobile_and_desktop_client_for_later_policies()
+    {
+        await EnsureProductsAsync();
+        var (_, admin, person) = await OwnTenantAsync("dct");
+        var oauth = new OAuthHelper(stack);
+        using var http = stack.Web.CreateClient();
+        var res = await http.PostAsync("/connect/device", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["client_id"] = DeviceClient, ["scope"] = "openid offline_access sample.read", ["resource"] = StackFixture.SampleApi,
+        }));
+        var start = JsonDocument.Parse(await res.Content.ReadAsStringAsync()).RootElement;
+        var userCode = start.GetProperty("user_code").GetString()!;
+        using var browser = new Browser(stack);
+        await browser.PasswordAsync(person.UserPrincipalName, StackFixture.UserPassword);
+        await browser.GetAsync("/device?user_code=" + Uri.EscapeDataString(userCode) + "&ui_locales=en");
+        await browser.PostAsync("/device?ui_locales=en", ("user_code", userCode), ("decision", "allow"));
+        var tokens = await oauth.TokenAsync(new Dictionary<string, string>
+        {
+            ["grant_type"] = GrantTypes.DeviceCode, ["device_code"] = start.GetProperty("device_code").GetString()!, ["client_id"] = DeviceClient,
+        });
+        tokens.Status.Should().Be(HttpStatusCode.OK, tokens.Body.ToString());
+
+        // A policy for mobile and desktop applications only, switched on after the device was approved.
+        (await stack.ApiAsync(admin, HttpMethod.Post, "/admin/v1/access/policies", new
+        {
+            name = "No desktop apps", state = "ON",
+            conditions = new { users = new { include = new { users = new[] { person.Id } } }, applications = new { all = true }, clientTypes = new[] { "mobileDesktop" } },
+            grant = new { block = true },
+        })).Status.Should().Be(HttpStatusCode.OK);
+        // BUG-105: the refresh chain is still the device's — the policy reaches it.
+        (await oauth.TokenAsync(new Dictionary<string, string>
+        {
+            ["grant_type"] = "refresh_token", ["refresh_token"] = tokens.RefreshToken!, ["client_id"] = DeviceClient,
+        })).Error.Should().Be(Errors.InvalidGrant);
+    }
 }
 
 

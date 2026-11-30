@@ -97,6 +97,35 @@ public sealed class Phase10ConnectTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_short_directory_read_switches_nobody_off()
+    {
+        const string domain = "sync-short.test";
+        var (tenant, client, _) = await AgentAsync("sync-short", domain);
+        var dir = new FakeDirectory();
+        for (var i = 0; i < 30; i++)
+        {
+            dir.Users.Add(Person(i, domain: domain));
+        }
+
+        var engine = new SyncEngine(client, dir, NullLogger<SyncEngine>.Instance);
+        (await engine.RunAsync(null, default)).UsersCreated.Should().Be(30);
+
+        // BUG-110: two thirds missing (lost read rights, an attribute no longer visible), then nothing at all: nobody is switched off.
+        var all = dir.Users.ToList();
+        dir.Users.RemoveRange(10, 20);
+        var shortRead = await engine.RunAsync(null, default);
+        shortRead.UsersDisabled.Should().Be(0);
+        shortRead.Errors.Should().Contain(e => e.Contains("looks incomplete", StringComparison.Ordinal));
+        dir.Users.Clear();
+        (await engine.RunAsync(null, default)).UsersDisabled.Should().Be(0);
+
+        await using var scope = stack.WebScope();
+        (await scope.ServiceProvider.GetRequiredService<BlueIdDbContext>().Users.IgnoreQueryFilters()
+            .CountAsync(u => u.TenantId == tenant && u.Status == UserStatus.Disabled)).Should().Be(0);
+        _ = all;
+    }
+
+    [Fact]
     public async Task The_worker_answers_pass_through_checks_from_the_directory()
     {
         const string domain = "sync-pt.test";
