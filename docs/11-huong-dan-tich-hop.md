@@ -164,4 +164,6 @@ NuGet thay `%GITHUB_PACKAGES_TOKEN%` bằng biến môi trường lúc chạy (W
 
 npm thay `${GITHUB_PACKAGES_TOKEN}` lúc chạy; thiếu biến thì `npm install` báo 401 thay vì lặng lẽ lấy gói khác. CI của sản phẩm
 (GitHub Actions cùng chủ kho): đặt `GITHUB_PACKAGES_TOKEN: ${{ secrets.GITHUB_TOKEN }}` và cấp `permissions: packages: read`, sau khi
-đã cho kho sản phẩm quyền đọc gói ở trang Package settings → Manage Actions access.
+đã cho kho sản phẩm quyền đọc gói ở trang Package settings → Manage Actions access. Cách thay thế: lưu token `read:packages` thành
+secret `BLUEID_PACKAGES_TOKEN` (GitHub cấm tên secret bắt đầu bằng `GITHUB_`) và đặt `GITHUB_PACKAGES_TOKEN: ${{ secrets.BLUEID_PACKAGES_TOKEN }}`
+— kho BlueMail đã có secret này (2026-11-30).
