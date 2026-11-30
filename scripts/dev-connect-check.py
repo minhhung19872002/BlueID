@@ -107,8 +107,10 @@ with sync_playwright() as p:
         api(admin, "DELETE", f"/admin/v1/users/{uid}")
         api(admin, "DELETE", f"/admin/v1/users/{uid}/permanent")
 
-    # A fresh agent key and registration.
-    jwk = json.loads(subprocess.run(["dotnet", DLL, "keygen", os.path.join(WORK, "agent.pem")], capture_output=True, text=True, check=True).stdout)
+    # A fresh agent key and registration. keygen never overwrites a key (BUG-111): the dev key of the last run goes first.
+    if os.path.exists(os.path.join(WORK, "agent.pem")):
+        os.remove(os.path.join(WORK, "agent.pem"))
+    jwk =json.loads(subprocess.run(["dotnet", DLL, "keygen", os.path.join(WORK, "agent.pem")], capture_output=True, text=True, check=True).stdout)
     s, setup = api(admin, "GET", "/admin/v1/provisioning")
     for c in setup["data"]["clients"]:
         if c["name"] == "Connect dev":
