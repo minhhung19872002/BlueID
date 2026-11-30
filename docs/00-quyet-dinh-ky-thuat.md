@@ -780,6 +780,8 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
   phẩm và tài liệu không đổi. Không chọn npmjs.org: cần tài khoản/secret riêng và gói nội bộ sẽ thành công khai.
 - `nuget.config` mẫu dùng `packageSourceMapping` (`BlueID.*` chỉ từ GitHub Packages) chống nhầm gói cùng tên ở nguồn khác.
 - CI thường (`ci.yml`) đóng gói thử cả hai (pack, `npm pack --dry-run`, test của `clients/js`) ở mọi lần đẩy.
+- Phát hành lại (2026-11-30, BUG-120): một thẻ đã đẩy không bao giờ bị xoá hay gắn lại, kể cả khi lượt của nó hỏng trước khi đẩy gói —
+  sửa nguyên nhân rồi phát hành bằng bản vá kế tiếp (`v1.18.0` hỏng → `v1.18.1`). Ai đã thấy thẻ không bao giờ thấy nó trỏ chỗ khác.
 
 ## D36. Ứng dụng first-party của sản phẩm: tệp của người vận hành (Phase 12)
 
