@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Mvc;
 
 namespace BlueID.Web;
 
@@ -33,4 +34,26 @@ public sealed class PendingPasswordChange(IDataProtectionProvider provider, Time
             return null;
         }
     }
+
+    /// <summary>
+    /// BUG-115: the ticket travels in a short-lived cookie, never in the URL — a URL stays in the browser's history, where the next person
+    /// at a shared computer would find it and set the password.
+    /// </summary>
+    public static string CookieName(HttpContext http) =>
+        http.RequestServices.GetRequiredService<IWebHostEnvironment>() is { } env && (env.IsDevelopment() || env.IsEnvironment("Testing")) && !http.Request.IsHttps
+            ? "bid_pwchange"
+            : "__Host-bid_pwchange";
+
+    public static IActionResult Hand(HttpContext http, string token)
+    {
+        http.Response.Cookies.Append(CookieName(http), token, new CookieOptions
+        {
+            HttpOnly = true, Secure = http.Request.IsHttps || CookieName(http).StartsWith("__Host-", StringComparison.Ordinal), SameSite = SameSiteMode.Strict,
+            Path = "/", MaxAge = Lifetime, IsEssential = true,
+        });
+        return new RedirectToPageResult("/ChangePassword");
+    }
+
+    public static void Forget(HttpContext http) => http.Response.Cookies.Delete(CookieName(http), new CookieOptions { Path = "/" });
 }
+

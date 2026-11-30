@@ -103,7 +103,7 @@ public sealed class SignInFinisher(SignInService signIn, PendingPasswordChange p
         if (mustChange)
         {
             var token = pendingChange.Issue(new PendingPasswordChange.Ticket(user.Id, user.TenantId, user.SecurityStamp, back, amr));
-            return new RedirectToPageResult("/ChangePassword", new { t = token });
+            return PendingPasswordChange.Hand(http, token);
         }
 
         await http.SignInAsync(SessionCookie.Scheme, SessionCookie.Principal(user, session),

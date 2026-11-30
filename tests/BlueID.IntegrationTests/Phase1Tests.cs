@@ -191,7 +191,7 @@ public sealed class Phase1Tests(StackFixture stack)
     {
         var r = await stack.SignInAsync(StackFixture.PlatformAdmin, StackFixture.PlatformAdminPassword);
         r.Status.Should().Be(HttpStatusCode.Redirect);
-        r.Location.Should().StartWith("/password/change?t=");
+        r.Location.Should().Be("/password/change", "the ticket travels in a cookie, never in the URL (BUG-115)");
         r.Cookie.Should().BeNull();
     }
 

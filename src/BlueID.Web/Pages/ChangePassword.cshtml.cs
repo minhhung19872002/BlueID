@@ -19,8 +19,8 @@ namespace BlueID.Web.Pages;
 public sealed class ChangePasswordModel(PendingPasswordChange pending, IDirectoryWriter writer, SessionService sessions, BlueIdDbContext db,
     Microsoft.Extensions.Localization.IStringLocalizer t) : PageModel
 {
-    [BindProperty(SupportsGet = true, Name = "t")]
-    public string? Token { get; set; }
+    /// <summary>From the short-lived cookie the sign-in set (BUG-115); never from the URL.</summary>
+    private string? Token => Request.Cookies[PendingPasswordChange.CookieName(HttpContext)];
 
     [BindProperty]
     public string? NewPassword { get; set; }
@@ -63,6 +63,7 @@ public sealed class ChangePasswordModel(PendingPasswordChange pending, IDirector
             return Page();
         }
 
+        PendingPasswordChange.Forget(HttpContext);
         var session = await sessions.CreateAsync(user, ticket.Amr ?? ["pwd"], HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString(), ct);
         await HttpContext.SignInAsync(SessionCookie.Scheme, SessionCookie.Principal(user, session), new AuthenticationProperties { IsPersistent = true });
         var back = ticket.ReturnUrl is { } r && Url.IsLocalUrl(r) ? r : "/portal/";

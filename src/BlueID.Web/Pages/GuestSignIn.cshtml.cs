@@ -15,6 +15,7 @@ namespace BlueID.Web.Pages;
 /// code was sent, invited or not, so it does not tell who was invited. One code proves the address for every
 /// organisation that invited it; the person then picks one.
 /// </summary>
+[Microsoft.AspNetCore.RateLimiting.EnableRateLimiting(WebRateLimits.SignIn)]
 public sealed class GuestSignInModel(BlueIdDbContext db, Invitations invitations, GuestSessions guestSessions, GuestAccess access, PolicyReader policies,
     IDataProtectionProvider protection) : PageModel
 {
@@ -43,10 +44,26 @@ public sealed class GuestSignInModel(BlueIdDbContext db, Invitations invitations
 
     public async Task<IActionResult> OnPostEmailAsync(CancellationToken ct)
     {
+        // BUG-116: the same answer, in the same time, whether the address was invited or not — the resend limit of a real guest included
+        // (it used to surface as a 429 for invited addresses only).
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
         var guests = await invitations.CodeGuestsAsync(Email ?? "", ct);
         if (guests.Count > 0)
         {
-            await invitations.SendCodeAsync(guests.OrderBy(g => g.CreatedAt).First(), ct);
+            try
+            {
+                await invitations.SendCodeAsync(guests.OrderBy(g => g.CreatedAt).First(), ct);
+            }
+            catch (Application.Common.AppException e) when (e.Code == "rate_limited")
+            {
+                // The code already sent is still the one to type.
+            }
+        }
+
+        var left = Application.Auth.SignInService.MinimumDuration - System.Diagnostics.Stopwatch.GetElapsedTime(started);
+        if (left > TimeSpan.Zero)
+        {
+            await Task.Delay(left, CancellationToken.None);
         }
 
         CodeStep = true;

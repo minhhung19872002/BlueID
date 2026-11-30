@@ -89,7 +89,7 @@ public sealed class SignInService(
 
         var knownDevice = user is not null && r.DeviceHash is { } dh &&
                           await db.KnownDevices.IgnoreQueryFilters().AnyAsync(d => d.UserId == user.Id && d.DeviceHash == dh && d.DeletedAt == null, ct);
-        var pairKey = user is null ? null : $"u:{user.Id:N}|ip:{r.Ip ?? "-"}";
+        var pairKey = user is null ? null : $"u:{user.Id:N}|ip:{GuessingKeyOf(r.Ip)}";
         var accountKey = user is null ? null : $"u:{user.Id:N}";
         var pairRow = pairKey is null ? null : await db.Lockouts.FirstOrDefaultAsync(l => l.Key == pairKey, ct);
         var accountRow = accountKey is null ? null : await db.Lockouts.FirstOrDefaultAsync(l => l.Key == accountKey, ct);
@@ -224,10 +224,20 @@ public sealed class SignInService(
     public async Task<bool> SuspiciousIpAsync(string ip, CancellationToken ct)
     {
         var since = clock.GetUtcNow() - MassGuessWindow;
-        var accounts = await db.SignInLogs.IgnoreQueryFilters()
-            .Where(l => l.Ip == ip && l.Result == Domain.SignInResult.Failure && l.OccurredAt > since)
-            .Select(l => l.UpnAttemptedHash).Distinct().CountAsync(ct);
-        return accounts >= MassGuessAccounts;
+        var key = GuessingKeyOf(ip);
+        if (!key.EndsWith("/64", StringComparison.Ordinal))
+        {
+            var accounts = await db.SignInLogs.IgnoreQueryFilters()
+                .Where(l => l.Ip == ip && l.Result == Domain.SignInResult.Failure && l.OccurredAt > since)
+                .Select(l => l.UpnAttemptedHash).Distinct().CountAsync(ct);
+            return accounts >= MassGuessAccounts;
+        }
+
+        // IPv6: every address of the /64 together (BUG-117).
+        var recent = await db.SignInLogs.IgnoreQueryFilters()
+            .Where(l => l.Ip != null && EF.Functions.Like(l.Ip, "%:%") && l.Result == Domain.SignInResult.Failure && l.OccurredAt > since)
+            .Select(l => new { l.Ip, l.UpnAttemptedHash }).Take(50_000).ToListAsync(ct);
+        return recent.Where(l => GuessingKeyOf(l.Ip) == key).Select(l => Convert.ToHexString(l.UpnAttemptedHash)).Distinct().Count() >= MassGuessAccounts;
     }
 
     /// <summary>The same account and tenant rule for every way in (lesson 8); null = allowed.</summary>
@@ -360,6 +370,28 @@ public sealed class SignInService(
                 db.Entry(row).State = EntityState.Detached;
             }
         }
+    }
+
+    /// <summary>
+    /// The key guessing is counted under (BUG-117): an IPv4 address, or the IPv6 /64 it belongs to — one machine holds a whole /64, so
+    /// rotating addresses inside it must not reset the counters (rate limit, account and address lockout, mass-guessing detection).
+    /// </summary>
+    public static string GuessingKeyOf(string? ip)
+    {
+        if (!System.Net.IPAddress.TryParse(ip, out var a))
+        {
+            return ip ?? "unknown";
+        }
+
+        a = a.IsIPv4MappedToIPv6 ? a.MapToIPv4() : a;
+        if (a.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6)
+        {
+            return a.ToString();
+        }
+
+        var bytes = a.GetAddressBytes();
+        Array.Clear(bytes, 8, 8);
+        return new System.Net.IPAddress(bytes) + "/64";
     }
 
     /// <summary>The network a sign-in comes from: IPv4 /24, IPv6 /48 (IPv4-mapped addresses as IPv4); null when unknown.</summary>

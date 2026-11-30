@@ -438,7 +438,7 @@ public sealed partial class Phase3Tests(StackFixture stack)
             await db.Users.IgnoreQueryFilters().Where(u => u.Id == user.Id)
                 .ExecuteUpdateAsync(u => u.SetProperty(x => x.PasswordLastChangedAt, DateTimeOffset.UtcNow.AddDays(-31)));
             var r = await stack.SignInAsync(user.UserPrincipalName, "Lantern-Orchid-Nineteen-B");
-            r.Location.Should().StartWith("/password/change?t=");
+            r.Location.Should().Be("/password/change");
             r.Cookie.Should().BeNull();
         }
         finally

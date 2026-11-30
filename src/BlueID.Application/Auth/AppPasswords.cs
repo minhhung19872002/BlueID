@@ -78,7 +78,7 @@ public sealed class AppPasswords(BlueIdDbContext db, MasterKey master, PolicyRea
         // number of tries — so neither the answer nor its time tells whether the account exists. Unknown names count under a hash of the name.
         var subject = user is not null ? "u:" + user.Id.ToString("N")
             : "n:" + Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(upn ?? username ?? "")))[..32];
-        var pairKey = $"ap:{subject}|ip:{clientIp ?? "-"}";
+        var pairKey = $"ap:{subject}|ip:{SignInService.GuessingKeyOf(clientIp)}";
         var accountKey = $"ap:{subject}";
         if (await db.Lockouts.AsNoTracking().AnyAsync(l => (l.Key == pairKey || l.Key == accountKey) && l.Until > now, ct))
         {

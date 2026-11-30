@@ -1054,4 +1054,9 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
   `keygen` tạo khoá chỉ chủ sở hữu đọc được (0600 / ACL chủ sở hữu) và không ghi đè khoá có sẵn. Hai vòng lặp (đồng bộ, xác thực chuyển
   tiếp) sống qua mọi lỗi. JWE chỉ nhận RSA-OAEP + A256CBC-HS512. Xuất dữ liệu quản trị (GET) cần header `X-BlueID-CSRF` như mọi lệnh
   ghi: điều hướng từ trang khác không ghi kiểm toán giả.
+- **Trang đăng nhập (rà soát cùng ngày, BUG-115..117)**: vé đổi mật khẩu bắt buộc đi bằng cookie ngắn hạn (`__Host-bid_pwchange`,
+  HttpOnly, SameSite=Strict, 10 phút), không bao giờ trong URL — lịch sử trình duyệt của máy dùng chung không còn chứa nó; đổi xong là
+  xoá. Trang đăng nhập khách trả lời giống nhau (và cùng thời gian tối thiểu) dù địa chỉ có được mời hay không, kể cả khi chạm giới hạn
+  gửi lại; trang có bộ giới hạn đăng nhập. Dò mật khẩu tính theo địa chỉ IPv4 hoặc **dải IPv6 /64** (`GuessingKeyOf`): giới hạn
+  300/phút, khoá theo (tài khoản, địa chỉ), phát hiện dò hàng loạt, mật khẩu ứng dụng.
 

@@ -145,7 +145,7 @@ public sealed class LoginModel(SignInService signIn, WebAuthnService webauthn, P
             // No session cookie until the password is changed.
             var token = pending.Issue(new PendingPasswordChange.Ticket(user.Id, user.TenantId, user.SecurityStamp, SafeReturnUrl(), ["pwd"]));
             TempData.Clear();
-            return RedirectToPage("/ChangePassword", new { t = token });
+            return PendingPasswordChange.Hand(HttpContext, token);
         }
 
         await HttpContext.SignInAsync(SessionCookie.Scheme, SessionCookie.Principal(user, outcome.Session!),

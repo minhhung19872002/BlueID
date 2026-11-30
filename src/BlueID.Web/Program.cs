@@ -90,7 +90,7 @@ builder.Services.AddRateLimiter(o =>
     var signInLimit = testing ? 10_000 : int.TryParse(builder.Configuration["BID_SIGNIN_IP_LIMIT_PER_MINUTE"], out var perMinute) ? perMinute : 300;
     o.AddPolicy(WebRateLimits.SignIn, http => BlueID.Infrastructure.RateLimiting.SharedCounter.FixedWindow(
         http.RequestServices.GetRequiredService<BlueID.Infrastructure.RateLimiting.SharedCounter>(), WebRateLimits.SignIn,
-        http.Connection.RemoteIpAddress?.ToString() ?? "unknown", signInLimit, TimeSpan.FromMinutes(1)));
+        BlueID.Application.Auth.SignInService.GuessingKeyOf(http.Connection.RemoteIpAddress?.ToString()), signInLimit, TimeSpan.FromMinutes(1)));
     o.OnRejected = (ctx, _) => new ValueTask(ApiResponses.WriteRateLimitedAsync(ctx));
 });
 

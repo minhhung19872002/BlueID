@@ -187,6 +187,32 @@ internal static class HardeningPolicies
 public sealed partial class Phase6GuestTests
 {
     [Fact]
+    public async Task Asking_for_guest_codes_answers_alike_whether_invited_or_not()
+    {
+        await TenantsAsync();
+        var outsider = "codes." + Guid.NewGuid().ToString("N")[..6] + "@outside.example";
+        (await InviteAsync(outsider)).Status.Should().Be(HttpStatusCode.Created);
+        var token = await InvitationTokenAsync(outsider);
+        using (var accept = new Browser(stack))
+        {
+            await accept.GetAsync("/invite?token=" + token + "&ui_locales=en");
+            await accept.PostAsync("/invite?handler=SendCode&ui_locales=en", ("token", token));
+            await accept.PostAsync("/invite?handler=Verify&ui_locales=en", ("token", token), ("Code", await CodeAsync(outsider)));
+            accept.Location.Should().Be("/portal/");
+        }
+
+        // BUG-116: past the resend limit the page still says the same thing — no 429 that only invited addresses would get.
+        using var b = new Browser(stack);
+        await b.GetAsync("/guest/signin?ui_locales=en");
+        for (var i = 0; i < 7; i++)
+        {
+            await b.PostAsync("/guest/signin?handler=Email&ui_locales=en", ("Email", outsider));
+            b.Status.Should().Be(HttpStatusCode.OK, $"try {i + 1}");
+            b.Html.Should().Contain("If this address was invited");
+        }
+    }
+
+    [Fact]
     public async Task Parallel_wrong_codes_spend_only_the_five_tries()
     {
         var (res, _) = await TenantsAsync();
