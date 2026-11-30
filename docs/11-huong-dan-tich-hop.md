@@ -143,7 +143,9 @@ phẩm). **Không ghi token vào kho** — các tệp dưới chỉ nhắc tên 
 dotnet add package BlueID.AspNetCore --version 1.18.1
 ```
 
-NuGet thay `%GITHUB_PACKAGES_TOKEN%` bằng biến môi trường lúc chạy (Windows, Linux, macOS như nhau). Ai không muốn tệp có mục
+NuGet thay `%GITHUB_PACKAGES_TOKEN%` bằng biến môi trường lúc chạy (Windows, Linux, macOS như nhau). Máy đã có nguồn tên `blueid`
+ở cấu hình chung (nhất là khi nó nằm trong `disabledPackageSources`) thì nguồn của tệp này bị bỏ qua — báo `NU1100`; thêm
+`<clear />` vào `packageSources`, `disabledPackageSources` và `packageSourceMapping` của tệp để chỉ dùng đúng các nguồn ở đây. Ai không muốn tệp có mục
 `packageSourceCredentials` thì bỏ mục đó và chạy một lần trên máy:
 `dotnet nuget update source blueid --username token --password "$GITHUB_PACKAGES_TOKEN" --store-password-in-clear-text --configfile ~/.nuget/NuGet/NuGet.Config`.
 
