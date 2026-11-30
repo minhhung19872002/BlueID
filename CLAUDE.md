@@ -207,7 +207,7 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Master key in Vault/OpenBao (D48): `Infrastructure/Security/VaultMasterKey` (Transit unwrap at start, AppRole decrypt-only), ops script
   `scripts/ops/vault-master-key.py setup|wrap|check`; tests `VaultMasterKeyTests` run a real `hashicorp/vault:1.18.3` container.
 - Package `BlueID.AspNetCore` (D49): XML docs ship in the NuGet (CS1591 fails the build); docs/11 section 7 is its behaviour contract — a new
-  public interface needs a `### \`IName\`` section there (`PackageDocsTests`), a new guarantee needs a test in `PackageGuaranteeTests`. Shared
+  public interface needs a "### `IName`" section there (`PackageDocsTests`), a new guarantee needs a test in `PackageGuaranteeTests`. Shared
   store examples `samples/SharedStores` are compiled and run by `SharedStoreTests` (real PostgreSQL and Valkey).
 - Page POSTs that continue the protocol (`/connect/`, `/saml/`) answer with a meta-refresh page (`ProtocolContinuationFilter`, BUG-122): Chrome
   applies form-action to redirects after a form. Real-browser check: `python scripts/dev-query-mode-check.py [base]`. To try new code without
