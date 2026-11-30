@@ -61,6 +61,9 @@ public sealed class KeyRingRefresher(KeyRing ring, Microsoft.Extensions.Dependen
     {
         var db = services.GetRequiredService<Infrastructure.Persistence.BlueIdDbContext>();
         await db.UsedTokens.Where(u => u.ExpiresAt < DateTimeOffset.UtcNow).ExecuteDeleteAsync(ct);
+        // Guessing counters idle for a day and not locking anything (BUG-119: unknown names create them too).
+        var idle = DateTimeOffset.UtcNow.AddDays(-1);
+        await db.Lockouts.IgnoreQueryFilters().Where(l => l.UpdatedAt < idle && (l.Until == null || l.Until < DateTimeOffset.UtcNow)).ExecuteDeleteAsync(ct);
         // Pass-through requests past their answer time (a node that stopped mid-wait): never leave an encrypted password behind (BUG-080).
         await db.PassThroughRequests.IgnoreQueryFilters().Where(r => r.ExpiresAt < DateTimeOffset.UtcNow && r.Ciphertext != null)
             .ExecuteUpdateAsync(r => r.SetProperty(x => x.State, Domain.PassThroughState.Failed).SetProperty(x => x.Ciphertext, (byte[]?)null), ct);

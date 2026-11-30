@@ -244,6 +244,13 @@ public sealed class DeletedUserPurger(IServiceScopeFactory scopes, TimeProvider 
         var due = await db.Users.IgnoreQueryFilters().Where(u => u.DeletedAt != null &&
                 (u.DeletedRestoreUntil < now && (u.LegalHoldUntil == null || u.LegalHoldUntil < now || u.DeletedRestoreUntil != null)) ||
                 (u.DeletedAt != null && u.DeletedRestoreUntil == null && u.LegalHoldUntil < now))
+            // BUG-119: people still active at an application with live provisioning wait for its run (PurgeUserAsync refuses them);
+            // left in the batch they would fill it on every pass and stall everyone else.
+            .Where(u => !(from o in db.ProvisionedObjects.IgnoreQueryFilters()
+                          join p in db.OutboundProvisionings.IgnoreQueryFilters() on o.ProvisioningId equals p.Id
+                          where o.UserId == u.Id && o.Active && o.DeletedAt == null && p.Enabled && p.DeletedAt == null
+                          select o.Id).Any())
+            .OrderBy(u => u.DeletedAt)
             .Select(u => new { u.Id, u.TenantId }).Take(500).ToListAsync(ct);
         var purged = 0;
         foreach (var u in due)

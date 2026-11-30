@@ -563,12 +563,19 @@ public sealed class OidcController(
         var hint = (await HttpContext.AuthenticateAsync(OpenIddictServerAspNetCoreDefaults.AuthenticationScheme)).Principal;
         // BUG-107: a request without a valid id_token_hint may come from any site (a top-level GET carries the Lax cookie): it ends
         // nothing; the BlueID page asks the person, who signs out there (anti-forgery checked POST).
-        if (hint?.GetClaim(Claims.Subject) is null)
+        if (hint?.GetClaim(Claims.Subject) is not { } hinted)
         {
             return Redirect("/logout");
         }
 
         var cookie = await HttpContext.AuthenticateAsync(SessionCookie.Scheme);
+        // BUG-119: someone else's id_token (the attacker's own) asks nothing of this person: the page asks them instead.
+        if (cookie.Succeeded && cookie.Principal!.FindFirstValue(BidClaims.Subject) != hinted &&
+            !BrowserAccounts.Read(HttpContext).Any(a => a.UserId.ToString("D") == hinted))
+        {
+            return Redirect("/logout");
+        }
+
         if (cookie.Succeeded && Guid.TryParse(cookie.Principal!.FindFirstValue(BidClaims.Session), out var sid))
         {
             await sessions.EndAsync(sid, "signed_out", ct);

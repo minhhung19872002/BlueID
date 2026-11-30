@@ -121,6 +121,21 @@ public sealed class Phase2SessionTests(StackFixture stack)
                 .Should().BeNull("a hint-less logout request ends nothing");
         }
 
+        // Someone else's id_token (an attacker's own) as hint: nothing ends either (BUG-119).
+        var (_, otherUpn) = await NewUserAsync();
+        var foreign = await oauth.SignInAndGetTokensAsync(await stack.CookieOfAsync(otherUpn), "openid profile");
+        using (var forged = new HttpRequestMessage(HttpMethod.Get, "/connect/logout?id_token_hint=" + Uri.EscapeDataString(foreign.Body.GetProperty("id_token").GetString()!)))
+        {
+            forged.Headers.Add("Cookie", cookie);
+            (await c.SendAsync(forged)).Headers.Location!.ToString().Should().Be("/logout");
+        }
+
+        await using (var check = stack.WebScope())
+        {
+            (await check.ServiceProvider.GetRequiredService<BlueIdDbContext>().Sessions.IgnoreQueryFilters().Where(x => x.Id == sid).Select(x => x.RevokedAt).SingleAsync())
+                .Should().BeNull("another person's hint ends nothing here");
+        }
+
         // With the id_token of this session as hint: signed out.
         var tokens = await oauth.SignInAndGetTokensAsync(cookie, "openid profile");
         using var req = new HttpRequestMessage(HttpMethod.Get, "/connect/logout?id_token_hint=" + Uri.EscapeDataString(tokens.Body.GetProperty("id_token").GetString()!));

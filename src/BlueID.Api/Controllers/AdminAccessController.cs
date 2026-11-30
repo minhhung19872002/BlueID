@@ -61,6 +61,7 @@ public sealed class AdminAccessController(ISender mediator) : ControllerBase
     }
 
     [HttpPost("what-if")]
+    [ReadOnlyPost]
     [RequirePermission(Permissions.PoliciesRead)]
     public async Task<ApiResponse<AccessDecision>> WhatIf([FromBody] WhatIf body, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(body, ct));
 }

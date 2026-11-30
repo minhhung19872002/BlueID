@@ -126,5 +126,23 @@ public sealed partial class Phase10Tests
         (await ((Func<Task>)(() => w.DeleteUserAsync(t.Id, second.Id, Actor.System, default))).Should().ThrowAsync<AppException>())
             .Which.Code.Should().Be("last_global_admin", "a disabled holder does not count");
         _ = JsonSerializer.Serialize(0);
+
+        // BUG-119: two administrators left, both switched off at once (a sync running in parallel): exactly one goes.
+        var third = await w.CreateUserAsync(t.Id, new NewUser("third@" + slug + ".test", "Third Admin", Password: StackFixture.UserPassword), Actor.System, default);
+        await w.AssignAdminRoleAsync(t.Id, third.Id, AdminRoles.GlobalAdmin, Actor.System, default);
+        var results = await Task.WhenAll(new[] { second.Id, third.Id }.Select(id => Task.Run(async () =>
+        {
+            await using var s = stack.WebScope();
+            try
+            {
+                await s.ServiceProvider.GetRequiredService<IDirectoryWriter>().SetUserEnabledAsync(t.Id, id, false, "sync", Actor.System, default);
+                return true;
+            }
+            catch (AppException e) when (e.Code == "last_global_admin")
+            {
+                return false;
+            }
+        })));
+        results.Count(ok => ok).Should().Be(1);
     }
 }

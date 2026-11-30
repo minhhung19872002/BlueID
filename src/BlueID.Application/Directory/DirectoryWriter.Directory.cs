@@ -329,11 +329,12 @@ public sealed partial class DirectoryWriter
     public async Task DeleteUserAsync(Guid tenantId, Guid userId, Actor actor, CancellationToken ct)
     {
         var user = await FindUserAsync(tenantId, userId, ct);
-        await EnsureNotLastGlobalAdminAsync(tenantId, userId, ct);
         await InTransactionAsync(async () =>
         {
             var now = clock.GetUtcNow();
             await LockTenantAsync(tenantId, ct);
+            // Under the tenant lock (BUG-119): two parallel removals of the last two administrators cannot both pass.
+            await EnsureNotLastGlobalAdminAsync(tenantId, userId, ct);
             var before = await licensing.EffectiveAsync([userId], ct);
             // Soft delete: hidden everywhere, sessions end at once, addresses stay reserved until the person is purged.
             user.Status = UserStatus.Deleted;

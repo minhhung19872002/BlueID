@@ -35,6 +35,17 @@ public sealed partial class Phase3Tests
     }
 
     [Fact]
+    public async Task A_confirmed_enrolment_leaves_no_attempt_counted()
+    {
+        var user = await Phase3Tenant.NewUserAsync(stack, "enrol.count");
+        await Phase3Tenant.EnrolTotpAsync(stack, await stack.CookieOfAsync(user.UserPrincipalName));
+        await using var scope = stack.WebScope();
+        var key = "mfa:u:" + user.Id.ToString("N");
+        // BUG-119: the attempt reserved for the confirming code is cleared once it matched.
+        (await scope.ServiceProvider.GetRequiredService<BlueIdDbContext>().Lockouts.AnyAsync(l => l.Key == key && l.Failures > 0)).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Parallel_wrong_codes_are_stopped_by_the_lock_instead_of_all_being_checked()
     {
         var user = await Phase3Tenant.NewUserAsync(stack, "totp.burst");

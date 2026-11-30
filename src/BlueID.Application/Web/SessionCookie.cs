@@ -142,9 +142,13 @@ public static class SessionCookie
         return true;
     }
 
-    /// <summary>A support session reads; it writes nothing through BlueID's own APIs and pages (docs/00 D41).</summary>
+    /// <summary>
+    /// A support session reads; it writes nothing through BlueID's own APIs and pages (docs/00 D41). A POST that only computes an answer
+    /// (what-if) carries [ReadOnlyPost] and stays allowed (BUG-119).
+    /// </summary>
     public static bool SupportWriteRefused(HttpContext http) =>
-        !HttpMethods.IsGet(http.Request.Method) && !HttpMethods.IsHead(http.Request.Method) && http.User.FindFirstValue(BidClaims.Support) is not null;
+        !HttpMethods.IsGet(http.Request.Method) && !HttpMethods.IsHead(http.Request.Method) && http.User.FindFirstValue(BidClaims.Support) is not null &&
+        http.GetEndpoint()?.Metadata.GetMetadata<ReadOnlyPostAttribute>() is null;
 
     public static ClaimsPrincipal Principal(User user, Session session)
     {
@@ -276,3 +280,8 @@ public sealed class SelfGuardedAttribute(string reason) : Attribute, IAuthorizat
         }
     }
 }
+
+/// <summary>A POST that changes nothing (it only computes an answer): allowed in a support session (docs/00 D41).</summary>
+[AttributeUsage(AttributeTargets.Method)]
+public sealed class ReadOnlyPostAttribute : Attribute;
+

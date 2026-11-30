@@ -69,6 +69,9 @@ public sealed class Phase12SupportHardeningTests(StackFixture stack)
         Code(await stack.ApiAsync(cookie, HttpMethod.Post, $"/admin/v1/users/{admin.Id}/reset-password", new { password = "Copper-Harbour-Lantern-55" }))
             .Should().Be("support_session_read_only");
         (await stack.ApiAsync(cookie, HttpMethod.Get, "/admin/v1/users?top=1")).Status.Should().Be(HttpStatusCode.OK, "looking is allowed");
+        // A POST that only computes an answer is looking too (BUG-119).
+        (await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/access/what-if", new { userId = admin.Id, clientId = "blueid", clientType = "browser" }))
+            .Status.Should().Be(HttpStatusCode.OK);
     }
 
     [Fact]

@@ -54,6 +54,9 @@ public sealed class PendingPasswordChange(IDataProtectionProvider provider, Time
         return new RedirectToPageResult("/ChangePassword");
     }
 
-    public static void Forget(HttpContext http) => http.Response.Cookies.Delete(CookieName(http), new CookieOptions { Path = "/" });
+    public static void Forget(HttpContext http) => http.Response.Cookies.Delete(CookieName(http), new CookieOptions
+    {
+        Path = "/", Secure = http.Request.IsHttps || CookieName(http).StartsWith("__Host-", StringComparison.Ordinal), SameSite = SameSiteMode.Strict,
+    });
 }
 

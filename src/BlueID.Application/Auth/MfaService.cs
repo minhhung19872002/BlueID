@@ -90,6 +90,7 @@ public sealed class MfaService(
         }
 
         row.LastUsedStep = step;
+        await limiter.ResetAsync(user.Id, ct);
         return await ConfirmAsync(user, row, actor, ct);
     }
 

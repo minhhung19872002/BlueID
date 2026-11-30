@@ -326,11 +326,6 @@ public sealed partial class DirectoryWriter(
     {
         var user = await FindUserAsync(tenantId, userId, ct);
         var target = enabled ? UserStatus.Active : UserStatus.Disabled;
-        if (!enabled && user.Status == UserStatus.Active)
-        {
-            await EnsureNotLastGlobalAdminAsync(tenantId, userId, ct);
-        }
-
         if (user.Status == target)
         {
             return;
@@ -338,6 +333,13 @@ public sealed partial class DirectoryWriter(
 
         await InTransactionAsync(async () =>
         {
+            if (!enabled)
+            {
+                // Under the tenant lock (BUG-119): parallel disables (a sync, two administrators) are checked one after the other.
+                await LockTenantAsync(tenantId, ct);
+                await EnsureNotLastGlobalAdminAsync(tenantId, userId, ct);
+            }
+
             user.Status = target;
             if (!enabled)
             {

@@ -262,11 +262,13 @@ public sealed class SignInService(
             return accounts >= MassGuessAccounts;
         }
 
-        // IPv6: every address of the /64 together (BUG-117).
-        var recent = await db.SignInLogs.IgnoreQueryFilters()
-            .Where(l => l.Ip != null && EF.Functions.Like(l.Ip, "%:%") && l.Result == Domain.SignInResult.Failure && l.OccurredAt > since)
-            .Select(l => new { l.Ip, l.UpnAttemptedHash }).Take(50_000).ToListAsync(ct);
-        return recent.Where(l => GuessingKeyOf(l.Ip) == key).Select(l => Convert.ToHexString(l.UpnAttemptedHash)).Distinct().Count() >= MassGuessAccounts;
+        // IPv6: every address of the /64 together (BUG-117), counted by the database (BUG-119: no rows loaded, nothing truncated).
+        var count = await db.Database.SqlQuery<int>($"""
+            SELECT count(DISTINCT upn_attempted_hash)::int AS value FROM auth.sign_in_logs
+            WHERE occurred_at > {since} AND result = 'FAILURE' AND ip LIKE '%:%' AND family(ip::inet) = 6
+              AND set_masklen(ip::inet, 64) = set_masklen({key[..^3]}::inet, 64)
+            """).ToListAsync(ct);
+        return count[0] >= MassGuessAccounts;
     }
 
     /// <summary>The same account and tenant rule for every way in (lesson 8); null = allowed.</summary>
