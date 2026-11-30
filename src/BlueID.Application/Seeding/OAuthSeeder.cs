@@ -64,7 +64,8 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
                 [.. ApplicationRegistry.OidcScopes, "sample.read", "directory.read", "directory.read.all", "directory.delta", "events.poll", "internal.app_passwords.verify",
                     "internal.users.lookup", "internal.sessions.read", "internal.users.legal_hold"],
                 Jwks: new JsonWebKeySet(await File.ReadAllTextAsync(jwksFile, ct)),
-                FirstParty: true, MultiTenant: true, BackchannelLogoutUri: sample + "/blueid/backchannel-logout", ResourceIdentifier: api), ct);
+                FirstParty: true, MultiTenant: true, BackchannelLogoutUri: sample + "/blueid/backchannel-logout", ResourceIdentifier: api,
+                TokenSigningAlgorithm: "ES256"), ct); // D46: like every Blue product application
         }
 
         if (registry.ConformanceMode)

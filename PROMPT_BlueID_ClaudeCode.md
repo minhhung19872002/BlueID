@@ -401,8 +401,9 @@ trị viên thêm; tuỳ chọn đẩy người dùng sang ứng dụng đó qua
 - **Sẵn sàng cao**: mục tiêu 99,95 %; nhiều nút không trạng thái; `/health`, `/health/ready`; đóng máy êm; sao lưu và phục
   hồi đã thử thật; quy trình khôi phục khi mất khoá chủ (ghi `docs/03`).
 - **Tài khoản khẩn cấp** của mỗi tenant và của nền tảng, ngoài mọi chính sách truy cập, đăng nhập bị cảnh báo.
-- Hiệu năng (một máy 8 nhân/16 GB, chốt ở Phase 0): cấp thẻ qua refresh ≥ 500 lượt/giây; trang đăng nhập p95 < 300 ms; API
-  danh bạ p95 < 200 ms với tenant 100.000 người dùng.
+- Hiệu năng (một máy 8 nhân/16 GB, chốt ở Phase 0): ~~cấp thẻ qua refresh ≥ 500 lượt/giây~~ (chủ dự án bỏ chỉ tiêu này
+  2026-11-30, docs/00 D47 — không có máy riêng để đo; số đo trên máy dùng chung vẫn ghi ở docs/06 P12-08); trang đăng nhập
+  p95 < 300 ms; API danh bạ p95 < 200 ms với tenant 100.000 người dùng.
 
 ---
 

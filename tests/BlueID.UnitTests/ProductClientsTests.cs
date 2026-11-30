@@ -65,6 +65,8 @@ public sealed class ProductClientsTests : IDisposable
         clients[0].PublicClientRefreshTokenDays.Should().Be(60);
         clients[0].TenantStatusBaseUrl.Should().Be("https://drive-internal.example.com");
         clients[1].Jwks.Should().BeNull();
+        // D46: ES256 unless the file says otherwise.
+        clients.Should().OnlyContain(c => c.TokenSigningAlgorithm == "ES256");
     }
 
     // Contract 1.19: what a public (desktop, mobile) client may not carry or register.
@@ -93,6 +95,15 @@ public sealed class ProductClientsTests : IDisposable
 
         ((Action)(() => ProductClient.Load(allowPlainHttp: false, path: Write("[" + entry.ToJsonString() + "]"))))
             .Should().Throw<InvalidOperationException>().WithMessage("*" + reason + "*");
+    }
+
+    [Fact]
+    public void A_product_application_keeps_RS256_when_the_file_asks_for_it()
+    {
+        var clients = ProductClient.Load(allowPlainHttp: false, path: Write("""
+            [{ "clientId": "legacy", "name": "Legacy", "resource": "https://api.legacy.example.com", "jwks": KEYS, "tokenSigningAlgorithm": "RS256" }]
+            """.Replace("KEYS", PublicJwks, StringComparison.Ordinal)));
+        clients.Single().TokenSigningAlgorithm.Should().Be("RS256");
     }
 
     [Fact]

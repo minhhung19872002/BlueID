@@ -87,7 +87,10 @@ public sealed class ClientApplication : Entity
     public bool AssignmentRequired { get; set; }
     /// <summary>The product resource this client belongs to: its events to poll, its app passwords to verify (docs/05 7.4, 10).</summary>
     public Guid? ResourceId { get; set; }
-    /// <summary>"RS256" (default) or "ES256": the algorithm of this application's id tokens and access tokens (docs/00 D20).</summary>
+    /// <summary>
+    /// "RS256" or "ES256": the algorithm of this application's id tokens and access tokens (docs/00 D20). Blue products' applications
+    /// default to ES256 (D46); applications a tenant registers default to RS256, the OIDC Core default for id tokens.
+    /// </summary>
     public string TokenSigningAlgorithm { get; set; } = "RS256";
     /// <summary>When the client secret stops working (PROMPT 6.5); reports warn 30 days before. Null = no secret / no expiry.</summary>
     public DateTimeOffset? SecretExpiresAt { get; set; }

@@ -46,6 +46,9 @@ public sealed class Contract119Tests(StackFixture stack)
         tokens.Status.Should().Be(HttpStatusCode.OK, tokens.Body.ToString());
         var access = OAuthHelper.Read(tokens.AccessToken!);
         access.Audiences.Should().Equal(Drive);
+        // D46: Blue products' applications sign with ES256 by default (id token too).
+        access.Alg.Should().Be("ES256");
+        OAuthHelper.Read(tokens.IdToken!).Alg.Should().Be("ES256");
         access.Claims.Should().Contain(c => (c.Type == "client_id" || c.Type == "azp") && c.Value == "bluedrive-desktop");
         tokens.RefreshToken.Should().NotBeNullOrEmpty("offline_access, first party: no consent asked, refresh token issued");
 

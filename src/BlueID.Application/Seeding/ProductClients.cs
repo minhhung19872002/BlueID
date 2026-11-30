@@ -151,7 +151,9 @@ public sealed record ProductClient(
 
             result.Add(new ProductClient(isPublic, clientId, Required(e.Name, "name"), Required(e.Resource, "resource"), e.RedirectUris ?? [],
                 e.PostLogoutRedirectUris ?? [], jwks, e.BackchannelLogoutUri, e.EventEndpoint, e.EventBearerToken, e.EventTypes ?? [],
-                e.AccessTokenMinutes, e.RefreshTokenDays, e.RequirePar ?? false, e.TokenSigningAlgorithm ?? "RS256", e.PublicClientRefreshTokenDays,
+                e.AccessTokenMinutes, e.RefreshTokenDays, e.RequirePar ?? false,
+                // D46: Blue products' applications sign with ES256 unless the file says RS256 (products accept both since contract 1.5).
+                e.TokenSigningAlgorithm ?? "ES256", e.PublicClientRefreshTokenDays,
                 e.TenantStatusBaseUrl));
         }
 

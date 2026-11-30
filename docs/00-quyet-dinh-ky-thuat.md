@@ -1130,3 +1130,20 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
   dụng nào sẽ được trả về từ mọi trang, kể cả MFA/đồng ý/đổi mật khẩu), POST của trang Razor kết thúc bằng chuyển hướng vào giao thức
   (`/connect/`, `/saml/`) trả trang meta refresh (`ProtocolContinuationFilter`, một chỗ cho mọi trang). CSP giữ nguyên `form-action 'self'`.
 
+## D46. Chữ ký ES256 mặc định cho ứng dụng của sản phẩm Blue (2026-11-30, chủ dự án)
+
+- Ứng dụng của sản phẩm Blue — ứng dụng bí mật và máy khách công khai trong `BID_PRODUCT_CLIENTS_FILE`, ứng dụng mẫu — ký access
+  token và id token bằng **ES256** khi không khai `tokenSigningAlgorithm` (khai `"RS256"` thì giữ RS256). ECDSA P-256 rẻ hơn RSA-3072
+  nhiều (đo D42/P12-08b: 411 so với 327 lượt/giây cùng điều kiện), và gần hết lượt cấp thẻ là của sản phẩm.
+- Không phá vỡ: từ hợp đồng 1.5 sản phẩm phải nhận cả RS256 và ES256 (JWKS luôn có khoá RSA và EC); `BlueID.AspNetCore` và
+  `@blueid/client` đã kiểm ES256 (phép thử Phase 6).
+- **Ứng dụng do tenant đăng ký vẫn mặc định RS256**: OIDC Core 3.1.3.7 — id token mặc định RS256 khi máy khách không khai
+  `id_token_signed_response_alg`; ứng dụng bên thứ ba có thể dựa vào đó. Chúng chọn ES256 được (từ 1.5). Logout token, SET vẫn RS256.
+  Bộ kiểm thử tuân thủ OpenID dùng ứng dụng RS256 như trước.
+
+## D47. Bỏ chỉ tiêu "refresh ≥ 500 lượt/giây" khỏi đặc tả (2026-11-30, chủ dự án)
+
+- Chủ dự án bỏ chỉ tiêu này (PROMPT mục 7): không có máy 8 nhân riêng để đo; mọi lần đo đều trên máy dùng chung với k6 và các phiên phát
+  triển khác (219–411 lượt/giây, CPU bão hoà). P12-08, P12-08b chuyển sang ⏭️ (bỏ qua có lý do); số đo và `tests/perf/` giữ lại để đo khi có
+  máy riêng (`tests/perf/dedicated-refresh.sh`). Hai chỉ tiêu hiệu năng còn lại (trang đăng nhập p95 < 300 ms, danh bạ p95 < 200 ms) giữ.
+
