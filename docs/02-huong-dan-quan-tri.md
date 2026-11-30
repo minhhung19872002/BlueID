@@ -18,6 +18,13 @@ Cổng quản trị: `https://<BlueID>/portal/` (mục quản trị hiện theo 
 - Nhóm: bảo mật / thư / bảo mật có thư; thành viên trực tiếp hoặc lồng (≤ 5 tầng, không vòng); nhóm động theo luật.
 - Giấy phép, vai trò ứng dụng, vai trò quản trị theo đơn vị tổ chức.
 
+## Vai trò quản trị và nhóm mang quyền
+
+Tài khoản của một quản trị viên (mọi vai trò) chỉ quản trị viên toàn cục mới đặt lại mật khẩu/MFA, khoá, xoá, đổi tên được. Nhóm giữ
+vai trò trong sản phẩm hoặc được nêu trong chính sách truy cập có điều kiện là **nhóm đặc quyền**: chỉ quản trị viên toàn cục đổi thành
+viên của nó. Nhóm mang quyền nên là nhóm **gán tay** — nhóm động nhận người theo thuộc tính, mà thuộc tính thì quản trị viên người dùng
+sửa được.
+
 ## Đăng nhập liên kết (IdP của tổ chức)
 
 Đăng nhập liên kết → thêm nhà cung cấp SAML 2.0 (dán metadata) hoặc OpenID Connect (issuer, client ID, secret) → khai địa chỉ của

@@ -1026,4 +1026,13 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
   quản trị viên đặt lại MFA, nhật ký đăng nhập. Tổ chức cần chặt hơn thì cấp tài khoản kèm passkey/TOTP do quản trị viên ghi danh trước.
   (b) Vé giữa các bước là chuỗi mang trong URL (10 phút, gắn security stamp, mã hoá); không gắn với cookie thiết bị. (c) Thu hồi mật khẩu
   ứng dụng và đổi phương thức mặc định không đòi đăng nhập gần đây (thu hồi chỉ bớt quyền; phương thức mặc định không thêm yếu tố).
+- **Phân quyền quản trị (rà soát cùng ngày, BUG-094..097)**: tài khoản của **một quản trị viên** (bất kỳ vai trò nào) chỉ quản trị viên
+  toàn cục mới đổi được — mật khẩu, MFA, tên đăng nhập, hồ sơ, khoá, xoá, xoá hẳn, nhập CSV → 403 `target_is_administrator`. **Nhóm
+  đặc quyền** = nhóm (hoặc nhóm cha ở mọi độ sâu) giữ vai trò sản phẩm, hoặc được nêu trong chính sách truy cập có điều kiện: thêm/gỡ
+  thành viên, chủ sở hữu, sửa (cả luật động), xoá chỉ quản trị viên toàn cục → 403 `group_is_privileged` (portal và `/directory/v1`
+  thay mặt người; ứng dụng tự hành động đã được quản trị viên toàn cục chấp thuận). Khách không thuộc đơn vị nào: danh sách và gia hạn
+  chỉ cho quyền toàn tenant. `/directory/v1` thay mặt một người cho thấy đúng những gì người đó được thấy — tên phạm vi `.all` không mở
+  nhóm riêng tư; delta chỉ cho ứng dụng hoặc người đọc được toàn tenant. Người quản lý gán cho ai đó phải nằm trong phạm vi.
+- **Rủi ro còn lại (chấp nhận)**: nhóm **động** đặc quyền nhận người theo thuộc tính; quản trị viên người dùng đổi thuộc tính (phòng ban…)
+  của một người thường có thể đưa người đó vào nhóm. Khuyến nghị trong docs/02: nhóm mang quyền nên là nhóm gán tay.
 

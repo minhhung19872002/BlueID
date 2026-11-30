@@ -81,6 +81,8 @@ public sealed class BulkHandlers(IDirectoryWriter writer, ICurrentUser me, Admin
                         throw AppException.NotFound("user_not_found");
                     }
 
+                    await reach.EnsureMayManageAsync(existing.Id, ct);
+
                     await writer.UpdateUserAsync(me.TenantId, existing.Id, new UserPatch(Get("displayName"), Get("givenName"), Get("familyName"), Get("jobTitle"),
                         Get("department"), Get("office"), Get("mobilePhone"), Get("businessPhone"), Get("locale"), Get("timeZone"), null, Get("employeeId"),
                         Get("usageLocation")), me.Actor, ct);

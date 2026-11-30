@@ -54,6 +54,7 @@ public static class ApplicationServices
         services.AddScoped<Events.PlatformNotices>();
         services.AddScoped<PermissionService>();
         services.AddScoped<AdminReach>();
+        services.AddScoped<PrivilegedGroups>();
         services.AddScoped<SampleDataSeeder>();
         services.AddScoped<OAuthSeeder>();
         return services;

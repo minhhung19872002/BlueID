@@ -41,6 +41,25 @@ public sealed class AdminReach(ICurrentUser me, PermissionService permissions, D
             throw AppException.NotFound("user_not_found");
         }
 
+        if (permission is Permissions.UsersWrite or Permissions.UsersSecurity)
+        {
+            await EnsureMayManageAsync(user.Id, ct);
+        }
+
         return user;
+    }
+
+    /// <summary>
+    /// BUG-094: an administrator is managed (password, MFA, sign-in name, profile, disable, delete, purge) only by a global
+    /// administrator — a helpdesk, security or user administrator, tenant-wide or for a unit, cannot take over a stronger account.
+    /// </summary>
+    public async Task EnsureMayManageAsync(Guid targetId, CancellationToken ct)
+    {
+        var targetIsAdmin = await db.AdminRoleAssignments.IgnoreQueryFilters()
+            .AnyAsync(a => a.TenantId == me.TenantId && a.UserId == targetId && a.DeletedAt == null, ct);
+        if (targetIsAdmin && !(await permissions.TenantWideAsync(me.UserId, ct)).Contains(Permissions.RolesWrite))
+        {
+            throw AppException.Forbidden("target_is_administrator");
+        }
     }
 }

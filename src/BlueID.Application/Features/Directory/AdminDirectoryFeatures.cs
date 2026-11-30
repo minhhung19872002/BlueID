@@ -60,6 +60,12 @@ public sealed class PeopleHandlers(IDirectoryWriter writer, ICurrentUser me, Adm
     public async Task<DirectoryUserDto> Handle(SetManager r, CancellationToken ct)
     {
         await reach.UserAsync(Permissions.UsersWrite, r.Id, ct);
+        if (r.ManagerId is { } manager)
+        {
+            // The manager must be someone this administrator can see (an org-unit administrator links only within reach).
+            await reach.UserAsync(Permissions.UsersRead, manager, ct);
+        }
+
         await writer.SetManagerAsync(me.TenantId, r.Id, r.ManagerId, me.Actor, ct);
         return await Fresh(r.Id, ct);
     }
@@ -160,6 +166,8 @@ public sealed class PeopleHandlers(IDirectoryWriter writer, ICurrentUser me, Adm
         {
             throw AppException.NotFound("user_not_found");
         }
+
+        await reach.EnsureMayManageAsync(id, ct);
     }
 }
 
@@ -181,7 +189,7 @@ public sealed record GroupLicenses(Guid Id) : IRequest<IReadOnlyList<string>>;
 public sealed record AssignGroupLicense(Guid Id, string Sku) : IRequest<Unit>;
 public sealed record RemoveGroupLicense(Guid Id, string Sku) : IRequest<Unit>;
 
-public sealed class GroupHandlers(IDirectoryWriter writer, ICurrentUser me, DirectoryQueries queries, BlueIdDbContext db) :
+public sealed class GroupHandlers(IDirectoryWriter writer, ICurrentUser me, DirectoryQueries queries, BlueIdDbContext db, Security.PrivilegedGroups privileged) :
     IRequestHandler<ListGroups, Page<DirectoryGroupDto>>, IRequestHandler<GetGroup, DirectoryGroupDto>, IRequestHandler<CreateGroup, DirectoryGroupDto>,
     IRequestHandler<UpdateGroup, DirectoryGroupDto>, IRequestHandler<DeleteGroup, Unit>, IRequestHandler<GroupMembers, IReadOnlyList<MemberDto>>,
     IRequestHandler<AddGroupMember, Unit>, IRequestHandler<RemoveGroupMember, Unit>, IRequestHandler<GroupOwners, IReadOnlyList<MemberDto>>,
@@ -197,11 +205,15 @@ public sealed class GroupHandlers(IDirectoryWriter writer, ICurrentUser me, Dire
         DirectoryQueries.GroupDto(await writer.CreateGroupAsync(me.TenantId,
             new NewGroup(r.DisplayName ?? "", r.Type, r.Description, r.Mail, r.Membership, r.DynamicRule, r.Visibility), me.Actor, ct));
 
-    public async Task<DirectoryGroupDto> Handle(UpdateGroup r, CancellationToken ct) =>
-        DirectoryQueries.GroupDto(await writer.UpdateGroupAsync(me.TenantId, r.Id, r.Patch, me.Actor, ct));
+    public async Task<DirectoryGroupDto> Handle(UpdateGroup r, CancellationToken ct)
+    {
+        await privileged.EnsureMayChangeAsync(me.TenantId, r.Id, me.UserId, ct);
+        return DirectoryQueries.GroupDto(await writer.UpdateGroupAsync(me.TenantId, r.Id, r.Patch, me.Actor, ct));
+    }
 
     public async Task<Unit> Handle(DeleteGroup r, CancellationToken ct)
     {
+        await privileged.EnsureMayChangeAsync(me.TenantId, r.Id, me.UserId, ct);
         await writer.DeleteGroupAsync(me.TenantId, r.Id, me.Actor, ct);
         return Unit.Value;
     }
@@ -210,12 +222,14 @@ public sealed class GroupHandlers(IDirectoryWriter writer, ICurrentUser me, Dire
 
     public async Task<Unit> Handle(AddGroupMember r, CancellationToken ct)
     {
+        await privileged.EnsureMayChangeAsync(me.TenantId, r.Id, me.UserId, ct);
         await writer.AddMemberAsync(me.TenantId, r.Id, r.UserId, r.GroupId, me.Actor, ct);
         return Unit.Value;
     }
 
     public async Task<Unit> Handle(RemoveGroupMember r, CancellationToken ct)
     {
+        await privileged.EnsureMayChangeAsync(me.TenantId, r.Id, me.UserId, ct);
         await writer.RemoveMemberAsync(me.TenantId, r.Id, r.MemberId, me.Actor, ct);
         return Unit.Value;
     }
@@ -224,12 +238,14 @@ public sealed class GroupHandlers(IDirectoryWriter writer, ICurrentUser me, Dire
 
     public async Task<Unit> Handle(AddGroupOwner r, CancellationToken ct)
     {
+        await privileged.EnsureMayChangeAsync(me.TenantId, r.Id, me.UserId, ct);
         await writer.AddOwnerAsync(me.TenantId, r.Id, r.UserId, me.Actor, ct);
         return Unit.Value;
     }
 
     public async Task<Unit> Handle(RemoveGroupOwner r, CancellationToken ct)
     {
+        await privileged.EnsureMayChangeAsync(me.TenantId, r.Id, me.UserId, ct);
         await writer.RemoveOwnerAsync(me.TenantId, r.Id, r.UserId, me.Actor, ct);
         return Unit.Value;
     }

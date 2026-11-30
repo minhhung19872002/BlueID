@@ -148,8 +148,11 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
 
     [HttpGet("users/delta")]
     [RequireScope(Delta)]
-    public async Task<IActionResult> UsersDelta([FromQuery] string? deltaToken, [FromQuery] string? cursor, [FromQuery] int top = 100, CancellationToken ct = default) =>
-        Ok(ApiResponses.Ok(await queries.DeltaAsync(Caller.TenantId, "users", deltaToken, cursor, top, ct)));
+    public async Task<IActionResult> UsersDelta([FromQuery] string? deltaToken, [FromQuery] string? cursor, [FromQuery] int top = 100, CancellationToken ct = default)
+    {
+        await EnsureDeltaAsync(ct);
+        return Ok(ApiResponses.Ok(await queries.DeltaAsync(Caller.TenantId, "users", deltaToken, cursor, top, ct)));
+    }
 
     // ---------------- Groups ----------------
 
@@ -159,7 +162,7 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
         [FromQuery] bool count = false, CancellationToken ct = default)
     {
         System.Linq.Expressions.Expression<Func<Group, bool>>? scope = null;
-        if (Caller.UserId is { } me && !Caller.Has(ReadAll, ReadWriteAll))
+        if (Caller.UserId is { } me && !await SeesAllGroupsAsync(ct))
         {
             // A person sees public groups and the private ones they belong to or own.
             var mine = await queries.VisiblePrivateGroupsAsync(me, ct);
@@ -195,6 +198,7 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
     public async Task<IActionResult> AddMember(Guid id, [FromBody] DirectoryMember body, CancellationToken ct)
     {
         await EnsureCanWriteAsync(Permissions.GroupsWrite, ct);
+        await EnsureGroupMayChangeAsync(id, ct);
         await writer.AddMemberAsync(Caller.TenantId, (await FindGroupAsync(id, ct)).Id, body.Type == "user" ? body.Id : null, body.Type == "group" ? body.Id : null, Actor, ct);
         return NoContent();
     }
@@ -204,14 +208,18 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
     public async Task<IActionResult> RemoveMember(Guid id, Guid memberId, CancellationToken ct)
     {
         await EnsureCanWriteAsync(Permissions.GroupsWrite, ct);
+        await EnsureGroupMayChangeAsync(id, ct);
         await writer.RemoveMemberAsync(Caller.TenantId, (await FindGroupAsync(id, ct)).Id, memberId, Actor, ct);
         return NoContent();
     }
 
     [HttpGet("groups/delta")]
     [RequireScope(Delta)]
-    public async Task<IActionResult> GroupsDelta([FromQuery] string? deltaToken, [FromQuery] string? cursor, [FromQuery] int top = 100, CancellationToken ct = default) =>
-        Ok(ApiResponses.Ok(await queries.DeltaAsync(Caller.TenantId, "groups", deltaToken, cursor, top, ct)));
+    public async Task<IActionResult> GroupsDelta([FromQuery] string? deltaToken, [FromQuery] string? cursor, [FromQuery] int top = 100, CancellationToken ct = default)
+    {
+        await EnsureDeltaAsync(ct);
+        return Ok(ApiResponses.Ok(await queries.DeltaAsync(Caller.TenantId, "groups", deltaToken, cursor, top, ct)));
+    }
 
     // ---------------- Tenant ----------------
 
@@ -236,7 +244,7 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
     private async Task<Group> FindGroupAsync(Guid id, CancellationToken ct)
     {
         var g = await queries.FindGroupAsync(Caller.TenantId, id, ct) ?? throw AppException.NotFound("group_not_found");
-        if (g.Visibility == GroupVisibility.Private && Caller.UserId is { } me && !Caller.Has(ReadAll, ReadWriteAll) &&
+        if (g.Visibility == GroupVisibility.Private && Caller.UserId is { } me && !await SeesAllGroupsAsync(ct) &&
             !(await queries.VisiblePrivateGroupsAsync(me, ct)).Contains(g.Id))
         {
             throw AppException.NotFound("group_not_found");
@@ -248,7 +256,7 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
     private async Task<IActionResult> MemberOfAsync(string id, bool transitive, CancellationToken ct)
     {
         var groups = await queries.MemberOfAsync(await FindUserAsync(id, ct), transitive, ct);
-        if (Caller.UserId is { } me && !Caller.Has(ReadAll, ReadWriteAll))
+        if (Caller.UserId is { } me && !await SeesAllGroupsAsync(ct))
         {
             var mine = await queries.VisiblePrivateGroupsAsync(me, ct);
             groups = groups.Where(g => g.Visibility == GroupVisibility.Public || mine.Contains(g.Id)).ToList();
@@ -261,6 +269,35 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
     /// Delegated: the person's own administrator role, tenant-wide. Application: first-party, or a tenant administrator
     /// consented to it (docs/05 3.3).
     /// </summary>
+    /// <summary>
+    /// BUG-095: a delegated caller changes a privileged group only as a global administrator. An application acting as itself was
+    /// admitted by a global administrator's consent (EnsureCanWriteAsync) and is not narrowed further here.
+    /// </summary>
+    /// <summary>
+    /// BUG-097: on behalf of a person, the directory shows what that person may see — every group only for a tenant-wide reader of groups,
+    /// whatever scope name the token carries. An application acting as itself (admitted by an administrator) sees the whole tenant.
+    /// </summary>
+    private async Task<bool> SeesAllGroupsAsync(CancellationToken ct) =>
+        Caller.UserId is not { } me || (await permissions.TenantWideAsync(me, ct)).Contains(Permissions.GroupsRead);
+
+    /// <summary>Delta returns every change, private groups' members included: an application, or a person who may read the whole tenant.</summary>
+    private async Task EnsureDeltaAsync(CancellationToken ct)
+    {
+        if (Caller.UserId is { } me &&
+            !(await permissions.TenantWideAsync(me, ct)).IsSupersetOf([Permissions.UsersRead, Permissions.GroupsRead]))
+        {
+            throw AppException.Forbidden();
+        }
+    }
+
+    private async Task EnsureGroupMayChangeAsync(Guid groupId, CancellationToken ct)
+    {
+        if (Caller.Delegated)
+        {
+            await HttpContext.RequestServices.GetRequiredService<PrivilegedGroups>().EnsureMayChangeAsync(Caller.TenantId, groupId, Caller.UserId, ct);
+        }
+    }
+
     private async Task EnsureCanWriteAsync(string permission, CancellationToken ct)
     {
         if (Caller.UserId is { } me)

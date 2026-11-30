@@ -40,10 +40,26 @@ public sealed record SetCrossTenant(Guid? PartnerTenantId, bool InboundAllowed, 
 
 public sealed record RemoveCrossTenant(Guid PartnerTenantId) : IRequest<CrossTenantDto>;
 
-public sealed class GuestHandlers(BlueIdDbContext db, ICurrentUser me, Invitations invitations, IDirectoryWriter writer, TimeProvider clock)
+public sealed class GuestHandlers(BlueIdDbContext db, ICurrentUser me, Invitations invitations, IDirectoryWriter writer, TimeProvider clock,
+    Security.AdminReach reach)
     : IRequestHandler<ListGuests, IReadOnlyList<GuestDto>>, IRequestHandler<InviteGuest, GuestDto>, IRequestHandler<ReviewGuest, GuestDto>
 {
-    public async Task<IReadOnlyList<GuestDto>> Handle(ListGuests r, CancellationToken ct) =>
+    /// <summary>Guests belong to no org unit: their list and their expiry are for tenant-wide administrators only (BUG-096).</summary>
+    private async Task EnsureTenantWideAsync(string permission, CancellationToken ct)
+    {
+        if (!await reach.TenantWideAsync(permission, ct))
+        {
+            throw AppException.Forbidden();
+        }
+    }
+
+    public async Task<IReadOnlyList<GuestDto>> Handle(ListGuests r, CancellationToken ct)
+    {
+        await EnsureTenantWideAsync(Security.Permissions.UsersRead, ct);
+        return await ListAsync(ct);
+    }
+
+    private async Task<IReadOnlyList<GuestDto>> ListAsync(CancellationToken ct) =>
         await (from u in db.Users.IgnoreQueryFilters()
                join t in db.Tenants.IgnoreQueryFilters() on u.HomeTenantId equals t.Id into home
                from t in home.DefaultIfEmpty()
@@ -55,7 +71,7 @@ public sealed class GuestHandlers(BlueIdDbContext db, ICurrentUser me, Invitatio
     public async Task<GuestDto> Handle(InviteGuest r, CancellationToken ct)
     {
         var guest = await invitations.InviteAsync(me.TenantId, r.Email, r.DisplayName, r.ExpiresInDays, me.Actor, ct);
-        return (await Handle(new ListGuests(), ct)).Single(g => g.Id == guest.Id);
+        return (await ListAsync(ct)).Single(g => g.Id == guest.Id);
     }
 
     public async Task<GuestDto> Handle(ReviewGuest r, CancellationToken ct)
@@ -65,8 +81,9 @@ public sealed class GuestHandlers(BlueIdDbContext db, ICurrentUser me, Invitatio
             throw new ValidationFailedException([new FieldError("expiresInDays", "guest_expiry_invalid")]);
         }
 
+        await EnsureTenantWideAsync(Security.Permissions.UsersWrite, ct);
         await writer.ExtendGuestAsync(me.TenantId, r.Id, clock.GetUtcNow().AddDays(r.ExpiresInDays), me.Actor, ct);
-        return (await Handle(new ListGuests(), ct)).Single(g => g.Id == r.Id);
+        return (await ListAsync(ct)).Single(g => g.Id == r.Id);
     }
 }
 
