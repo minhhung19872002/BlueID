@@ -110,7 +110,8 @@ hợp đồng 1.18; theo mục 1 của hợp đồng, sản phẩm dùng gói 1.
 | `BlueID.AspNetCore` | `https://nuget.pkg.github.com/minhhung19872002/index.json` | `BlueID.AspNetCore` |
 | `@blueid/client` | `https://npm.pkg.github.com` | `@minhhung19872002/blueid-client` (GitHub Packages bắt buộc scope là chủ kho) |
 
-**Bản đã phát hành.** Bản đầu tiên có trên GitHub Packages là **1.18.1** (2026-11-30, lượt chạy
+**Bản đã phát hành.** Mới nhất: **1.19.0** (hợp đồng 1.19, 2026-11-30, lượt chạy
+https://github.com/minhhung19872002/BlueID/actions/runs/46379292417; không đổi API của gói). Bản đầu tiên có trên GitHub Packages là **1.18.1** (2026-11-30, lượt chạy
 `https://github.com/minhhung19872002/BlueID/actions/runs/46352753877`). Thẻ `v1.18.0` có trong kho nhưng lượt của nó dừng ở bước
 đóng gói npm trước khi đẩy gì (BUG-120), nên không có gói 1.18.0. Cả hai gói để **công khai** (public) và gắn với kho
 `minhhung19872002/BlueID`; dù công khai, nguồn NuGet/npm của GitHub Packages vẫn đòi token để tải (dưới).
@@ -143,7 +144,7 @@ phẩm). **Không ghi token vào kho** — các tệp dưới chỉ nhắc tên 
 ```
 
 ```sh
-dotnet add package BlueID.AspNetCore --version 1.18.1
+dotnet add package BlueID.AspNetCore --version 1.19.0
 ```
 
 NuGet thay `%GITHUB_PACKAGES_TOKEN%` bằng biến môi trường lúc chạy (Windows, Linux, macOS như nhau). Máy đã có nguồn tên `blueid`
