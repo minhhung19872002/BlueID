@@ -183,8 +183,13 @@ public sealed class Phase12ProductsTests(StackFixture stack)
             await using (var scope = stack.WebScope())
             {
                 var db = scope.ServiceProvider.GetRequiredService<Infrastructure.Persistence.BlueIdDbContext>();
+                // This flow's own refresh token (its person and application): the newest one of the whole database can belong to
+                // another test's flow (CI failure of b2001a6: 14 days read from someone else's token).
+                var sub = await db.Users.IgnoreQueryFilters().Where(u => u.UserPrincipalName == "admin@acme.test" && u.DeletedAt == null)
+                    .Select(u => u.Id.ToString()).SingleAsync();
                 var refresh = await db.Set<OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreToken<Guid>>().AsNoTracking()
-                    .Where(t => t.Type == "urn:ietf:params:oauth:token-type:refresh_token").OrderByDescending(t => t.CreationDate).FirstAsync();
+                    .Where(t => t.Type == "urn:ietf:params:oauth:token-type:refresh_token" && t.Subject == sub && t.Application!.ClientId == "t-spa")
+                    .OrderByDescending(t => t.CreationDate).FirstAsync();
                 (refresh.ExpirationDate - refresh.CreationDate).Should().Be(TimeSpan.FromDays(3));
             }
 
