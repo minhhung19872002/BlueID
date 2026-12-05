@@ -1230,3 +1230,27 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
   khởi đầu ở mỗi bên.
 - Không làm: SOAP back-channel SLO (cần kết nối máy chủ → máy chủ tới từng SP, ít SP hỗ trợ), `NameID` mã hoá (`EncryptedID`), mã hoá
   phía IdP cho LogoutRequest.
+
+## D52. SCIM: phiên bản (ETag) và sắp xếp (2026-12-06, chủ dự án)
+
+Bối cảnh: D25 để ngỏ `etag` và `sort`. Chủ dự án yêu cầu làm (mục để ngỏ của Phase 10). Hợp đồng 1.21 (thêm, không đổi gì sẵn có).
+
+- **Phiên bản = ETag yếu** `W/"<20 hex>"` (SHA-256 cắt ngắn) trên mọi thứ tài nguyên hiển thị: thời điểm sửa của dòng, thời điểm sửa
+  mới nhất và số dòng thành viên còn sống (dòng bị gỡ là xoá mềm nên vẫn giữ thời điểm → gỡ thành viên cũng đổi phiên bản), và thời
+  điểm sửa của các đối tượng mà tài nguyên hiện tên (nhóm của người, thành viên của nhóm). Không dựa vào `updated_at` của nhóm một
+  mình vì đổi thành viên không chạm dòng nhóm. Phiên bản có thể đổi khi thứ không hiện ra với client đổi (vd. nhóm của nguồn khác):
+  chấp nhận — chỉ làm client đọc lại, không bao giờ để lọt ghi đè.
+- Có trong `meta.version` (danh sách, GET, POST, PUT, PATCH) và tiêu đề `ETag`; PATCH nhóm (204) chỉ gửi `ETag`.
+- **GET + `If-None-Match`** khớp → 304 (kèm `ETag`). **PUT/PATCH/DELETE + `If-Match`** lệch → 412 (khuôn lỗi SCIM, không `scimType`),
+  không đổi gì. `*` khớp mọi phiên bản; dạng mạnh và yếu của cùng thẻ coi như nhau; danh sách thẻ cách dấu phẩy.
+- **Không bắt buộc `If-Match`** (khác `/directory/v1`, nơi 412 `if_match_required`): Entra ID, Okta và đa số client SCIM không gửi; bắt
+  buộc sẽ làm hỏng tích hợp sẵn có. Có `If-Match` thì kiểm **nguyên tử**: một giao dịch giữ khoá tư vấn thư mục của tenant (khoá
+  dùng cho mọi thay đổi thành viên từ Phase 4) + `FOR UPDATE` trên dòng, so phiên bản bên trong rồi mới ghi — hai yêu cầu cùng thẻ chạy
+  song song: đúng một qua, còn lại 412 (phép thử song song thật).
+- **Sắp xếp** `sortBy`/`sortOrder` (`ascending` mặc định, `descending`) trên `GET /Users|/Groups` và `.search` (kể cả `/.search` gốc:
+  sắp trong từng loại; thuộc tính một loại không có → loại đó bị bỏ như bộ lọc không áp được). Thuộc tính: người — `id`, `userName`
+  (`emails`, `emails.value` = `userName`), `displayName`, `name.givenName/familyName`, `externalId`, `title`, Enterprise
+  `department`/`employeeNumber`, `meta.created/lastModified`; nhóm — `id`, `displayName`, `externalId`, `meta.created/lastModified`.
+  `id` luôn là khoá phụ nên trang không chồng/lọt. Thuộc tính khác hoặc `sortOrder` lạ → 400 `invalidValue` (an toàn hơn bỏ qua:
+  client tưởng đã sắp). Thứ tự chuỗi theo collation của cơ sở dữ liệu.
+- `ServiceProviderConfig`: `etag.supported` và `sort.supported` = `true`. Vẫn không làm: `bulk`, `changePassword` (D25).

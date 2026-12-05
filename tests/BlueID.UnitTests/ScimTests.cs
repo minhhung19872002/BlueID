@@ -135,4 +135,23 @@ public sealed class ScimTests
             ((Action)(() => Patch(bad))).Should().Throw<ScimException>(bad);
         }
     }
+
+    [Fact]
+    public void Versions_are_weak_tags_and_preconditions_accept_lists_star_and_both_forms()
+    {
+        var at = new DateTimeOffset(2026, 12, 6, 10, 0, 0, TimeSpan.Zero);
+        var v = ScimVersions.Of("user", at, null, 0);
+        v.Should().MatchRegex("^W/\"[0-9a-f]{20}\"$");
+        ScimVersions.Of("user", at, null, 0).Should().Be(v);
+        ScimVersions.Of("user", at.AddTicks(1), null, 0).Should().NotBe(v);
+        ScimVersions.Of("user", at, null, 1).Should().NotBe(v);
+        ScimVersions.Of("group", at, null, 0).Should().NotBe(v);
+
+        ScimVersions.Matches(v, v).Should().BeTrue();
+        ScimVersions.Matches(v[2..], v).Should().BeTrue();
+        ScimVersions.Matches("*", v).Should().BeTrue();
+        ScimVersions.Matches("W/\"a\", " + v, v).Should().BeTrue();
+        ScimVersions.Matches("W/\"a\"", v).Should().BeFalse();
+        ScimVersions.Matches("", v).Should().BeFalse();
+    }
 }

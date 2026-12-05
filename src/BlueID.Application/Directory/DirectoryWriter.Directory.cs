@@ -1402,6 +1402,9 @@ public sealed partial class DirectoryWriter
     }
 
     /// <summary>Serialises membership, licence and dynamic-group changes of one tenant (transaction-scoped advisory lock).</summary>
-    private Task LockTenantAsync(Guid tenantId, CancellationToken ct) =>
+    private Task LockTenantAsync(Guid tenantId, CancellationToken ct) => LockTenantAsync(db, tenantId, ct);
+
+    /// <summary>The same lock for callers that run a precondition and writer calls in one transaction (SCIM If-Match, docs/00 D52).</summary>
+    internal static Task LockTenantAsync(BlueIdDbContext db, Guid tenantId, CancellationToken ct) =>
         db.Database.SqlQuery<int>($"SELECT 1 AS value FROM (SELECT pg_advisory_xact_lock(hashtextextended({"dir:" + tenantId.ToString("N")}, 0))) x").ToListAsync(ct);
 }

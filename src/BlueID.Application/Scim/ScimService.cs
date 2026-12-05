@@ -95,7 +95,7 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
     // ---------------- Users ----------------
 
     public async Task<JsonObject> ListUsersAsync(ScimCaller c, string baseUrl, string? filter, int? startIndex, int? count, string? attributes, string? excluded,
-        CancellationToken ct)
+        string? sortBy, string? sortOrder, CancellationToken ct)
     {
         var q = Users(c);
         if (!string.IsNullOrWhiteSpace(filter))
@@ -105,14 +105,41 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
 
         var (start, take) = Page(startIndex, count);
         var total = await q.LongCountAsync(ct);
-        var rows = take == 0 ? [] : await q.OrderBy(u => u.Id).Skip(start - 1).Take(take).AsNoTracking().ToListAsync(ct);
-        return ScimResources.List(rows.Select(u => ScimResources.Project(ScimResources.User(u, baseUrl, u.ManagerId, null), attributes, excluded)), total, start);
+        var sorted = ScimVersions.Sort(q, sortBy, sortOrder);
+        var rows = take == 0 ? [] : await sorted.Skip(start - 1).Take(take).AsNoTracking().ToListAsync(ct);
+        var versions = await ScimVersions.UsersAsync(db, rows, ct);
+        return ScimResources.List(rows.Select(u => ScimResources.Project(ScimVersions.Stamp(ScimResources.User(u, baseUrl, u.ManagerId, null), versions[u.Id]),
+            attributes, excluded)), total, start);
     }
 
-    public async Task<JsonObject> GetUserAsync(ScimCaller c, string baseUrl, Guid id, string? attributes, string? excluded, CancellationToken ct) =>
-        ScimResources.Project(await UserJsonAsync(c, baseUrl, await UserAsync(c, id, ct), ct), attributes, excluded);
+    /// <summary>The user and its version (ETag), whatever attributes the caller asked for.</summary>
+    public async Task<(JsonObject Body, string Version)> GetUserAsync(ScimCaller c, string baseUrl, Guid id, string? attributes, string? excluded,
+        CancellationToken ct)
+    {
+        var (body, version) = await UserResultAsync(c, baseUrl, id, ct);
+        return (ScimResources.Project(body, attributes, excluded), version);
+    }
 
-    public async Task<JsonObject> CreateUserAsync(ScimCaller c, string baseUrl, JsonElement body, CancellationToken ct)
+    private async Task<(JsonObject Body, string Version)> UserResultAsync(ScimCaller c, string baseUrl, Guid id, CancellationToken ct)
+    {
+        var user = await UserAsync(c, id, ct);
+        var version = (await ScimVersions.UsersAsync(db, [user], ct))[user.Id];
+        return (ScimVersions.Stamp(await UserJsonAsync(c, baseUrl, user, ct), version), version);
+    }
+
+    private async Task<string> UserVersionAsync(ScimCaller c, Guid id, CancellationToken ct)
+    {
+        var user = await UserAsync(c, id, ct);
+        return (await ScimVersions.UsersAsync(db, [user], ct))[user.Id];
+    }
+
+    private async Task<string> GroupVersionAsync(ScimCaller c, Guid id, CancellationToken ct)
+    {
+        var group = await GroupAsync(c, id, ct);
+        return (await ScimVersions.GroupsAsync(db, [group], ct))[group.Id];
+    }
+
+    public async Task<(JsonObject Body, string Version)> CreateUserAsync(ScimCaller c, string baseUrl, JsonElement body, CancellationToken ct)
     {
         var input = ReadUser(body.ValueKind == JsonValueKind.Object ? JsonNode.Parse(body.GetRawText())!.AsObject() : throw ScimException.InvalidValue("A JSON object is expected."));
         var user = await Translate(() => writer.CreateUserAsync(c.TenantId, new NewUser(input.UserName, input.DisplayName, input.GivenName, input.FamilyName,
@@ -133,38 +160,50 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
 
             return true;
         });
-        return await UserJsonAsync(c, baseUrl, await UserAsync(c, user.Id, ct), ct);
+        return await UserResultAsync(c, baseUrl, user.Id, ct);
     }
 
-    public async Task<JsonObject> ReplaceUserAsync(ScimCaller c, string baseUrl, Guid id, JsonElement body, CancellationToken ct)
+    /// <param name="ifMatch">The If-Match header (null: none); a stale version is a 412 and nothing changes (docs/00 D52).</param>
+    public async Task<(JsonObject Body, string Version)> ReplaceUserAsync(ScimCaller c, string baseUrl, Guid id, JsonElement body, string? ifMatch,
+        CancellationToken ct)
     {
-        var user = await UserAsync(c, id, ct);
+        await UserAsync(c, id, ct);
         if (body.ValueKind != JsonValueKind.Object)
         {
             throw ScimException.InvalidValue("A JSON object is expected.");
         }
 
-        await SaveUserAsync(c, user, ReadUser(JsonNode.Parse(body.GetRawText())!.AsObject()), ct);
-        return await UserJsonAsync(c, baseUrl, await UserAsync(c, id, ct), ct);
+        await ScimVersions.GuardedAsync(db, c.TenantId, group: false, id, ifMatch, () => UserVersionAsync(c, id, ct), async () =>
+        {
+            await SaveUserAsync(c, await UserAsync(c, id, ct), ReadUser(JsonNode.Parse(body.GetRawText())!.AsObject()), ct);
+            return true;
+        }, ct);
+        return await UserResultAsync(c, baseUrl, id, ct);
     }
 
-    public async Task<JsonObject> PatchUserAsync(ScimCaller c, string baseUrl, Guid id, JsonElement body, CancellationToken ct)
-    {
-        var user = await UserAsync(c, id, ct);
-        var doc = await UserJsonAsync(c, baseUrl, user, ct);
-        ScimPatch.Apply(doc, body);
-        await SaveUserAsync(c, user, ReadUser(doc, patching: true), ct);
-        return await UserJsonAsync(c, baseUrl, await UserAsync(c, id, ct), ct);
-    }
-
-    public async Task DeleteUserAsync(ScimCaller c, Guid id, CancellationToken ct)
+    public async Task<(JsonObject Body, string Version)> PatchUserAsync(ScimCaller c, string baseUrl, Guid id, JsonElement body, string? ifMatch,
+        CancellationToken ct)
     {
         await UserAsync(c, id, ct);
-        await Translate(async () =>
+        await ScimVersions.GuardedAsync(db, c.TenantId, group: false, id, ifMatch, () => UserVersionAsync(c, id, ct), async () =>
+        {
+            var user = await UserAsync(c, id, ct);
+            var doc = await UserJsonAsync(c, baseUrl, user, ct);
+            ScimPatch.Apply(doc, body);
+            await SaveUserAsync(c, user, ReadUser(doc, patching: true), ct);
+            return true;
+        }, ct);
+        return await UserResultAsync(c, baseUrl, id, ct);
+    }
+
+    public async Task DeleteUserAsync(ScimCaller c, Guid id, string? ifMatch, CancellationToken ct)
+    {
+        await UserAsync(c, id, ct);
+        await ScimVersions.GuardedAsync(db, c.TenantId, group: false, id, ifMatch, () => UserVersionAsync(c, id, ct), () => Translate(async () =>
         {
             await writer.DeleteUserAsync(c.TenantId, id, c.Actor, ct);
             return true;
-        });
+        }), ct);
     }
 
     private async Task<User> UserAsync(ScimCaller c, Guid id, CancellationToken ct) =>
@@ -287,7 +326,7 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
     // ---------------- Groups ----------------
 
     public async Task<JsonObject> ListGroupsAsync(ScimCaller c, string baseUrl, string? filter, int? startIndex, int? count, string? attributes, string? excluded,
-        CancellationToken ct)
+        string? sortBy, string? sortOrder, CancellationToken ct)
     {
         var q = Groups(c);
         if (!string.IsNullOrWhiteSpace(filter))
@@ -297,24 +336,36 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
 
         var (start, take) = Page(startIndex, count);
         var total = await q.LongCountAsync(ct);
-        var rows = take == 0 ? [] : await q.OrderBy(g => g.Id).Skip(start - 1).Take(take).AsNoTracking().ToListAsync(ct);
+        var rows = take == 0 ? [] : await ScimVersions.Sort(q, sortBy, sortOrder).Skip(start - 1).Take(take).AsNoTracking().ToListAsync(ct);
+        var versions = await ScimVersions.GroupsAsync(db, rows, ct);
         var withMembers = WantsMembers(attributes, excluded);
         var list = new List<JsonObject>();
         foreach (var g in rows)
         {
-            list.Add(ScimResources.Project(ScimResources.Group(g, baseUrl, withMembers ? await MembersAsync(c, g.Id, ct) : null), attributes, excluded));
+            list.Add(ScimResources.Project(ScimVersions.Stamp(ScimResources.Group(g, baseUrl, withMembers ? await MembersAsync(c, g.Id, ct) : null), versions[g.Id]),
+                attributes, excluded));
         }
 
         return ScimResources.List(list, total, start);
     }
 
-    public async Task<JsonObject> GetGroupAsync(ScimCaller c, string baseUrl, Guid id, string? attributes, string? excluded, CancellationToken ct)
+    public async Task<(JsonObject Body, string Version)> GetGroupAsync(ScimCaller c, string baseUrl, Guid id, string? attributes, string? excluded,
+        CancellationToken ct)
     {
         var g = await GroupAsync(c, id, ct);
-        return ScimResources.Project(ScimResources.Group(g, baseUrl, WantsMembers(attributes, excluded) ? await MembersAsync(c, id, ct) : null), attributes, excluded);
+        var version = (await ScimVersions.GroupsAsync(db, [g], ct))[g.Id];
+        return (ScimResources.Project(ScimVersions.Stamp(ScimResources.Group(g, baseUrl, WantsMembers(attributes, excluded) ? await MembersAsync(c, id, ct) : null),
+            version), attributes, excluded), version);
     }
 
-    public async Task<JsonObject> CreateGroupAsync(ScimCaller c, string baseUrl, JsonElement body, CancellationToken ct)
+    private async Task<(JsonObject Body, string Version)> GroupResultAsync(ScimCaller c, string baseUrl, Guid id, CancellationToken ct)
+    {
+        var g = await GroupAsync(c, id, ct);
+        var version = (await ScimVersions.GroupsAsync(db, [g], ct))[g.Id];
+        return (ScimVersions.Stamp(ScimResources.Group(g, baseUrl, await MembersAsync(c, id, ct)), version), version);
+    }
+
+    public async Task<(JsonObject Body, string Version)> CreateGroupAsync(ScimCaller c, string baseUrl, JsonElement body, CancellationToken ct)
     {
         var input = ReadGroup(body.ValueKind == JsonValueKind.Object ? JsonNode.Parse(body.GetRawText())!.AsObject() : throw ScimException.InvalidValue("A JSON object is expected."));
         var (users, groups) = await ResolveMembersAsync(c, input, ct);
@@ -324,39 +375,49 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
             await writer.ChangeMembersAsync(c.TenantId, g.Id, users, groups, [], c.Actor, ct);
             return true;
         });
-        return ScimResources.Group(await GroupAsync(c, g.Id, ct), baseUrl, await MembersAsync(c, g.Id, ct));
+        return await GroupResultAsync(c, baseUrl, g.Id, ct);
     }
 
-    public async Task<JsonObject> ReplaceGroupAsync(ScimCaller c, string baseUrl, Guid id, JsonElement body, CancellationToken ct)
+    public async Task<(JsonObject Body, string Version)> ReplaceGroupAsync(ScimCaller c, string baseUrl, Guid id, JsonElement body, string? ifMatch,
+        CancellationToken ct)
     {
-        var g = await GroupAsync(c, id, ct);
+        await GroupAsync(c, id, ct);
         if (body.ValueKind != JsonValueKind.Object)
         {
             throw ScimException.InvalidValue("A JSON object is expected.");
         }
 
-        await SaveGroupAsync(c, g, ReadGroup(JsonNode.Parse(body.GetRawText())!.AsObject()), ct);
-        return ScimResources.Group(await GroupAsync(c, id, ct), baseUrl, await MembersAsync(c, id, ct));
+        await ScimVersions.GuardedAsync(db, c.TenantId, group: true, id, ifMatch, () => GroupVersionAsync(c, id, ct), async () =>
+        {
+            await SaveGroupAsync(c, await GroupAsync(c, id, ct), ReadGroup(JsonNode.Parse(body.GetRawText())!.AsObject()), ct);
+            return true;
+        }, ct);
+        return await GroupResultAsync(c, baseUrl, id, ct);
     }
 
-    public async Task<JsonObject?> PatchGroupAsync(ScimCaller c, string baseUrl, Guid id, JsonElement body, CancellationToken ct)
-    {
-        var g = await GroupAsync(c, id, ct);
-        var doc = ScimResources.Group(g, baseUrl, await MembersAsync(c, id, ct));
-        ScimPatch.Apply(doc, body);
-        await SaveGroupAsync(c, g, ReadGroup(doc, patching: true), ct);
-        // RFC 7644 3.5.2: 204 is allowed; big groups are not sent back after every membership change.
-        return null;
-    }
-
-    public async Task DeleteGroupAsync(ScimCaller c, Guid id, CancellationToken ct)
+    /// <summary>RFC 7644 3.5.2: 204 is allowed; big groups are not sent back after every membership change — only the new version (ETag).</summary>
+    public async Task<string> PatchGroupAsync(ScimCaller c, string baseUrl, Guid id, JsonElement body, string? ifMatch, CancellationToken ct)
     {
         await GroupAsync(c, id, ct);
-        await Translate(async () =>
+        await ScimVersions.GuardedAsync(db, c.TenantId, group: true, id, ifMatch, () => GroupVersionAsync(c, id, ct), async () =>
+        {
+            var g = await GroupAsync(c, id, ct);
+            var doc = ScimResources.Group(g, baseUrl, await MembersAsync(c, id, ct));
+            ScimPatch.Apply(doc, body);
+            await SaveGroupAsync(c, g, ReadGroup(doc, patching: true), ct);
+            return true;
+        }, ct);
+        return await GroupVersionAsync(c, id, ct);
+    }
+
+    public async Task DeleteGroupAsync(ScimCaller c, Guid id, string? ifMatch, CancellationToken ct)
+    {
+        await GroupAsync(c, id, ct);
+        await ScimVersions.GuardedAsync(db, c.TenantId, group: true, id, ifMatch, () => GroupVersionAsync(c, id, ct), () => Translate(async () =>
         {
             await writer.DeleteGroupAsync(c.TenantId, id, c.Actor, ct);
             return true;
-        });
+        }), ct);
     }
 
     private static bool WantsMembers(string? attributes, string? excluded) =>

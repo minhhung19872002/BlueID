@@ -41,7 +41,7 @@ Open items (by decision, reasons in the docs):
 - Country-level locations and a richer sign-in risk need an offline GeoIP / reputation source (D23, D32); "new network" notices are done.
 - A guest directory policy wider than "own profile" (D21).
 - SAML: SOAP back-channel single logout and encrypted NameIDs (D51); group push over outbound SCIM (D26).
-- SCIM: the deliberate differences of D25; bulk, sort and ETags are not offered.
+- SCIM: the deliberate differences of D25; bulk is not offered (ETags and sort since 1.21, D52).
 - Mail apps of other vendors (Thunderbird, Outlook, iOS Mail) only do OAuth with built-in providers: they use app passwords (docs/05 13.1).
 - RPO below one hour needs continuous WAL archiving; multi-node PostgreSQL (Patroni) is left to the operator (docs/03, docs/04).
 - Conformance REVIEW screenshots need a human review before an official OpenID certification (docs/07).

@@ -165,6 +165,8 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   source: token clients own SCIM objects, agents own LDAP_SYNC). Api: `ScimController` `/scim/v2/{tenantId}`, `AgentController`
   `/agent/v1/{tenantId}`, guarded by `[RequireProvisioningClient(area)]` (caller + body in HttpContext.Items). Writes: `DirectoryWriter.Provisioning.cs`.
 - Agent requests are JWTs bound to method, path+query and body hash (`ProvisioningAuth`); tests sign them like `SignedClient` does.
+- SCIM versions/sort (D52): `Scim/ScimVersions.cs`. A new attribute a resource shows from another table must feed its version there; If-Match
+  writes run in `GuardedAsync` (tenant directory lock + row lock); a new SCIM write path takes `ifMatch` the same way.
 - Pass-through: `Provisioning/PassThrough` (JWE to the agent key, claim erases the ciphertext); `SignInService` uses it for LDAP_SYNC people
   whenever the tenant has a pass-through agent — never falls back to a local password.
 - `src/BlueID.Connect` references no BlueID code. Integration tests run its `SyncEngine`/`PassThroughWorker` with a fake directory

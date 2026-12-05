@@ -69,11 +69,15 @@ public sealed partial class Phase10Tests(StackFixture stack)
     private static string Base => $"/scim/v2/{_tenant}";
 
     private async Task<(HttpStatusCode Status, JsonElement Body, HttpResponseMessage Raw)> ScimAsync(HttpMethod method, string path, object? body = null,
-        string? token = null)
+        string? token = null, (string Name, string Value)[]? headers = null)
     {
         using var c = stack.Api.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         using var req = new HttpRequestMessage(method, path);
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token ?? _token);
+        foreach (var (name, value) in headers ?? [])
+        {
+            req.Headers.TryAddWithoutValidation(name, value);
+        }
         if (body is not null)
         {
             req.Content = new StringContent(body as string ?? JsonSerializer.Serialize(body), Encoding.UTF8, "application/scim+json");

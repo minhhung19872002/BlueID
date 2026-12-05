@@ -9,7 +9,9 @@ namespace BlueID.Api.Controllers;
 
 /// <summary>
 /// SCIM 2.0 service provider (RFC 7644) for one tenant: <c>/scim/v2/{tenantId}</c>. Answers and errors use the SCIM shapes,
-/// not BlueID's <c>{ success, data }</c> envelope (PROMPT 6.10, docs/05 2).
+/// not BlueID's <c>{ success, data }</c> envelope (PROMPT 6.10, docs/05 2). Versions (contract 1.21, docs/00 D52): every resource has
+/// <c>meta.version</c> and an <c>ETag</c> header; If-None-Match on GET gives 304, If-Match on PUT/PATCH/DELETE is checked atomically (412).
+/// Lists sort by <c>sortBy</c>/<c>sortOrder</c>.
 /// </summary>
 [ApiController]
 [Route("scim/v2/{tenantId:guid}")]
@@ -48,55 +50,55 @@ public sealed class ScimController(ScimService scim, BidSettings settings) : Con
 
     [HttpGet("Users")]
     public Task<IActionResult> ListUsers(Guid tenantId, [FromQuery] string? filter, [FromQuery] int? startIndex, [FromQuery] int? count,
-        [FromQuery] string? attributes, [FromQuery] string? excludedAttributes, CancellationToken ct) =>
-        Run(async (c, _) => (200, await scim.ListUsersAsync(c, BaseUrl(tenantId), filter, startIndex, count, attributes, excludedAttributes, ct)));
+        [FromQuery] string? attributes, [FromQuery] string? excludedAttributes, [FromQuery] string? sortBy, [FromQuery] string? sortOrder, CancellationToken ct) =>
+        Run(async (c, _) => (200, await scim.ListUsersAsync(c, BaseUrl(tenantId), filter, startIndex, count, attributes, excludedAttributes, sortBy, sortOrder, ct)));
 
     [HttpGet("Users/{id}")]
     public Task<IActionResult> GetUser(Guid tenantId, string id, [FromQuery] string? attributes, [FromQuery] string? excludedAttributes, CancellationToken ct) =>
-        Run(async (c, _) => (200, await scim.GetUserAsync(c, BaseUrl(tenantId), Id(id), attributes, excludedAttributes, ct)));
+        Run(async (c, _) => Read(await scim.GetUserAsync(c, BaseUrl(tenantId), Id(id), attributes, excludedAttributes, ct)));
 
     [HttpPost("Users")]
     public Task<IActionResult> CreateUser(Guid tenantId, CancellationToken ct) =>
-        Run(async (c, body) => (201, await scim.CreateUserAsync(c, BaseUrl(tenantId), Json(body), ct)));
+        Run(async (c, body) => Tagged(201, await scim.CreateUserAsync(c, BaseUrl(tenantId), Json(body), ct)));
 
     [HttpPut("Users/{id}")]
     public Task<IActionResult> ReplaceUser(Guid tenantId, string id, CancellationToken ct) =>
-        Run(async (c, body) => (200, await scim.ReplaceUserAsync(c, BaseUrl(tenantId), Id(id), Json(body), ct)));
+        Run(async (c, body) => Tagged(200, await scim.ReplaceUserAsync(c, BaseUrl(tenantId), Id(id), Json(body), IfMatch, ct)));
 
     [HttpPatch("Users/{id}")]
     public Task<IActionResult> PatchUser(Guid tenantId, string id, CancellationToken ct) =>
-        Run(async (c, body) => (200, await scim.PatchUserAsync(c, BaseUrl(tenantId), Id(id), Json(body), ct)));
+        Run(async (c, body) => Tagged(200, await scim.PatchUserAsync(c, BaseUrl(tenantId), Id(id), Json(body), IfMatch, ct)));
 
     [HttpDelete("Users/{id}")]
     public Task<IActionResult> DeleteUser(Guid tenantId, string id, CancellationToken ct) =>
         Run(async (c, _) =>
         {
-            await scim.DeleteUserAsync(c, Id(id), ct);
+            await scim.DeleteUserAsync(c, Id(id), IfMatch, ct);
             return (204, null);
         });
 
     [HttpGet("Groups")]
     public Task<IActionResult> ListGroups(Guid tenantId, [FromQuery] string? filter, [FromQuery] int? startIndex, [FromQuery] int? count,
-        [FromQuery] string? attributes, [FromQuery] string? excludedAttributes, CancellationToken ct) =>
-        Run(async (c, _) => (200, await scim.ListGroupsAsync(c, BaseUrl(tenantId), filter, startIndex, count, attributes, excludedAttributes, ct)));
+        [FromQuery] string? attributes, [FromQuery] string? excludedAttributes, [FromQuery] string? sortBy, [FromQuery] string? sortOrder, CancellationToken ct) =>
+        Run(async (c, _) => (200, await scim.ListGroupsAsync(c, BaseUrl(tenantId), filter, startIndex, count, attributes, excludedAttributes, sortBy, sortOrder, ct)));
 
     [HttpGet("Groups/{id}")]
     public Task<IActionResult> GetGroup(Guid tenantId, string id, [FromQuery] string? attributes, [FromQuery] string? excludedAttributes, CancellationToken ct) =>
-        Run(async (c, _) => (200, await scim.GetGroupAsync(c, BaseUrl(tenantId), Id(id), attributes, excludedAttributes, ct)));
+        Run(async (c, _) => Read(await scim.GetGroupAsync(c, BaseUrl(tenantId), Id(id), attributes, excludedAttributes, ct)));
 
     [HttpPost("Groups")]
     public Task<IActionResult> CreateGroup(Guid tenantId, CancellationToken ct) =>
-        Run(async (c, body) => (201, await scim.CreateGroupAsync(c, BaseUrl(tenantId), Json(body), ct)));
+        Run(async (c, body) => Tagged(201, await scim.CreateGroupAsync(c, BaseUrl(tenantId), Json(body), ct)));
 
     [HttpPut("Groups/{id}")]
     public Task<IActionResult> ReplaceGroup(Guid tenantId, string id, CancellationToken ct) =>
-        Run(async (c, body) => (200, await scim.ReplaceGroupAsync(c, BaseUrl(tenantId), Id(id), Json(body), ct)));
+        Run(async (c, body) => Tagged(200, await scim.ReplaceGroupAsync(c, BaseUrl(tenantId), Id(id), Json(body), IfMatch, ct)));
 
     [HttpPatch("Groups/{id}")]
     public Task<IActionResult> PatchGroup(Guid tenantId, string id, CancellationToken ct) =>
         Run(async (c, body) =>
         {
-            await scim.PatchGroupAsync(c, BaseUrl(tenantId), Id(id), Json(body), ct);
+            Response.Headers.ETag = await scim.PatchGroupAsync(c, BaseUrl(tenantId), Id(id), Json(body), IfMatch, ct);
             return (204, null);
         });
 
@@ -104,12 +106,30 @@ public sealed class ScimController(ScimService scim, BidSettings settings) : Con
     public Task<IActionResult> DeleteGroup(Guid tenantId, string id, CancellationToken ct) =>
         Run(async (c, _) =>
         {
-            await scim.DeleteGroupAsync(c, Id(id), ct);
+            await scim.DeleteGroupAsync(c, Id(id), IfMatch, ct);
             return (204, null);
         });
 
-    /// <summary>A query in the body instead of the URL (RFC 7644 3.4.3): <c>{ filter, startIndex, count, attributes[], excludedAttributes[] }</c>.</summary>
-    private sealed record Search(string? Filter, int? StartIndex, int? Count, string? Attributes, string? Excluded);
+    private string? IfMatch => Request.Headers.IfMatch.Count > 0 ? Request.Headers.IfMatch.ToString() : null;
+
+    /// <summary>A resource with its version: ETag header (and meta.version in the body).</summary>
+    private (int, JsonObject?) Tagged(int status, (JsonObject Body, string Version) r)
+    {
+        Response.Headers.ETag = r.Version;
+        return (status, r.Body);
+    }
+
+    /// <summary>GET of one resource: 304 when the caller already holds this version (If-None-Match).</summary>
+    private (int, JsonObject?) Read((JsonObject Body, string Version) r)
+    {
+        Response.Headers.ETag = r.Version;
+        return Request.Headers.IfNoneMatch.Count > 0 && ScimVersions.Matches(Request.Headers.IfNoneMatch.ToString(), r.Version) ? (304, null) : (200, r.Body);
+    }
+
+    /// <summary>
+    /// A query in the body instead of the URL (RFC 7644 3.4.3): <c>{ filter, startIndex, count, attributes[], excludedAttributes[], sortBy, sortOrder }</c>.
+    /// </summary>
+    private sealed record Search(string? Filter, int? StartIndex, int? Count, string? Attributes, string? Excluded, string? SortBy, string? SortOrder);
 
     private static Search ReadSearch(byte[] body)
     {
@@ -126,7 +146,7 @@ public sealed class ScimController(ScimService scim, BidSettings settings) : Con
             throw ScimException.InvalidValue("A SearchRequest object is expected.");
         }
 
-        return new Search(Text("filter"), Number("startIndex"), Number("count"), Text("attributes"), Text("excludedAttributes"));
+        return new Search(Text("filter"), Number("startIndex"), Number("count"), Text("attributes"), Text("excludedAttributes"), Text("sortBy"), Text("sortOrder"));
     }
 
     [HttpPost("Users/.search")]
@@ -134,7 +154,7 @@ public sealed class ScimController(ScimService scim, BidSettings settings) : Con
         Run(async (c, body) =>
         {
             var q = ReadSearch(body);
-            return (200, await scim.ListUsersAsync(c, BaseUrl(tenantId), q.Filter, q.StartIndex, q.Count, q.Attributes, q.Excluded, ct));
+            return (200, await scim.ListUsersAsync(c, BaseUrl(tenantId), q.Filter, q.StartIndex, q.Count, q.Attributes, q.Excluded, q.SortBy, q.SortOrder, ct));
         });
 
     [HttpPost("Groups/.search")]
@@ -142,10 +162,13 @@ public sealed class ScimController(ScimService scim, BidSettings settings) : Con
         Run(async (c, body) =>
         {
             var q = ReadSearch(body);
-            return (200, await scim.ListGroupsAsync(c, BaseUrl(tenantId), q.Filter, q.StartIndex, q.Count, q.Attributes, q.Excluded, ct));
+            return (200, await scim.ListGroupsAsync(c, BaseUrl(tenantId), q.Filter, q.StartIndex, q.Count, q.Attributes, q.Excluded, q.SortBy, q.SortOrder, ct));
         });
 
-    /// <summary>Search over every resource type: people first, then groups; a type that cannot apply the filter is left out.</summary>
+    /// <summary>
+    /// Search over every resource type: people first, then groups; a type that cannot apply the filter is left out. sortBy orders within
+    /// each type (an attribute only one type has is refused by the other: that type is left out, like a filter it cannot apply).
+    /// </summary>
     [HttpPost(".search")]
     public Task<IActionResult> SearchAll(Guid tenantId, CancellationToken ct) =>
         Run(async (c, body) =>
@@ -157,9 +180,9 @@ public sealed class ScimController(ScimService scim, BidSettings settings) : Con
             ScimException? lastError = null;
             try
             {
-                users = await scim.ListUsersAsync(c, BaseUrl(tenantId), q.Filter, start, count, q.Attributes, q.Excluded, ct);
+                users = await scim.ListUsersAsync(c, BaseUrl(tenantId), q.Filter, start, count, q.Attributes, q.Excluded, q.SortBy, q.SortOrder, ct);
             }
-            catch (ScimException e) when (e.ScimType == "invalidFilter")
+            catch (ScimException e) when (e.ScimType is "invalidFilter" or "invalidValue")
             {
                 lastError = e;
             }
@@ -169,9 +192,10 @@ public sealed class ScimController(ScimService scim, BidSettings settings) : Con
             try
             {
                 var groupStart = (int)Math.Max(1, start - usersTotal);
-                groups = await scim.ListGroupsAsync(c, BaseUrl(tenantId), q.Filter, groupStart, Math.Max(0, count - usersShown), q.Attributes, q.Excluded, ct);
+                groups = await scim.ListGroupsAsync(c, BaseUrl(tenantId), q.Filter, groupStart, Math.Max(0, count - usersShown), q.Attributes, q.Excluded,
+                    q.SortBy, q.SortOrder, ct);
             }
-            catch (ScimException e) when (e.ScimType == "invalidFilter")
+            catch (ScimException e) when (e.ScimType is "invalidFilter" or "invalidValue")
             {
                 lastError = e;
             }
@@ -231,7 +255,12 @@ public sealed class ScimController(ScimService scim, BidSettings settings) : Con
                 Response.Headers.Location = location;
             }
 
-            return status == 204 ? NoContent() : Scim(status, result!);
+            return status switch
+            {
+                204 => NoContent(),
+                304 => StatusCode(304),
+                _ => Scim(status, result!),
+            };
         }
         catch (ScimException e)
         {
