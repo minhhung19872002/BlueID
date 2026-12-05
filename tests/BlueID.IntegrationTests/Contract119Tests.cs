@@ -488,6 +488,33 @@ public sealed class Contract119Tests(StackFixture stack)
             .Should().Contain(["drive.standard", "site.standard", "mail.standard"]).And.NotContain("mail.premium");
     }
 
+    [Fact]
+    public async Task Sample_tenants_seeded_before_org_units_get_the_tree_once_and_a_tree_of_their_own_is_left_alone()
+    {
+        var (tenant, slug) = await NewTenantAsync("units", null);
+        await using var scope = stack.WebScope();
+        var w = scope.ServiceProvider.GetRequiredService<IDirectoryWriter>();
+        var finance = await w.CreateUserAsync(tenant, new NewUser($"fin@{slug}.test", "Finance Person", Department: "Finance"), Actor.System, default);
+        var sales = await w.CreateUserAsync(tenant, new NewUser($"sales@{slug}.test", "Sales Person", Department: "Sales"), Actor.System, default);
+        var other = await w.CreateUserAsync(tenant, new NewUser($"other@{slug}.test", "Other Person", Department: "Somewhere"), Actor.System, default);
+        var seeder = scope.ServiceProvider.GetRequiredService<BlueID.Application.Seeding.SampleDataSeeder>();
+        await seeder.SeedSampleOrgUnitsAsync([slug], default);
+        await seeder.SeedSampleOrgUnitsAsync([slug], default);
+
+        var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
+        var units = await db.OrgUnits.IgnoreQueryFilters().AsNoTracking().Where(o => o.TenantId == tenant && o.DeletedAt == null).ToListAsync();
+        units.Should().HaveCount(6, "the organisation and five departments, once");
+        var root = units.Single(o => o.ParentId == null);
+        root.Name.Should().Be("T " + slug);
+        units.Where(o => o.ParentId == root.Id).Select(o => o.Name).Should().BeEquivalentTo(["Finance", "Sales", "Engineering", "People", "Leadership"]);
+        async Task<string?> UnitOf(Guid id) => await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.Id == id)
+            .Select(u => db.OrgUnits.IgnoreQueryFilters().Where(o => o.Id == u.OrgUnitId).Select(o => o.Name).FirstOrDefault()).SingleAsync();
+        (await UnitOf(finance.Id)).Should().Be("Finance");
+        (await UnitOf(sales.Id)).Should().Be("Sales");
+        (await UnitOf(other.Id)).Should().BeNull("not a department of the sample");
+        (await db.Outbox.IgnoreQueryFilters().CountAsync(e => e.TenantId == tenant && e.EventType == "org_unit.created")).Should().Be(6);
+    }
+
     private async Task<(Guid Id, string Slug)> NewTenantAsync(string prefix, string? sku, bool everyoneGroup = false)
     {
         var slug = prefix + Guid.NewGuid().ToString("N")[..8];

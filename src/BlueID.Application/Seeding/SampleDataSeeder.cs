@@ -53,6 +53,50 @@ public sealed class SampleDataSeeder(BlueIdDbContext db, IDirectoryWriter writer
         await SeedTenantAsync("Công ty Acme", "acme", "acme.test", "vi", "Asia/Ho_Chi_Minh", DepartmentsVi, 45, 7, password, ct);
     }
 
+    /// <summary>
+    /// Sample tenants seeded before organisation units existed (dev databases from Phase 1–3) have none; products read the tree
+    /// (contract 1.20, R4 of BlueDrive). At every start: a sample tenant with <b>no</b> unit at all gets what a fresh seed gives — the
+    /// organisation as root, one unit per department under it, and each of its own sample people (local, default domain, no unit yet) in
+    /// their department's unit — through the writer (events <c>org_unit.created</c>, <c>user.updated</c>). A tenant that has any unit is
+    /// left alone (the developer's own tree), so a second run changes nothing.
+    /// </summary>
+    public async Task SeedSampleOrgUnitsAsync(IReadOnlyList<string> slugs, CancellationToken ct)
+    {
+        foreach (var slug in slugs)
+        {
+            var tenant = await db.Tenants.IgnoreQueryFilters().FirstOrDefaultAsync(t => t.Slug == slug && t.DeletedAt == null, ct);
+            if (tenant is null || await db.OrgUnits.IgnoreQueryFilters().AnyAsync(o => o.TenantId == tenant.Id && o.DeletedAt == null, ct))
+            {
+                continue;
+            }
+
+            // The departments the seed gave the tenant (by its language, as SeedSampleTenantsAsync does).
+            var departments = tenant.DefaultLocale == "vi" ? DepartmentsVi : DepartmentsEn;
+
+            var domain = "@" + await db.Domains.IgnoreQueryFilters().Where(d => d.TenantId == tenant.Id && d.IsDefault && d.DeletedAt == null)
+                .Select(d => d.Domain).FirstOrDefaultAsync(ct);
+            var people = await db.Users.IgnoreQueryFilters()
+                .Where(u => u.TenantId == tenant.Id && u.DeletedAt == null && u.AccountType == AccountType.Member && u.Source == UserSource.Local &&
+                            u.OrgUnitId == null && u.Department != null && departments.Contains(u.Department) && u.UserPrincipalName.EndsWith(domain))
+                .Select(u => new { u.Id, u.Department }).ToListAsync(ct);
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var root = await writer.CreateOrgUnitAsync(tenant.Id, tenant.Name, null, Actor.System, ct);
+            var units = new Dictionary<string, Guid>(StringComparer.Ordinal);
+            foreach (var dept in departments)
+            {
+                units[dept] = (await writer.CreateOrgUnitAsync(tenant.Id, dept, root.Id, Actor.System, ct)).Id;
+            }
+
+            foreach (var p in people)
+            {
+                await writer.SetOrgUnitAsync(tenant.Id, p.Id, units[p.Department!], Actor.System, ct);
+            }
+
+            await tx.CommitAsync(ct);
+            log.LogInformation("Sample tenant {Slug}: {Units} organisation units added, {Count} people placed", slug, units.Count + 1, people.Count);
+        }
+    }
+
     /// <summary>People of each sample tenant who get the sample licences besides its administrator (docs/12 5).</summary>
     public const int SampleLicensedPeople = 10;
 
