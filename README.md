@@ -25,17 +25,15 @@ directory API.
 | 10 | SCIM 2.0 server (independent client: scim2-tester), BlueID Connect (AD/LDAP sync: 10 000 OpenLDAP people, rerun without duplicates), pass-through authentication over an outbound agent channel; contract 1.9 | ✅ done |
 | 11 | Third-party applications: BlueID as SAML 2.0 IdP (checked with Keycloak as SP), assignment for SAML and OIDC applications, outbound SCIM push, "My applications"; contract 1.10 | ✅ done |
 | 12 | Completion: `docker compose up -d` with sample data (smoke 10/10), high availability tried for real (2 web + 2 api, a copy stopped under load: 0 failed requests), erasure without trace (whole-database scan test), export, real backup/restore (6/6), k6 (directory p95 71 ms, sign-in page p95 2.8 ms, anti-guessing), SSRF guard, ASVS L2 + STRIDE, handover docs 01–04; contract 1.11 | ✅ done |
-| After 12 | Security review of every area (BUG-065…123 fixed with tests); integration packages published (1.18.1 → 1.20.0); contract 1.19 (public product clients, resource accounts, BlueDrive + BlueSite one resource, per-tenant directory for platform products, Chrome `response_mode=query` fix) and 1.20 (org-unit delta, SKU limits, package reference); master key in Vault/OpenBao (ASVS 6.4 ✅); ES256 default for Blue product applications | ✅ done |
+| After 12 | Security review of every area (BUG-065…123 fixed with tests); integration packages published (1.18.1 → 1.21.0); contract 1.19 (public product clients, resource accounts, BlueDrive + BlueSite one resource, per-tenant directory for platform products, Chrome `response_mode=query` fix) and 1.20 (org-unit delta, SKU limits, package reference); 1.21 (SAML single logout both ways, signed requests, encrypted assertions — D51; SCIM ETags and sort — D52; domains' `supportedServices` — D53); BlueID Connect as a Windows service / systemd unit (D50); master key in Vault/OpenBao (ASVS 6.4 ✅); ES256 default for Blue product applications | ✅ done |
 
 All phases done. The "token refresh ≥ 500/s" target was dropped from the specification by the owner on 2026-11-30 (docs/00 D47: no
 dedicated machine; measured 219–411/s on a shared, saturated machine — `tests/perf/dedicated-refresh.sh` is ready for a real one).
 
-**State on 2026-11-30 (paused by the owner):**
-- `main` = contract **1.20**; packages `BlueID.AspNetCore` / `@blueid/client` **1.20.0** on GitHub Packages; CI green.
-- Products: BlueMail and BlueChat on package 1.19.0 (committed), BlueDrive's version line changed to 1.19.0 but not committed (its own
-  session); moving to 1.20.0 brings `IBlueIdTenants` and `DeltaRound.IsFullSync`.
-- Dev stack: BlueID dev web (5090) running; **dev api (5091) stopped** (Claude Code ended it for low memory) — start it again with
-  `sh scripts/dev-run.sh api`.
+**State on 2026-12-06:**
+- `main` = contract **1.21**; packages `BlueID.AspNetCore` / `@blueid/client` **1.21.0** on GitHub Packages (no API change from 1.20.0).
+- Dev stack: web (5090) and api (5091) running; sample tenants have their org-unit tree; `doitac.test` (Acme) is sign-in only
+  (`supportedServices: []`). Claude Code may stop host-run processes when memory is low — start them again with `sh scripts/dev-run.sh web|api`.
 
 Open items (by decision, reasons in the docs):
 - Country-level locations and a richer sign-in risk need an offline GeoIP / reputation source (D23, D32); "new network" notices are done.
