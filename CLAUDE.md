@@ -166,6 +166,9 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - `src/BlueID.Connect` references no BlueID code. Integration tests run its `SyncEngine`/`PassThroughWorker` with a fake directory
   (`Phase10ConnectTests`); the real OpenLDAP 10 000-person check is `python scripts/dev-connect-check.py` (dev web+api, Caddy reloaded
   after a Caddyfile change: `docker restart blueid-dev-caddy-1`; Connect built). Its `BlueId:ResolveTo` replaces a hosts-file line.
+- Connect as a service (D50): `ServiceInstaller` (`install`/`uninstall`, `run --name` under the .NET host). Real checks:
+  `python scripts/dev-connect-service-check.py` (systemd PID 1 in a container) and `scripts/dev-connect-service-check.ps1` (needs an elevated
+  prompt: `Start-Process pwsh -Verb RunAs -Wait -ArgumentList ...`, the owner clicks UAC; result in `.cache/connect-service-check.log`).
 
 
 ## Products and packages (Phase 12, contract 1.18)

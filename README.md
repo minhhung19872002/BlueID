@@ -59,6 +59,7 @@ The agent a customer runs next to their Active Directory / LDAP (`src/BlueID.Con
 blueid-connect keygen agent.pem      # prints the public JWK: register it in the portal (Provisioning → BlueID Connect agent)
 blueid-connect sync                  # one full synchronisation (sync --delta: changes since the last run)
 blueid-connect run                   # full sync, then changes every Sync:IntervalSeconds, and pass-through authentication
+blueid-connect install              # as a Windows service (elevated prompt) or a systemd unit (root); uninstall removes it
 ```
 
 Settings: `appsettings.json` next to the program or `CONNECT_<Section>__<Name>` variables — `BlueId:Issuer`, `TenantId`, `ClientId`,
@@ -67,7 +68,10 @@ Settings: `appsettings.json` next to the program or `CONNECT_<Section>__<Name>` 
 `DepartmentAttribute=department`, `ChangedAttribute=whenChanged`, `AccountControlAttribute=userAccountControl`, filters);
 `PassThrough:Enabled`; `Sync:MaxDisablePercent` (default 20: a full sync never switches off more of the active accounts in one run —
 a short directory read is not a mass departure; raise it once for a real one). `keygen` writes the key for its owner only and never
-overwrites an existing file. Dev acceptance: `python scripts/dev-connect-check.py`.
+overwrites an existing file. `install` (docs/00 D50) runs the agent as `NT SERVICElueid-connect` or a dedicated system user
+in a systemd sandbox; it reads a relative `KeyFile` from the program folder and keeps its state in ProgramData / `/var/lib/<name>`.
+Dev acceptance: `python scripts/dev-connect-check.py`; service install: `python scripts/dev-connect-service-check.py` (systemd in a
+container) and `scripts/dev-connect-service-check.ps1` (elevated, real Windows service).
 
 ## Integration packages (Phase 5)
 

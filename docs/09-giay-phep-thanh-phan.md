@@ -45,6 +45,8 @@ Mọi gói NuGet/npm và image phải có ở đây trước khi dùng (từ Pha
 | DnsClient | 1.8.0 | Apache-2.0 | Tra bản ghi TXT khi xác minh tên miền (.NET không có API TXT); không phụ thuộc gói nào trên net8+ (Phase 4, docs/00 D18) |
 | System.DirectoryServices.Protocols | 10.0.15 | MIT | BlueID Connect đọc LDAP/AD và kiểm mật khẩu chuyển tiếp bằng bind (Phase 10, docs/00 D25) |
 | Microsoft.Extensions.Hosting | 10.0.15 | MIT | Cấu hình và ghi nhật ký của BlueID Connect (Phase 10) |
+| Microsoft.Extensions.Hosting.WindowsServices | 10.0.15 | MIT | BlueID Connect chạy như Windows service (vòng đời SCM, Event Log) — docs/00 D50 |
+| Microsoft.Extensions.Hosting.Systemd | 10.0.15 | MIT | BlueID Connect chạy như unit systemd (`Type=notify`, nhật ký journald) — docs/00 D50 |
 | Microsoft.IdentityModel.JsonWebTokens | 8.19.2 | MIT | BlueID Connect ký yêu cầu và giải mã JWE chuyển tiếp; trước đã có gián tiếp qua JwtBearer/OpenIddict (Phase 10) |
 | Net.Codecrete.QrCodeGenerator | 3.2.1 | MIT | Mã QR (SVG) khi đăng ký ứng dụng xác thực TOTP; không phụ thuộc gói nào (Phase 3, docs/00 D17) |
 | Microsoft.NET.Test.Sdk | 18.12.0 | MIT | Tests |

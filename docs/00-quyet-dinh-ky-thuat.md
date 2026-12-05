@@ -1174,3 +1174,24 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
 - R13 (khoá phân tán / nhận-giữ nguyên tử): không thêm — thêm thành viên vào `IBlueIdEventStore` phá bản cài của sản phẩm, và giao lại sau
   lỗi/quá giờ vẫn có thể tới hai nút; handler idempotent là đảm bảo duy nhất, ghi rõ.
 
+## D50. BlueID Connect tự cài thành Windows service / unit systemd (2026-12-05, chủ dự án)
+
+- `blueid-connect install [--name N] [--user U]` / `uninstall [--name N]`; `run` chạy dưới host của .NET nên nhận vòng đời của SCM
+  (Windows) hoặc systemd (`Type=notify`, báo READY) khi được chúng khởi động, Ctrl+C khi chạy tay. Vòng chạy chết (không phải lệnh dừng)
+  → thoát mã 1 để trình quản lý dịch vụ khởi động lại (không bao giờ "tiến trình còn sống mà không đồng bộ", BUG-112).
+- **Windows**: tài khoản ảo `NT SERVICE\<tên>` (không LocalSystem: tác tử chỉ cần đọc khoá và ra mạng), khởi động tự động trễ, khởi động lại
+  sau 1 phút ×2 rồi 5 phút. Quyền cấp đúng hai chỗ: đọc tệp khoá (ACL riêng chủ sở hữu do `keygen` đặt vẫn giữ), sửa thư mục trạng thái
+  `%ProgramData%\BlueID Connect\<tên>`; không quyền nào trên thư mục chương trình. Nguồn Event Log đăng ký lúc cài (tài khoản dịch vụ
+  không có quyền tạo).
+- **systemd**: người dùng hệ thống riêng (tạo nếu chưa có, không shell), khoá chuyển chủ sang người đó và giữ 0600, `appsettings.json`
+  0640 nhóm dịch vụ (có thể chứa mật khẩu bind), bí mật nên để ở `/etc/blueid-connect/<tên>.env` (systemd đọc bằng root). Hộp cát:
+  `ProtectSystem=strict`, không capability, `NoNewPrivileges`, `StateDirectory` 0700 là chỗ ghi duy nhất. `MemoryDenyWriteExecute` không bật
+  (JIT của .NET cần). Điểm `systemd-analyze security` 3.3.
+- Thư mục làm việc của dịch vụ là thư mục chương trình (Windows: đặt lại khi chạy dưới SCM): `BlueId:KeyFile` tương đối được đọc từ đó;
+  `install` từ chối nếu khoá không có ở đó (dịch vụ sẽ hỏng lúc khởi động). Trạng thái delta mặc định đổi chỗ khi chạy như dịch vụ
+  (`StateDirectory` / ProgramData); lần chạy đầu sau khi chuyển là một lượt đầy đủ — vô hại.
+- Lệnh dịch vụ luôn mang `run --name <tên>`: nguồn Event Log và thư mục trạng thái theo tên, đã được chuẩn bị cho đúng tên đó (thiếu thì
+  dịch vụ tên khác ghi nhật ký vào nguồn chưa đăng ký và mất quyền ghi trạng thái — bài kiểm thật trên Windows bắt được).
+- Không hỗ trợ trình quản lý khác (launchd, OpenRC…): `install` từ chối, chạy `blueid-connect run` dưới trình giám sát riêng.
+- Kiểm thật: `python scripts/dev-connect-service-check.py` (systemd làm PID 1 trong container), `scripts/dev-connect-service-check.ps1`
+  (chạy với quyền quản trị, Windows service thật dưới "Program Files").

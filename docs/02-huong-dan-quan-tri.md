@@ -45,7 +45,8 @@ Tên đăng nhập lấy từ IdP OIDC theo mặc định: `email` khi IdP báo 
 
 - **SCIM** (Entra ID, Okta, Google…): Cấp phát → thêm client kiểu token → sao chép token (hiện một lần) và địa chỉ SCIM vào IdP.
 - **BlueID Connect** (AD/LDAP): trên máy trong mạng công ty chạy `blueid-connect keygen agent.pem`, dán khoá công khai vào
-  Cấp phát → thêm tác tử; cấu hình theo `README.md` (mục BlueID Connect); `blueid-connect run`. Bật **xác thực chuyển tiếp** để
+  Cấp phát → thêm tác tử; cấu hình theo `README.md` (mục BlueID Connect); chạy thử `blueid-connect sync`, rồi `blueid-connect install` (cửa sổ quản trị trên Windows, `sudo` trên
+  Linux) để chạy như dịch vụ. Bật **xác thực chuyển tiếp** để
   người dùng đăng nhập bằng mật khẩu AD (tác tử chỉ gọi ra ngoài, không mở cổng vào mạng công ty).
 - Mỗi nguồn chỉ thấy và sửa người do nó đưa vào; người rời danh bạ bị tắt (không xoá).
 
