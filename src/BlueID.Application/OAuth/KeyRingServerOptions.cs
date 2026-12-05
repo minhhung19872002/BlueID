@@ -71,13 +71,18 @@ public sealed class KeyRingRefresher(KeyRing ring, Microsoft.Extensions.Dependen
         await services.GetRequiredService<OpenIddict.Abstractions.IOpenIddictTokenManager>().PruneAsync(before, ct);
         await services.GetRequiredService<OpenIddict.Abstractions.IOpenIddictAuthorizationManager>().PruneAsync(before, ct);
         // PROMPT (worker: "dọn phiên"): sessions that ended long ago, with the rows kept per session (clients that used it, finished
-        // back-channel logout deliveries). Nothing can use them any more: SessionService refuses ended and expired sessions.
+        // back-channel logout deliveries, SAML Single Logout records). Nothing can use them any more: SessionService refuses ended and
+        // expired sessions.
         var sessionsBefore = DateTimeOffset.UtcNow - EndedSessionsKept;
         await db.Database.ExecuteSqlAsync($"""
             WITH gone AS (
                 DELETE FROM auth.sessions WHERE revoked_at < {sessionsBefore} OR expires_at < {sessionsBefore} RETURNING id),
             clients AS (
-                DELETE FROM auth.session_clients WHERE session_id IN (SELECT id FROM gone))
+                DELETE FROM auth.session_clients WHERE session_id IN (SELECT id FROM gone)),
+            saml_apps AS (
+                DELETE FROM apps.saml_sessions WHERE session_id IN (SELECT id FROM gone)),
+            upstream AS (
+                DELETE FROM auth.federated_sessions WHERE session_id IN (SELECT id FROM gone))
             DELETE FROM auth.logout_deliveries WHERE session_id IN (SELECT id FROM gone) AND status <> 'PENDING'
             """, ct);
     }

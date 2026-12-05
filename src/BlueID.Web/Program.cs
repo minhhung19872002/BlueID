@@ -41,6 +41,7 @@ builder.Services.AddBlueIdSessionCookie(plainHttpAllowed, isApi: false);
 builder.Services.AddBlueIdDirectoryBearer();
 builder.Services.AddSingleton<PendingPasswordChange>();
 builder.Services.AddSingleton<PendingSignIn>();
+builder.Services.AddScoped<BlueID.Web.Services.SamlLogoutChain>();
 builder.Services.AddScoped<SignInFinisher>();
 builder.Services.AddScoped<BlueID.Web.Services.GuestSessions>();
 builder.Services.AddScoped<BlueID.Web.Services.BrandingLookup>();

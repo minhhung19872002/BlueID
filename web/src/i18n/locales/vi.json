@@ -677,7 +677,12 @@
     "map_family": "Họ",
     "jit_long": "Tạo tài khoản ở lần đăng nhập đầu tiên (just in time)",
     "trust_mfa_long": "Chấp nhận đăng nhập nhiều yếu tố của nhà cung cấp như MFA của BlueID",
-    "enabled": "Bật"
+    "enabled": "Bật",
+    "saml_slo": "Đăng xuất một lần SAML (HTTP-Redirect và HTTP-POST)",
+    "saml_sp_certs": "Chứng chỉ SP của BlueID (ký yêu cầu, nhận assertion được mã hóa)",
+    "idp_slo": "Địa chỉ đăng xuất một lần của nhà cung cấp định danh",
+    "idp_slo_hint": "Khi có, đăng xuất khỏi BlueID cũng đăng xuất ở đó, và nhà cung cấp có thể đăng xuất người dùng khỏi BlueID. Để trống: không đăng xuất một lần.",
+    "sign_requests": "Ký yêu cầu xác thực (nhà cung cấp yêu cầu: WantAuthnRequestsSigned)"
   },
   "provisioning": {
     "title": "Cấp phát người dùng",
@@ -753,7 +758,24 @@
     "scim_report": "Tạo {{created}}, khớp {{adopted}}, sửa {{updated}}, tắt {{deactivated}}, lỗi {{failed}} ({{when}})",
     "scim_url": "Địa chỉ gốc SCIM của ứng dụng",
     "scim_token": "Bearer token của ứng dụng",
-    "token_keep": "Để trống để giữ token đã lưu."
+    "token_keep": "Để trống để giữ token đã lưu.",
+    "slo_url": "Địa chỉ đăng xuất một lần",
+    "slo_tag": "Đăng xuất một lần",
+    "signed_tag": "Yêu cầu có ký",
+    "encrypted_tag": "Assertion mã hóa",
+    "sp_metadata": "Metadata của ứng dụng (XML, tùy chọn)",
+    "sp_metadata_hint": "Dán metadata SP của ứng dụng: entity ID, ACS, địa chỉ đăng xuất một lần và chứng chỉ được đọc từ đó. Ô bạn tự điền được ưu tiên.",
+    "app_slo": "Địa chỉ đăng xuất một lần của ứng dụng (tùy chọn)",
+    "app_slo_hint": "Ứng dụng cũng phải có chứng chỉ ký: BlueID chỉ nhận yêu cầu đăng xuất có chữ ký. Để trống: không đăng xuất một lần.",
+    "signing_cert": "Chứng chỉ ký của ứng dụng (tùy chọn)",
+    "signing_cert_hint": "Khi có, mọi yêu cầu của ứng dụng phải được ký bằng chứng chỉ này.",
+    "encryption_cert": "Chứng chỉ mã hóa của ứng dụng (tùy chọn)",
+    "encryption_cert_hint": "Khi có, assertion gửi tới ứng dụng được mã hóa cho chứng chỉ này (RSA-OAEP).",
+    "encryption_method": "Thuật toán mã hóa",
+    "cipher_gcm": "AES-256-GCM (khuyến nghị)",
+    "cipher_cbc": "AES-256-CBC (cho ứng dụng không hỗ trợ GCM)",
+    "cert_remove": "Gỡ bỏ",
+    "cert_removed": "Chứng chỉ sẽ bị gỡ khi bạn lưu."
   },
   "resources": {
     "title": "Tài khoản tài nguyên",

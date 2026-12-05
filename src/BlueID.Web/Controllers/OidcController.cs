@@ -597,20 +597,36 @@ public sealed class OidcController(
             return Redirect("/logout");
         }
 
+        var ended = new List<Guid>();
         if (cookie.Succeeded && Guid.TryParse(cookie.Principal!.FindFirstValue(BidClaims.Session), out var sid))
         {
-            await sessions.EndAsync(sid, "signed_out", ct);
+            ended.Add(sid);
         }
 
-        foreach (var other in BrowserAccounts.Read(HttpContext))
+        ended.AddRange(BrowserAccounts.Read(HttpContext).Select(a => a.SessionId));
+        foreach (var id in ended)
         {
-            await sessions.EndAsync(other.SessionId, "signed_out", ct);
+            await sessions.EndAsync(id, "signed_out", ct);
         }
 
         BrowserAccounts.Write(HttpContext, []);
         await HttpContext.SignOutAsync(SessionCookie.Scheme);
         // Without a hint OpenIddict still hands back an empty principal: only a subject counts.
-        if (hint?.GetClaim(Claims.Subject) is null || string.IsNullOrEmpty(request?.PostLogoutRedirectUri))
+        var back = hint?.GetClaim(Claims.Subject) is null || string.IsNullOrEmpty(request?.PostLogoutRedirectUri) ? null : request.PostLogoutRedirectUri;
+        // SAML applications and the customer SAML IdP of these sessions are logged out first (docs/00 D51); the walk then ends where OpenIddict
+        // would have sent the person: the post_logout_redirect_uri it already checked, with the client's state.
+        var samlLogout = HttpContext.RequestServices.GetRequiredService<Application.Federation.SamlSingleLogout>();
+        var steps = await samlLogout.StepsAsync(ended, exceptApp: null, exceptProvider: null, ct);
+        if (steps.Count > 0)
+        {
+            var end = back is null ? "/logout"
+                : string.IsNullOrEmpty(request!.State) ? back
+                : back + (back.Contains('?', StringComparison.Ordinal) ? "&" : "?") + "state=" + Uri.EscapeDataString(request.State);
+            return await HttpContext.RequestServices.GetRequiredService<Services.SamlLogoutChain>().StartAsync(HttpContext, steps,
+                new Application.Federation.SamlLogoutEnd("redirect", Guid.Empty, Guid.Empty, null, null, end), ct);
+        }
+
+        if (back is null)
         {
             return Redirect("/logout");
         }

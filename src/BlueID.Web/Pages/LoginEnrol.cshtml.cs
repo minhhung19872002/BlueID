@@ -135,7 +135,8 @@ public sealed class LoginEnrolModel(
             return RedirectToPage("/Login");
         }
 
-        return await finisher.FinishAsync(new PageContextLike(HttpContext, Url.IsLocalUrl), user, done.Amr, done.MustChange, done.ReturnUrl, false, done.ClientId, ct);
+        return await finisher.FinishAsync(new PageContextLike(HttpContext, Url.IsLocalUrl), user, done.Amr, done.MustChange, done.ReturnUrl, false, done.ClientId, ct,
+            done.Upstream);
     }
 
     private IActionResult Done(User user, IReadOnlyList<string>? codes, string[] amr)

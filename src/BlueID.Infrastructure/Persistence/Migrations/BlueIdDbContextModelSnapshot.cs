@@ -1234,6 +1234,87 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.ToTable("identities", "federation");
                 });
 
+            modelBuilder.Entity("BlueID.Domain.FederatedSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("NameId")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("name_id");
+
+                    b.Property<string>("NameIdFormat")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("name_id_format");
+
+                    b.Property<string>("NameQualifier")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
+                        .HasColumnName("name_qualifier");
+
+                    b.Property<Guid>("ProviderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("provider_id");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_id");
+
+                    b.Property<string>("SessionIndex")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("session_index");
+
+                    b.Property<string>("SpNameQualifier")
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
+                        .HasColumnName("sp_name_qualifier");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_federated_sessions");
+
+                    b.HasIndex("SessionId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_federated_sessions_session");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_federated_sessions_tenant_id");
+
+                    b.HasIndex("ProviderId", "NameId")
+                        .HasDatabaseName("ix_federated_sessions_subject");
+
+                    b.ToTable("federated_sessions", "auth");
+                });
+
             modelBuilder.Entity("BlueID.Domain.Group", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2763,6 +2844,70 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.ToTable("recovery_codes", "auth");
                 });
 
+            modelBuilder.Entity("BlueID.Domain.SamlAppSession", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AppId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("app_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("NameId")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("character varying(512)")
+                        .HasColumnName("name_id");
+
+                    b.Property<string>("NameIdFormat")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("name_id_format");
+
+                    b.Property<Guid>("SessionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("session_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_saml_sessions");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_saml_sessions_tenant_id");
+
+                    b.HasIndex("SessionId", "AppId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_saml_sessions_session_app");
+
+                    b.ToTable("saml_sessions", "apps");
+                });
+
             modelBuilder.Entity("BlueID.Domain.SamlApplication", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2801,6 +2946,17 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("enabled");
 
+                    b.Property<string>("EncryptionCertificate")
+                        .HasMaxLength(16384)
+                        .HasColumnType("character varying(16384)")
+                        .HasColumnName("encryption_certificate");
+
+                    b.Property<string>("EncryptionMethod")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("encryption_method");
+
                     b.Property<string>("EntityId")
                         .IsRequired()
                         .HasMaxLength(1024)
@@ -2818,6 +2974,16 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
                         .HasColumnName("name_id_format");
+
+                    b.Property<string>("SigningCertificate")
+                        .HasMaxLength(16384)
+                        .HasColumnType("character varying(16384)")
+                        .HasColumnName("signing_certificate");
+
+                    b.Property<string>("SloUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("slo_url");
 
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
@@ -2895,13 +3061,19 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("updated_by");
 
+                    b.Property<string>("Use")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)")
+                        .HasColumnName("use");
+
                     b.HasKey("Id")
                         .HasName("pk_saml_certificates");
 
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_saml_certificates_tenant_id");
 
-                    b.HasIndex(new[] { "TenantId" }, "ux_saml_certificates_active")
+                    b.HasIndex(new[] { "TenantId", "Use" }, "ux_saml_certificates_active")
                         .IsUnique()
                         .HasDatabaseName("ux_saml_certificates_active")
                         .HasFilter("active AND deleted_at IS NULL");

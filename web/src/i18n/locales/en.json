@@ -677,7 +677,12 @@
     "map_family": "Family name",
     "jit_long": "Create the account on first sign-in (just in time)",
     "trust_mfa_long": "Accept the provider's multi-factor sign-in as BlueID MFA",
-    "enabled": "Enabled"
+    "enabled": "Enabled",
+    "saml_slo": "SAML single logout (HTTP-Redirect and HTTP-POST)",
+    "saml_sp_certs": "BlueID SP certificate (signs requests, receives encrypted assertions)",
+    "idp_slo": "Identity provider's single logout address",
+    "idp_slo_hint": "When set, signing out of BlueID also signs out there, and the provider can sign people out of BlueID. Empty: no single logout.",
+    "sign_requests": "Sign authentication requests (the provider asks for it: WantAuthnRequestsSigned)"
   },
   "provisioning": {
     "title": "Provisioning",
@@ -753,7 +758,24 @@
     "scim_report": "{{created}} created, {{adopted}} matched, {{updated}} updated, {{deactivated}} switched off, {{failed}} failed ({{when}})",
     "scim_url": "Application's SCIM base URL",
     "scim_token": "Application's bearer token",
-    "token_keep": "Leave empty to keep the stored token."
+    "token_keep": "Leave empty to keep the stored token.",
+    "slo_url": "Single logout address",
+    "slo_tag": "Single logout",
+    "signed_tag": "Signed requests",
+    "encrypted_tag": "Encrypted assertions",
+    "sp_metadata": "Application metadata (XML, optional)",
+    "sp_metadata_hint": "Paste the application's SP metadata: entity ID, ACS, single logout address and certificates are read from it. Fields you fill in win.",
+    "app_slo": "Application's single logout address (optional)",
+    "app_slo_hint": "The application must also have a signing certificate: BlueID only accepts signed logout requests. Empty: no single logout.",
+    "signing_cert": "Application's signing certificate (optional)",
+    "signing_cert_hint": "When set, every request of the application must be signed with it.",
+    "encryption_cert": "Application's encryption certificate (optional)",
+    "encryption_cert_hint": "When set, assertions to the application are encrypted to it (RSA-OAEP).",
+    "encryption_method": "Encryption algorithm",
+    "cipher_gcm": "AES-256-GCM (recommended)",
+    "cipher_cbc": "AES-256-CBC (for applications without GCM)",
+    "cert_remove": "Remove",
+    "cert_removed": "The certificate will be removed when you save."
   },
   "resources": {
     "title": "Resource accounts",

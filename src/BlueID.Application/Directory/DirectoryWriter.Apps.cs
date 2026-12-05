@@ -14,8 +14,9 @@ public partial interface IDirectoryWriter
     Task RemoveExternalAppAsync(Guid tenantId, Guid applicationId, Actor actor, CancellationToken ct);
 
     /// <summary>Creates (id null) or replaces a SAML application; inputs are validated by Features/Apps.</summary>
+    /// <param name="keys">Single Logout and certificates (docs/00 D51); null keeps what is stored (none for a new application).</param>
     Task<SamlApplication> SaveSamlApplicationAsync(Guid tenantId, Guid? id, string name, string entityId, string acsUrl, SamlNameIdFormat format, string attributes,
-        bool assignmentRequired, bool enabled, Actor actor, CancellationToken ct);
+        bool assignmentRequired, bool enabled, Actor actor, CancellationToken ct, SamlAppKeys? keys = null);
 
     Task DeleteSamlApplicationAsync(Guid tenantId, Guid id, Actor actor, CancellationToken ct);
 
@@ -74,14 +75,15 @@ public sealed partial class DirectoryWriter
     }
 
     public async Task<SamlApplication> SaveSamlApplicationAsync(Guid tenantId, Guid? id, string name, string entityId, string acsUrl, SamlNameIdFormat format,
-        string attributes, bool assignmentRequired, bool enabled, Actor actor, CancellationToken ct) =>
+        string attributes, bool assignmentRequired, bool enabled, Actor actor, CancellationToken ct, SamlAppKeys? keys = null) =>
         await InTransactionAsync(async () =>
         {
             var row = id is { } existing
                 ? await db.SamlApplications.IgnoreQueryFilters().FirstOrDefaultAsync(a => a.Id == existing && a.TenantId == tenantId && a.DeletedAt == null, ct)
                   ?? throw AppException.NotFound("application_not_found")
                 : null;
-            var before = row is null ? null : new { row.Name, row.EntityId, row.AcsUrl, row.AssignmentRequired, row.Enabled };
+            var before = row is null ? null : new { row.Name, row.EntityId, row.AcsUrl, row.AssignmentRequired, row.Enabled, row.SloUrl,
+                SigningCertificate = Thumbprint(row.SigningCertificate), EncryptionCertificate = Thumbprint(row.EncryptionCertificate), row.EncryptionMethod };
             if (row is null)
             {
                 row = new SamlApplication { TenantId = tenantId };
@@ -95,9 +97,18 @@ public sealed partial class DirectoryWriter
             row.Attributes = attributes;
             row.AssignmentRequired = assignmentRequired;
             row.Enabled = enabled;
+            if (keys is not null)
+            {
+                row.SloUrl = keys.SloUrl;
+                row.SigningCertificate = keys.SigningCertificate;
+                row.EncryptionCertificate = keys.EncryptionCertificate;
+                row.EncryptionMethod = keys.EncryptionMethod;
+            }
+
             await SaveUniqueAsync(ct, ("ux_saml_applications_entity", "saml_entity_taken"));
             await audit.WriteAsync(Audit(actor, tenantId, before is null ? "app.saml_created" : "app.saml_changed", "application", row.Id, before,
-                new { name, entityId, acsUrl, assignmentRequired, enabled }), ct);
+                new { name, entityId, acsUrl, assignmentRequired, enabled, row.SloUrl, SigningCertificate = Thumbprint(row.SigningCertificate),
+                    EncryptionCertificate = Thumbprint(row.EncryptionCertificate), row.EncryptionMethod }), ct);
             return row;
         }, ct);
 
@@ -236,4 +247,19 @@ public sealed partial class DirectoryWriter
             throw AppException.NotFound("application_not_found");
         }
     }
+
+    /// <summary>Certificates appear in the audit log by thumbprint.</summary>
+    private static string? Thumbprint(string? certificate)
+    {
+        if (certificate is null)
+        {
+            return null;
+        }
+
+        using var c = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificate(Convert.FromBase64String(certificate));
+        return c.Thumbprint;
+    }
 }
+
+/// <summary>A SAML application's Single Logout address and certificates (base64 DER), docs/00 D51.</summary>
+public sealed record SamlAppKeys(string? SloUrl, string? SigningCertificate, string? EncryptionCertificate, SamlEncryptionMethod EncryptionMethod);

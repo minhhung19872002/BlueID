@@ -1195,3 +1195,38 @@ phương thức, dùng mã khôi phục — theo ngôn ngữ, múi giờ, 12/24 
 - Không hỗ trợ trình quản lý khác (launchd, OpenRC…): `install` từ chối, chạy `blueid-connect run` dưới trình giám sát riêng.
 - Kiểm thật: `python scripts/dev-connect-service-check.py` (systemd làm PID 1 trong container), `scripts/dev-connect-service-check.ps1`
   (chạy với quyền quản trị, Windows service thật dưới "Program Files").
+
+## D51. SAML: đăng xuất một lần, yêu cầu có ký, assertion mã hoá (2026-12-06, chủ dự án)
+
+- **Đăng xuất một lần (SLO)** cả hai chiều, HTTP-Redirect và HTTP-POST nhận vào; BlueID gửi đi bằng HTTP-Redirect (một liên kết, không
+  cần trang tự gửi form — CSP `script-src 'self'`). Chuỗi đăng xuất đi qua trình duyệt: từng bên một, chờ LogoutResponse có `InResponseTo`
+  khớp yêu cầu BlueID đã gửi (so bằng thời gian hằng), trạng thái còn lại nằm trong cookie bảo vệ `bid_slo` (10 phút, SameSite=None khi
+  https vì phản hồi có thể về bằng POST chéo site). Bên không trả lời → người dùng dừng ở đó; **phiên BlueID đã kết thúc trước khi chuỗi
+  bắt đầu**, nên không có gì còn đăng nhập ở BlueID. Bên trả lỗi → phản hồi cuối là `PartialLogout`.
+- Đăng xuất do BlueID khởi đầu (`/logout` POST, `/connect/logout`): bắt đầu chuỗi sau khi kết thúc phiên; từ form POST đi bằng trang
+  meta refresh tới `/saml-logout/next` (như BUG-122: Chrome áp `form-action` lên chuyển hướng sau form). `/connect/logout` kết thúc ở
+  `post_logout_redirect_uri` (đã được OpenIddict kiểm) kèm `state`.
+- **LogoutRequest nhận vào luôn phải ký**: ứng dụng SAML không đăng ký chứng chỉ ký thì không yêu cầu đăng xuất được (một yêu cầu không
+  ký có thể do bất kỳ trang nào tạo — đăng xuất cưỡng bức); IdP luôn có chứng chỉ ký. Kèm: `Destination` đúng địa chỉ, `NotOnOrAfter`
+  (lệch 2 phút), dùng một lần (`auth.used_tokens` loại `saml-logout`, 15 phút). LogoutResponse nhận vào: nếu có chữ ký thì phải đúng;
+  không ký vẫn được — nó chỉ đẩy tiếp chuỗi của chính trình duyệt này, và phải khớp yêu cầu đang chờ.
+- Phiên nào: bảng `apps.saml_sessions` (phiên × ứng dụng, NameID đã phát) và `auth.federated_sessions` (phiên ← IdP: NameID, Format,
+  NameQualifier, SPNameQualifier, SessionIndex — đúng những gì phải gửi lại trong LogoutRequest). `SessionIndex` BlueID phát là
+  `_` + mã phiên. Bản ghi xoá cùng phiên (dọn phiên cũ, xoá vĩnh viễn người dùng, xoá tenant theo `tenant_id`). LogoutRequest của IdP
+  có SessionIndex chỉ kết thúc phiên có SessionIndex đó — trừ phiên mà lúc đăng nhập IdP không gửi SessionIndex (assertion không có
+  `AuthnStatement`, Keycloak làm thế): không phân biệt được, nên phiên ấy cũng kết thúc (BUG-124).
+- **Yêu cầu có ký (BlueID là IdP)**: ứng dụng đăng ký chứng chỉ ký → mọi AuthnRequest phải ký (Redirect: chữ ký trên chuỗi truy vấn
+  **gốc** như đã nhận, không mã hoá lại; POST: chữ ký enveloped ở phần tử gốc, quy tắc XSW của D24). Chỉ RSA-SHA256/512 (SHA-1 từ chối).
+  Không đăng ký → như trước (ACS đã đăng ký là hàng rào chính).
+- **BlueID là SP**: một khoá SP cho cả hệ thống (`apps.saml_certificates` `use = SP` của tenant nền tảng, RSA 3072, khoá riêng mã bằng
+  khoá chủ), trong metadata SP với cả `signing` và `encryption`. Ký AuthnRequest khi IdP muốn (`WantAuthnRequestsSigned` hoặc đặt tay);
+  LogoutRequest gửi IdP luôn ký. Cột `use` thêm vào `saml_certificates`; khoá "một chứng chỉ đang dùng" thành (tenant, use).
+- **Assertion mã hoá**: gửi đi AES-256-GCM mặc định (CBC chọn được cho SP cũ), khoá bọc RSA-OAEP-MGF1P. Nhận vào: chỉ giải mã khi
+  Response **đã có chữ ký hợp lệ** của IdP — CBC không xác thực, giải mã trước khi kiểm chữ ký mở ra padding oracle; mọi lỗi giải mã
+  cùng một mã. Chỉ RSA-OAEP (`rsa-oaep-mgf1p`, `xmlenc11#rsa-oaep` với MGF SHA-1/SHA-256), không `rsa-1_5`; tối đa 4 khoá bọc; bản rõ
+  phải là đúng **một** phần tử `Assertion` (không DTD); sau khi thay vào, kiểm lại ID trùng và chữ ký riêng của Assertion nếu có.
+- Kiểm thật: `python scripts/dev-saml-slo-check.py` — Keycloak thật cả hai vai (BlueID là SP: Keycloak đòi yêu cầu có ký, mã hoá
+  assertion, đăng xuất front-channel; BlueID là IdP: Keycloak môi giới tới BlueID với yêu cầu có ký, assertion mã hoá, SLO), đăng xuất
+  khởi đầu ở mỗi bên.
+- Không làm: SOAP back-channel SLO (cần kết nối máy chủ → máy chủ tới từng SP, ít SP hỗ trợ), `NameID` mã hoá (`EncryptedID`), mã hoá
+  phía IdP cho LogoutRequest.

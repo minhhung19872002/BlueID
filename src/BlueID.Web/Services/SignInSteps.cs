@@ -56,7 +56,7 @@ public sealed class PendingSignIn(IDataProtectionProvider provider, TimeProvider
     /// <param name="Extra">The owed factor is the e-mail extra challenge (no factor of their own, suspicious IP).</param>
     public sealed record Ticket(
         Guid UserId, Guid TenantId, string Stamp, string? ReturnUrl, bool MustChange, string[] Amr, string? RequiredAcr, bool Extra, bool Verified,
-        string? ClientId = null, string Step = PendingSignIn.MfaStep);
+        string? ClientId = null, string Step = PendingSignIn.MfaStep, BlueID.Application.Federation.UpstreamSamlLogin? Upstream = null);
 
     /// <summary>The step a ticket was issued for (BUG-091): a second-factor ticket never opens enrolment.</summary>
     public const string MfaStep = "mfa";
@@ -84,12 +84,13 @@ public sealed class PendingSignIn(IDataProtectionProvider provider, TimeProvider
 }
 
 /// <summary>Turns a finished sign-in into a session cookie (or the required password change) and a redirect.</summary>
-public sealed class SignInFinisher(SignInService signIn, PendingPasswordChange pendingChange)
+public sealed class SignInFinisher(SignInService signIn, PendingPasswordChange pendingChange, BlueID.Application.Federation.SamlSingleLogout slo)
 {
     public static string[] Combine(IEnumerable<string> first, IEnumerable<string> second) => AmrRules.Combine(first, second);
 
+    /// <param name="upstream">A sign-in through a customer's SAML IdP: kept with the new session for Single Logout (docs/00 D51).</param>
     public async Task<IActionResult> FinishAsync(PageContextLike page, User user, string[] amr, bool mustChange, string? returnUrl, bool remember, string? clientId,
-        CancellationToken ct)
+        CancellationToken ct, BlueID.Application.Federation.UpstreamSamlLogin? upstream = null)
     {
         var http = page.Http;
         var session = await signIn.CompleteAsync(user, amr, http.Connection.RemoteIpAddress?.ToString(), http.Request.Headers.UserAgent.ToString(),
@@ -97,6 +98,11 @@ public sealed class SignInFinisher(SignInService signIn, PendingPasswordChange p
         if (session is null)
         {
             return new RedirectResult(signIn.LastRefusal == "blocked_by_policy" ? "/login?blocked=1" : "/login?failed=1");
+        }
+
+        if (upstream is not null)
+        {
+            await slo.RecordUpstreamAsync(user.TenantId, session.Id, upstream, ct);
         }
 
         var back = SafeReturnUrl(page, returnUrl);

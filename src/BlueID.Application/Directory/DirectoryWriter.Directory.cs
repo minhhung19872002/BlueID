@@ -416,6 +416,10 @@ public sealed partial class DirectoryWriter
             await db.AppRoleAssignments.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             await db.AdminRoleAssignments.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             await db.Consents.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            // SAML Single Logout records of the person's sessions name them (NameID): gone with the sessions (docs/00 D51).
+            var userSessions = db.Sessions.IgnoreQueryFilters().Where(x => x.UserId == userId).Select(x => x.Id);
+            await db.SamlAppSessions.IgnoreQueryFilters().Where(x => userSessions.Contains(x.SessionId)).ExecuteDeleteAsync(ct);
+            await db.FederatedSessions.IgnoreQueryFilters().Where(x => userSessions.Contains(x.SessionId)).ExecuteDeleteAsync(ct);
             await db.Sessions.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             await db.Users.IgnoreQueryFilters().Where(x => x.ManagerId == userId).ExecuteUpdateAsync(x => x.SetProperty(v => v.ManagerId, (Guid?)null), ct);
             await db.AppPasswords.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);

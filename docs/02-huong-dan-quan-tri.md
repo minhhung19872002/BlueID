@@ -36,6 +36,8 @@ sửa được.
 BlueID ở IdP (trang hiện sẵn: redirect URI, entity ID, ACS) → chọn tên miền **Đăng nhập bằng** IdP đó. Tuỳ chọn: tạo tài khoản lần
 đầu (JIT), tin MFA của IdP. Tên miền đã chuyển không nhận mật khẩu, passkey hay mật khẩu ứng dụng của BlueID nữa — khoá người ở IdP
 là đủ (ứng dụng thư của họ dùng OAuth).
+IdP SAML có địa chỉ đăng xuất một lần (lấy từ metadata) thì đăng xuất ở BlueID cũng đăng xuất ở IdP và ngược lại; IdP muốn yêu cầu có ký
+thì BlueID ký bằng chứng chỉ SP hiện ở trang (cũng dùng để nhận assertion mã hoá — khai chứng chỉ này ở IdP nếu muốn mã hoá).
 
 Tên đăng nhập lấy từ IdP OIDC theo mặc định: `email` khi IdP báo đã xác minh (`email_verified`), nếu không thì `upn`. IdP không gửi
 `email_verified` (ví dụ Entra ID) thì khai rõ claim mang tên đăng nhập ở ô **Tên đăng nhập** của phần ánh xạ (`upn` hoặc
@@ -56,6 +58,9 @@ Tên đăng nhập lấy từ IdP OIDC theo mặc định: `email` khi IdP báo 
 - **Ứng dụng doanh nghiệp**: thêm ứng dụng SAML (entity ID, ACS của ứng dụng; gửi cho ứng dụng metadata BlueID), gán người/nhóm
   được dùng, tuỳ chọn đẩy SCIM (BlueID tạo, cập nhật, tắt tài khoản người được gán trong ứng dụng). Ứng dụng OIDC có thể bật
   "chỉ người được gán". Chứng chỉ ký SAML: 3 năm; khi xoay, báo các ứng dụng nạp metadata mới trong 30 ngày.
+  Dán metadata SP của ứng dụng là cách nhanh nhất: BlueID đọc entity ID, ACS, địa chỉ đăng xuất một lần và chứng chỉ. Có chứng chỉ ký →
+  mọi yêu cầu của ứng dụng phải ký (và ứng dụng yêu cầu đăng xuất được); có chứng chỉ mã hoá → assertion được mã hoá (AES-256-GCM, chọn
+  CBC nếu ứng dụng không hỗ trợ GCM). Đăng xuất ở BlueID đăng xuất lần lượt các ứng dụng SAML có địa chỉ đăng xuất một lần.
 
 ## Truy cập có điều kiện
 

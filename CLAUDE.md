@@ -153,6 +153,10 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Assignment: `apps.assignments`; OIDC apps check `AssignmentRequired` in `OidcController` at authorize and refresh.
 - Outbound SCIM: `Apps/OutboundScim` (Web background service; tests call `RunAsync` with `stack.OutboundTarget` as the fake application).
 - Writes: `DirectoryWriter.Apps.cs`; admin API `AdminEnterpriseAppsController` (`/admin/v1/enterprise-apps`); portal `EnterpriseAppsPage.tsx`.
+- SAML SLO, signed requests, encrypted assertions (D51, contract 1.21): `Federation/SamlProtocol.cs` (bindings, logout messages, XML
+  encryption), `Federation/SamlSingleLogout.cs` (records `apps.saml_sessions` / `auth.federated_sessions`, builds the steps), browser walk
+  `Web/Services/SamlLogoutChain.cs` (cookie `bid_slo`). A new way to end sessions that the person asked for should build steps too
+  (as `/logout`, `/connect/logout`). Incoming LogoutRequests are always signed. Real check: `python scripts/dev-saml-slo-check.py`.
 - Keycloak dev also answers on https://idp.doitac.test:54443 through Caddy (host name taken from the request, BUG-037); scripts that fetch it
   over 127.0.0.1:54080 must send `Host: idp.doitac.test:54080`. Real SP check: `python scripts/dev-saml-idp-check.py`.
 

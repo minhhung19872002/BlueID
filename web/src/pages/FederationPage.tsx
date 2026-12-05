@@ -28,11 +28,16 @@ interface Provider {
   ssoUrl: string | null;
   certificates: { thumbprint: string; subject: string; notAfter: string }[];
   domains: string[];
+  sloUrl: string | null;
+  signAuthnRequests: boolean;
 }
 
 interface Setup {
   providers: Provider[];
-  serviceProvider: { oidcRedirectUri: string; samlEntityId: string; samlAcsUrl: string; samlMetadataUrl: string };
+  serviceProvider: {
+    oidcRedirectUri: string; samlEntityId: string; samlAcsUrl: string; samlMetadataUrl: string; samlSloUrl: string | null;
+    samlCertificates: { thumbprint: string; subject: string; notAfter: string }[] | null;
+  };
 }
 
 interface Domain {
@@ -55,12 +60,14 @@ interface Draft {
   scopes: string;
   metadataXml: string;
   mapping: Mapping;
+  sloUrl: string;
+  signAuthnRequests: boolean;
 }
 
 const emptyMapping: Mapping = { userPrincipalName: null, displayName: null, givenName: null, familyName: null };
 const blank: Draft = {
   id: null, name: "", type: "saml", jitProvisioning: false, trustMfa: false, enabled: true, authority: "", clientId: "", clientSecret: "",
-  scopes: "openid profile email", metadataXml: "", mapping: emptyMapping,
+  scopes: "openid profile email", metadataXml: "", mapping: emptyMapping, sloUrl: "", signAuthnRequests: false,
 };
 
 /** The organisation's own identity providers (PROMPT 6.9): SAML 2.0 or OpenID Connect, JIT, domains sent to them. */
@@ -81,7 +88,8 @@ export function FederationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
         name: d.name, type: d.type, jitProvisioning: d.jitProvisioning, trustMfa: d.trustMfa, enabled: d.enabled, mapping: d.mapping,
         ...(d.type === "oidc"
           ? { authority: d.authority, clientId: d.clientId, clientSecret: d.clientSecret || null, scopes: d.scopes || null }
-          : { metadataXml: d.metadataXml || null }),
+          // New metadata brings its own SLO address and signing wish; without it the form's values are kept or changed.
+          : d.metadataXml ? { metadataXml: d.metadataXml } : { metadataXml: null, sloUrl: d.sloUrl.trim(), signAuthnRequests: d.signAuthnRequests }),
       };
       return d.id
         ? api<Provider>(`/admin/v1/federation/providers/${d.id}`, { method: "PUT", body })
@@ -115,6 +123,7 @@ export function FederationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
   const edit = (p: Provider) => setDraft({
     id: p.id, name: p.name, type: p.type, jitProvisioning: p.jitProvisioning, trustMfa: p.trustMfa, enabled: p.enabled, authority: p.authority ?? "",
     clientId: p.clientId ?? "", clientSecret: "", scopes: p.scopes ?? "", metadataXml: "", mapping: p.mapping ?? emptyMapping,
+    sloUrl: p.sloUrl ?? "", signAuthnRequests: p.signAuthnRequests,
   });
 
   return (
@@ -127,6 +136,16 @@ export function FederationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
             <Descriptions.Item label={t("federation.oidc_redirect")}><Typography.Text copyable style={{ wordBreak: "break-all" }}>{sp.oidcRedirectUri}</Typography.Text></Descriptions.Item>
             <Descriptions.Item label={t("federation.saml_entity")}><Typography.Text copyable style={{ wordBreak: "break-all" }}>{sp.samlEntityId}</Typography.Text></Descriptions.Item>
             <Descriptions.Item label={t("federation.saml_acs")}><Typography.Text copyable style={{ wordBreak: "break-all" }}>{sp.samlAcsUrl}</Typography.Text></Descriptions.Item>
+            {sp.samlSloUrl && <Descriptions.Item label={t("federation.saml_slo")}><Typography.Text copyable style={{ wordBreak: "break-all" }}>{sp.samlSloUrl}</Typography.Text></Descriptions.Item>}
+            {(sp.samlCertificates ?? []).length > 0 && (
+              <Descriptions.Item label={t("federation.saml_sp_certs")}>
+                <Space direction="vertical" size={0}>
+                  {(sp.samlCertificates ?? []).map((c) => (
+                    <Typography.Text key={c.thumbprint} style={{ wordBreak: "break-all" }}>{c.thumbprint} · {t("federation.cert_until", { date: formatDateTime(c.notAfter, prefs) })}</Typography.Text>
+                  ))}
+                </Space>
+              </Descriptions.Item>
+            )}
           </Descriptions>
         </Card>
       )}
@@ -231,6 +250,16 @@ function ProviderForm({ draft, saving, onChange, onSave, onCancel }: {
           <Form.Item label={t("federation.metadata")} htmlFor="fed-metadata" required={!draft.id} extra={draft.id ? t("federation.metadata_keep") : t("federation.metadata_hint")}>
             <Input.TextArea id="fed-metadata" rows={6} value={draft.metadataXml} onChange={(e) => set({ metadataXml: e.target.value })} spellCheck={false} />
           </Form.Item>
+        )}
+        {draft.type === "saml" && draft.id && !draft.metadataXml.trim() && (
+          <>
+            <Form.Item label={t("federation.idp_slo")} htmlFor="fed-slo" extra={t("federation.idp_slo_hint")}>
+              <Input id="fed-slo" value={draft.sloUrl} inputMode="url" onChange={(e) => set({ sloUrl: e.target.value })} />
+            </Form.Item>
+            <Form.Item>
+              <Checkbox checked={draft.signAuthnRequests} onChange={(e) => set({ signAuthnRequests: e.target.checked })}>{t("federation.sign_requests")}</Checkbox>
+            </Form.Item>
+          </>
         )}
         <Typography.Paragraph type="secondary">{t("federation.mapping_intro")}</Typography.Paragraph>
         <Space wrap>

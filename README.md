@@ -40,10 +40,8 @@ dedicated machine; measured 219–411/s on a shared, saturated machine — `test
 Open items (by decision, reasons in the docs):
 - Country-level locations and a richer sign-in risk need an offline GeoIP / reputation source (D23, D32); "new network" notices are done.
 - A guest directory policy wider than "own profile" (D21).
-- SAML: encrypted assertions, signed AuthnRequests and SAML single logout are not supported yet (D24); SAML IdP: single logout and signed
-  AuthnRequest checking, group push over outbound SCIM (D26).
-- SCIM: the deliberate differences of D25; bulk, sort and ETags are not offered. Connect does not install itself as a Windows service /
-  systemd unit yet (it runs as `blueid-connect run`).
+- SAML: SOAP back-channel single logout and encrypted NameIDs (D51); group push over outbound SCIM (D26).
+- SCIM: the deliberate differences of D25; bulk, sort and ETags are not offered.
 - Mail apps of other vendors (Thunderbird, Outlook, iOS Mail) only do OAuth with built-in providers: they use app passwords (docs/05 13.1).
 - RPO below one hour needs continuous WAL archiving; multi-node PostgreSQL (Patroni) is left to the operator (docs/03, docs/04).
 - Conformance REVIEW screenshots need a human review before an official OpenID certification (docs/07).

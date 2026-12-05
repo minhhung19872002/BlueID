@@ -411,6 +411,11 @@
   "error.user_still_provisioned": "Người này còn hoạt động trong một ứng dụng nhận tài khoản từ BlueID. Lượt cấp phát kế tiếp sẽ tắt tài khoản ở đó (trong vài phút); hãy xoá hẳn sau đó.",
   "error.outbound_token_required_for_new_url": "Hãy nhập lại token khi đổi địa chỉ: token đã lưu chỉ được gửi tới địa chỉ mà nó được cấp cho.",
   "oauth_error.saml_support_session": "Phiên hỗ trợ không đăng nhập vào ứng dụng SAML: ứng dụng không thể biết đó là người điều hành đang thao tác.",
+  "oauth_error.saml_request_unsigned": "Ứng dụng này phải ký yêu cầu SAML, nhưng yêu cầu này không được ký bằng chứng chỉ đã đăng ký.",
+  "oauth_error.saml_logout_refused": "Không chấp nhận được yêu cầu đăng xuất (không có chữ ký của ứng dụng, đã hết hạn, đã dùng rồi hoặc gửi sai địa chỉ).",
+  "oauth_error.saml_request_invalid": "Không đọc được yêu cầu SAML.",
+  "oauth_error.saml_request_expired": "Yêu cầu SAML đã quá cũ. Hãy bắt đầu lại từ ứng dụng.",
+  "oauth_error.saml_acs_mismatch": "Ứng dụng yêu cầu BlueID trả lời về một địa chỉ chưa được đăng ký.",
   "error.target_is_administrator": "Chỉ quản trị viên toàn cục mới được thay đổi tài khoản của một quản trị viên khác.",
   "error.group_is_privileged": "Nhóm này mang vai trò trong sản phẩm hoặc được nêu trong một chính sách truy cập: chỉ quản trị viên toàn cục được thay đổi thành viên của nó.",
   "error.scope_product_only": "Quyền này chỉ dành cho các sản phẩm Blue, không cấp cho ứng dụng riêng của tổ chức."

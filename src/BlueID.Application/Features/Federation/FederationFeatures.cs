@@ -15,12 +15,17 @@ namespace BlueID.Application.Features.Federation;
 
 public sealed record SamlCertificateDto(string Thumbprint, string Subject, DateTimeOffset NotAfter);
 
+/// <summary>SloUrl, SignAuthnRequests (contract 1.21, docs/00 D51): SAML Single Logout with the IdP, BlueID's AuthnRequests signed.</summary>
 public sealed record IdentityProviderDto(Guid Id, string Name, string Type, bool JitProvisioning, bool TrustMfa, bool Enabled, AttributeMapping Mapping,
     string? Authority, string? ClientId, string? Scopes, bool HasClientSecret, string? EntityId, string? SsoUrl, IReadOnlyList<SamlCertificateDto> Certificates,
-    IReadOnlyList<string> Domains);
+    IReadOnlyList<string> Domains, string? SloUrl = null, bool SignAuthnRequests = false);
 
-/// <summary>What the customer configures at their IdP for BlueID.</summary>
-public sealed record ServiceProviderInfo(string OidcRedirectUri, string SamlEntityId, string SamlAcsUrl, string SamlMetadataUrl);
+/// <summary>
+/// What the customer configures at their IdP for BlueID. SamlSloUrl and SamlCertificates (1.21): BlueID's SingleLogoutService and its SP
+/// certificate (signs AuthnRequests and LogoutRequests, receives encrypted assertions); all of it is in the metadata too.
+/// </summary>
+public sealed record ServiceProviderInfo(string OidcRedirectUri, string SamlEntityId, string SamlAcsUrl, string SamlMetadataUrl, string? SamlSloUrl = null,
+    IReadOnlyList<SamlCertificateDto>? SamlCertificates = null);
 
 public sealed record FederationSetupDto(IReadOnlyList<IdentityProviderDto> Providers, ServiceProviderInfo ServiceProvider);
 
@@ -28,18 +33,19 @@ public sealed record GetFederation : IRequest<FederationSetupDto>;
 
 /// <summary>
 /// Type "oidc": Authority, ClientId, ClientSecret (null keeps the current one), Scopes. Type "saml": MetadataXml, or EntityId +
-/// SsoUrl + SigningCertificates (base64 DER).
+/// SsoUrl + SigningCertificates (base64 DER); SloUrl and SignAuthnRequests (1.21) — null takes them from the metadata (its HTTP-Redirect
+/// SingleLogoutService and WantAuthnRequestsSigned), else keeps the stored ones; an empty SloUrl switches Single Logout off.
 /// </summary>
 public sealed record SaveIdentityProvider(Guid? Id, string Name, string Type, bool JitProvisioning, bool TrustMfa, bool Enabled, AttributeMapping? Mapping,
     string? Authority, string? ClientId, string? ClientSecret, string? Scopes, string? MetadataXml, string? EntityId, string? SsoUrl,
-    IReadOnlyList<string>? SigningCertificates) : IRequest<IdentityProviderDto>;
+    IReadOnlyList<string>? SigningCertificates, string? SloUrl = null, bool? SignAuthnRequests = null) : IRequest<IdentityProviderDto>;
 
 public sealed record DeleteIdentityProvider(Guid Id) : IRequest<Unit>;
 
 public sealed record SetDomainFederation(Guid DomainId, Guid? ProviderId) : IRequest<Unit>;
 
 public sealed class FederationHandlers(BlueIdDbContext db, ICurrentUser me, IDirectoryWriter writer, FederatedSignIn federation, BidSettings settings,
-    IHostEnvironment env)
+    IHostEnvironment env, BlueID.Application.Apps.SamlCertificates certificates)
     : IRequestHandler<GetFederation, FederationSetupDto>, IRequestHandler<SaveIdentityProvider, IdentityProviderDto>, IRequestHandler<DeleteIdentityProvider, Unit>,
       IRequestHandler<SetDomainFederation, Unit>
 {
@@ -48,9 +54,11 @@ public sealed class FederationHandlers(BlueIdDbContext db, ICurrentUser me, IDir
         var providers = await db.IdentityProviders.AsNoTracking().Where(p => p.TenantId == me.TenantId).OrderBy(p => p.Name).ThenBy(p => p.Id).ToListAsync(ct);
         var domains = await db.Domains.AsNoTracking().Where(d => d.TenantId == me.TenantId && d.FederationId != null).ToListAsync(ct);
         var issuer = settings.Issuer.TrimEnd('/');
+        var sp = (await certificates.ServiceProviderAsync(ct))
+            .Select(c => new SamlCertificateDto(c.Thumbprint, c.Subject, new DateTimeOffset(c.NotAfter.ToUniversalTime(), TimeSpan.Zero))).ToList();
         return new FederationSetupDto(providers.Select(p => Dto(p, domains.Where(d => d.FederationId == p.Id).Select(d => d.Domain).ToList())).ToList(),
-            new ServiceProviderInfo(issuer + "/federation/oidc/callback", issuer + "/federation/saml/metadata", issuer + "/federation/saml/acs",
-                issuer + "/federation/saml/metadata"));
+            new ServiceProviderInfo(issuer + "/federation/oidc/callback", SamlEndpoints.SpEntityId(issuer), SamlEndpoints.SpAcsUrl(issuer),
+                SamlEndpoints.SpEntityId(issuer), SamlEndpoints.SpSloUrl(issuer), sp));
     }
 
     public async Task<IdentityProviderDto> Handle(SaveIdentityProvider r, CancellationToken ct)
@@ -91,14 +99,18 @@ public sealed class FederationHandlers(BlueIdDbContext db, ICurrentUser me, IDir
         {
             // An edit without new metadata keeps what is stored (the read model shows certificates by thumbprint only).
             var stored = current is { Type: IdentityProviderType.Saml } ? FederatedSignIn.Saml(current) : null;
-            var (entityId, sso, certs) = r.MetadataXml is { Length: > 0 } xml ? MetadataOrThrow(xml)
+            var metadata = r.MetadataXml is { Length: > 0 } xml ? MetadataOrThrow(xml) : null;
+            var (entityId, sso, certs) = metadata is not null ? (metadata.EntityId, metadata.SsoUrl, metadata.Certificates)
                 : (r.EntityId ?? stored?.EntityId ?? "", r.SsoUrl ?? stored?.SsoUrl ?? "", r.SigningCertificates ?? stored?.SigningCertificates ?? []);
-            if (string.IsNullOrWhiteSpace(entityId) || !SafeUrl(sso) || certs.Count == 0 || certs.Any(c => Certificate(c) is null))
+            // Single Logout and request signing: what the request says, else what new metadata says, else what was stored.
+            var slo = r.SloUrl is not null ? (r.SloUrl.Length == 0 ? null : r.SloUrl) : metadata is not null ? metadata.SloUrl : stored?.SloUrl;
+            var sign = r.SignAuthnRequests ?? metadata?.WantsSignedRequests ?? stored?.SignAuthnRequests ?? false;
+            if (string.IsNullOrWhiteSpace(entityId) || !SafeUrl(sso) || certs.Count == 0 || certs.Any(c => Certificate(c) is null) || (slo is not null && !SafeUrl(slo)))
             {
                 throw new ValidationFailedException([new FieldError("saml", "identity_provider_invalid")]);
             }
 
-            settingsJson = JsonSerializer.Serialize(new SamlProviderSettings(entityId.Trim(), sso, certs), FederatedSignIn.Json);
+            settingsJson = JsonSerializer.Serialize(new SamlProviderSettings(entityId.Trim(), sso, certs, slo, sign), FederatedSignIn.Json);
         }
 
         var row = await writer.SaveIdentityProviderAsync(me.TenantId, r.Id, name, type, settingsJson, JsonSerializer.Serialize(r.Mapping ?? new AttributeMapping(),
@@ -123,11 +135,11 @@ public sealed class FederationHandlers(BlueIdDbContext db, ICurrentUser me, IDir
     private bool SafeUrl(string? url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var u) && (u.Scheme == Uri.UriSchemeHttps || (u.Scheme == Uri.UriSchemeHttp && !env.IsProduction()));
 
-    private static (string, string, IReadOnlyList<string>) MetadataOrThrow(string xml)
+    private static SamlIdpMetadata MetadataOrThrow(string xml)
     {
         try
         {
-            return SamlMessages.ParseIdpMetadata(xml);
+            return SamlMessages.ReadIdpMetadata(xml);
         }
         catch (SamlException)
         {
@@ -162,6 +174,6 @@ public sealed class FederationHandlers(BlueIdDbContext db, ICurrentUser me, IDir
         var certs = s.SigningCertificates.Select(Certificate).OfType<X509Certificate2>()
             .Select(c => new SamlCertificateDto(c.Thumbprint, c.Subject, new DateTimeOffset(c.NotAfter.ToUniversalTime(), TimeSpan.Zero))).ToList();
         return new IdentityProviderDto(p.Id, p.Name, type, p.JitProvisioning, p.TrustMfa, p.Enabled, mapping, null, null, null, false, s.EntityId, s.SsoUrl, certs,
-            domains);
+            domains, s.SloUrl, s.SignAuthnRequests);
     }
 }

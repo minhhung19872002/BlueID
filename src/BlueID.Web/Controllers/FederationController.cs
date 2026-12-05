@@ -1,11 +1,15 @@
+using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text.Json;
+using BlueID.Application.Apps;
 using BlueID.Application.Auth;
 using BlueID.Application.Federation;
+using BlueID.Application.Web;
 using BlueID.Domain;
 using BlueID.Infrastructure.Configuration;
 using BlueID.Infrastructure.Persistence;
 using BlueID.Web.Services;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Mvc;
@@ -17,12 +21,15 @@ namespace BlueID.Web.Controllers;
 /// Sign-in through a customer's identity provider (PROMPT 6.9, docs/00 D24). The request state (provider, return URL,
 /// PKCE verifier, nonce, SAML request ID) lives in a protected, short-lived cookie of this browser; the IdP only carries a
 /// random handle back (OIDC state, SAML RelayState), which must match it — a response started in another browser is refused.
+/// SAML extras (docs/00 D51): AuthnRequests signed with BlueID's SP key when the provider wants them, encrypted assertions decrypted with
+/// it, and Single Logout both ways at /federation/saml/slo.
 /// </summary>
 [AllowAnonymous]
 [IgnoreAntiforgeryToken]
 public sealed class FederationController(
     FederatedSignIn federation, OidcFederation oidc, SignInService signIn, SignInFinisher finisher, PendingSignIn pendingSignIn, BidSettings settings,
-    BlueIdDbContext db, IDataProtectionProvider protection, TimeProvider clock, ILogger<FederationController> log) : Controller
+    BlueIdDbContext db, IDataProtectionProvider protection, SamlSingleLogout slo, SamlCertificates certificates, SamlLogoutChain chain, SessionService sessions,
+    TimeProvider clock, ILogger<FederationController> log) : Controller
 {
     public const string CookieName = "bid_fed";
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
@@ -33,9 +40,11 @@ public sealed class FederationController(
 
     private string Issuer => settings.Issuer.TrimEnd('/');
 
-    public string SpEntityId => Issuer + "/federation/saml/metadata";
+    public string SpEntityId => SamlEndpoints.SpEntityId(Issuer);
 
-    private string AcsUrl => Issuer + "/federation/saml/acs";
+    private string AcsUrl => SamlEndpoints.SpAcsUrl(Issuer);
+
+    private string SloUrl => SamlEndpoints.SpSloUrl(Issuer);
 
     private string OidcCallback => Issuer + "/federation/oidc/callback";
 
@@ -63,7 +72,8 @@ public sealed class FederationController(
             }
 
             var saml = FederatedSignIn.Saml(provider);
-            var (url, requestId) = SamlMessages.AuthnRequest(saml.SsoUrl, SpEntityId, AcsUrl, handle, clock.GetUtcNow());
+            using var key = saml.SignAuthnRequests ? await slo.SpKeyAsync(ct) : null;
+            var (url, requestId) = SamlMessages.AuthnRequest(saml.SsoUrl, SpEntityId, AcsUrl, handle, clock.GetUtcNow(), key);
             Remember(new State(provider.Id, handle, returnUrl, null, null, requestId));
             return Redirect(url);
         }
@@ -116,8 +126,21 @@ public sealed class FederationController(
         try
         {
             var cfg = FederatedSignIn.Saml(provider);
-            var assertion = SamlResponseValidator.Validate(response, new SamlExpectation(cfg.EntityId, FederatedSignIn.Certificates(cfg), SpEntityId, AcsUrl,
-                s.RequestId, clock.GetUtcNow()));
+            var keys = await slo.SpDecryptionKeysAsync(ct);
+            SamlAssertion assertion;
+            try
+            {
+                assertion = SamlResponseValidator.Validate(response, new SamlExpectation(cfg.EntityId, FederatedSignIn.Certificates(cfg), SpEntityId, AcsUrl,
+                    s.RequestId, clock.GetUtcNow(), keys));
+            }
+            finally
+            {
+                foreach (var k in keys)
+                {
+                    k.Dispose();
+                }
+            }
+
             // One assertion, one sign-in: a captured POST cannot be replayed while it is still valid.
             var key = provider.Id.ToString("N") + ":" + assertion.Id;
             if (await db.Database.ExecuteSqlAsync($"""
@@ -130,7 +153,8 @@ public sealed class FederationController(
 
             var identity = new ExternalIdentity(assertion.NameId, name => assertion.Attributes.TryGetValue(name, out var v) && v.Count > 0 ? v[0] : null,
                 FederatedSignIn.SamlMfa(assertion.AuthnContextClassRef));
-            return await CompleteAsync(provider, identity, s.ReturnUrl, ct);
+            return await CompleteAsync(provider, identity, s.ReturnUrl, ct, new UpstreamSamlLogin(provider.Id, assertion.NameId, assertion.NameIdFormat,
+                assertion.NameQualifier, assertion.SpNameQualifier, assertion.SessionIndex));
         }
         catch (SamlException e)
         {
@@ -148,9 +172,117 @@ public sealed class FederationController(
     }
 
     [HttpGet("~/federation/saml/metadata")]
-    public IActionResult Metadata() => Content(SamlMessages.SpMetadata(SpEntityId, AcsUrl), "application/samlmetadata+xml");
+    public async Task<IActionResult> Metadata(CancellationToken ct) =>
+        Content(SamlMessages.SpMetadata(SpEntityId, AcsUrl, SloUrl, await certificates.ServiceProviderAsync(ct)), "application/samlmetadata+xml");
 
-    private async Task<IActionResult> CompleteAsync(IdentityProvider provider, ExternalIdentity identity, string? returnUrl, CancellationToken ct)
+    /// <summary>
+    /// Single Logout with customers' IdPs (docs/00 D51). A LogoutRequest from an IdP (always signed with one of its certificates) ends the
+    /// BlueID sessions that came from it for that NameID (narrowed by SessionIndex), then BlueID logs out of the SAML applications those
+    /// sessions used and answers the IdP last. A LogoutResponse continues a logout this browser is walking.
+    /// </summary>
+    [HttpGet("~/federation/saml/slo")]
+    public Task<IActionResult> SloRedirect([FromQuery(Name = "SAMLRequest")] string? request, [FromQuery(Name = "SAMLResponse")] string? response,
+        [FromQuery(Name = "RelayState")] string? relayState, CancellationToken ct) =>
+        SloAsync(SamlBinding.ReadRedirect(request ?? response), request is not null ? "SAMLRequest" : "SAMLResponse", relayState, redirect: true, ct);
+
+    [HttpPost("~/federation/saml/slo")]
+    public Task<IActionResult> SloPost([FromForm(Name = "SAMLRequest")] string? request, [FromForm(Name = "SAMLResponse")] string? response,
+        [FromForm(Name = "RelayState")] string? relayState, CancellationToken ct) =>
+        SloAsync(SamlBinding.ReadPost(request ?? response), request is not null ? "SAMLRequest" : "SAMLResponse", relayState, redirect: false, ct);
+
+    private async Task<IActionResult> SloAsync(System.Xml.XmlDocument? doc, string parameter, string? relayState, bool redirect, CancellationToken ct)
+    {
+        var message = doc is null ? null : SamlLogout.Parse(doc);
+        if (message is null || message.IsRequest != (parameter == "SAMLRequest") || relayState is { Length: > 1024 })
+        {
+            return Redirect("/logout");
+        }
+
+        // The message names no tenant: every provider with this entityID is a candidate; its signature picks the one that sent it.
+        IdentityProvider? provider = null;
+        var signed = false;
+        try
+        {
+            SamlLogout.CheckReceived(message, SloUrl, clock.GetUtcNow());
+            foreach (var (p, _, certs) in await slo.ProvidersByIssuerAsync(message.Issuer, ct))
+            {
+                try
+                {
+                    signed = redirect ? SamlBinding.VerifyRedirect(Request.QueryString.Value, parameter, certs) : SamlBinding.VerifyPost(doc!, certs);
+                    provider = p;
+                    if (signed)
+                    {
+                        break;
+                    }
+                }
+                catch (SamlException) when (provider is null)
+                {
+                    // Not this provider's key: try the next candidate.
+                }
+            }
+        }
+        catch (SamlException e)
+        {
+            log.LogWarning("SAML logout message from {Issuer} refused: {Code}", message.Issuer, e.Code);
+            return Redirect("/logout");
+        }
+
+        if (provider is null)
+        {
+            log.LogWarning("SAML logout message from unknown or wrongly signed issuer {Issuer}", message.Issuer);
+            return Redirect("/logout");
+        }
+
+        if (!message.IsRequest)
+        {
+            return await chain.ResumeAsync(HttpContext, message, ct);
+        }
+
+        // An IdP always has its signing certificates here: an unsigned LogoutRequest could be anyone's.
+        if (!signed)
+        {
+            log.LogWarning("Unsigned SAML LogoutRequest from {Issuer} refused", message.Issuer);
+            return Redirect("/logout");
+        }
+
+        var key = provider.Id.ToString("N") + ":" + message.Id;
+        if (await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO auth.used_tokens (kind, value, expires_at) VALUES ('saml-logout', {key}, {clock.GetUtcNow().AddMinutes(15)})
+                ON CONFLICT (kind, value) DO NOTHING
+                """, ct) != 1)
+        {
+            return Redirect("/logout");
+        }
+
+        var ended = await slo.SessionsOfUpstreamAsync(provider.Id, message.NameId!, message.SessionIndexes, ct);
+        var steps = await slo.StepsAsync(ended, exceptApp: null, exceptProvider: provider.Id, ct);
+        foreach (var id in ended)
+        {
+            await sessions.EndAsync(id, "saml_logout", ct);
+        }
+
+        var cookie = await HttpContext.AuthenticateAsync(SessionCookie.Scheme);
+        if (cookie.Succeeded && Guid.TryParse(cookie.Principal!.FindFirstValue(BidClaims.Session), out var current) && ended.Contains(current))
+        {
+            await HttpContext.SignOutAsync(SessionCookie.Scheme);
+        }
+
+        var accounts = BrowserAccounts.Read(HttpContext);
+        if (accounts.Any(a => ended.Contains(a.SessionId)))
+        {
+            BrowserAccounts.Write(HttpContext, accounts.Where(a => !ended.Contains(a.SessionId)).ToList());
+        }
+
+        log.LogInformation("SAML logout asked by IdP {Provider}: {Count} session(s) ended", provider.Id, ended.Count);
+        return await chain.StartAsync(HttpContext, steps, new SamlLogoutEnd("upstream", provider.TenantId, provider.Id, message.Id, relayState, null), ct);
+    }
+
+    /// <summary>Starts a SAML logout walk a BlueID page prepared (SamlLogoutChain.StartAfterFormPost).</summary>
+    [HttpGet(SamlLogoutChain.NextPath)]
+    public Task<IActionResult> LogoutNext(CancellationToken ct) => chain.ContinueStoredAsync(HttpContext, ct);
+
+    private async Task<IActionResult> CompleteAsync(IdentityProvider provider, ExternalIdentity identity, string? returnUrl, CancellationToken ct,
+        UpstreamSamlLogin? upstream = null)
     {
         Response.Cookies.Delete(CookieName, new CookieOptions { Path = "/federation" });
         var user = await federation.ResolveAsync(provider, identity, ct);
@@ -161,11 +293,11 @@ public sealed class FederationController(
         if (next != SignInNext.Done)
         {
             var ticket = pendingSignIn.Issue(new PendingSignIn.Ticket(user.Id, user.TenantId, user.SecurityStamp, back, false, amr, null, extra, false,
-                Step: next == SignInNext.Enrol ? PendingSignIn.EnrolStep : PendingSignIn.MfaStep));
+                Step: next == SignInNext.Enrol ? PendingSignIn.EnrolStep : PendingSignIn.MfaStep, Upstream: upstream));
             return RedirectToPage(next == SignInNext.Enrol ? "/LoginEnrol" : "/LoginMfa", new { t = ticket });
         }
 
-        return await finisher.FinishAsync(new PageContextLike(HttpContext, Url.IsLocalUrl), user, amr, false, back, false, null, ct);
+        return await finisher.FinishAsync(new PageContextLike(HttpContext, Url.IsLocalUrl), user, amr, false, back, false, null, ct, upstream);
     }
 
     private async Task<IActionResult> FailAsync(IdentityProvider? provider, string code, CancellationToken ct)

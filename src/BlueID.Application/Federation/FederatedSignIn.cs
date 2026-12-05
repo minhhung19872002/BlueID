@@ -12,7 +12,9 @@ namespace BlueID.Application.Federation;
 
 public sealed record OidcProviderSettings(string Authority, string ClientId, string? ClientSecret, string? Scopes);
 
-public sealed record SamlProviderSettings(string EntityId, string SsoUrl, IReadOnlyList<string> SigningCertificates);
+/// <summary>SloUrl: the IdP's HTTP-Redirect SingleLogoutService; SignAuthnRequests: BlueID signs its AuthnRequests to it (docs/00 D51).</summary>
+public sealed record SamlProviderSettings(string EntityId, string SsoUrl, IReadOnlyList<string> SigningCertificates, string? SloUrl = null,
+    bool SignAuthnRequests = false);
 
 /// <summary>Claim (OIDC) or attribute (SAML) names; empty = the usual ones.</summary>
 public sealed record AttributeMapping(string? UserPrincipalName = null, string? DisplayName = null, string? GivenName = null, string? FamilyName = null);

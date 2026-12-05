@@ -411,6 +411,11 @@
   "error.user_still_provisioned": "This person is still active in an application that receives accounts from BlueID. The next provisioning run switches the account off there (within a few minutes); purge after that.",
   "error.outbound_token_required_for_new_url": "Enter the token again when you change the address: the stored token is only sent to the address it was given for.",
   "oauth_error.saml_support_session": "A support session does not sign in to SAML applications: the application could not tell that an operator is acting.",
+  "oauth_error.saml_request_unsigned": "This application must sign its SAML requests, and this one was not signed with its registered certificate.",
+  "oauth_error.saml_logout_refused": "The sign-out request could not be accepted (not signed by the application, expired, already used or sent to another address).",
+  "oauth_error.saml_request_invalid": "The SAML request could not be read.",
+  "oauth_error.saml_request_expired": "The SAML request is too old. Start again from the application.",
+  "oauth_error.saml_acs_mismatch": "The application asked BlueID to answer at an address it has not registered.",
   "error.target_is_administrator": "Only a global administrator can change another administrator's account.",
   "error.group_is_privileged": "This group grants product roles or is named by a conditional access policy: only a global administrator can change who is in it.",
   "error.scope_product_only": "This permission is only for Blue products and cannot be given to an organisation's own application."

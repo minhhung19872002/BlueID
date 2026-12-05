@@ -430,6 +430,43 @@ public sealed class SamlApplication : Entity
     public string Attributes { get; set; } = "[]";
     public bool AssignmentRequired { get; set; } = true;
     public bool Enabled { get; set; } = true;
+    /// <summary>The SP's SingleLogoutService (HTTP-Redirect); null = the application takes no part in single logout (docs/00 D51).</summary>
+    public string? SloUrl { get; set; }
+    /// <summary>
+    /// The SP's signing certificate (base64 DER). When set, its AuthnRequests and LogoutRequests must be signed with it; without it
+    /// AuthnRequests are taken unsigned (the answer only goes to the registered ACS) and LogoutRequests are refused.
+    /// </summary>
+    public string? SigningCertificate { get; set; }
+    /// <summary>The SP's encryption certificate (base64 DER): when set, assertions to it are encrypted (docs/00 D51).</summary>
+    public string? EncryptionCertificate { get; set; }
+    public SamlEncryptionMethod EncryptionMethod { get; set; } = SamlEncryptionMethod.Aes256Gcm;
+}
+
+/// <summary>Content encryption of an EncryptedAssertion; CBC only for service providers that cannot read GCM.</summary>
+public enum SamlEncryptionMethod { Aes256Gcm, Aes256Cbc }
+
+/// <summary>A SAML application a BlueID session signed in to (for single logout): what was said to it, so a LogoutRequest can name it.</summary>
+public sealed class SamlAppSession : Entity
+{
+    public Guid SessionId { get; set; }
+    public Guid AppId { get; set; }
+    public string NameId { get; set; } = "";
+    public string NameIdFormat { get; set; } = "";
+}
+
+/// <summary>
+/// A BlueID session that began at a customer's SAML IdP (docs/00 D51): the NameID (with its qualifiers) and SessionIndex the IdP
+/// gave, so its LogoutRequest finds the session and BlueID's own LogoutRequest names it the way the IdP expects.
+/// </summary>
+public sealed class FederatedSession : Entity
+{
+    public Guid SessionId { get; set; }
+    public Guid ProviderId { get; set; }
+    public string NameId { get; set; } = "";
+    public string? NameIdFormat { get; set; }
+    public string? NameQualifier { get; set; }
+    public string? SpNameQualifier { get; set; }
+    public string? SessionIndex { get; set; }
 }
 
 /// <summary>Who may use an application (OIDC or SAML, by its id): a person, or the members of a group (transitively).</summary>
@@ -443,11 +480,15 @@ public sealed class AppAssignment : Entity
 /// <summary>The tenant's SAML IdP signing certificate (PKCS#12, encrypted with the master key). One active; old ones stay published a while.</summary>
 public sealed class SamlCertificate : Entity
 {
+    /// <summary>Idp: a tenant's IdP signing certificate. Sp: BlueID's own service-provider key (one, kept in the platform tenant), docs/00 D51.</summary>
+    public SamlKeyUse Use { get; set; } = SamlKeyUse.Idp;
     public byte[] Pfx { get; set; } = [];
     public string Thumbprint { get; set; } = "";
     public DateTimeOffset NotAfter { get; set; }
     public bool Active { get; set; }
 }
+
+public enum SamlKeyUse { Idp, Sp }
 
 /// <summary>BlueID pushing the people assigned to an application into it over SCIM (PROMPT 6.11).</summary>
 public sealed class OutboundProvisioning : Entity

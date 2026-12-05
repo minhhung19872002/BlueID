@@ -130,7 +130,7 @@ public sealed class LoginMfaModel(
 
         var t = Ticket!;
         return await finisher.FinishAsync(new PageContextLike(HttpContext, Url.IsLocalUrl), user, SignInFinisher.Combine(t.Amr, result.Amr), t.MustChange,
-            t.ReturnUrl, Remember && OfferRemember, t.ClientId, ct);
+            t.ReturnUrl, Remember && OfferRemember, t.ClientId, ct, t.Upstream);
     }
 
     private async Task<User?> LoadAsync(CancellationToken ct)

@@ -47,6 +47,7 @@ public static class ApplicationServices
         services.AddScoped<Provisioning.ProvisioningAuth>();
         services.AddScoped<Provisioning.PassThrough>();
         services.AddScoped<Apps.SamlCertificates>();
+        services.AddScoped<Federation.SamlSingleLogout>();
         services.AddScoped<Apps.AppAccess>();
         services.AddScoped<OAuth.ClientLookup>();
         services.AddSingleton<Events.SetFactory>();

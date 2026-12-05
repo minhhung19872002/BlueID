@@ -23,6 +23,16 @@ interface SamlApp {
   assignments: number;
   provisioning: Outbound | null;
   launchUrl: string;
+  sloUrl: string | null;
+  signingCertificate: AppCertificate | null;
+  encryptionCertificate: AppCertificate | null;
+  encryptionMethod: "aes256-gcm" | "aes256-cbc";
+}
+
+interface AppCertificate {
+  thumbprint: string;
+  subject: string;
+  notAfter: string;
 }
 
 interface OidcApp {
@@ -35,7 +45,7 @@ interface OidcApp {
 }
 
 interface Setup {
-  idp: { entityId: string; ssoUrl: string; metadataUrl: string; certificates: { thumbprint: string; notAfter: string; active: boolean }[] };
+  idp: { entityId: string; ssoUrl: string; sloUrl: string | null; metadataUrl: string; certificates: { thumbprint: string; notAfter: string; active: boolean }[] };
   saml: SamlApp[];
   oidc: OidcApp[];
 }
@@ -48,6 +58,7 @@ interface Assignment {
   groupName: string | null;
 }
 
+/** Certificates: null keeps the stored one, "" removes it, PEM or base64 replaces it (contract 1.21). */
 interface Draft {
   id: string | null;
   name: string;
@@ -56,9 +67,30 @@ interface Draft {
   nameIdFormat: "email" | "persistent";
   assignmentRequired: boolean;
   enabled: boolean;
+  metadataXml: string;
+  sloUrl: string;
+  signingCertificate: string | null;
+  encryptionCertificate: string | null;
+  encryptionMethod: "aes256-gcm" | "aes256-cbc";
+  current?: SamlApp;
 }
 
-const blank: Draft = { id: null, name: "", entityId: "", acsUrl: "", nameIdFormat: "email", assignmentRequired: true, enabled: true };
+const blank: Draft = {
+  id: null, name: "", entityId: "", acsUrl: "", nameIdFormat: "email", assignmentRequired: true, enabled: true, metadataXml: "", sloUrl: "",
+  signingCertificate: null, encryptionCertificate: null, encryptionMethod: "aes256-gcm",
+};
+
+const draftOf = (a: SamlApp): Draft => ({
+  id: a.id, name: a.name, entityId: a.entityId, acsUrl: a.acsUrl, nameIdFormat: a.nameIdFormat, assignmentRequired: a.assignmentRequired, enabled: a.enabled,
+  metadataXml: "", sloUrl: a.sloUrl ?? "", signingCertificate: null, encryptionCertificate: null, encryptionMethod: a.encryptionMethod, current: a,
+});
+
+/** What the API takes: metadata fills empty fields; an emptied SLO address switches Single Logout off. */
+const bodyOf = (d: Draft) => ({
+  name: d.name, entityId: d.entityId.trim() || null, acsUrl: d.acsUrl.trim() || null, nameIdFormat: d.nameIdFormat, assignmentRequired: d.assignmentRequired,
+  enabled: d.enabled, metadataXml: d.metadataXml.trim() || null, sloUrl: d.metadataXml.trim() && !d.sloUrl.trim() ? null : d.sloUrl.trim(),
+  signingCertificate: d.signingCertificate, encryptionCertificate: d.encryptionCertificate, encryptionMethod: d.encryptionMethod,
+});
 
 /** Third-party applications signing in with BlueID (SAML IdP, OIDC): who may use them, and SCIM push (PROMPT 6.11). */
 export function EnterpriseAppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
@@ -74,8 +106,8 @@ export function EnterpriseAppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs 
 
   const save = useMutation({
     mutationFn: (d: Draft) => d.id
-      ? api(`/admin/v1/enterprise-apps/saml/${d.id}`, { method: "PUT", body: d })
-      : api("/admin/v1/enterprise-apps/saml", { method: "POST", body: d }),
+      ? api(`/admin/v1/enterprise-apps/saml/${d.id}`, { method: "PUT", body: bodyOf(d) })
+      : api("/admin/v1/enterprise-apps/saml", { method: "POST", body: bodyOf(d) }),
     onSuccess: async () => {
       void message.success(t("common.saved"));
       setDraft(null);
@@ -107,6 +139,7 @@ export function EnterpriseAppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs 
           <Descriptions column={1} size="small" layout="vertical">
             <Descriptions.Item label={t("eapps.entity_id")}><Typography.Text copyable style={{ wordBreak: "break-all" }}>{idp.entityId}</Typography.Text></Descriptions.Item>
             <Descriptions.Item label={t("eapps.sso_url")}><Typography.Text copyable style={{ wordBreak: "break-all" }}>{idp.ssoUrl}</Typography.Text></Descriptions.Item>
+            {idp.sloUrl && <Descriptions.Item label={t("eapps.slo_url")}><Typography.Text copyable style={{ wordBreak: "break-all" }}>{idp.sloUrl}</Typography.Text></Descriptions.Item>}
             <Descriptions.Item label={t("eapps.metadata_url")}><Typography.Text copyable style={{ wordBreak: "break-all" }}>{idp.metadataUrl}</Typography.Text></Descriptions.Item>
             <Descriptions.Item label={t("eapps.certificates")}>
               <Space direction="vertical" size={0}>
@@ -134,6 +167,9 @@ export function EnterpriseAppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs 
                   {!a.enabled && <Tag color="red">{t("eapps.disabled")}</Tag>}
                   {a.assignmentRequired ? <Tag>{t("eapps.assigned_only", { n: a.assignments })}</Tag> : <Tag color="green">{t("eapps.everyone")}</Tag>}
                   {provisioningTag(a.provisioning)}
+                  {a.sloUrl && <Tag>{t("eapps.slo_tag")}</Tag>}
+                  {a.signingCertificate && <Tag>{t("eapps.signed_tag")}</Tag>}
+                  {a.encryptionCertificate && <Tag color="purple">{t("eapps.encrypted_tag")}</Tag>}
                 </Space>
               ),
             },
@@ -142,7 +178,7 @@ export function EnterpriseAppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs 
               render: (_, a) => (
                 <Space wrap>
                   <Button size="small" onClick={() => setOpen({ id: a.id, name: a.name, provisioning: a.provisioning })}>{t("eapps.access")}</Button>
-                  {canWrite && <Button size="small" onClick={() => setDraft({ id: a.id, name: a.name, entityId: a.entityId, acsUrl: a.acsUrl, nameIdFormat: a.nameIdFormat, assignmentRequired: a.assignmentRequired, enabled: a.enabled })}>{t("common.edit")}</Button>}
+                  {canWrite && <Button size="small" onClick={() => setDraft(draftOf(a))}>{t("common.edit")}</Button>}
                   {canWrite && (
                     <Popconfirm title={t("eapps.delete_confirm")} onConfirm={() => remove.mutate(a.id)}>
                       <Button size="small" danger>{t("common.delete")}</Button>
@@ -160,11 +196,27 @@ export function EnterpriseAppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs 
             <Form.Item label={t("eapps.name")} htmlFor="eapp-name" required>
               <Input id="eapp-name" value={draft.name} maxLength={200} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
             </Form.Item>
-            <Form.Item label={t("eapps.sp_entity")} htmlFor="eapp-entity" required>
+            <Form.Item label={t("eapps.sp_metadata")} htmlFor="eapp-metadata" extra={t("eapps.sp_metadata_hint")}>
+              <Input.TextArea id="eapp-metadata" rows={4} value={draft.metadataXml} spellCheck={false} onChange={(e) => setDraft({ ...draft, metadataXml: e.target.value })} />
+            </Form.Item>
+            <Form.Item label={t("eapps.sp_entity")} htmlFor="eapp-entity" required={!draft.metadataXml.trim()}>
               <Input id="eapp-entity" value={draft.entityId} onChange={(e) => setDraft({ ...draft, entityId: e.target.value })} />
             </Form.Item>
-            <Form.Item label={t("eapps.acs")} htmlFor="eapp-acs" required extra={t("eapps.acs_hint")}>
+            <Form.Item label={t("eapps.acs")} htmlFor="eapp-acs" required={!draft.metadataXml.trim()} extra={t("eapps.acs_hint")}>
               <Input id="eapp-acs" value={draft.acsUrl} inputMode="url" onChange={(e) => setDraft({ ...draft, acsUrl: e.target.value })} />
+            </Form.Item>
+            <Form.Item label={t("eapps.app_slo")} htmlFor="eapp-slo" extra={t("eapps.app_slo_hint")}>
+              <Input id="eapp-slo" value={draft.sloUrl} inputMode="url" onChange={(e) => setDraft({ ...draft, sloUrl: e.target.value })} />
+            </Form.Item>
+            <CertificateField id="eapp-signing" label={t("eapps.signing_cert")} hint={t("eapps.signing_cert_hint")} current={draft.current?.signingCertificate ?? null}
+              value={draft.signingCertificate} onChange={(v) => setDraft({ ...draft, signingCertificate: v })} prefs={prefs} />
+            <CertificateField id="eapp-encryption" label={t("eapps.encryption_cert")} hint={t("eapps.encryption_cert_hint")}
+              current={draft.current?.encryptionCertificate ?? null} value={draft.encryptionCertificate}
+              onChange={(v) => setDraft({ ...draft, encryptionCertificate: v })} prefs={prefs} />
+            <Form.Item label={t("eapps.encryption_method")} htmlFor="eapp-cipher">
+              <Select<"aes256-gcm" | "aes256-cbc"> id="eapp-cipher" value={draft.encryptionMethod} style={{ maxWidth: 320 }}
+                onChange={(v) => setDraft({ ...draft, encryptionMethod: v })}
+                options={[{ value: "aes256-gcm", label: t("eapps.cipher_gcm") }, { value: "aes256-cbc", label: t("eapps.cipher_cbc") }]} />
             </Form.Item>
             <Form.Item label={t("eapps.name_id")}>
               <Select<"email" | "persistent"> value={draft.nameIdFormat} onChange={(v) => setDraft({ ...draft, nameIdFormat: v })} style={{ maxWidth: 320 }}
@@ -175,7 +227,7 @@ export function EnterpriseAppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs 
               <Checkbox checked={draft.enabled} onChange={(e) => setDraft({ ...draft, enabled: e.target.checked })}>{t("eapps.enabled")}</Checkbox>
             </Space>
             <Space wrap style={{ marginTop: 16, display: "flex" }}>
-              <Button type="primary" htmlType="submit" loading={save.isPending} disabled={!draft.name.trim() || !draft.entityId.trim() || !draft.acsUrl.trim()}>{t("common.save")}</Button>
+              <Button type="primary" htmlType="submit" loading={save.isPending} disabled={!draft.name.trim() || (!draft.metadataXml.trim() && (!draft.entityId.trim() || !draft.acsUrl.trim()))}>{t("common.save")}</Button>
               <Button onClick={() => setDraft(null)}>{t("common.cancel")}</Button>
             </Space>
           </Form>
@@ -278,5 +330,32 @@ function AccessDrawer({ app, canWrite, prefs, onClose, onChanged }: {
         </div>
       </Form>
     </Drawer>
+  );
+}
+
+/** A certificate the application registered: shown by thumbprint; paste to replace, or remove it. */
+function CertificateField({ id, label, hint, current, value, onChange, prefs }: {
+  id: string; label: string; hint: string; current: AppCertificate | null; value: string | null; onChange: (v: string | null) => void; prefs: DisplayPrefs;
+}) {
+  const { t } = useTranslation();
+  const removed = value === "";
+  return (
+    <Form.Item label={label} htmlFor={id} extra={hint}>
+      {current && value === null && (
+        <Space wrap style={{ marginBottom: 8 }}>
+          <Typography.Text style={{ wordBreak: "break-all" }}>{current.thumbprint} · {t("eapps.until", { date: formatDateTime(current.notAfter, prefs) })}</Typography.Text>
+          <Button size="small" onClick={() => onChange("")}>{t("eapps.cert_remove")}</Button>
+        </Space>
+      )}
+      {removed ? (
+        <Space wrap>
+          <Typography.Text type="secondary">{t("eapps.cert_removed")}</Typography.Text>
+          <Button size="small" onClick={() => onChange(null)}>{t("common.cancel")}</Button>
+        </Space>
+      ) : (
+        <Input.TextArea id={id} rows={3} spellCheck={false} placeholder="-----BEGIN CERTIFICATE-----" value={value ?? ""}
+          onChange={(e) => onChange(e.target.value.trim() ? e.target.value : null)} />
+      )}
+    </Form.Item>
   );
 }

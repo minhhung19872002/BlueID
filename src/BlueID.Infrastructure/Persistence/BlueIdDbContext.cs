@@ -69,6 +69,8 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<SamlApplication> SamlApplications => Set<SamlApplication>();
     public DbSet<AppAssignment> AppAssignments => Set<AppAssignment>();
     public DbSet<SamlCertificate> SamlCertificates => Set<SamlCertificate>();
+    public DbSet<SamlAppSession> SamlAppSessions => Set<SamlAppSession>();
+    public DbSet<FederatedSession> FederatedSessions => Set<FederatedSession>();
     public DbSet<OutboundProvisioning> OutboundProvisionings => Set<OutboundProvisioning>();
     public DbSet<ProvisionedObject> ProvisionedObjects => Set<ProvisionedObject>();
 
@@ -477,7 +479,27 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.AcsUrl).HasMaxLength(2048);
             e.Property(x => x.NameIdFormat).UpperEnum().HasMaxLength(16);
             e.Property(x => x.Attributes).HasColumnType("jsonb");
+            e.Property(x => x.SloUrl).HasMaxLength(2048);
+            e.Property(x => x.SigningCertificate).HasMaxLength(16384);
+            e.Property(x => x.EncryptionCertificate).HasMaxLength(16384);
+            e.Property(x => x.EncryptionMethod).UpperEnum().HasMaxLength(16);
             e.HasIndex(x => new { x.TenantId, x.EntityId }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_saml_applications_entity");
+        });
+        Owned<SamlAppSession>(b, "apps", "saml_sessions", e =>
+        {
+            e.Property(x => x.NameId).HasMaxLength(512);
+            e.Property(x => x.NameIdFormat).HasMaxLength(256);
+            e.HasIndex(x => new { x.SessionId, x.AppId }).IsUnique().HasDatabaseName("ux_saml_sessions_session_app");
+        });
+        Owned<FederatedSession>(b, "auth", "federated_sessions", e =>
+        {
+            e.Property(x => x.NameId).HasMaxLength(512);
+            e.Property(x => x.NameIdFormat).HasMaxLength(256);
+            e.Property(x => x.NameQualifier).HasMaxLength(1024);
+            e.Property(x => x.SpNameQualifier).HasMaxLength(1024);
+            e.Property(x => x.SessionIndex).HasMaxLength(256);
+            e.HasIndex(x => x.SessionId).IsUnique().HasDatabaseName("ux_federated_sessions_session");
+            e.HasIndex(x => new { x.ProviderId, x.NameId }).HasDatabaseName("ix_federated_sessions_subject");
         });
         Owned<TenantAppLink>(b, "apps", "tenant_links", e =>
         {
@@ -491,7 +513,9 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
         Owned<SamlCertificate>(b, "apps", "saml_certificates", e =>
         {
             e.Property(x => x.Thumbprint).HasMaxLength(64);
-            e.HasIndex(x => x.TenantId, "ux_saml_certificates_active").IsUnique().HasFilter("active AND deleted_at IS NULL").HasDatabaseName("ux_saml_certificates_active");
+            e.Property(x => x.Use).UpperEnum().HasMaxLength(8);
+            e.HasIndex(x => new { x.TenantId, x.Use }, "ux_saml_certificates_active").IsUnique().HasFilter("active AND deleted_at IS NULL")
+                .HasDatabaseName("ux_saml_certificates_active");
         });
         Owned<OutboundProvisioning>(b, "apps", "outbound_provisioning", e =>
         {

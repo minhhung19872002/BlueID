@@ -1,7 +1,9 @@
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using BlueID.Application.Apps;
 using BlueID.Application.Common;
 using BlueID.Application.Directory;
+using BlueID.Application.Federation;
 using BlueID.Application.Web;
 using BlueID.Domain;
 using BlueID.Infrastructure.Configuration;
@@ -15,12 +17,21 @@ namespace BlueID.Application.Features.Apps;
 
 public sealed record SamlCertificateInfo(string Thumbprint, DateTimeOffset NotAfter, bool Active);
 
-public sealed record IdpInfo(string EntityId, string SsoUrl, string MetadataUrl, IReadOnlyList<SamlCertificateInfo> Certificates);
+/// <summary>SloUrl (1.21): the IdP's SingleLogoutService (HTTP-Redirect and HTTP-POST), also in the metadata.</summary>
+public sealed record IdpInfo(string EntityId, string SsoUrl, string MetadataUrl, IReadOnlyList<SamlCertificateInfo> Certificates, string? SloUrl = null);
+
+/// <summary>A certificate an application registered, by thumbprint (the base64 is only ever written, never read back).</summary>
+public sealed record AppCertificateInfo(string Thumbprint, string Subject, DateTimeOffset NotAfter);
 
 public sealed record OutboundDto(string TargetUrl, bool Enabled, DateTimeOffset? LastRunAt, JsonElement? LastReport);
 
+/// <summary>
+/// SloUrl, SigningCertificate, EncryptionCertificate, EncryptionMethod (1.21, docs/00 D51): Single Logout with the application, its requests
+/// must be signed with that certificate, assertions to it are encrypted ("aes256-gcm" or "aes256-cbc").
+/// </summary>
 public sealed record SamlAppDto(Guid Id, string Name, string EntityId, string AcsUrl, string NameIdFormat, IReadOnlyList<SamlAttributeRule> Attributes,
-    bool AssignmentRequired, bool Enabled, int Assignments, OutboundDto? Provisioning, string LaunchUrl);
+    bool AssignmentRequired, bool Enabled, int Assignments, OutboundDto? Provisioning, string LaunchUrl, string? SloUrl = null,
+    AppCertificateInfo? SigningCertificate = null, AppCertificateInfo? EncryptionCertificate = null, string EncryptionMethod = "aes256-gcm");
 
 public sealed record OidcAppDto(Guid Id, string Name, string ClientId, bool AssignmentRequired, int Assignments, OutboundDto? Provisioning);
 
@@ -30,8 +41,14 @@ public sealed record AssignmentDto(Guid Id, Guid? UserId, string? UserPrincipalN
 
 public sealed record GetEnterpriseApps : IRequest<EnterpriseAppsDto>;
 
-public sealed record SaveSamlApp(Guid? Id, string Name, string EntityId, string AcsUrl, string? NameIdFormat, IReadOnlyList<SamlAttributeRule>? Attributes,
-    bool AssignmentRequired, bool Enabled) : IRequest<SamlAppDto>;
+/// <summary>
+/// MetadataXml (1.21): the SP's metadata gives EntityId, AcsUrl, SloUrl and both certificates (fields sent alongside win). For SloUrl,
+/// SigningCertificate and EncryptionCertificate: null keeps the stored value, "" removes it. EncryptionMethod: "aes256-gcm" (default) or
+/// "aes256-cbc" for SPs that cannot read GCM.
+/// </summary>
+public sealed record SaveSamlApp(Guid? Id, string Name, string? EntityId, string? AcsUrl, string? NameIdFormat, IReadOnlyList<SamlAttributeRule>? Attributes,
+    bool AssignmentRequired, bool Enabled, string? MetadataXml = null, string? SloUrl = null, string? SigningCertificate = null,
+    string? EncryptionCertificate = null, string? EncryptionMethod = null) : IRequest<SamlAppDto>;
 
 public sealed record DeleteSamlApp(Guid Id) : IRequest<Unit>;
 
@@ -67,8 +84,9 @@ public sealed class EnterpriseAppHandlers(BlueIdDbContext db, ICurrentUser me, I
     public async Task<EnterpriseAppsDto> Handle(GetEnterpriseApps r, CancellationToken ct)
     {
         var published = await certificates.PublishedAsync(me.TenantId, ct);
-        var idp = new IdpInfo(IdpEntityId(Issuer, me.TenantId), $"{Issuer}/saml/{me.TenantId}/sso", $"{Issuer}/saml/{me.TenantId}/metadata",
-            published.Select((c, i) => new SamlCertificateInfo(c.Thumbprint, new DateTimeOffset(c.NotAfter.ToUniversalTime(), TimeSpan.Zero), i == 0)).ToList());
+        var idp = new IdpInfo(IdpEntityId(Issuer, me.TenantId), SamlEndpoints.IdpSsoUrl(Issuer, me.TenantId), $"{Issuer}/saml/{me.TenantId}/metadata",
+            published.Select((c, i) => new SamlCertificateInfo(c.Thumbprint, new DateTimeOffset(c.NotAfter.ToUniversalTime(), TimeSpan.Zero), i == 0)).ToList(),
+            SamlEndpoints.IdpSloUrl(Issuer, me.TenantId));
         var saml = await db.SamlApplications.AsNoTracking().Where(a => a.TenantId == me.TenantId).OrderBy(a => a.Name).ToListAsync(ct);
         var oidc = await db.ClientApplications.AsNoTracking().Where(a => a.TenantId == me.TenantId && !a.FirstParty).OrderBy(a => a.Name).ToListAsync(ct);
         var ids = saml.Select(a => a.Id).Concat(oidc.Select(a => a.Id)).ToList();
@@ -86,12 +104,74 @@ public sealed class EnterpriseAppHandlers(BlueIdDbContext db, ICurrentUser me, I
     private SamlAppDto SamlDto(SamlApplication a, int assignments, OutboundDto? outbound) =>
         new(a.Id, a.Name, a.EntityId, a.AcsUrl, a.NameIdFormat == SamlNameIdFormat.Persistent ? "persistent" : "email",
             JsonSerializer.Deserialize<List<SamlAttributeRule>>(a.Attributes, JsonSerializerOptions.Web) ?? [], a.AssignmentRequired, a.Enabled, assignments, outbound,
-            $"{Issuer}/saml/{a.TenantId}/apps/{a.Id}/start");
+            $"{Issuer}/saml/{a.TenantId}/apps/{a.Id}/start", a.SloUrl, CertificateInfo(a.SigningCertificate), CertificateInfo(a.EncryptionCertificate),
+            a.EncryptionMethod == SamlEncryptionMethod.Aes256Cbc ? "aes256-cbc" : "aes256-gcm");
+
+    private static AppCertificateInfo? CertificateInfo(string? b64)
+    {
+        if (b64 is null)
+        {
+            return null;
+        }
+
+        using var c = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(b64));
+        return new AppCertificateInfo(c.Thumbprint, c.Subject, new DateTimeOffset(c.NotAfter.ToUniversalTime(), TimeSpan.Zero));
+    }
+
+    /// <summary>A certificate as sent (base64 DER, or PEM): normalised to base64 DER, RSA only; "" = remove, null = keep.</summary>
+    private static string? Normalise(string? value, string field, string? stored)
+    {
+        if (value is null)
+        {
+            return stored;
+        }
+
+        var text = value.Trim();
+        if (text.Length == 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            var pem = text.StartsWith("-----BEGIN", StringComparison.Ordinal);
+            using var c = pem ? X509Certificate2.CreateFromPem(text) : X509CertificateLoader.LoadCertificate(Convert.FromBase64String(text));
+            using var rsa = c.GetRSAPublicKey();
+            if (rsa is null || rsa.KeySize < 2048)
+            {
+                throw new ValidationFailedException([new FieldError(field, "saml_app_invalid")]);
+            }
+
+            return Convert.ToBase64String(c.RawData);
+        }
+        catch (Exception e) when (e is FormatException or System.Security.Cryptography.CryptographicException or ArgumentException)
+        {
+            throw new ValidationFailedException([new FieldError(field, "saml_app_invalid")]);
+        }
+    }
 
     public async Task<SamlAppDto> Handle(SaveSamlApp r, CancellationToken ct)
     {
+        SamlSpMetadata? metadata = null;
+        if (r.MetadataXml is { Length: > 0 } xml)
+        {
+            try
+            {
+                metadata = SamlMessages.ReadSpMetadata(xml);
+            }
+            catch (SamlException)
+            {
+                throw new ValidationFailedException([new FieldError("metadataXml", "saml_metadata_invalid")]);
+            }
+        }
+
+        var current = r.Id is { } existing
+            ? await db.SamlApplications.AsNoTracking().FirstOrDefaultAsync(a => a.Id == existing && a.TenantId == me.TenantId, ct)
+            : null;
         var name = Infrastructure.Text.Identifiers.CleanText(r.Name ?? "");
-        var entityId = (r.EntityId ?? "").Trim();
+        // A field left empty takes the metadata's value.
+        var entityId = ((string.IsNullOrWhiteSpace(r.EntityId) ? metadata?.EntityId : r.EntityId) ?? "").Trim();
+        var acsUrl = (string.IsNullOrWhiteSpace(r.AcsUrl) ? metadata?.AcsUrl : r.AcsUrl) ?? "";
         if (name.Length is 0 or > 200)
         {
             throw new ValidationFailedException([new FieldError("name", "saml_app_invalid")]);
@@ -102,10 +182,29 @@ public sealed class EnterpriseAppHandlers(BlueIdDbContext db, ICurrentUser me, I
             throw new ValidationFailedException([new FieldError("entityId", "saml_app_invalid")]);
         }
 
-        if (!SafeUrl(r.AcsUrl))
+        if (!SafeUrl(acsUrl))
         {
             throw new ValidationFailedException([new FieldError("acsUrl", "saml_app_invalid")]);
         }
+
+        var sloInput = r.SloUrl ?? (metadata is null ? null : metadata.SloUrl ?? "");
+        var slo = sloInput is null ? current?.SloUrl : sloInput.Trim().Length == 0 ? null : sloInput.Trim();
+        if (slo is not null && !SafeUrl(slo))
+        {
+            throw new ValidationFailedException([new FieldError("sloUrl", "saml_app_invalid")]);
+        }
+
+        var keys = new SamlAppKeys(slo,
+            Normalise(r.SigningCertificate ?? (metadata is null ? null : metadata.SigningCertificate ?? ""), "signingCertificate", current?.SigningCertificate),
+            Normalise(r.EncryptionCertificate ?? (metadata is null ? null : metadata.EncryptionCertificate ?? ""), "encryptionCertificate",
+                current?.EncryptionCertificate),
+            r.EncryptionMethod switch
+            {
+                null => current?.EncryptionMethod ?? SamlEncryptionMethod.Aes256Gcm,
+                "aes256-gcm" => SamlEncryptionMethod.Aes256Gcm,
+                "aes256-cbc" => SamlEncryptionMethod.Aes256Cbc,
+                _ => throw new ValidationFailedException([new FieldError("encryptionMethod", "saml_app_invalid")]),
+            });
 
         var format = r.NameIdFormat switch
         {
@@ -119,8 +218,8 @@ public sealed class EnterpriseAppHandlers(BlueIdDbContext db, ICurrentUser me, I
             throw new ValidationFailedException([new FieldError("attributes", "saml_app_invalid")]);
         }
 
-        var row = await writer.SaveSamlApplicationAsync(me.TenantId, r.Id, name, entityId, r.AcsUrl.Trim(), format,
-            JsonSerializer.Serialize(attributes, JsonSerializerOptions.Web), r.AssignmentRequired, r.Enabled, me.Actor, ct);
+        var row = await writer.SaveSamlApplicationAsync(me.TenantId, r.Id, name, entityId, acsUrl.Trim(), format,
+            JsonSerializer.Serialize(attributes, JsonSerializerOptions.Web), r.AssignmentRequired, r.Enabled, me.Actor, ct, keys);
         return SamlDto(row, await db.AppAssignments.CountAsync(a => a.AppId == row.Id, ct), null);
     }
 
