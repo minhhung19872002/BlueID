@@ -51,6 +51,20 @@ public sealed class TenantDomain : Entity
     public DateTimeOffset? VerifiedAt { get; set; }
     public bool IsDefault { get; set; }
     public Guid? FederationId { get; set; }
+
+    /// <summary>
+    /// Contract 1.21 (BlueMail R9, docs/00 D53): which services this domain carries — today only "email" (mail for the domain is
+    /// hosted by the Blue products). An empty list: the domain is for identities only (sign-in names, federation), its mail lives elsewhere.
+    /// </summary>
+    public string[] SupportedServices { get; set; } = [DomainServices.Email];
+}
+
+/// <summary>The services a domain can carry (contract 1.21). Products ignore values they do not know.</summary>
+public static class DomainServices
+{
+    public const string Email = "email";
+
+    public static readonly IReadOnlyList<string> All = [Email];
 }
 
 /// <summary>Resource (contract 1.19): a shared mailbox, room or piece of equipment: an identity and addresses, never a sign-in.</summary>

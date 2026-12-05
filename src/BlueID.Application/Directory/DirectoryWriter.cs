@@ -62,7 +62,9 @@ public partial interface IDirectoryWriter
     Task<Tenant> CreateTenantAsync(string name, string slug, TenantType type, string defaultLocale, string defaultTimeZone, Actor actor, CancellationToken ct,
         string dataRegion = "default");
     /// <summary>A domain whose labels mix scripts (Latin + Cyrillic…) needs <paramref name="confirmMixedScript"/> (PROMPT 0.2).</summary>
-    Task<TenantDomain> AddDomainAsync(Guid tenantId, string domain, bool verified, bool isDefault, Actor actor, CancellationToken ct, bool confirmMixedScript = false);
+    /// <param name="supportedServices">Contract 1.21 (D53): null = ["email"].</param>
+    Task<TenantDomain> AddDomainAsync(Guid tenantId, string domain, bool verified, bool isDefault, Actor actor, CancellationToken ct, bool confirmMixedScript = false,
+        IReadOnlyList<string>? supportedServices = null);
     Task<User> CreateUserAsync(Guid tenantId, NewUser input, Actor actor, CancellationToken ct);
 
     /// <summary>Contract 1.19: a resource account and its owner (manager) in one transaction; returns its id.</summary>
@@ -136,7 +138,7 @@ public sealed partial class DirectoryWriter(
     }
 
     public async Task<TenantDomain> AddDomainAsync(Guid tenantId, string domain, bool verified, bool isDefault, Actor actor, CancellationToken ct,
-        bool confirmMixedScript = false)
+        bool confirmMixedScript = false, IReadOnlyList<string>? supportedServices = null)
     {
         if (!Identifiers.TryNormalizeDomain(domain, out var d))
         {
@@ -155,6 +157,7 @@ public sealed partial class DirectoryWriter(
             VerificationToken = "blueid-verify=" + Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16)),
             VerifiedAt = verified ? clock.GetUtcNow() : null,
             IsDefault = isDefault,
+            SupportedServices = CleanServices(supportedServices ?? [DomainServices.Email]),
         };
         return await InTransactionAsync(async () =>
         {
@@ -163,10 +166,12 @@ public sealed partial class DirectoryWriter(
                 ("ux_domains_one_default", "domain_default_exists"));
             if (verified)
             {
-                await ChangeAsync(tenantId, "tenant", tenantId, "domain_verified", new { domain = d }, ct, "tenant.domain_verified");
+                await ChangeAsync(tenantId, "tenant", tenantId, "domain_verified", new { domain = d, supportedServices = row.SupportedServices }, ct,
+                    "tenant.domain_verified");
             }
 
-            await audit.WriteAsync(Audit(actor, tenantId, "tenant.domain_added", "domain", row.Id, null, new { domain = d, verified }), ct);
+            await audit.WriteAsync(Audit(actor, tenantId, "tenant.domain_added", "domain", row.Id, null, new { domain = d, verified, supportedServices = row.SupportedServices }),
+                ct);
             return row;
         }, ct);
     }

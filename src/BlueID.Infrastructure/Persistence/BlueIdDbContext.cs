@@ -98,6 +98,8 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.HasIndex(x => new { x.TenantId, x.Domain }, "ux_domains_tenant_domain").IsUnique().HasFilter("deleted_at IS NULL")
                 .HasDatabaseName("ux_domains_tenant_domain");
             e.HasIndex(x => x.TenantId).IsUnique().HasFilter("is_default AND deleted_at IS NULL").HasDatabaseName("ux_domains_one_default");
+            // Domains that existed before contract 1.21 carried mail (D53).
+            e.Property(x => x.SupportedServices).HasDefaultValueSql("'{email}'::text[]");
         });
 
         Owned<User>(b, "directory", "users", e =>

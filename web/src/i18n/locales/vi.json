@@ -323,6 +323,8 @@
     "default": "Mặc định",
     "remove_domain": "Xoá tên miền này?",
     "add_domain": "Thêm tên miền",
+    "mail": "Thư",
+    "mail_help": "Bật: thư của tên miền do các sản phẩm Blue lưu giữ. Tắt: tên miền chỉ dùng cho tên đăng nhập, thư ở nơi khác.",
     "units": "Đơn vị tổ chức",
     "add_unit": "Đơn vị mới",
     "parent": "Thuộc đơn vị (tuỳ chọn)",

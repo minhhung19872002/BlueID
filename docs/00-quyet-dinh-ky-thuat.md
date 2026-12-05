@@ -1254,3 +1254,23 @@ Bối cảnh: D25 để ngỏ `etag` và `sort`. Chủ dự án yêu cầu làm 
   `id` luôn là khoá phụ nên trang không chồng/lọt. Thuộc tính khác hoặc `sortOrder` lạ → 400 `invalidValue` (an toàn hơn bỏ qua:
   client tưởng đã sắp). Thứ tự chuỗi theo collation của cơ sở dữ liệu.
 - `ServiceProviderConfig`: `etag.supported` và `sort.supported` = `true`. Vẫn không làm: `bulk`, `changePassword` (D25).
+
+## D53. Tên miền mang dịch vụ nào: `supportedServices` (2026-12-06, chủ dự án)
+
+Bối cảnh: yêu cầu R9 của BlueMail — `/directory/v1/domains` chỉ có `verified`, `isDefault`, `federated`, BlueMail không phân biệt được
+tên miền mà thư ở nơi khác (tổ chức xác minh tên miền ở BlueID để làm tên đăng nhập nhưng thư ở máy chủ riêng; ở dev: `doitac.test`
+của Acme là tên miền đối tác, có Postfix riêng). Hợp đồng 1.21 (thêm).
+
+- Mỗi tên miền có `supportedServices` (giống `supportedServices` của Microsoft Graph): danh sách dịch vụ tên miền mang. Hiện chỉ định
+  nghĩa `"email"` = thư của tên miền do các sản phẩm Blue lưu giữ. Danh sách rỗng = tên miền chỉ dùng cho định danh (tên đăng nhập,
+  liên kết), thư ở nơi khác. Sản phẩm **PHẢI** bỏ qua giá trị chưa biết (thêm giá trị sau này là thay đổi MINOR).
+- Tên miền có trước 1.21 và tên miền thêm không nói gì: `["email"]` (đúng hành vi cũ, BlueMail không đổi gì). Cột `text[]` mặc định
+  `'{email}'`.
+- Quản trị viên đặt khi thêm (`POST /admin/v1/domains` `supportedServices`) hoặc đổi (`PATCH /admin/v1/domains/{id}`), cổng: công tắc
+  **Thư** ở Tổ chức → Tên miền. Giá trị lạ → 400 `domain_service_invalid`; chuẩn hoá chữ thường, bỏ trùng, sắp thứ tự.
+- Sự kiện: `tenant.domain_verified` thêm `supportedServices`; mới `tenant.domain_updated` `{ domain, supportedServices }` khi tên miền
+  **đã xác minh** đổi giá trị (không đổi thì không phát; tên miền chưa xác minh đổi lặng lẽ — sản phẩm chưa từng thấy nó).
+- BlueID chỉ nói ý của quản trị viên; BlueID không kiểm MX. Sản phẩm thư vẫn tự quyết cách định tuyến (BlueMail: `mail_routing` do
+  quản trị viên của nó chọn); trường này là giá trị mặc định khi tên miền tới.
+- Dev: các script kiểm thật thêm `doitac.test` vào Acme (`dev-federation-check.py`, `dev-connect-check.py`, `dev-saml-slo-check.py`) đặt
+  nó `[]`; tên miền này không có trong dữ liệu mẫu của seeder (chỉ các script thêm nó), nên giữ lại và đánh dấu thay vì xoá.

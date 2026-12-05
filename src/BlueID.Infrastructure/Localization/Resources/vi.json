@@ -199,6 +199,7 @@
   "error.application_not_found": "Không tìm thấy ứng dụng.",
   "error.delta_token_expired": "Mã delta đã hết hạn. Hãy đồng bộ lại từ đầu.",
   "error.delta_token_invalid": "Mã delta không hợp lệ.",
+  "error.domain_service_invalid": "Dịch vụ không hợp lệ. Dịch vụ được biết: email.",
   "error.domain_exists": "Tên miền này đã có trong tổ chức của bạn.",
   "error.domain_in_use": "Tên miền vẫn đang được người dùng hoặc nhóm sử dụng.",
   "error.domain_is_default": "Không thể xoá tên miền mặc định. Hãy chọn tên miền mặc định khác trước.",

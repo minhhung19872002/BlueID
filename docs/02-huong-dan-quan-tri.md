@@ -5,7 +5,8 @@ Cổng quản trị: `https://<BlueID>/portal/` (mục quản trị hiện theo 
 ## Việc đầu tiên
 
 1. **Tên miền** (Tổ chức → Tên miền): thêm, tạo bản ghi DNS TXT `blueid-verify=…`, bấm **Xác minh**. Chỉ tên miền đã xác minh mới
-   dùng làm tên đăng nhập.
+   dùng làm tên đăng nhập. Công tắc **Thư** (mặc định bật): tắt khi thư của tên miền ở máy chủ khác — tên miền chỉ dùng làm tên đăng
+   nhập, sản phẩm thư Blue không nhận thư cho nó.
 2. **Tài khoản khẩn cấp** (Truy cập có điều kiện): chọn 1–5 quản trị viên toàn cục đứng ngoài mọi chính sách — bắt buộc trước khi
    bật chính sách có thể chặn. Đăng nhập của họ bị cảnh báo.
 3. **Chính sách mật khẩu và MFA** (Cài đặt): độ dài, bắt MFA, cho "nhớ thiết bị", cho mật khẩu ứng dụng.

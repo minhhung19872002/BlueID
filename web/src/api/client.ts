@@ -213,6 +213,8 @@ export interface Domain {
   isDefault: boolean;
   federated: boolean;
   verificationRecord: string;
+  /** Contract 1.21: services the domain carries ("email"); empty = identities only, mail elsewhere. */
+  supportedServices: string[];
 }
 
 export interface OrgUnit {

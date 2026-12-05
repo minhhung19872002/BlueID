@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, App, Button, Card, Input, Popconfirm, Select, Space, Table, Tag, Tree, Typography } from "antd";
+import { Alert, App, Button, Card, Input, Popconfirm, Select, Space, Switch, Table, Tag, Tooltip, Tree, Typography } from "antd";
 import { formatDateTime, type DisplayPrefs } from "../format";
 import { useTranslation } from "react-i18next";
 import {
@@ -62,6 +62,18 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
           columns={[
             { title: t("org.domain"), dataIndex: "unicodeName", render: (v: string, d) => <Space wrap><bdi>{v}</bdi>{d.isDefault && <Tag color="blue">{t("org.default")}</Tag>}</Space> },
             { title: t("org.status"), dataIndex: "verified", render: (v: boolean) => <Tag color={v ? "green" : "orange"}>{v ? t("org.verified") : t("org.unverified")}</Tag> },
+            {
+              title: <Tooltip title={t("org.mail_help")}>{t("org.mail")}</Tooltip>,
+              render: (_, d) => {
+                const mail = d.supportedServices.includes("email");
+                return (
+                  <Switch
+                    size="small" checked={mail} aria-label={`${t("org.mail")}: ${d.unicodeName}`} disabled={!can("tenant.domains.write")}
+                    onChange={(on) => call.mutate({ path: `/admin/v1/domains/${d.id}`, method: "PATCH", body: { supportedServices: on ? ["email"] : [] }, key: "domains" })}
+                  />
+                );
+              },
+            },
             {
               title: t("org.txt"),
               render: (_, d) => (d.verified ? "—" : <Typography.Text code copyable>{d.verificationRecord}</Typography.Text>),

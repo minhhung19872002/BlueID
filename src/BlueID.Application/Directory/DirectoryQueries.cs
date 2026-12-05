@@ -39,7 +39,7 @@ public sealed record DirectoryGroupDto(
     GroupVisibility Visibility, UserSource Source, string? ExternalId, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 
 public sealed record DomainDto(Guid Id, string Name, string UnicodeName, bool Verified, DateTimeOffset? VerifiedAt, bool IsDefault, bool Federated,
-    string VerificationRecord);
+    string VerificationRecord, IReadOnlyList<string> SupportedServices);
 
 public sealed record LicenseDto(string Sku, string? Resource, IReadOnlyList<string> AssignedVia);
 
@@ -269,7 +269,7 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
         (await db.Domains.IgnoreQueryFilters().AsNoTracking().Where(d => d.TenantId == tenantId && d.DeletedAt == null && (!verifiedOnly || d.VerifiedAt != null))
             .OrderByDescending(d => d.IsDefault).ThenBy(d => d.Domain).ToListAsync(ct))
         .Select(d => new DomainDto(d.Id, d.Domain, Identifiers.DomainForDisplay(d.Domain), d.VerifiedAt != null, d.VerifiedAt, d.IsDefault, d.FederationId != null,
-            d.VerificationToken)).ToList();
+            d.VerificationToken, d.SupportedServices)).ToList();
 
     public async Task<TenantInfoDto> TenantAsync(Guid tenantId, CancellationToken ct)
     {

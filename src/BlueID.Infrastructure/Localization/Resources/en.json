@@ -199,6 +199,7 @@
   "error.application_not_found": "Application not found.",
   "error.delta_token_expired": "The delta token has expired. Synchronise again from the start.",
   "error.delta_token_invalid": "The delta token is not valid.",
+  "error.domain_service_invalid": "Unknown service. Known services: email.",
   "error.domain_exists": "This domain is already added to your organisation.",
   "error.domain_in_use": "The domain is still used by people or groups.",
   "error.domain_is_default": "The default domain cannot be removed. Choose another default first.",

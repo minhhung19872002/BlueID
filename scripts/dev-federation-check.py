@@ -104,6 +104,8 @@ with sync_playwright() as p:
         check(s == 200, f"add domain doitac.test ({s})")
         domain = added["data"]
     psql(f"UPDATE tenant.domains SET verified_at = now() WHERE id = '{domain['id']}' AND verified_at IS NULL")
+    # doitac.test is a partner's domain for sign-in only: its mail lives with the partner (contract 1.21, D53).
+    api(admin, "PATCH", f"/admin/v1/domains/{domain['id']}", {"supportedServices": []})
 
     # Leftovers of an earlier run.
     s, fed = api(admin, "GET", "/admin/v1/federation")

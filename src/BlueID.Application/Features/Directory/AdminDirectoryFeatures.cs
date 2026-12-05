@@ -278,7 +278,9 @@ public sealed record CreateOrgUnit(string Name, Guid? ParentId) : IRequest<OrgUn
 public sealed record UpdateOrgUnit(Guid Id, string? Name, Guid? ParentId, bool MoveToRoot) : IRequest<OrgUnitDto>;
 public sealed record DeleteOrgUnit(Guid Id) : IRequest<Unit>;
 public sealed record ListDomains : IRequest<IReadOnlyList<DomainDto>>;
-public sealed record AddDomain(string Domain, bool ConfirmMixedScript = false) : IRequest<DomainDto>;
+public sealed record AddDomain(string Domain, bool ConfirmMixedScript = false, IReadOnlyList<string>? SupportedServices = null) : IRequest<DomainDto>;
+/// <summary>Contract 1.21 (D53): <c>PATCH /admin/v1/domains/{id}</c> <c>{ supportedServices }</c>.</summary>
+public sealed record UpdateDomain(Guid Id, IReadOnlyList<string>? SupportedServices) : IRequest<DomainDto>;
 public sealed record VerifyDomain(Guid Id) : IRequest<DomainDto>;
 public sealed record SetDefaultDomain(Guid Id) : IRequest<Unit>;
 public sealed record RemoveDomain(Guid Id) : IRequest<Unit>;
@@ -286,8 +288,18 @@ public sealed record RemoveDomain(Guid Id) : IRequest<Unit>;
 public sealed class TenantStructureHandlers(IDirectoryWriter writer, ICurrentUser me, DirectoryQueries queries) :
     IRequestHandler<ListOrgUnits, IReadOnlyList<OrgUnitDto>>, IRequestHandler<CreateOrgUnit, OrgUnitDto>, IRequestHandler<UpdateOrgUnit, OrgUnitDto>,
     IRequestHandler<DeleteOrgUnit, Unit>, IRequestHandler<ListDomains, IReadOnlyList<DomainDto>>, IRequestHandler<AddDomain, DomainDto>,
-    IRequestHandler<VerifyDomain, DomainDto>, IRequestHandler<SetDefaultDomain, Unit>, IRequestHandler<RemoveDomain, Unit>
+    IRequestHandler<VerifyDomain, DomainDto>, IRequestHandler<SetDefaultDomain, Unit>, IRequestHandler<RemoveDomain, Unit>, IRequestHandler<UpdateDomain, DomainDto>
 {
+    public async Task<DomainDto> Handle(UpdateDomain r, CancellationToken ct)
+    {
+        if (r.SupportedServices is { } services)
+        {
+            await writer.SetDomainServicesAsync(me.TenantId, r.Id, services, me.Actor, ct);
+        }
+
+        return (await queries.DomainsAsync(me.TenantId, false, ct)).FirstOrDefault(x => x.Id == r.Id) ?? throw AppException.NotFound("domain_not_found");
+    }
+
     public Task<IReadOnlyList<OrgUnitDto>> Handle(ListOrgUnits r, CancellationToken ct) => queries.OrgUnitsAsync(me.TenantId, ct);
 
     public async Task<OrgUnitDto> Handle(CreateOrgUnit r, CancellationToken ct)
@@ -312,7 +324,7 @@ public sealed class TenantStructureHandlers(IDirectoryWriter writer, ICurrentUse
 
     public async Task<DomainDto> Handle(AddDomain r, CancellationToken ct)
     {
-        var d = await writer.AddDomainAsync(me.TenantId, r.Domain ?? "", false, false, me.Actor, ct, r.ConfirmMixedScript);
+        var d = await writer.AddDomainAsync(me.TenantId, r.Domain ?? "", false, false, me.Actor, ct, r.ConfirmMixedScript, r.SupportedServices);
         return (await queries.DomainsAsync(me.TenantId, false, ct)).First(x => x.Id == d.Id);
     }
 

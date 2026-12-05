@@ -323,6 +323,8 @@
     "default": "Default",
     "remove_domain": "Remove this domain?",
     "add_domain": "Add domain",
+    "mail": "Mail",
+    "mail_help": "On: mail for this domain is hosted by the Blue products. Off: the domain is only for sign-in names, its mail lives elsewhere.",
     "units": "Organisational units",
     "add_unit": "New unit",
     "parent": "Inside unit (optional)",

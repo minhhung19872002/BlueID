@@ -142,6 +142,8 @@ with sync_playwright() as p:
         s, added = api(admin, "POST", "/admin/v1/domains", {"domain": "doitac.test"})
         domain = added["data"]
     psql(f"UPDATE tenant.domains SET verified_at = now() WHERE id = '{domain['id']}' AND verified_at IS NULL")
+    # doitac.test is a partner's domain for sign-in only: its mail lives with the partner (contract 1.21, D53).
+    api(admin, "PATCH", f"/admin/v1/domains/{domain['id']}", {"supportedServices": []})
     s, fed = api(admin, "GET", "/admin/v1/federation")
     api(admin, "PUT", f"/admin/v1/federation/domains/{domain['id']}", {"providerId": None})
     for old in fed["data"]["providers"]:

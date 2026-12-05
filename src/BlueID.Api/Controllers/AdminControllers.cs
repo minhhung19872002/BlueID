@@ -290,6 +290,12 @@ public sealed class AdminTenantController(ISender mediator) : ControllerBase
     [RequirePermission(Permissions.DomainsWrite)]
     public async Task<ApiResponse<DomainDto>> VerifyDomain(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new VerifyDomain(id), ct));
 
+    /// <summary>Contract 1.21 (D53): the services the domain carries.</summary>
+    [HttpPatch("domains/{id:guid}")]
+    [RequirePermission(Permissions.DomainsWrite)]
+    public async Task<ApiResponse<DomainDto>> UpdateDomain(Guid id, [FromBody] DomainChange body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new UpdateDomain(id, body.SupportedServices), ct));
+
     [HttpPost("domains/{id:guid}/default")]
     [RequirePermission(Permissions.DomainsWrite)]
     public async Task<ApiResponse<object?>> DefaultDomain(Guid id, CancellationToken ct) => Done(await mediator.Send(new SetDefaultDomain(id), ct));
@@ -548,3 +554,6 @@ public sealed class AdminCrossTenantController(ISender mediator) : ControllerBas
     public async Task<ApiResponse<Application.Features.Guests.CrossTenantDto>> Remove(Guid partnerTenantId, CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(new Application.Features.Guests.RemoveCrossTenant(partnerTenantId), ct));
 }
+
+/// <summary>Body of <c>PATCH /admin/v1/domains/{id}</c> (contract 1.21).</summary>
+public sealed record DomainChange(IReadOnlyList<string>? SupportedServices);

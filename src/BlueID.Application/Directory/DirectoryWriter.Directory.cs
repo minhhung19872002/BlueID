@@ -36,6 +36,9 @@ public partial interface IDirectoryWriter
     Task RemoveDomainAsync(Guid tenantId, Guid domainId, Actor actor, CancellationToken ct);
     Task SetDefaultDomainAsync(Guid tenantId, Guid domainId, Actor actor, CancellationToken ct);
 
+    /// <summary>Contract 1.21 (D53): the services a domain carries; a verified domain's change is the event <c>tenant.domain_updated</c>.</summary>
+    Task<TenantDomain> SetDomainServicesAsync(Guid tenantId, Guid domainId, IReadOnlyList<string> services, Actor actor, CancellationToken ct);
+
     // Users
     Task SetManagerAsync(Guid tenantId, Guid userId, Guid? managerId, Actor actor, CancellationToken ct);
     Task SetOrgUnitAsync(Guid tenantId, Guid userId, Guid? orgUnitId, Actor actor, CancellationToken ct);
@@ -111,7 +114,8 @@ public sealed partial class DirectoryWriter
         {
             d.VerifiedAt = clock.GetUtcNow();
             await SaveUniqueAsync(ct, ("ux_domains_domain", "domain_taken"));
-            await ChangeAsync(tenantId, "tenant", tenantId, "domain_verified", new { domain = d.Domain }, ct, "tenant.domain_verified");
+            await ChangeAsync(tenantId, "tenant", tenantId, "domain_verified", new { domain = d.Domain, supportedServices = d.SupportedServices }, ct,
+                "tenant.domain_verified");
             await audit.WriteAsync(Audit(actor, tenantId, "tenant.domain_verified", "domain", d.Id, null, new { domain = d.Domain }), ct);
             return d;
         }, ct);
@@ -146,6 +150,42 @@ public sealed partial class DirectoryWriter
             await audit.WriteAsync(Audit(actor, tenantId, "tenant.domain_removed", "domain", d.Id, null, new { domain = d.Domain }), ct);
             return true;
         }, ct);
+    }
+
+    public async Task<TenantDomain> SetDomainServicesAsync(Guid tenantId, Guid domainId, IReadOnlyList<string> services, Actor actor, CancellationToken ct)
+    {
+        var d = await FindDomainAsync(tenantId, domainId, ct);
+        var clean = CleanServices(services);
+        if (clean.SequenceEqual(d.SupportedServices))
+        {
+            return d;
+        }
+
+        var before = d.SupportedServices;
+        return await InTransactionAsync(async () =>
+        {
+            d.SupportedServices = clean;
+            await db.SaveChangesAsync(ct);
+            if (d.VerifiedAt is not null)
+            {
+                await ChangeAsync(tenantId, "tenant", tenantId, "domain_updated", new { domain = d.Domain, supportedServices = clean }, ct, "tenant.domain_updated");
+            }
+
+            await audit.WriteAsync(Audit(actor, tenantId, "tenant.domain_services", "domain", d.Id, new { supportedServices = before }, new { supportedServices = clean }), ct);
+            return d;
+        }, ct);
+    }
+
+    /// <summary>Known services only, each once, in a stable order (equal sets compare equal).</summary>
+    private static string[] CleanServices(IReadOnlyList<string> services)
+    {
+        var clean = services.Select(s => (s ?? "").Trim().ToLowerInvariant()).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        if (clean.Any(s => !DomainServices.All.Contains(s)))
+        {
+            throw new ValidationFailedException([new FieldError("supportedServices", "domain_service_invalid")]);
+        }
+
+        return clean;
     }
 
     public async Task SetDefaultDomainAsync(Guid tenantId, Guid domainId, Actor actor, CancellationToken ct)
