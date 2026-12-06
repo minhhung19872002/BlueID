@@ -31,7 +31,7 @@ All phases done. The "token refresh ≥ 500/s" target was dropped from the speci
 dedicated machine; measured 219–411/s on a shared, saturated machine — `tests/perf/dedicated-refresh.sh` is ready for a real one).
 
 **State on 2026-12-06:**
-- `main` = contract **1.21**; packages `BlueID.AspNetCore` / `@blueid/client` **1.21.0** on GitHub Packages (no API change from 1.20.0).
+- `main` = contract **1.23** (BlueAdmin: `/admin/v1` with bearer tokens and its OpenAPI `docs/openapi/admin-v1.json`, product `*.admin` scopes, `/health/status` — D55, D56); packages `BlueID.AspNetCore` / `@blueid/client` **1.23.0** (no API change from 1.21.0; published when tag `v1.23.0` is pushed).
 - Dev stack: web (5090) and api (5091) running; sample tenants have their org-unit tree; `doitac.test` (Acme) is sign-in only
   (`supportedServices: []`). Claude Code may stop host-run processes when memory is low — start them again with `sh scripts/dev-run.sh web|api`.
 

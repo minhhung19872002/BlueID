@@ -14,7 +14,7 @@ namespace BlueID.Application.Seeding;
 
 /// <summary>
 /// Resources and clients registered at start (PROMPT 6.5): BlueID's own directory resource always; Blue products when
-/// their identifiers are configured (BID_RESOURCE_MAIL, BID_RESOURCE_CHAT, BID_RESOURCE_DRIVE, BID_RESOURCE_SITE); the sample product (BID_SAMPLE_URL); the
+/// their identifiers are configured (BID_RESOURCE_MAIL, BID_RESOURCE_CHAT, BID_RESOURCE_DRIVE, BID_RESOURCE_SITE, BID_RESOURCE_ADMIN); the sample product (BID_SAMPLE_URL); the
 /// conformance-suite tenant and clients only with BID_CONFORMANCE_MODE=true (docs/00 D14). Idempotent.
 /// </summary>
 public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry, IDirectoryWriter writer, BidSettings settings, IConfiguration config,
@@ -35,6 +35,9 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
         new("internal.users.legal_hold", "Report a legal hold on a person's data (Blue products only)", true),
         new("internal.tenants.read", "List the organisations the product serves and their subscriptions (Blue products only)", true),
         new("events.poll", "Fetch the security events of the product's resource (RFC 8936)", true),
+        // Contract 1.23 (B-02): /admin/v1 on an administrator's behalf, the admin center only (AdminCenter); their roles still decide.
+        new("admin.read", "Read the administration of your organisation on your behalf (admin center only)", true),
+        new("admin.readwrite", "Administer your organisation on your behalf (admin center only)", true),
     ];
 
     public async Task SeedAsync(CancellationToken ct)
@@ -77,22 +80,33 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
         }
     }
 
+    /// <summary>Roles of the products a tenant gives its own applications (idtyp = app), not people: not in the admin role catalogue.</summary>
+    public static readonly IReadOnlySet<string> ApplicationOnlyRoles = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "Site.Read.All", "Site.ReadWrite.All", "Lists.ReadWrite.All",
+    };
+
     /// <summary>Blue products (docs/05 3.1): variable with the resource identifier → definition. Registered when the variable is set.</summary>
     public static readonly (string Variable, Func<string, ResourceDefinition> Define)[] Products =
     [
         ("BID_RESOURCE_MAIL", id => new ResourceDefinition(id, "BlueMail",
-            [new("mail.read", "Read your mail"), new("mail.send", "Send mail as you"), new("mail.settings", "Change your mail settings")],
-            ["mail.standard", "mail.premium"], AppRoles: [new("Mail.Admin", "Mail administrator"), new("Mail.ComplianceReader", "Mail compliance reader")],
+            [new("mail.read", "Read your mail"), new("mail.send", "Send mail as you"), new("mail.settings", "Change your mail settings"),
+                new("mail.admin", "Administer BlueMail on your behalf (admin center only)", true)],
+            ["mail.standard", "mail.premium"], AppRoles: [new("Mail.Admin", "Mail administrator"), new("Mail.ComplianceReader", "Mail compliance reader"),
+                new(AdminCenter.ReadRole, "Admin center (application)")],
             GroupClaims: GroupClaims.Security)),
         ("BID_RESOURCE_CHAT", id => new ResourceDefinition(id, "BlueChat",
-            [new("chat.read", "Read your conversations"), new("chat.write", "Send messages as you")], ["chat.standard"],
-            AppRoles: [new("Chat.Admin", "Chat administrator"), new("Chat.ComplianceReader", "Chat compliance reader")], GroupClaims: GroupClaims.Security)),
+            [new("chat.read", "Read your conversations"), new("chat.write", "Send messages as you"),
+                new("chat.admin", "Administer BlueChat on your behalf (admin center only)", true)], ["chat.standard"],
+            AppRoles: [new("Chat.Admin", "Chat administrator"), new("Chat.ComplianceReader", "Chat compliance reader"), new(AdminCenter.ReadRole, "Admin center (application)")],
+            GroupClaims: GroupClaims.Security)),
         // Contract 1.19 (R2 of BlueDrive): BlueDrive and BlueSite are one server, one web application, one sign-in — one resource, like
         // OneDrive and SharePoint. BID_RESOURCE_SITE is no longer a product of its own (MergedProducts).
         ("BID_RESOURCE_DRIVE", id => new ResourceDefinition(id, "BlueDrive",
             [new("drive.read", "Read your files"), new("drive.write", "Create and change your files"),
                 new("site.read", "Read your sites"), new("site.write", "Change the content of your sites"),
-                new("site.manage", "Create sites and manage their settings and members")],
+                new("site.manage", "Create sites and manage their settings and members"),
+                new("drive.admin", "Administer BlueDrive and BlueSite on your behalf (admin center only)", true)],
             ["drive.standard", "site.standard"],
             AppRoles:
             [
@@ -100,8 +114,12 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
                 // Contract 1.19 (R6): roles a tenant gives its own applications (client credentials, idtyp = app) for the BlueSite API.
                 new("Site.Read.All", "Read all sites (application)"), new("Site.ReadWrite.All", "Read and change all sites (application)"),
                 new("Lists.ReadWrite.All", "Read and change all lists (application)"),
+                new(AdminCenter.ReadRole, "Admin center (application)"),
             ],
             GroupClaims: GroupClaims.Security)),
+        // Contract 1.22 (BlueAdmin B-01): the shared admin center. Its own resource only names it (audience of events pushed to it); it
+        // works with delegated directory tokens and decides nothing itself — BlueID and each product check the person's roles.
+        ("BID_RESOURCE_ADMIN", id => new ResourceDefinition(id, "BlueAdmin", [new("admin.center", "Use the admin center")], [])),
     ];
 
     /// <summary>
@@ -175,6 +193,9 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
         }
 
         var directory = settings.Issuer + DirectoryResourceSuffix;
+        // Contract 1.23 (docs/00 D56): the admin center's application also reaches every Blue product's resource with its *.admin scope.
+        var products = Products.Where(p => p.Variable != "BID_RESOURCE_ADMIN" && config[p.Variable] is { Length: > 0 })
+            .Select(p => (Identifier: config[p.Variable]!, Scope: AdminCenter.ProductScopes[p.Variable])).ToList();
         foreach (var c in clients)
         {
             if (!resources.TryGetValue(c.Resource, out var resource))
@@ -192,21 +213,27 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
                 await registry.EnsureClientAsync(platformId, new ClientDefinition(
                     c.ClientId, c.Name, ApplicationKind.Public, c.RedirectUris, c.PostLogoutRedirectUris,
                     [GrantTypes.AuthorizationCode, GrantTypes.RefreshToken], [c.Resource],
-                    [.. ApplicationRegistry.OidcScopes, .. resource.Scopes.Select(s => s.Value)],
+                    [.. ApplicationRegistry.OidcScopes, .. OwnScopes(resource)],
                     FirstParty: true, MultiTenant: true, ResourceIdentifier: c.Resource, RequirePar: c.RequirePar,
                     TokenSigningAlgorithm: c.TokenSigningAlgorithm), ct);
                 continue;
             }
 
+            var adminCenter = c.Resource == settings.AdminCenterResource;
             await registry.EnsureClientAsync(platformId, new ClientDefinition(
                 c.ClientId, c.Name, ApplicationKind.Confidential, c.RedirectUris, c.PostLogoutRedirectUris,
                 [GrantTypes.AuthorizationCode, GrantTypes.RefreshToken, GrantTypes.ClientCredentials, GrantTypes.TokenExchange],
-                [c.Resource, directory],
-                [.. ApplicationRegistry.OidcScopes, .. resource.Scopes.Select(s => s.Value), .. ProductClientDirectoryScopes],
+                [c.Resource, directory, .. adminCenter ? products.Select(p => p.Identifier) : []],
+                [.. ApplicationRegistry.OidcScopes, .. OwnScopes(resource), .. ProductClientDirectoryScopes,
+                    .. adminCenter ? [.. AdminCenter.DirectoryScopes, .. products.Select(p => p.Scope)] : Array.Empty<string>()],
                 Jwks: c.Jwks, FirstParty: true, MultiTenant: true, BackchannelLogoutUri: c.BackchannelLogoutUri, ResourceIdentifier: c.Resource,
                 RequirePar: c.RequirePar, TokenSigningAlgorithm: c.TokenSigningAlgorithm), ct);
         }
     }
+
+    /// <summary>A product's own scopes for its applications: not the ones reserved for the admin center (contract 1.23).</summary>
+    private static IEnumerable<string> OwnScopes(ResourceDefinition resource) =>
+        resource.Scopes.Select(s => s.Value).Where(s => !AdminCenter.Reserved(s));
 
     /// <summary>The tenant, user and clients the OpenID conformance suite signs in with (docs/06 P2, scripts/conformance).</summary>
     private async Task SeedConformanceAsync(CancellationToken ct)

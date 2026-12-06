@@ -164,6 +164,8 @@ app.UseAuthorization();
 app.MapGet("/", (HttpContext http) => Results.Redirect(http.User.Identity?.IsAuthenticated == true ? "/portal/" : "/login")).AllowAnonymous();
 app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions { Predicate = _ => false }).AllowAnonymous();
 app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions { Predicate = c => c.Tags.Contains("ready") }).AllowAnonymous();
+// Contract 1.23 (B-09): the public status of the sign-in service, a stable JSON shape.
+app.MapHealthChecks(BlueID.Infrastructure.Health.PublicStatus.Path, BlueID.Infrastructure.Health.PublicStatus.Options).AllowAnonymous();
 app.MapRazorPages();
 app.MapControllers();
 // The account / admin SPA (web/, built into wwwroot/portal). Client-side routes get its index.html with a fresh

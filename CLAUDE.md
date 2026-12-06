@@ -222,3 +222,9 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   applies form-action to redirects after a form. Real-browser check: `python scripts/dev-query-mode-check.py [base]`. To try new code without
   touching the shared dev DB: `createdb` a copy name (+ citext, pg_trgm), `BID_RUN_DB=<name> BID_ROLE=web BID_RUN_WEB_PORT=5190
   BID_RUN_CONFIGURATION=Release sh scripts/dev-run.sh web`, browse http://127.0.0.1:5190, then `dropdb`.
+
+## BlueAdmin (contracts 1.22–1.23, D55–D56)
+- `/admin/v1` takes the admin center's delegated bearer token (`Web/AdminBearer.cs`, `admin.read`/`admin.readwrite`): same principal as the
+  cookie, roles still decide. Product `*.admin` scopes and `AdminCenter.Read` are reserved for the app of `BID_RESOURCE_ADMIN` (`OAuth/AdminCenter.cs`).
+- `/admin/v1` is contract: `docs/openapi/admin-v1.json` must equal `/admin/v1/openapi.json` (`AdminOpenApiTests`); after changing the admin
+  API run that test with `BID_UPDATE_CONTRACT=1` and record it in docs/05 section 14. Admin roles are assigned to people only (never groups).

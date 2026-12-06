@@ -51,7 +51,16 @@ builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database", tag
     .AddCheck<BlueID.Infrastructure.Health.ShutdownDrain>("shutdown", tags: ["ready"]);
 BlueID.Infrastructure.Health.ShutdownDrain.Register(builder.Services, builder.Configuration);
 builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddSwaggerGen();
+builder.Services.AddSwaggerGen(o =>
+{
+    // Development: every endpoint. Contract 1.23 (B-03): "v1" = the administration API only, published at /admin/v1/openapi.json and kept
+    // equal to docs/openapi/admin-v1.json (AdminOpenApiTests) — a change of it is a contract change (docs/05 9a).
+    o.SwaggerDoc("all", new Microsoft.OpenApi.OpenApiInfo { Title = "BlueID API (development)", Version = "dev" });
+    o.SwaggerDoc("v1", new Microsoft.OpenApi.OpenApiInfo { Title = "BlueID administration API", Version = "1.23" });
+    o.DocInclusionPredicate((doc, api) => doc == "all" || api.RelativePath?.StartsWith("admin/v1/", StringComparison.Ordinal) == true);
+    o.CustomSchemaIds(SchemaIds.Of);
+    o.SupportNonNullableReferenceTypes();
+});
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
 {
     o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
@@ -76,6 +85,10 @@ if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
 }
+
+// Contract 1.23 (B-03): the administration API's description, public like the contract itself.
+app.UseWhen(http => http.Request.Path.Equals("/admin/v1/openapi.json", StringComparison.Ordinal),
+    b => b.UseSwagger(o => o.RouteTemplate = "admin/{documentName}/openapi.json"));
 
 app.UseRequestLocalization(o =>
 {
@@ -105,6 +118,8 @@ app.Use(async (http, next) =>
 });
 app.UseRateLimiter();
 app.UseAuthentication();
+// Contract 1.23 (B-02): /admin/v1 with a delegated bearer token (admin.read / admin.readwrite) becomes the same principal as the portal cookie.
+app.UseMiddleware<AdminBearerMiddleware>();
 app.UseMiddleware<TenantFromSessionMiddleware>();
 app.UseMiddleware<CsrfHeaderMiddleware>();
 app.UseAuthorization();
@@ -114,6 +129,16 @@ app.MapControllers();
 app.MapFallback((HttpContext http) => ApiResponses.WriteErrorAsync(http, HttpStatusCode.NotFound, "not_found")).AllowAnonymous();
 
 app.Run();
+
+/// <summary>Readable, unique OpenAPI schema names: ApiResponseOfPageOfDirectoryUserDto, AdminUsersController.PasswordBody.</summary>
+internal static class SchemaIds
+{
+    public static string Of(Type t)
+    {
+        var name = t.IsGenericType ? t.Name[..t.Name.IndexOf('`', StringComparison.Ordinal)] + "Of" + string.Join("And", t.GetGenericArguments().Select(Of)) : t.Name;
+        return t.IsNested && !t.IsGenericParameter && t.DeclaringType is { } d ? d.Name + "." + name : name;
+    }
+}
 
 public partial class Program
 {

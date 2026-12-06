@@ -20,17 +20,27 @@ public static class ProductTenants
         JsonSerializer.Deserialize<string[]>(await db.ApiResources.IgnoreQueryFilters().Where(r => r.Id == resourceId && r.DeletedAt == null)
             .Select(r => r.LicenseSkus).FirstOrDefaultAsync(ct) ?? "[]") ?? [];
 
+    /// <summary>Contract 1.23 (B-06): tenants the admin center serves — every active or trial tenant (BlueAdmin sells nothing itself).</summary>
+    public static IQueryable<Tenant> Active(BlueIdDbContext db) =>
+        db.Tenants.IgnoreQueryFilters().Where(t => t.DeletedAt == null && (t.Status == TenantStatus.Active || t.Status == TenantStatus.Trial));
+
     /// <summary>Tenants (active or trial) holding a live subscription of one of <paramref name="skus"/> now.</summary>
     public static IQueryable<Tenant> Served(BlueIdDbContext db, IReadOnlyList<string> skus, DateTimeOffset now) =>
         db.Tenants.IgnoreQueryFilters().Where(t => t.DeletedAt == null && (t.Status == TenantStatus.Active || t.Status == TenantStatus.Trial) &&
             db.Subscriptions.IgnoreQueryFilters().Any(s => s.TenantId == t.Id && skus.Contains(s.ProductSku) && s.DeletedAt == null &&
                 s.Status == SubscriptionStatus.Active && s.ValidFrom <= now && (s.ValidTo == null || s.ValidTo > now)));
 
-    public static async Task<bool> ServesAsync(BlueIdDbContext db, ClientApplication app, Guid tenantId, DateTimeOffset now, CancellationToken ct)
+    public static async Task<bool> ServesAsync(BlueIdDbContext db, ClientApplication app, Guid tenantId, DateTimeOffset now, string? adminCenterResource,
+        CancellationToken ct)
     {
         if (!IsProductApplication(app))
         {
             return false;
+        }
+
+        if (await AdminCenter.IsApplicationAsync(db, app, adminCenterResource, ct))
+        {
+            return await Active(db).AnyAsync(t => t.Id == tenantId, ct);
         }
 
         var skus = await SkusAsync(db, app.ResourceId!.Value, ct);

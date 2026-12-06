@@ -67,13 +67,28 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
     // ---------------- Users ----------------
 
     public async Task<Page<DirectoryUserDto>> UsersAsync(Guid tenantId, string? filter, string? search, string? orderBy, int top, string? cursor, bool count,
-        Expression<Func<User, bool>>? scope, CancellationToken ct)
+        Expression<Func<User, bool>>? scope, CancellationToken ct, bool? isAdmin = null, bool? licensed = null)
     {
         top = Math.Clamp(top, 1, MaxTop);
         var q = db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.TenantId == tenantId && u.DeletedAt == null);
         if (scope is not null)
         {
             q = q.Where(scope);
+        }
+
+        // Contract 1.23 (B-03, /admin/v1/users): holds a BlueID admin role (any scope); has a licence assignment, direct or through a
+        // group (as seats are counted, docs/05 3.1).
+        if (isAdmin is { } admin)
+        {
+            q = q.Where(u => db.AdminRoleAssignments.IgnoreQueryFilters().Any(a => a.UserId == u.Id && a.DeletedAt == null) == admin);
+        }
+
+        if (licensed is { } lic)
+        {
+            q = q.Where(u => (db.LicenseAssignments.IgnoreQueryFilters().Any(a => a.UserId == u.Id && a.DeletedAt == null) ||
+                              db.GroupMembers.IgnoreQueryFilters().Any(m => m.MemberUserId == u.Id && m.DeletedAt == null &&
+                                  db.Groups.IgnoreQueryFilters().Any(g => g.Id == m.GroupId && g.DeletedAt == null) &&
+                                  db.LicenseAssignments.IgnoreQueryFilters().Any(a => a.GroupId == m.GroupId && a.DeletedAt == null))) == lic);
         }
 
         if (!string.IsNullOrWhiteSpace(filter))

@@ -88,6 +88,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             // "Only one platform tenant" is a database rule.
             e.HasIndex(x => x.Type).IsUnique().HasFilter("type = 'PLATFORM'").HasDatabaseName("ux_tenants_single_platform");
             e.Property(x => x.Branding).HasColumnType("jsonb");
+            e.Property(x => x.Profile).HasColumnType("jsonb").HasDefaultValueSql("'{}'::jsonb");
             e.Property(x => x.Settings).HasColumnType("jsonb");
         });
         Owned<TenantDomain>(b, "tenant", "domains", e =>

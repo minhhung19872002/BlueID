@@ -7,8 +7,9 @@ using Microsoft.EntityFrameworkCore;
 namespace BlueID.Application.OAuth;
 
 /// <summary>What the directory adds to a token for one resource (docs/05 5.3): roles, lic, groups / hasgroups.</summary>
+/// <param name="AdminRoles">Contract 1.22: the person's tenant-wide BlueID admin role codes (claim <c>bid_admin_roles</c>), whatever the resource.</param>
 public sealed record ResourceFacts(IReadOnlyList<string> Roles, IReadOnlyList<string> Licenses, IReadOnlyList<string>? Groups, bool HasGroups,
-    string? LifetimeOverrides = null)
+    string? LifetimeOverrides = null, IReadOnlyList<string>? AdminRoles = null)
 {
     public static readonly ResourceFacts None = new([], [], null, false);
 }
@@ -24,19 +25,16 @@ public sealed class DirectoryClaims(BlueIdDbContext db, GroupGraph graph, Licens
 
     public async Task<ResourceFacts> ForUserAsync(User user, string? resourceIdentifier, CancellationToken ct)
     {
-        if (resourceIdentifier is null)
-        {
-            return ResourceFacts.None;
-        }
-
-        var resource = await db.ApiResources.IgnoreQueryFilters().AsNoTracking()
+        // Contract 1.22: the admin roles go in every token, also one without a resource (an ID token of a plain sign-in); with a resource
+        // they come with the groups and app roles in one round trip.
+        var resource = resourceIdentifier is null ? null : await db.ApiResources.IgnoreQueryFilters().AsNoTracking()
             .FirstOrDefaultAsync(r => r.Identifier == resourceIdentifier && r.DeletedAt == null, ct);
         if (resource is null)
         {
-            return ResourceFacts.None;
+            return ResourceFacts.None with { AdminRoles = await AdminRolesAsync(user, ct) };
         }
 
-        var (groups, roles) = await graph.GroupsAndRolesOfUserAsync(user.Id, user.TenantId, resource.Id, ct);
+        var (groups, roles, adminRoles) = await graph.GroupsAndRolesOfUserAsync(user.Id, user.TenantId, resource.Id, ct);
         var skus = (JsonSerializer.Deserialize<string[]>(resource.LicenseSkus) ?? []).ToHashSet(StringComparer.Ordinal);
         // A resource without SKUs carries an empty lic whatever the user holds: no need to read the licences.
         var lic = skus.Count == 0
@@ -61,8 +59,18 @@ public sealed class DirectoryClaims(BlueIdDbContext db, GroupGraph graph, Licens
             }
         }
 
-        return new ResourceFacts(roles, lic, groupClaim, hasGroups, resource.TokenLifetimeOverrides);
+        return new ResourceFacts(roles, lic, groupClaim, hasGroups, resource.TokenLifetimeOverrides, adminRoles);
     }
+
+    /// <summary>
+    /// Contract 1.22 (BlueAdmin B-05, B-07): tenant-wide admin role assignments of the person (as in GroupGraph.GroupsAndRolesOfUserAsync) — the same rows PermissionService reads
+    /// (admin roles are held by people only, never by groups: docs/00 D56). PLATFORM_ADMIN is one of them in the platform tenant. Roles
+    /// scoped to an organizational unit are not listed: a product cannot tell which people they cover.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> AdminRolesAsync(User user, CancellationToken ct) =>
+        await db.AdminRoleAssignments.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => a.TenantId == user.TenantId && a.DeletedAt == null && a.Scope == AdminScope.Tenant && a.UserId == user.Id)
+            .Select(a => a.RoleCode).Distinct().OrderBy(r => r).ToListAsync(ct);
 
     /// <summary>App roles given to an application acting as itself (client credentials) on a resource.</summary>
     public async Task<IReadOnlyList<string>> RolesForApplicationAsync(ClientApplication app, string resourceIdentifier, CancellationToken ct)

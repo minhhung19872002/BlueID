@@ -44,6 +44,12 @@ public sealed class ExchangeRules(BlueIdDbContext db, AuditWriter audit, TimePro
             throw new ValidationFailedException([new FieldError("scopes", "scope_not_of_resource")]);
         }
 
+        // Contract 1.23 (docs/00 D56): the admin center's scopes are its own; no product obtains them by exchanging a user's token.
+        if (wanted.Any(AdminCenter.Reserved))
+        {
+            throw new ValidationFailedException([new FieldError("scopes", "scope_product_only")]);
+        }
+
         var platform = await db.Tenants.IgnoreQueryFilters().Where(t => t.Type == TenantType.Platform).Select(t => t.Id).FirstAsync(ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         // Two PUTs of one pair at once: the second waits and updates the first one's row (a PUT is idempotent, never a unique-index 500).

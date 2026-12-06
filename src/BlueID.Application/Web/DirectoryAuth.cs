@@ -138,7 +138,8 @@ public sealed class RequireScopeAttribute(params string[] scopes) : Attribute, I
                 .FirstOrDefaultAsync(a => a.Id == sub && a.Enabled && a.DeletedAt == null, http.RequestAborted) : null;
             // Contract 1.19 (R5): a product token for another tenant than the app's own holds only while the product still serves it
             // (subscription ended, product removed → refused at once, not when the token expires).
-            ok = app is not null && (app.TenantId == tid || await OAuth.ProductTenants.ServesAsync(db, app, tid, now, http.RequestAborted));
+            ok = app is not null && (app.TenantId == tid || await OAuth.ProductTenants.ServesAsync(db, app, tid, now,
+                http.RequestServices.GetRequiredService<BidSettings>().AdminCenterResource, http.RequestAborted));
             caller = new DirectoryCaller(tid, null, sub, granted);
         }
         else

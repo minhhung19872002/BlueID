@@ -87,6 +87,7 @@ Hai phần (hợp đồng mục 3.1): **tài nguyên** (định danh = `aud` c�
    | BlueMail | `https://api.mail.blue.test` | `mail.read`, `mail.send`, `mail.settings` | `mail.standard`, `mail.premium` | `Mail.Admin`, `Mail.ComplianceReader` |
    | BlueChat | `https://api.chat.blue.test` | `chat.read`, `chat.write` | `chat.standard` | `Chat.Admin`, `Chat.ComplianceReader` |
    | BlueDrive + BlueSite (1.19: một tài nguyên) | `https://api.drive.blue.test` | `drive.read`, `drive.write`, `site.read`, `site.write`, `site.manage` | `drive.standard`, `site.standard` | `Drive.Admin`, `Site.Admin`, `Site.Read.All`, `Site.ReadWrite.All`, `Lists.ReadWrite.All` |
+   | BlueAdmin (1.22) | `https://api.admin.blue.test` | `admin.center` | — | — (dùng `bid_admin_roles`; 1.23: `admin.read`/`admin.readwrite` ở `{issuer}/directory` cho `/admin/v1`, và `mail.admin`, `chat.admin`, `drive.admin`, `AdminCenter.Read` ở tài nguyên sản phẩm — chỉ ứng dụng BlueAdmin, docs/05 mục 3.5) |
 
    Sản phẩm mới chưa có trong bảng: thêm vào `OAuthSeeder.Products` qua một thay đổi hợp đồng (`docs/05` mục 1 và 14).
 

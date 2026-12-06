@@ -95,17 +95,24 @@ public sealed class InternalController(BlueIdDbContext db, AppPasswords appPassw
 
     /// <summary>
     /// Contract 1.19 (R5, R7): the tenants the calling product serves — active or trial, with a live subscription of one of its SKUs —
-    /// with those subscriptions (seats, dates, trial). Ordered by id, cursor = the last id of the previous page.
+    /// with those subscriptions (seats, dates, trial). Ordered by id, cursor = the last id of the previous page. Contract 1.23 (B-06 c):
+    /// the admin center serves every active or trial tenant and sees every live subscription.
     /// </summary>
     [HttpGet("tenants")]
     [RequireScope("internal.tenants.read")]
-    public async Task<IActionResult> Tenants([FromQuery] Guid? cursor, [FromQuery] int top = 200, CancellationToken ct = default)
+    public async Task<IActionResult> Tenants([FromServices] BlueID.Infrastructure.Configuration.BidSettings settings, [FromQuery] Guid? cursor,
+        [FromQuery] int top = 200, CancellationToken ct = default)
     {
         var product = await ProductAsync(ct);
-        var skus = await BlueID.Application.OAuth.ProductTenants.SkusAsync(db, product.ResourceId!.Value, ct);
+        var adminCenter = await BlueID.Application.OAuth.AdminCenter.IsApplicationAsync(db, product, settings.AdminCenterResource, ct);
+        var skus = adminCenter
+            ? (await db.ApiResources.IgnoreQueryFilters().Where(r => r.DeletedAt == null).Select(r => r.LicenseSkus).ToListAsync(ct))
+                .SelectMany(j => System.Text.Json.JsonSerializer.Deserialize<string[]>(j) ?? []).Distinct(StringComparer.Ordinal).ToList()
+            : await BlueID.Application.OAuth.ProductTenants.SkusAsync(db, product.ResourceId!.Value, ct);
         var now = DateTimeOffset.UtcNow;
         top = Math.Clamp(top, 1, 1000);
-        var page = await BlueID.Application.OAuth.ProductTenants.Served(db, skus, now).AsNoTracking()
+        var served = adminCenter ? BlueID.Application.OAuth.ProductTenants.Active(db) : BlueID.Application.OAuth.ProductTenants.Served(db, skus, now);
+        var page = await served.AsNoTracking()
             .Where(t => cursor == null || t.Id.CompareTo(cursor.Value) > 0).OrderBy(t => t.Id).Take(top + 1)
             .Select(t => new { t.Id, t.Name, t.Status, t.DefaultLocale, t.DefaultTimeZone, t.DataRegion }).ToListAsync(ct);
         var ids = page.Take(top).Select(t => t.Id).ToList();
@@ -114,7 +121,11 @@ public sealed class InternalController(BlueIdDbContext db, AppPasswords appPassw
                             s.ValidFrom <= now && (s.ValidTo == null || s.ValidTo > now))
                 .Select(s => new { s.TenantId, s.ProductSku, s.Seats, s.ValidFrom, s.ValidTo, s.IsTrial, s.Limits }).ToListAsync(ct))
             .ToLookup(s => s.TenantId);
-        var defaults = await db.ApiResources.IgnoreQueryFilters().Where(r => r.Id == product.ResourceId).Select(r => r.SkuLimits).FirstOrDefaultAsync(ct);
+        // Defaults of the SKU's own product (the admin center sees SKUs of every product).
+        var defaultsBySku = (await db.ApiResources.IgnoreQueryFilters().Where(r => r.DeletedAt == null && (adminCenter || r.Id == product.ResourceId))
+                .Select(r => new { r.LicenseSkus, r.SkuLimits }).ToListAsync(ct))
+            .SelectMany(r => (System.Text.Json.JsonSerializer.Deserialize<string[]>(r.LicenseSkus) ?? []).Select(sku => (sku, r.SkuLimits)))
+            .GroupBy(x => x.sku, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().SkuLimits, StringComparer.Ordinal);
         var items = page.Take(top).Select(t => new
         {
             id = t.Id, name = t.Name, status = t.Status, defaultLocale = t.DefaultLocale, defaultTimeZone = t.DefaultTimeZone, dataRegion = t.DataRegion,
@@ -123,7 +134,7 @@ public sealed class InternalController(BlueIdDbContext db, AppPasswords appPassw
                 {
                     sku = s.ProductSku, seats = s.Seats, validFrom = s.ValidFrom, validTo = s.ValidTo, trial = s.IsTrial,
                     // Contract 1.20: the SKU's limits for this tenant (defaults of the product, overridden by the subscription).
-                    limits = Application.Directory.SkuLimits.Effective(defaults, s.ProductSku, s.Limits),
+                    limits = Application.Directory.SkuLimits.Effective(defaultsBySku.GetValueOrDefault(s.ProductSku), s.ProductSku, s.Limits),
                 }),
         });
         return Ok(ApiResponses.Ok(new { items, nextCursor = page.Count > top ? page[top - 1].Id.ToString("D") : null }));

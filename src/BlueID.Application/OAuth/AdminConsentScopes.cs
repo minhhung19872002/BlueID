@@ -29,5 +29,6 @@ public static class AdminConsentScopes
         .SelectMany(s => JsonSerializer.Deserialize<string[]>(s) ?? []).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>Scopes only Blue products may hold: an application a tenant registers never asks for them.</summary>
-    public static bool ProductOnly(string scope) => scope.StartsWith("internal.", StringComparison.Ordinal) || scope == "events.poll";
+    public static bool ProductOnly(string scope) => scope.StartsWith("internal.", StringComparison.Ordinal) || scope == "events.poll" ||
+        AdminCenter.Reserved(scope);
 }

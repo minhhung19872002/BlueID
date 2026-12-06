@@ -121,16 +121,27 @@ public sealed partial class DirectoryWriter
         }, ct);
     }
 
+    /// <summary>
+    /// Who still holds a domain (contract 1.23, B-03): sign-in names of people, deleted ones still restorable included, and addresses.
+    /// A domain with any of them cannot be removed (domain_in_use).
+    /// </summary>
+    public static async Task<(int Users, int Addresses)> DomainUsageAsync(BlueIdDbContext db, Guid tenantId, string domain, DateTimeOffset now, CancellationToken ct)
+    {
+        var suffix = "@" + domain;
+        var addresses = await db.UserAddresses.IgnoreQueryFilters().CountAsync(a => a.TenantId == tenantId && a.DeletedAt == null && a.Address.EndsWith(suffix), ct);
+        var users = await db.Users.IgnoreQueryFilters().CountAsync(u => u.TenantId == tenantId && u.UserPrincipalName.EndsWith(suffix) &&
+                                                                        (u.DeletedAt == null || u.DeletedRestoreUntil > now), ct);
+        return (users, addresses);
+    }
+
     public async Task RemoveDomainAsync(Guid tenantId, Guid domainId, Actor actor, CancellationToken ct)
     {
         var d = await FindDomainAsync(tenantId, domainId, ct);
-        var suffix = "@" + d.Domain;
-        // Addresses of deleted (restorable) users still hold the domain.
-        if (await db.UserAddresses.IgnoreQueryFilters().AnyAsync(a => a.TenantId == tenantId && a.DeletedAt == null && a.Address.EndsWith(suffix), ct) ||
-            await db.Users.IgnoreQueryFilters().AnyAsync(u => u.TenantId == tenantId && u.UserPrincipalName.EndsWith(suffix) &&
-                                                              (u.DeletedAt == null || u.DeletedRestoreUntil > clock.GetUtcNow()), ct))
+        // Addresses of deleted (restorable) users still hold the domain. Contract 1.23 (B-03): the answer says how many still use it.
+        var (users, addresses) = await DomainUsageAsync(db, tenantId, d.Domain, clock.GetUtcNow(), ct);
+        if (addresses > 0 || users > 0)
         {
-            throw AppException.Conflict("domain_in_use");
+            throw new AppException(System.Net.HttpStatusCode.Conflict, "domain_in_use", new Dictionary<string, object?> { ["users"] = users, ["addresses"] = addresses });
         }
 
         if (d.IsDefault)
@@ -1355,6 +1366,12 @@ public sealed partial class DirectoryWriter
         if (!roles.Any(r => r.TryGetProperty("value", out var v) && v.GetString() == role))
         {
             throw new ValidationFailedException([new FieldError("role", "app_role_unknown")]);
+        }
+
+        // Contract 1.23 (docs/00 D56): AdminCenter.Read comes only with the admin center's own tenant tokens, never by assignment.
+        if (role == OAuth.AdminCenter.ReadRole)
+        {
+            throw new ValidationFailedException([new FieldError("role", "app_role_reserved")]);
         }
 
         var count = (holder.UserId is null ? 0 : 1) + (holder.GroupId is null ? 0 : 1) + (holder.ApplicationId is null ? 0 : 1);

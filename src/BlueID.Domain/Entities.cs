@@ -40,6 +40,8 @@ public sealed class Tenant : Entity
     public string Branding { get; set; } = "{}";
     /// <summary>jsonb: tenant settings (token lifetimes, toggles). Every key has a reader (lesson 4).</summary>
     public string Settings { get; set; } = "{}";
+    /// <summary>jsonb (contract 1.23, B-03): the organisation's profile — postal address, phone, technical contact (TenantProfile).</summary>
+    public string Profile { get; set; } = "{}";
 }
 
 /// <summary>A domain of a tenant. Unique across the whole system (one domain, one tenant).</summary>

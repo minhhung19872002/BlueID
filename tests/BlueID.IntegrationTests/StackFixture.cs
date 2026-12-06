@@ -35,6 +35,11 @@ public sealed class StackFixture : IAsyncLifetime
 
     /// <summary>Key of the BlueDrive application registered through BID_PRODUCT_CLIENTS_FILE (Phase12ProductsTests).</summary>
     public System.Security.Cryptography.RSA DriveKey { get; } = System.Security.Cryptography.RSA.Create(2048);
+
+    /// <summary>Key of the admin center's application "blueadmin" (BID_RESOURCE_ADMIN, contract 1.23 tests).</summary>
+    public System.Security.Cryptography.RSA AdminKey { get; } = System.Security.Cryptography.RSA.Create(2048);
+
+    public const string AdminCenterResource = "https://api.admin.test";
     public string ConnectionString { get; private set; } = "";
 
     /// <summary>TXT records the dev DNS server answers for (zone dns.test), for domain verification tests.</summary>
@@ -88,6 +93,7 @@ public sealed class StackFixture : IAsyncLifetime
             ["BID_SEED_USER_PASSWORD"] = UserPassword,
             ["BID_RESOURCE_MAIL"] = "https://api.mail.test",
             ["BID_RESOURCE_DRIVE"] = "https://api.drive.test",
+            ["BID_RESOURCE_ADMIN"] = AdminCenterResource,
             ["BID_PRODUCT_CLIENTS_FILE"] = WriteProductClients(),
             ["BID_SAMPLE_URL"] = SampleUrl,
             ["BID_SAMPLE_JWKS_FILE"] = WriteSampleKeys(),
@@ -215,6 +221,9 @@ public sealed class StackFixture : IAsyncLifetime
         var p = DriveKey.ExportParameters(false);
         File.WriteAllText(Path.Combine(dir, "bluedrive.jwks.json"), JsonSerializer.Serialize(new { keys = new[] { new { kty = "RSA", use = "sig", alg = "RS256",
             kid = "drive-test", n = Microsoft.IdentityModel.Tokens.Base64UrlEncoder.Encode(p.Modulus), e = Microsoft.IdentityModel.Tokens.Base64UrlEncoder.Encode(p.Exponent) } } }));
+        var a = AdminKey.ExportParameters(false);
+        File.WriteAllText(Path.Combine(dir, "blueadmin.jwks.json"), JsonSerializer.Serialize(new { keys = new[] { new { kty = "RSA", use = "sig", alg = "RS256",
+            kid = "admin-test", n = Microsoft.IdentityModel.Tokens.Base64UrlEncoder.Encode(a.Modulus), e = Microsoft.IdentityModel.Tokens.Base64UrlEncoder.Encode(a.Exponent) } } }));
         var path = Path.Combine(dir, "product-clients.json");
         File.WriteAllText(path, JsonSerializer.Serialize(new[]
         {
@@ -230,6 +239,9 @@ public sealed class StackFixture : IAsyncLifetime
                 redirectUris = new[] { "http://127.0.0.1/oauth/callback" } },
             new { type = "public", clientId = "bluedrive-mobile", name = "BlueDrive for mobile", resource = "https://api.drive.test",
                 redirectUris = new[] { "vn.bluestar.bluedrive:/oauth", "https://drive.test/app/oauth" } },
+            // Contract 1.22/1.23: the admin center (Contract123Tests).
+            new { clientId = "blueadmin", name = "BlueAdmin", resource = AdminCenterResource, redirectUris = new[] { "https://admin.test/signin-oidc" },
+                jwksFile = "blueadmin.jwks.json" },
         }).TrimStart('['));
         return path;
     }

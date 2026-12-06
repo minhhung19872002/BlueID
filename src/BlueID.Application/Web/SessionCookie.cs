@@ -218,8 +218,12 @@ public sealed class HttpCurrentUser(IHttpContextAccessor accessor) : ICurrentUse
     public Guid TenantId => Guid.Parse(Http.User.FindFirstValue(BidClaims.Tenant) ?? throw new UnauthorizedAccessException());
     public Guid SessionId => Guid.Parse(Http.User.FindFirstValue(BidClaims.Session) ?? throw new UnauthorizedAccessException());
 
-    /// <summary>In a support session every action is recorded as done through support, naming the operator (docs/00 D41).</summary>
-    public Directory.Actor Actor => new(UserId, Http.User.FindFirstValue(BidClaims.Support) is { } op ? "support: " + op : null,
+    /// <summary>
+    /// In a support session every action is recorded as done through support, naming the operator (docs/00 D41); with a bearer token
+    /// (contract 1.23) as done through the application, naming it.
+    /// </summary>
+    public Directory.Actor Actor => new(UserId, Http.User.FindFirstValue(BidClaims.Support) is { } op ? "support: " + op
+            : Http.User.FindFirstValue(AdminBearerMiddleware.ViaClaim) is { } via ? "via: " + via : null,
         Http.Connection.RemoteIpAddress?.ToString(), Http.Request.Headers.UserAgent.ToString());
 }
 

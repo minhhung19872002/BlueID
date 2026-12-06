@@ -1287,3 +1287,46 @@ Bối cảnh: BlueDrive chuyển BlueID trên máy thử từ `id.14-225-83-93.s
 - Tên cũ không còn được nhận (không giữ bí danh): thẻ cấp cho tên cũ đã hỏng theo issuer cũ; giữ hai tên làm `aud` mơ hồ. Chọn phía chặt.
 - Những thứ gắn với tên miền mà BlueID **không** đổi hộ được (ghi ở `docs/04` mục 4a): passkey (RP ID = tên máy của issuer), metadata
   SAML/OIDC ở IdP liên kết và ứng dụng SAML, cấu hình issuer/tài nguyên của các sản phẩm, cookie và phiên đang mở.
+
+## D55. BlueAdmin: tài nguyên riêng và claim `bid_admin_roles` (2026-12-06, chủ dự án — yêu cầu B-01, B-05 của BlueAdmin)
+
+- BlueAdmin (trung tâm quản trị chung, như admin.microsoft.com) đăng ký như mọi sản phẩm Blue: tài nguyên `BID_RESOURCE_ADMIN`
+  (phạm vi `admin.center`, không SKU, không vai trò ứng dụng) và ứng dụng bí mật `blueadmin` trong `BID_PRODUCT_CLIENTS_FILE`.
+  Nó làm việc bằng thẻ uỷ quyền `{issuer}/directory` của chính quản trị viên — BlueID vẫn kiểm vai trò của người đó ở mỗi lời gọi.
+- Claim `bid_admin_roles` (hợp đồng 1.22, mục 5.3): mã vai trò quản trị **toàn tenant** của người dùng trong ID token và access token
+  **mọi** tài nguyên, để sản phẩm và BlueAdmin biết ai là quản trị viên toàn cục mà không phải gán `Mail.Admin`… riêng. Chỉ phạm vi
+  tenant: vai trò theo đơn vị tổ chức cần danh sách người được quản lý, sản phẩm không có, nên không đưa vào thẻ (chọn phía chặt).
+  Là thông tin để hiển thị/điều hướng; quyền thật vẫn kiểm ở máy chủ giữ dữ liệu.
+- Các yêu cầu khác của BlueAdmin (`/admin/v1` cho thẻ uỷ quyền B-02/B-03, thẻ tài nguyên sản phẩm B-04, thẻ ứng dụng B-06): làm ở D56.
+
+## D56. BlueAdmin gọi `/admin/v1` và các sản phẩm thay quản trị viên (hợp đồng 1.23, 2026-12-06, chủ dự án — B-02…B-16)
+
+- **`/admin/v1` nhận thẻ** (B-02): `AdminBearerMiddleware` biến thẻ uỷ quyền `{issuer}/directory` của ứng dụng BlueAdmin thành **cùng một
+  người** như cookie của cổng (sub, tid, sid), rồi mọi `[RequirePermission]` chạy như cũ. Thẻ không thêm quyền: chỉ thu hẹp (`admin.read` chỉ
+  đọc). Kiểm ở **mỗi** lời gọi: phiên còn sống, người còn hoạt động và không phải khách, ứng dụng còn first-party và bật, tenant không tạm
+  ngừng — như cookie. Thẻ ứng dụng (`idtyp = app`) không bao giờ vào `/admin/v1` (không có người để kiểm vai trò). Phiên hỗ trợ vẫn chỉ
+  đọc. Kiểm toán ghi `via: <client_id>`. Không cần chống CSRF với thẻ (trình duyệt không tự gửi). `admin.read`/`admin.readwrite` chỉ ứng
+  dụng gắn với `BID_RESOURCE_ADMIN` xin được (cấp ở `OAuthSeeder`; tenant không đăng ký được, `scope_product_only`).
+- **`/admin/v1` vào hợp đồng** (B-03) bằng OpenAPI sinh từ mã (Swashbuckle, tài liệu `v1` chỉ gồm `/admin/v1/*`, tên schema đọc được và không
+  trùng), phát ở `/admin/v1/openapi.json` và chép vào `docs/openapi/admin-v1.json`; `AdminOpenApiTests` so hai bản (JSON đã phân tích), nên
+  mọi thay đổi `/admin/v1` hiện ra trong diff và phải qua mục 14 của docs/05. Không viết tay lại tài liệu dài: dễ lệch.
+- **Phạm vi quản trị trên sản phẩm** (B-04): `mail.admin`, `chat.admin`, `drive.admin` (uỷ quyền) và vai trò ứng dụng `AdminCenter.Read`
+  (thẻ ứng dụng theo tenant, B-06) — chỉ BlueAdmin: ứng dụng của chính sản phẩm không xin được (sản phẩm không tự cấp quyền quản trị cho
+  mình), tenant không đăng ký được, Token Exchange không chuyển được, `AdminCenter.Read` không gán được (`app_role_reserved`). Sản phẩm tự
+  quyết nghĩa, luôn cùng vai trò của người.
+- **Thẻ ứng dụng của BlueAdmin theo tenant** (B-06): danh bạ và tài nguyên sản phẩm của **mọi tenant đang hoạt động/dùng thử** (BlueAdmin
+  không bán theo SKU, nên luật "có gói còn hiệu lực" của D42 không áp được); thẻ tài nguyên sản phẩm không phạm vi, chỉ `roles =
+  ["AdminCenter.Read"]`. `/internal/v1/tenants` trả mọi tenant đó với mọi gói. Sản phẩm khác giữ nguyên luật cũ.
+- **Vai trò quản trị BlueID chỉ gán cho người** (B-10, chọn phía chặt): gán cho nhóm làm quyền quản trị thay đổi theo thành viên nhóm (kể
+  cả nhóm động, đồng bộ từ LDAP/SCIM) — một đường leo thang khó thấy; `PermissionService`, `bid_admin_roles`, `AdminReach` đều chỉ đọc gán
+  trực tiếp. Vai trò của sản phẩm (`Drive.Admin`…) đã gán được cho nhóm và vẫn thế. `GET /admin/v1/admin-roles` nói rõ `assignableTo`.
+- **Mật khẩu sinh bởi BlueID** (B-03, B-15): `reset-password` không kèm mật khẩu → CSPRNG, ≥ 20 ký tự (hoặc độ dài tối thiểu của tenant nếu
+  lớn hơn), đủ 4 loại ký tự; trả **một lần** trong trả lời, không lưu dạng đọc được, không ghi nhật ký. BlueID **không gửi mật khẩu qua
+  thư** (thư không phải kênh bí mật; người dùng đặt mật khẩu qua liên kết đặt lại là đường đã có).
+- **Tình trạng công khai** (B-09): `/health/status` mới, chỉ tên + trạng thái hai thành phần (đăng nhập, cơ sở dữ liệu), `no-store`, 503 khi
+  hỏng. `/health` và `/health/ready` không đổi (proxy và điều phối dùng chúng; không đưa vào hợp đồng).
+- **Hồ sơ tổ chức** (B-03): `tenant.tenants.profile` jsonb (địa chỉ, quốc gia ISO 3166-1 alpha-2, điện thoại, người liên hệ kỹ thuật); gửi
+  cả khối, kiểm độ dài/định dạng, trường trống = xoá. Không có tính năng nào của BlueID đọc nó: chỉ để hiển thị.
+- Đã có sẵn, chỉ ghi vào hợp đồng: giấy phép theo nhóm (B-12), nhật ký với `before` (B-13), nhóm và luật động (B-14), `prompt=login`/`max_age`
+  (B-08; thêm phép thử `max_age=0`). B-16 (khởi tạo dữ liệu ở sản phẩm khi tenant mới) là việc của sản phẩm: BlueID đã phát
+  `tenant.subscription_changed`; không thêm gì.

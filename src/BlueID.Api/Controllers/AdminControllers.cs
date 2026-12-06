@@ -40,8 +40,9 @@ public sealed class AdminUsersController(ISender mediator) : ControllerBase
     [HttpGet]
     [RequirePermission(Permissions.UsersRead)]
     public async Task<ApiResponse<Page<DirectoryUserDto>>> List([FromQuery] string? search, [FromQuery] string? filter, [FromQuery] int top = 100,
-        [FromQuery] string? cursor = null, [FromQuery] bool count = false, CancellationToken ct = default) =>
-        ApiResponses.Ok(await mediator.Send(new ListUsers(search, top, cursor, count, filter), ct));
+        [FromQuery] string? cursor = null, [FromQuery] bool count = false, [FromQuery] bool? isAdmin = null, [FromQuery] bool? licensed = null,
+        CancellationToken ct = default) =>
+        ApiResponses.Ok(await mediator.Send(new ListUsers(search, top, cursor, count, filter, isAdmin, licensed), ct));
 
     [HttpGet("export.csv")]
     [RequirePermission(Permissions.UsersRead)]
@@ -133,8 +134,8 @@ public sealed class AdminUsersController(ISender mediator) : ControllerBase
 
     [HttpPost("{id:guid}/reset-password")]
     [RequirePermission(Permissions.UsersSecurity)]
-    public async Task<ApiResponse<object?>> ResetPassword(Guid id, [FromBody] PasswordBody body, CancellationToken ct) =>
-        Done(await mediator.Send(new ResetUserPassword(id, body.Password, body.MustChange), ct));
+    public async Task<ApiResponse<ResetPasswordResult>> ResetPassword(Guid id, [FromBody] PasswordBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new ResetUserPassword(id, body.Password, body.MustChange), ct));
 
     [HttpGet("{id:guid}/member-of")]
     [RequirePermission(Permissions.UsersRead)]
@@ -176,7 +177,8 @@ public sealed class AdminUsersController(ISender mediator) : ControllerBase
     public sealed record AddressBody(string Address);
     public sealed record ManagerBody(Guid? ManagerId);
     public sealed record OrgUnitBody(Guid? OrgUnitId);
-    public sealed record PasswordBody(string Password, bool MustChange = true);
+    /// <param name="Password">Contract 1.23: left out → BlueID makes one and answers it once.</param>
+    public sealed record PasswordBody(string? Password, bool MustChange = true);
     public sealed record SkuBody(string Sku);
 }
 
@@ -296,6 +298,11 @@ public sealed class AdminTenantController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<DomainDto>> UpdateDomain(Guid id, [FromBody] DomainChange body, CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(new UpdateDomain(id, body.SupportedServices), ct));
 
+    /// <summary>Contract 1.23 (B-03): people and addresses still on the domain.</summary>
+    [HttpGet("domains/{id:guid}/usage")]
+    [RequirePermission(Permissions.UsersRead)]
+    public async Task<ApiResponse<DomainUsageDto>> DomainUsage(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetDomainUsage(id), ct));
+
     [HttpPost("domains/{id:guid}/default")]
     [RequirePermission(Permissions.DomainsWrite)]
     public async Task<ApiResponse<object?>> DefaultDomain(Guid id, CancellationToken ct) => Done(await mediator.Send(new SetDefaultDomain(id), ct));
@@ -324,6 +331,12 @@ public sealed class AdminTenantController(ISender mediator) : ControllerBase
     [HttpPost("app-role-assignments/remove")]
     [RequirePermission(Permissions.AppRolesWrite)]
     public async Task<ApiResponse<object?>> RemoveAppRole([FromBody] RemoveAppRole body, CancellationToken ct) => Done(await mediator.Send(body, ct));
+
+    /// <summary>Contract 1.23 (B-10): the roles an administrator can hand out — BlueID's and the Blue products'.</summary>
+    [HttpGet("admin-roles")]
+    [RequirePermission(Permissions.RolesRead)]
+    public async Task<ApiResponse<IReadOnlyList<Application.Features.Admin.AdminRoleDefinitionDto>>> AdminRoleCatalog(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Admin.ListAdminRoleDefinitions(), ct));
 
     [HttpGet("admin-role-assignments")]
     [RequirePermission(Permissions.RolesRead)]

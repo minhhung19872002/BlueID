@@ -20,12 +20,14 @@ public sealed record UserDto(
 /// People the administrator can reach (tenant-wide or their org units), ordered by display name then id; search by
 /// prefix of name or sign-in name, or a filter expression (docs/05 8.2).
 /// </summary>
-public sealed record ListUsers(string? Search, int Top, string? Cursor, bool Count, string? Filter = null) : IRequest<Page<DirectoryUserDto>>;
+public sealed record ListUsers(string? Search, int Top, string? Cursor, bool Count, string? Filter = null, bool? IsAdmin = null, bool? Licensed = null)
+    : IRequest<Page<DirectoryUserDto>>;
 
 public sealed class ListUsersHandler(DirectoryQueries queries, AdminReach reach, ICurrentUser me) : IRequestHandler<ListUsers, Page<DirectoryUserDto>>
 {
     public async Task<Page<DirectoryUserDto>> Handle(ListUsers r, CancellationToken ct) =>
-        await queries.UsersAsync(me.TenantId, r.Filter, r.Search, "displayName", r.Top, r.Cursor, r.Count, await reach.UsersAsync(Permissions.UsersRead, ct), ct);
+        await queries.UsersAsync(me.TenantId, r.Filter, r.Search, "displayName", r.Top, r.Cursor, r.Count, await reach.UsersAsync(Permissions.UsersRead, ct), ct,
+            r.IsAdmin, r.Licensed);
 }
 
 public sealed record GetUser(Guid Id) : IRequest<DirectoryUserDto>;

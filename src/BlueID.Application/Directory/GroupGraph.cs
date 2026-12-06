@@ -22,14 +22,19 @@ public sealed class GroupGraph(BlueIdDbContext db)
             SELECT DISTINCT up.id AS value FROM up JOIN directory.groups g ON g.id = up.id WHERE g.deleted_at IS NULL
             """).ToListAsync(ct);
 
-    /// <summary>One row of <see cref="GroupsAndRolesOfUserAsync"/>: kind "g" (a group id) or "r" (an app role on the resource).</summary>
+    /// <summary>
+    /// One row of <see cref="GroupsAndRolesOfUserAsync"/>: kind "g" (a group id), "r" (an app role on the resource) or "a" (a tenant-wide
+    /// admin role of the person, contract 1.22).
+    /// </summary>
     public sealed record GroupOrRole(string Kind, string Value);
+
+    private static readonly string TenantScope = Infrastructure.Persistence.EnumConversions.ToUpperName(Domain.AdminScope.Tenant);
 
     /// <summary>
     /// The user's groups (as <see cref="GroupsOfUserAsync"/>) and their app roles on one resource — directly or through any of those
-    /// groups — in a single round trip (it runs at every token issue, P12-08).
+    /// groups — and their tenant-wide admin roles (held by people only, docs/00 D56) in a single round trip (it runs at every token issue, P12-08).
     /// </summary>
-    public async Task<(List<Guid> Groups, List<string> Roles)> GroupsAndRolesOfUserAsync(Guid userId, Guid tenantId, Guid resourceId, CancellationToken ct)
+    public async Task<(List<Guid> Groups, List<string> Roles, List<string> AdminRoles)> GroupsAndRolesOfUserAsync(Guid userId, Guid tenantId, Guid resourceId, CancellationToken ct)
     {
         var rows = await db.Database.SqlQuery<GroupOrRole>($"""
             WITH RECURSIVE up(id, depth) AS (
@@ -43,9 +48,13 @@ public sealed class GroupGraph(BlueIdDbContext db)
             SELECT DISTINCT 'r' AS kind, a.role AS value FROM apps.app_role_assignments a
             WHERE a.resource_id = {resourceId} AND a.tenant_id = {tenantId} AND a.deleted_at IS NULL
               AND (a.user_id = {userId} OR a.group_id IN (SELECT id FROM grp))
+            UNION ALL
+            SELECT DISTINCT 'a' AS kind, x.role_code AS value FROM policy.admin_role_assignments x
+            WHERE x.user_id = {userId} AND x.tenant_id = {tenantId} AND x.scope = {TenantScope} AND x.deleted_at IS NULL
             """).ToListAsync(ct);
         return (rows.Where(r => r.Kind == "g").Select(r => Guid.Parse(r.Value)).ToList(),
-                rows.Where(r => r.Kind == "r").Select(r => r.Value).Order(StringComparer.Ordinal).ToList());
+                rows.Where(r => r.Kind == "r").Select(r => r.Value).Order(StringComparer.Ordinal).ToList(),
+                rows.Where(r => r.Kind == "a").Select(r => r.Value).Order(StringComparer.Ordinal).ToList());
     }
 
     /// <summary>Groups containing a group (not itself), transitively.</summary>

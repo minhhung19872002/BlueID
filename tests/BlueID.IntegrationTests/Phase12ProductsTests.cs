@@ -30,9 +30,9 @@ public sealed class Phase12ProductsTests(StackFixture stack)
         var db = scope.ServiceProvider.GetRequiredService<Infrastructure.Persistence.BlueIdDbContext>();
         var row = await db.ApiResources.IgnoreQueryFilters().SingleAsync(r => r.Identifier == Drive && r.DeletedAt == null);
         row.Name.Should().Be("BlueDrive");
-        Values(row.Scopes, "value").Should().BeEquivalentTo("drive.read", "drive.write", "site.read", "site.write", "site.manage");
+        Values(row.Scopes, "value").Should().BeEquivalentTo("drive.read", "drive.write", "site.read", "site.write", "site.manage", "drive.admin"); // 1.23: drive.admin
         JsonSerializer.Deserialize<string[]>(row.LicenseSkus).Should().Equal("drive.standard", "site.standard");
-        Values(row.AppRoles, "value").Should().Equal("Drive.Admin", "Site.Admin", "Site.Read.All", "Site.ReadWrite.All", "Lists.ReadWrite.All");
+        Values(row.AppRoles, "value").Should().Equal("Drive.Admin", "Site.Admin", "Site.Read.All", "Site.ReadWrite.All", "Lists.ReadWrite.All", "AdminCenter.Read");
         (await db.ApiResources.IgnoreQueryFilters().AnyAsync(r => r.Name == "BlueSite" && r.DeletedAt == null)).Should().BeFalse();
     }
 

@@ -26,6 +26,8 @@ public static class TokenClaims
     public const string Roles = "roles";
     public const string Groups = "groups";
     public const string HasGroups = "hasgroups";
+    /// <summary>Contract 1.22: the person's tenant-wide BlueID admin role codes (e.g. GLOBAL_ADMIN), in tokens of every resource.</summary>
+    public const string AdminRoleCodes = "bid_admin_roles";
     /// <summary>Client capabilities (docs/05 5.3): ["cp1"] = the client handles insufficient_claims re-challenges.</summary>
     public const string ClientCapabilities = "xms_cc";
     /// <summary>RFC 8693 4.1: the product acting on the user's behalf after a token exchange (docs/05 9).</summary>
@@ -130,6 +132,11 @@ public static class TokenClaims
             {
                 id.AddClaim(new Claim(HasGroups, "true", ClaimValueTypes.Boolean));
             }
+
+            if (facts.AdminRoles is { Count: > 0 } adminRoles)
+            {
+                SetArray(id, AdminRoleCodes, [.. adminRoles]);
+            }
         }
 
         if (clientCapable)
@@ -210,7 +217,7 @@ public static class TokenClaims
             case IdentityType or ResourceScopes or Licenses or ClientCapabilities or Actor:
                 yield return Destinations.AccessToken;
                 break;
-            case Roles or Groups or HasGroups:
+            case Roles or Groups or HasGroups or AdminRoleCodes:
                 yield return Destinations.AccessToken;
                 yield return Destinations.IdentityToken;
                 break;

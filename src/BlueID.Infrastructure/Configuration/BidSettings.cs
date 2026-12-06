@@ -9,7 +9,8 @@ public sealed record BidSettings(
     string Issuer,
     string[] TrustedProxies,
     string? OutboundAllowedNetworks = null,
-    ProcessRole Role = ProcessRole.All)
+    ProcessRole Role = ProcessRole.All,
+    string? AdminCenterResource = null)
 {
     public static BidSettings Load(IConfiguration c)
     {
@@ -46,7 +47,9 @@ public sealed record BidSettings(
                 "web" => ProcessRole.Web,
                 "worker" => ProcessRole.Worker,
                 var other => throw new InvalidOperationException($"BID_ROLE must be all, web or worker, not '{other}'."),
-            });
+            },
+            // Contract 1.23 (docs/00 D56): BlueAdmin's resource; its application serves every active tenant (ProductTenants, AdminCenter).
+            c["BID_RESOURCE_ADMIN"] is { Length: > 0 } admin ? admin : null);
     }
 
     /// <summary>Delivery of events, back-channel logout, mail, outbound SCIM and erasure of deleted people run here.</summary>

@@ -80,13 +80,30 @@ public partial interface IDirectoryWriter
 {
     /// <summary>The tenant's name, default language and time zone (PROMPT 6.8 tenant settings); null leaves a value as it is.</summary>
     Task<Tenant> UpdateTenantAsync(Guid tenantId, string? name, string? defaultLocale, string? defaultTimeZone, Actor actor, CancellationToken ct,
-        bool? usersMayConsent = null);
+        bool? usersMayConsent = null, TenantProfile? profile = null);
+}
+
+/// <summary>
+/// Contract 1.23 (B-03): the organisation's profile. Given as a whole (PATCH /admin/v1/tenant { profile }); a null field is left empty.
+/// Country = ISO 3166-1 alpha-2.
+/// </summary>
+public sealed record TenantProfile(string? Street = null, string? City = null, string? Region = null, string? PostalCode = null, string? Country = null,
+    string? Phone = null, string? TechnicalContactName = null, string? TechnicalContactEmail = null)
+{
+    private static readonly System.Text.Json.JsonSerializerOptions Json = new(System.Text.Json.JsonSerializerDefaults.Web)
+    {
+        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
+    };
+
+    public static TenantProfile Read(string json) => System.Text.Json.JsonSerializer.Deserialize<TenantProfile>(json, Json) ?? new TenantProfile();
+
+    public string Write() => System.Text.Json.JsonSerializer.Serialize(this, Json);
 }
 
 public sealed partial class DirectoryWriter
 {
     public async Task<Tenant> UpdateTenantAsync(Guid tenantId, string? name, string? defaultLocale, string? defaultTimeZone, Actor actor, CancellationToken ct,
-        bool? usersMayConsent = null)
+        bool? usersMayConsent = null, TenantProfile? profile = null)
     {
         var tenant = await db.Tenants.IgnoreQueryFilters().FirstOrDefaultAsync(t => t.Id == tenantId && t.DeletedAt == null, ct) ?? throw AppException.NotFound("tenant_not_found");
         var errors = new List<FieldError>();
@@ -106,6 +123,7 @@ public sealed partial class DirectoryWriter
             errors.Add(new FieldError("defaultTimeZone", "time_zone_invalid"));
         }
 
+        var cleanProfile = profile is null ? null : CleanProfile(profile, errors);
         if (errors.Count > 0)
         {
             throw new ValidationFailedException(errors);
@@ -113,15 +131,51 @@ public sealed partial class DirectoryWriter
 
         return await InTransactionAsync(async () =>
         {
-            var before = new { tenant.Name, tenant.DefaultLocale, tenant.DefaultTimeZone, tenant.UsersMayConsent };
+            var before = new { tenant.Name, tenant.DefaultLocale, tenant.DefaultTimeZone, tenant.UsersMayConsent, Profile = TenantProfile.Read(tenant.Profile) };
+            tenant.Profile = cleanProfile?.Write() ?? tenant.Profile;
             tenant.Name = cleanName ?? tenant.Name;
             tenant.DefaultLocale = defaultLocale ?? tenant.DefaultLocale;
             tenant.DefaultTimeZone = defaultTimeZone ?? tenant.DefaultTimeZone;
             tenant.UsersMayConsent = usersMayConsent ?? tenant.UsersMayConsent;
             await db.SaveChangesAsync(ct);
             await audit.WriteAsync(Audit(actor, tenantId, "tenant.settings_changed", "tenant", tenantId, before,
-                new { tenant.Name, tenant.DefaultLocale, tenant.DefaultTimeZone, tenant.UsersMayConsent }), ct);
+                new { tenant.Name, tenant.DefaultLocale, tenant.DefaultTimeZone, tenant.UsersMayConsent, Profile = TenantProfile.Read(tenant.Profile) }), ct);
             return tenant;
         }, ct);
+    }
+
+    private static TenantProfile CleanProfile(TenantProfile p, List<FieldError> errors)
+    {
+        string? Text(string? value, string field, int max)
+        {
+            var clean = value is null ? null : Infrastructure.Text.Identifiers.CleanText(value);
+            if (clean is { Length: > 0 } && clean.Length > max)
+            {
+                errors.Add(new FieldError("profile." + field, "profile_field_too_long"));
+            }
+
+            return string.IsNullOrEmpty(clean) ? null : clean;
+        }
+
+        var country = Text(p.Country, "country", 2)?.ToUpperInvariant();
+        if (country is not null && !System.Text.RegularExpressions.Regex.IsMatch(country, "^[A-Z]{2}$"))
+        {
+            errors.Add(new FieldError("profile.country", "country_invalid"));
+        }
+
+        var phone = Text(p.Phone, "phone", 32);
+        if (phone is not null && !System.Text.RegularExpressions.Regex.IsMatch(phone, @"^\+?[0-9 ().-]{4,32}$"))
+        {
+            errors.Add(new FieldError("profile.phone", "phone_invalid"));
+        }
+
+        var email = Text(p.TechnicalContactEmail, "technicalContactEmail", 254);
+        if (email is not null && !System.Text.RegularExpressions.Regex.IsMatch(email, @"^[^@\s]+@[^@\s]+\.[^@\s]+$"))
+        {
+            errors.Add(new FieldError("profile.technicalContactEmail", "email_invalid"));
+        }
+
+        return new TenantProfile(Text(p.Street, "street", 200), Text(p.City, "city", 100), Text(p.Region, "region", 100), Text(p.PostalCode, "postalCode", 20),
+            country, phone, Text(p.TechnicalContactName, "technicalContactName", 200), email);
     }
 }

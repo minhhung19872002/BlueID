@@ -384,22 +384,34 @@ public sealed class OidcController(
             // Contract 1.19 (R5): a platform product reads the directory of a tenant it serves (active, live subscription of one of its
             // SKUs) — tenant=<tid>, directory resource, read and delta only. The token carries that tid; /directory/v1 checks again.
             Guid? served = null;
+            IReadOnlyList<string> servedRoles = [];
             if (request.GetParameter("tenant")?.ToString() is { Length: > 0 } tenantParam)
             {
-                if (resource != HttpContext.RequestServices.GetRequiredService<BlueID.Infrastructure.Configuration.BidSettings>().Issuer + Application.Seeding.OAuthSeeder.DirectoryResourceSuffix || scopes.Count == 0 || scopes.Any(s => s is not ("directory.read.all" or "directory.delta")))
+                var bid = HttpContext.RequestServices.GetRequiredService<BlueID.Infrastructure.Configuration.BidSettings>();
+                var adminCenter = await AdminCenter.IsApplicationAsync(db, app, bid.AdminCenterResource, ct);
+                var directoryResource = bid.Issuer + Application.Seeding.OAuthSeeder.DirectoryResourceSuffix;
+                var directoryRead = resource == directoryResource && scopes.Count > 0 && scopes.All(s => s is "directory.read.all" or "directory.delta");
+                // Contract 1.23 (B-06 b): the admin center's own token for a Blue product's resource, for one tenant — no scope, the app
+                // role AdminCenter.Read (the product decides what it lets the admin center read). Its application may name only the Blue
+                // products' resources besides its own and the directory (seeded resource permissions, checked by OpenIddict before here).
+                var productRead = adminCenter && scopes.Count == 0 && resource != directoryResource && resource != bid.AdminCenterResource;
+                if (!directoryRead && !productRead)
                 {
-                    return Fail(Errors.InvalidRequest, "tenant is only for the directory resource with directory.read.all and directory.delta.");
+                    return Fail(Errors.InvalidRequest, adminCenter
+                        ? "tenant is for the directory resource with directory.read.all and directory.delta, or a Blue product's resource without scopes."
+                        : "tenant is only for the directory resource with directory.read.all and directory.delta.");
                 }
 
-                if (!Guid.TryParse(tenantParam, out var tid) || !await ProductTenants.ServesAsync(db, app, tid, clock.GetUtcNow(), ct))
+                if (!Guid.TryParse(tenantParam, out var tid) || !await ProductTenants.ServesAsync(db, app, tid, clock.GetUtcNow(), bid.AdminCenterResource, ct))
                 {
                     return Fail(Errors.UnauthorizedClient, "The product does not serve this organisation (no live subscription of its product).");
                 }
 
                 served = tid;
+                servedRoles = productRead ? [AdminCenter.ReadRole] : [];
             }
 
-            var appPrincipal = TokenClaims.ForApplication(app, scopes, resource, served is null ? await directoryClaims.RolesForApplicationAsync(app, resource, ct) : [],
+            var appPrincipal = TokenClaims.ForApplication(app, scopes, resource, served is null ? await directoryClaims.RolesForApplicationAsync(app, resource, ct) : servedRoles,
                 served);
             appPrincipal.SetAccessTokenLifetime((await lifetimes.ForAsync(served ?? app.TenantId, resource, ct)).Access);
             return SignIn(appPrincipal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);

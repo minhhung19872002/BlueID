@@ -22,7 +22,11 @@ public sealed record ListDeletedUsers : IRequest<IReadOnlyList<DirectoryUserDto>
 public sealed record RestoreUser(Guid Id) : IRequest<DirectoryUserDto>;
 public sealed record PurgeUser(Guid Id) : IRequest<Unit>;
 public sealed record ResetUserMfa(Guid Id) : IRequest<Unit>;
-public sealed record ResetUserPassword(Guid Id, string Password, bool MustChange) : IRequest<Unit>;
+/// <summary>Contract 1.23 (B-03): no password = BlueID makes one and answers it once (never mailed, never logged).</summary>
+public sealed record ResetUserPassword(Guid Id, string? Password, bool MustChange) : IRequest<ResetPasswordResult>;
+
+/// <param name="Password">The password BlueID made; null when the administrator chose it.</param>
+public sealed record ResetPasswordResult(string? Password);
 public sealed record UserMemberOf(Guid Id) : IRequest<IReadOnlyList<DirectoryGroupDto>>;
 public sealed record UserLicenses(Guid Id) : IRequest<IReadOnlyList<LicenseDto>>;
 public sealed record AssignUserLicense(Guid Id, string Sku) : IRequest<IReadOnlyList<LicenseDto>>;
@@ -32,7 +36,7 @@ public sealed class PeopleHandlers(IDirectoryWriter writer, ICurrentUser me, Adm
     IRequestHandler<RenameUser, DirectoryUserDto>, IRequestHandler<AddAlias, DirectoryUserDto>, IRequestHandler<RemoveAlias, DirectoryUserDto>,
     IRequestHandler<SetManager, DirectoryUserDto>, IRequestHandler<SetUserOrgUnit, DirectoryUserDto>, IRequestHandler<DeleteUser, Unit>,
     IRequestHandler<ListDeletedUsers, IReadOnlyList<DirectoryUserDto>>, IRequestHandler<RestoreUser, DirectoryUserDto>, IRequestHandler<PurgeUser, Unit>,
-    IRequestHandler<ResetUserMfa, Unit>, IRequestHandler<ResetUserPassword, Unit>, IRequestHandler<UserMemberOf, IReadOnlyList<DirectoryGroupDto>>,
+    IRequestHandler<ResetUserMfa, Unit>, IRequestHandler<ResetUserPassword, ResetPasswordResult>, IRequestHandler<UserMemberOf, IReadOnlyList<DirectoryGroupDto>>,
     IRequestHandler<UserLicenses, IReadOnlyList<LicenseDto>>, IRequestHandler<AssignUserLicense, IReadOnlyList<LicenseDto>>,
     IRequestHandler<RemoveUserLicense, IReadOnlyList<LicenseDto>>
 {
@@ -128,11 +132,14 @@ public sealed class PeopleHandlers(IDirectoryWriter writer, ICurrentUser me, Adm
         return Unit.Value;
     }
 
-    public async Task<Unit> Handle(ResetUserPassword r, CancellationToken ct)
+    public async Task<ResetPasswordResult> Handle(ResetUserPassword r, CancellationToken ct)
     {
         await reach.UserAsync(Permissions.UsersSecurity, r.Id, ct);
-        await writer.ChangePasswordAsync(me.TenantId, r.Id, r.Password ?? "", r.MustChange, "admin_reset", me.Actor, ct);
-        return Unit.Value;
+        var generated = r.Password is null
+            ? GeneratedPasswords.New(await db.PasswordPolicies.Where(p => p.TenantId == me.TenantId).Select(p => (int?)p.MinLength).FirstOrDefaultAsync(ct) ?? 0)
+            : null;
+        await writer.ChangePasswordAsync(me.TenantId, r.Id, generated ?? r.Password!, r.MustChange, "admin_reset", me.Actor, ct);
+        return new ResetPasswordResult(generated);
     }
 
     public async Task<IReadOnlyList<DirectoryGroupDto>> Handle(UserMemberOf r, CancellationToken ct) =>
@@ -285,6 +292,21 @@ public sealed record VerifyDomain(Guid Id) : IRequest<DomainDto>;
 public sealed record SetDefaultDomain(Guid Id) : IRequest<Unit>;
 public sealed record RemoveDomain(Guid Id) : IRequest<Unit>;
 
+/// <summary>Contract 1.23 (B-03): who still holds a domain (nothing = it can be removed, unless it is the default).</summary>
+public sealed record DomainUsageDto(Guid Id, string Name, int Users, int Addresses);
+public sealed record GetDomainUsage(Guid Id) : IRequest<DomainUsageDto>;
+
+public sealed class DomainUsageHandler(BlueIdDbContext db, ICurrentUser me, TimeProvider clock) : IRequestHandler<GetDomainUsage, DomainUsageDto>
+{
+    public async Task<DomainUsageDto> Handle(GetDomainUsage r, CancellationToken ct)
+    {
+        var d = await db.Domains.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(x => x.Id == r.Id && x.TenantId == me.TenantId && x.DeletedAt == null, ct)
+                ?? throw AppException.NotFound("domain_not_found");
+        var (users, addresses) = await DirectoryWriter.DomainUsageAsync(db, me.TenantId, d.Domain, clock.GetUtcNow(), ct);
+        return new DomainUsageDto(d.Id, d.Domain, users, addresses);
+    }
+}
+
 public sealed class TenantStructureHandlers(IDirectoryWriter writer, ICurrentUser me, DirectoryQueries queries) :
     IRequestHandler<ListOrgUnits, IReadOnlyList<OrgUnitDto>>, IRequestHandler<CreateOrgUnit, OrgUnitDto>, IRequestHandler<UpdateOrgUnit, OrgUnitDto>,
     IRequestHandler<DeleteOrgUnit, Unit>, IRequestHandler<ListDomains, IReadOnlyList<DomainDto>>, IRequestHandler<AddDomain, DomainDto>,
@@ -350,7 +372,7 @@ public sealed class TenantStructureHandlers(IDirectoryWriter writer, ICurrentUse
 // ---------------- Licences, roles ----------------
 
 public sealed record SubscriptionDto(string Sku, string? Resource, int Seats, int Used, DateTimeOffset? ValidTo, SubscriptionStatus Status, bool IsTrial = false,
-    bool ExpiresSoon = false, IReadOnlyDictionary<string, long>? Limits = null);
+    bool ExpiresSoon = false, IReadOnlyDictionary<string, long>? Limits = null, DateTimeOffset? ValidFrom = null);
 public sealed record ListSubscriptions : IRequest<IReadOnlyList<SubscriptionDto>>;
 public sealed record SetTenantSubscription(Guid TenantId, string Sku, int Seats, DateTimeOffset? ValidTo, bool IsTrial = false,
     Dictionary<string, long>? Limits = null) : IRequest<SubscriptionDto>;
@@ -406,7 +428,7 @@ public sealed class EntitlementHandlers(IDirectoryWriter writer, ICurrentUser me
                 await licensing.SeatsUsedAsync(tenantId, s.ProductSku, ct), s.ValidTo,
                 s.ValidTo is { } to && to <= now ? SubscriptionStatus.Expired : s.Status, s.IsTrial,
                 s.Status == SubscriptionStatus.Active && s.ValidTo is { } end && end > now && end - now <= SubscriptionMonitor.WarnBefore,
-                SkuLimits.Effective(rid != Guid.Empty ? skuLimits.GetValueOrDefault(rid) : null, s.ProductSku, s.Limits)));
+                SkuLimits.Effective(rid != Guid.Empty ? skuLimits.GetValueOrDefault(rid) : null, s.ProductSku, s.Limits), s.ValidFrom));
         }
 
         return result;
