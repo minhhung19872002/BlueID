@@ -163,6 +163,69 @@ public sealed class Contract123Tests(StackFixture stack)
         assign.Body.GetProperty("errors").EnumerateArray().Select(e => e.GetProperty("code").GetString()).Should().Contain("app_role_reserved");
     }
 
+    private Task<TokenResult> AdminCenterRefreshAsync(string refreshToken, string? resource, string? scope)
+    {
+        var form = new Dictionary<string, string>
+        {
+            ["grant_type"] = "refresh_token", ["refresh_token"] = refreshToken, ["client_id"] = AdminClient,
+            ["client_assertion_type"] = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer", ["client_assertion"] = Assertion(stack.AdminKey, AdminClient, "admin-test"),
+        };
+        if (resource is not null)
+        {
+            form["resource"] = resource;
+        }
+
+        if (scope is not null)
+        {
+            form["scope"] = scope;
+        }
+
+        return oauth.TokenAsync(form);
+    }
+
+    // ---- B-04 / B-18: one sign-in, tokens for the products by refresh ---------------------------------------------------------
+
+    [Fact]
+    public async Task The_admin_center_refreshes_its_sign_in_into_a_products_admin_token_and_keeps_the_grant()
+    {
+        await world.TenantAsync();
+        var signIn = await AdminCenterTokenAsync(await stack.CookieOfAsync(DirectoryWorld.Admin), "openid offline_access admin.readwrite", DirectoryResource);
+        signIn.RefreshToken.Should().NotBeNull(signIn.Body.ToString());
+
+        // With the product's admin scope, or without a scope: a token for that product only.
+        var drive = await AdminCenterRefreshAsync(signIn.RefreshToken!, Drive, "drive.admin");
+        drive.Status.Should().Be(HttpStatusCode.OK, drive.Body.ToString());
+        var at = Payload(drive.AccessToken!);
+        at.GetProperty("aud").GetString().Should().Be(Drive);
+        at.GetProperty("scp").GetString().Should().Be("drive.admin");
+        at.GetProperty("bid_admin_roles").EnumerateArray().Select(r => r.GetString()).Should().Equal(AdminRoles.GlobalAdmin);
+        var bare = await AdminCenterRefreshAsync(drive.RefreshToken!, Drive, null);
+        bare.Status.Should().Be(HttpStatusCode.OK, bare.Body.ToString());
+        Payload(bare.AccessToken!).GetProperty("scp").GetString().Should().Be("drive.admin");
+
+        // The new refresh token still holds the sign-in: back to /admin/v1.
+        var back = await AdminCenterRefreshAsync(bare.RefreshToken!, null, null);
+        back.Status.Should().Be(HttpStatusCode.OK, back.Body.ToString());
+        var dt = Payload(back.AccessToken!);
+        dt.GetProperty("aud").GetString().Should().Be(DirectoryResource);
+        dt.GetProperty("scp").GetString().Should().Be("admin.readwrite");
+        (await world.CallAsync(back.AccessToken!, HttpMethod.Get, "/admin/v1/users?top=1")).Status.Should().Be(HttpStatusCode.OK);
+
+        // Never a token for the old resource in answer to another one; never another of the product's scopes.
+        (await AdminCenterRefreshAsync(back.RefreshToken!, Drive, "drive.read")).Error.Should().BeOneOf("invalid_grant", "invalid_request");
+        var next = await AdminCenterRefreshAsync(back.RefreshToken!, null, null);
+        (await AdminCenterRefreshAsync(next.RefreshToken!, "https://api.admin.test", null)).Error.Should().Be("invalid_target");
+
+        // A sign-in without admin.read / admin.readwrite (even the admin center's) stays with its resource (docs/05 3.2): refused, and the
+        // refused request does not use the refresh token up (BUG-104).
+        var plain = await AdminCenterTokenAsync(await stack.CookieOfAsync(DirectoryWorld.Admin), "openid offline_access directory.read", DirectoryResource);
+        var moved = await AdminCenterRefreshAsync(plain.RefreshToken!, Drive, null);
+        moved.Error.Should().Be("invalid_target", moved.Body.ToString());
+        var stayed = await AdminCenterRefreshAsync(plain.RefreshToken!, null, null);
+        stayed.Status.Should().Be(HttpStatusCode.OK, stayed.Body.ToString());
+        Payload(stayed.AccessToken!).GetProperty("aud").GetString().Should().Be(DirectoryResource);
+    }
+
     // ---- B-07: platform operators ------------------------------------------------------------------------------------------------
 
     [Fact]

@@ -92,6 +92,10 @@ public static class OAuthServer
             // that its audience is the calling product.
             o.RemoveEventHandler(OpenIddict.Server.OpenIddictServerHandlers.Exchange.ValidateAuthorizedParty.Descriptor);
             o.AddEventHandler(AuthorizedParty.Descriptor);
+            // Contract 1.23 (B-04, BUG-126): the admin center refreshes into a product's *.admin scope; OidcController decides.
+            o.RemoveEventHandler(OpenIddict.Server.OpenIddictServerHandlers.Exchange.ValidateGrantedScopes.Descriptor);
+            o.AddEventHandler(AdminCenterRefresh.GrantedScopes.Descriptor);
+            o.AddEventHandler(AdminCenterRefresh.KeepGrant.Descriptor);
             o.AddEventHandler<ValidateTokenContext>(b => b.UseInlineHandler(ctx =>
             {
                 if (ctx.Transaction.Request is { GrantType: GrantTypes.TokenExchange, SubjectToken: { } subject } && ctx.Token == subject)

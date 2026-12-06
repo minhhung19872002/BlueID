@@ -300,6 +300,30 @@ public sealed class OidcController(
                 }
 
                 var resource = stored.GetResources().FirstOrDefault();
+                var grantScopes = stored.GetScopes();
+                IReadOnlyList<string> scopes = grantScopes;
+                AdminCenterRefresh.Grant? keptGrant = null;
+                if (request.IsRefreshTokenGrantType())
+                {
+                    // docs/05 3.2, 3.5 (BUG-126): a refresh gives a token for the resource of its sign-in. Asking for another resource (or a scope
+                    // the sign-in did not grant) is only for the admin center, into a Blue product's *.admin scope; anything else is refused —
+                    // never a token for the old resource in answer to a request for a new one.
+                    var askedResources = request.GetResources();
+                    var askedScopes = request.GetScopes();
+                    if ((askedResources.Length > 0 && !(askedResources.Length == 1 && askedResources[0] == resource)) ||
+                        askedScopes.Any(s => !grantScopes.Contains(s, StringComparer.Ordinal)))
+                    {
+                        if (await AdminCenterTargetAsync(app, grantScopes, askedResources, askedScopes, ct) is not { } target)
+                        {
+                            return Fail(Errors.InvalidTarget,
+                                "A refresh token gives tokens for the resource it was issued for; authorize for another resource (prompt=none with a live session).");
+                        }
+
+                        keptGrant = new AdminCenterRefresh.Grant([.. grantScopes], resource);
+                        (resource, scopes) = target;
+                    }
+                }
+
                 // Conditional access again at every refresh and device code (docs/00 D23): a policy switched on, a new block, a
                 // sign-in frequency, all reach applications within one access token lifetime. No interaction here: sign in again.
                 if (!request.IsAuthorizationCodeGrantType())
@@ -330,8 +354,13 @@ public sealed class OidcController(
 
                 // Roles, licences and groups are read again at every refresh: a change reaches the next access token.
                 var facts = await directoryClaims.ForUserAsync(user, resource, ct);
-                var principal = TokenClaims.ForUser(user, new TokenClaims.SessionFacts(session.Id, session.CreatedAt, TokenClaims.AmrOf(session)), stored.GetScopes(), resource,
+                var principal = TokenClaims.ForUser(user, new TokenClaims.SessionFacts(session.Id, session.CreatedAt, TokenClaims.AmrOf(session)), scopes, resource,
                     facts, TokenClaims.HasValue(stored, TokenClaims.ClientCapabilities, "cp1"));
+                if (keptGrant is not null)
+                {
+                    HttpContext.Features.Get<OpenIddict.Server.AspNetCore.OpenIddictServerAspNetCoreFeature>()!.Transaction!.Properties[AdminCenterRefresh.KeptGrant] = keptGrant;
+                }
+
                 if (stored.GetClaim(TokenClaims.ClientType) is { } kept)
                 {
                     principal.SetClaim(TokenClaims.ClientType, kept);
@@ -647,6 +676,32 @@ public sealed class OidcController(
     }
 
     /// <summary>
+    /// <summary>
+    /// Contract 1.23 (B-04, BUG-126): the admin center's refresh into one Blue product's resource — only when its sign-in holds admin.read or
+    /// admin.readwrite; the token gets the sign-in's OIDC scopes and that product's admin scope, nothing else. Null: not such a request.
+    /// </summary>
+    private async Task<(string Resource, IReadOnlyList<string> Scopes)?> AdminCenterTargetAsync(ClientApplication app, IReadOnlyCollection<string> grantScopes,
+        IReadOnlyList<string> askedResources, IReadOnlyList<string> askedScopes, CancellationToken ct)
+    {
+        var bid = HttpContext.RequestServices.GetRequiredService<BlueID.Infrastructure.Configuration.BidSettings>();
+        if (askedResources.Count != 1 || !grantScopes.Any(s => AdminCenter.DirectoryScopes.Contains(s, StringComparer.Ordinal)) ||
+            !await AdminCenter.IsApplicationAsync(db, app, bid.AdminCenterResource, ct))
+        {
+            return null;
+        }
+
+        var config = HttpContext.RequestServices.GetRequiredService<IConfiguration>();
+        var target = askedResources[0];
+        var adminScope = AdminCenter.ProductScopes.Where(p => config[p.Key] is { Length: > 0 } id && id == target).Select(p => p.Value).FirstOrDefault();
+        if (adminScope is null || askedScopes.Any(s => s != adminScope && !grantScopes.Contains(s, StringComparer.Ordinal)) ||
+            askedScopes.Any(s => s != adminScope && !ApplicationRegistry.OidcScopes.Contains(s, StringComparer.Ordinal)))
+        {
+            return null;
+        }
+
+        return (target, [.. grantScopes.Where(s => ApplicationRegistry.OidcScopes.Contains(s, StringComparer.Ordinal)), adminScope]);
+    }
+
     /// docs/05 3.2: at most one resource; scopes other than OIDC ones all belong to it; resource scopes without a resource
     /// are refused (invalid_target), scopes of another resource too (invalid_scope).
     /// </summary>
