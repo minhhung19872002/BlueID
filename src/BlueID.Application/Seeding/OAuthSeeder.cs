@@ -46,7 +46,10 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
             return;
         }
 
-        await registry.EnsureResourceAsync(platform.Id, new ResourceDefinition(settings.Issuer + DirectoryResourceSuffix, "BlueID directory", DirectoryScopes), ct);
+        // A new issuer renames the directory resource (B10): the former one moves to the new identifier first.
+        var directory = new ResourceDefinition(settings.Issuer + DirectoryResourceSuffix, "BlueID directory", DirectoryScopes);
+        await registry.RenameSeededAsync(platform.Id, directory, ct);
+        await registry.EnsureResourceAsync(platform.Id, directory, ct);
         await SeedProductsAsync(platform.Id, ct);
 
         if (config["BID_SAMPLE_URL"] is { Length: > 0 } sampleUrl && config["BID_SAMPLE_JWKS_FILE"] is { Length: > 0 } jwksFile)
@@ -165,6 +168,7 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
                     };
                 }
 
+                await registry.RenameSeededAsync(platformId, d, ct);
                 await registry.EnsureResourceAsync(platformId, d, ct);
                 resources[identifier] = d;
             }

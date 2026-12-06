@@ -1274,3 +1274,16 @@ của Acme là tên miền đối tác, có Postfix riêng). Hợp đồng 1.21 
   quản trị viên của nó chọn); trường này là giá trị mặc định khi tên miền tới.
 - Dev: các script kiểm thật thêm `doitac.test` vào Acme (`dev-federation-check.py`, `dev-connect-check.py`, `dev-saml-slo-check.py`) đặt
   nó `[]`; tên miền này không có trong dữ liệu mẫu của seeder (chỉ các script thêm nó), nên giữ lại và đánh dấu thay vì xoá.
+
+## D54. Đổi tên miền (issuer) của một bản cài đặt có dữ liệu (2026-12-06, BlueDrive B10)
+
+Bối cảnh: BlueDrive chuyển BlueID trên máy thử từ `id.14-225-83-93.sslip.io` sang `id.bluestar.com.vn`; `web` dừng lúc khởi động
+(`scope_taken`, BUG-125) vì tài nguyên danh bạ mang tên theo issuer (`{issuer}/directory`) và các phạm vi `directory.*` vẫn thuộc tên cũ.
+
+- Lúc khởi động, tài nguyên do BlueID tự gieo (danh bạ, tài nguyên sản phẩm từ `BID_RESOURCE_*`) mà định danh đã đổi được **đổi tên tại
+  chỗ**: tài nguyên của tenant nền tảng đang giữ phạm vi của định nghĩa chuyển sang định danh mới (`ApplicationRegistry.RenameSeededAsync`,
+  dùng chung `MergeResourceAsync` của 1.19). Giữ nguyên mã tài nguyên nên vai trò ứng dụng, giữ dữ liệu pháp lý, mật khẩu ứng dụng,
+  luật đổi thẻ đi theo; quyền `rst:` của mọi ứng dụng được phép hỏi tên cũ chuyển sang tên mới (cả ứng dụng quản trị viên tenant tự tạo).
+- Tên cũ không còn được nhận (không giữ bí danh): thẻ cấp cho tên cũ đã hỏng theo issuer cũ; giữ hai tên làm `aud` mơ hồ. Chọn phía chặt.
+- Những thứ gắn với tên miền mà BlueID **không** đổi hộ được (ghi ở `docs/04` mục 4a): passkey (RP ID = tên máy của issuer), metadata
+  SAML/OIDC ở IdP liên kết và ứng dụng SAML, cấu hình issuer/tài nguyên của các sản phẩm, cookie và phiên đang mở.

@@ -65,6 +65,18 @@ docker image prune -f                                                      # m�
 
 Sau mỗi lượt triển khai kiểm chính thứ vừa đổi trên máy thật (bài học 13).
 
+## 4a. Đổi tên miền (issuer)
+
+Đổi `BID_HOST` (issuer `https://<BID_HOST>`) của một bản cài đặt đang có dữ liệu (D54):
+
+1. Sao lưu (`scripts/ops/backup.sh`), trỏ DNS tên mới về máy, đổi `BID_HOST`, `docker compose … up -d`. Lúc khởi động BlueID đổi tên
+   tài nguyên danh bạ thành `https://<tên mới>/directory` (nhật ký: `Resource … renamed to …`) cùng quyền của các ứng dụng.
+2. **Mọi sản phẩm** đổi issuer/authority và tài nguyên danh bạ trong cấu hình của mình (thẻ cũ hỏng vì `iss` đổi; người dùng đăng nhập lại).
+3. **Passkey** gắn với tên máy cũ (RP ID của WebAuthn) không dùng được nữa: người dùng đăng nhập bằng mật khẩu + mã rồi đăng ký lại;
+   người chỉ có passkey cần quản trị viên đặt lại cách đăng nhập. Báo trước cho người dùng.
+4. IdP liên kết (SAML/OIDC của tổ chức khách) và ứng dụng SAML bên thứ ba: cập nhật metadata/địa chỉ chuyển về của BlueID ở phía họ.
+5. Kiểm: `python scripts/dev-smoke-login.py https://<tên mới>`, rồi một lượt đăng nhập qua từng sản phẩm.
+
 ## 5. Sao lưu
 
 Xem `docs/03`: `scripts/ops/backup.sh` theo lịch, khoá chủ để riêng, phục hồi thử định kỳ (`scripts/ops/backup-restore-check.py`

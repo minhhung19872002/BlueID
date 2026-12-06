@@ -121,6 +121,33 @@ public sealed class ApplicationRegistry(
     }
 
     /// <summary>
+    /// A resource BlueID seeds itself whose identifier changed (a new issuer renames the directory resource, an operator changes
+    /// BID_RESOURCE_*): the platform resource that still owns the definition's scopes is moved to the new identifier, so start-up
+    /// does not stop on scope_taken (BlueDrive B10). Returns the former identifiers.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> RenameSeededAsync(Guid platformTenantId, ResourceDefinition d, CancellationToken ct)
+    {
+        var owners = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var s in d.Scopes)
+        {
+            if (await scopes.FindByNameAsync(s.Value, ct) is { } scope)
+            {
+                owners.UnionWith((await scopes.GetResourcesAsync(scope, ct)).Where(o => o != d.Identifier));
+            }
+        }
+
+        var formers = await db.ApiResources.IgnoreQueryFilters()
+            .Where(r => r.TenantId == platformTenantId && r.DeletedAt == null && owners.Contains(r.Identifier)).Select(r => r.Identifier).ToListAsync(ct);
+        foreach (var former in formers)
+        {
+            await MergeResourceAsync(former, d.Identifier, ct);
+            log.LogWarning("Resource {Former} renamed to {Target}: products must ask for the new identifier", former, d.Identifier);
+        }
+
+        return formers;
+    }
+
+    /// <summary>
     /// Contract 1.19: one product's resource joins another's (BlueSite into BlueDrive). Everything that names the former resource moves
     /// to the target in one transaction — scope owners, app role assignments, legal holds (the later date wins), app passwords,
     /// exchange rules (a rule that becomes target → target goes), bound applications — and the former row is retired. Idempotent.
@@ -176,6 +203,26 @@ public sealed class ApplicationRegistry(
                     await scopes.UpdateAsync(scope, descriptor, ct);
                 }
             }
+        }
+
+        // Clients allowed to ask for the former resource may ask for the target (OpenIddict "rst:" permissions).
+        var permission = Permissions.Prefixes.Resource + former;
+        var allowed = new List<object>();
+        await foreach (var app in apps.ListAsync(null, null, ct))
+        {
+            if ((await apps.GetPermissionsAsync(app, ct)).Contains(permission, StringComparer.Ordinal))
+            {
+                allowed.Add(app);
+            }
+        }
+
+        foreach (var app in allowed)
+        {
+            var descriptor = new OpenIddictApplicationDescriptor();
+            await apps.PopulateAsync(descriptor, app, ct);
+            descriptor.Permissions.Remove(permission);
+            descriptor.Permissions.Add(Permissions.Prefixes.Resource + target);
+            await apps.UpdateAsync(app, descriptor, ct);
         }
 
         if (tx is not null)
