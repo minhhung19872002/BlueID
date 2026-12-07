@@ -222,6 +222,8 @@
   "error.delta_token_invalid": "Mã delta không hợp lệ.",
   "error.domain_service_invalid": "Dịch vụ không hợp lệ. Dịch vụ được biết: email.",
   "error.domain_exists": "Tên miền này đã có trong tổ chức của bạn.",
+  "error.profile_field_disabled": "Tổ chức của bạn không dùng trường hồ sơ này.",
+  "error.profile_url_invalid": "Hãy nhập địa chỉ đầy đủ bắt đầu bằng https://.",
   "error.profile_field_too_long": "Trường này quá dài.",
   "error.country_invalid": "Dùng mã quốc gia hai chữ (ISO 3166-1).",
   "error.phone_invalid": "Hãy nhập số điện thoại hợp lệ.",

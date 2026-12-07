@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.29** · Ngày: 2026-12-07 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.30** · Ngày: 2026-12-07 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -779,6 +779,10 @@ Xác thực: `Authorization: Bearer` access token với `aud = {issuer}/director
 `status` ∈ `ACTIVE`, `DISABLED`, `DELETED` (mở rộng được, mục 1). `source` ∈ `LOCAL`, `SCIM`, `LDAP_SYNC`, `JIT`.
 `accountType` ∈ `MEMBER`, `GUEST`, `RESOURCE` (1.19). (1.19) Trường `resource`: `null` với người; với tài khoản tài nguyên
 `{ "kind": "SHARED_MAILBOX" | "ROOM" | "EQUIPMENT", "capacity": 12 | null, "location": "HN-3, tầng 5" | null }` (mục 8.6).
+(1.30) `pronouns` (danh xưng, ≤ 40 ký tự, vd. "chị", "she/her") và `namePronunciation` (cách đọc tên, ≤ 100) — chỉ khi tenant bật trường
+đó (`policies/profile-fields`, mục 8.7); tắt thì luôn `null` và gửi giá trị → 400 `profile_field_disabled`. Ghi bằng `PATCH users/{id}`
+(`/directory/v1` với quyền ghi người dùng, `/admin/v1`) hoặc chính người đó ở cổng "Tài khoản của tôi"; chuỗi rỗng = xoá; đổi thì
+`user.updated` có `changed` chứa `pronouns` / `namePronunciation`.
 
 **Group**: `{ id, displayName, description, mail, type: SECURITY|DISTRIBUTION|MAIL_SECURITY, membership:
 ASSIGNED|DYNAMIC, dynamicRule, visibility: PUBLIC|PRIVATE, source, externalId, createdAt, updatedAt }`
@@ -806,7 +810,7 @@ ASSIGNED|DYNAMIC, dynamicRule, visibility: PUBLIC|PRIVATE, source, externalId, c
 | POST / DELETE | `/groups/{id}/members[/{memberId}]` | `directory.readwrite[.all]` | |
 | POST | `/groups/{id}/renew` | `directory.readwrite[.all]` | (1.28) Gia hạn nhóm (8.7 chính sách nhóm): thẻ uỷ quyền của chủ sở hữu nhóm, hoặc như ghi nhóm (quyền `groups.write`; thẻ ứng dụng `.all`) |
 | GET | `/domains` | `directory.read` | Tên miền **đã xác minh** của tenant: `name`, `unicodeName`, `verified`, `verifiedAt`, `isDefault`, `federated`, (1.21) `supportedServices` — dịch vụ tên miền mang: `["email"]` = thư của tên miền ở các sản phẩm Blue, `[]` = chỉ định danh, thư ở nơi khác; giá trị chưa biết **PHẢI** bỏ qua (D53) |
-| GET | `/tenant` | `directory.read` | `{ id, name, defaultLocale, defaultTimeZone, dataRegion, status }` |
+| GET | `/tenant` | `directory.read` | `{ id, name, defaultLocale, defaultTimeZone, dataRegion, status }`; (1.30) `helpdesk { title, phone, email, url }` \| `null` — liên hệ hỗ trợ của tổ chức (8.7), để sản phẩm hiện "liên hệ bộ phận hỗ trợ của tổ chức" |
 | GET | `/users/delta`, `/groups/delta` | `directory.delta` | Truy vấn delta (8.5); (1.20) `/orgUnits/delta` |
 
 Ghi rõ ở 1.3:
@@ -942,8 +946,8 @@ toán: lọc theo thời gian (`from`, `to`), người (`userId` / `actorId`), t
 | Vai trò (B-10) | `GET admin-roles` (1.23): `{ code, source: "blueid" \| "product", displayName, description, permissions, scopes: ["TENANT", "ORG_UNIT"], assignableTo: ["USER"] \| ["USER", "GROUP"], resourceId, resource, product }`; vai trò BlueID: `GET/POST admin-role-assignments`, `DELETE admin-role-assignments/{id}` (chỉ cho người, D56); vai trò sản phẩm: `GET/POST app-role-assignments`, `POST app-role-assignments/remove` (người hoặc nhóm) |
 | Gói và giấy phép (B-11, B-12) | `GET subscriptions` (`sku`, `resource`, `seats`, `used` — BlueID đếm, `validFrom` (1.23), `validTo`, `status`, `isTrial`, `expiresSoon`, `limits`), `POST/DELETE users/{id}/licenses[/{sku}]`, `POST/DELETE groups/{id}/licenses[/{sku}]` |
 | Tên miền | `GET/POST domains` (trả bản ghi TXT xác minh), `POST domains/{id}/verify\|default`, `PATCH domains/{id}` (`supportedServices`), `GET domains/{id}/usage` (1.23: `{ users, addresses }` còn dùng), `DELETE domains/{id}` (còn dùng → 409 `domain_in_use`) |
-| Chính sách | `GET/PUT policies/password\|mfa\|tokens`, (1.25, B-20) `GET/PUT policies/self-service-reset` (dưới bảng), (1.28, B-22) `GET/PUT policies/groups` (dưới bảng), (1.29, B-23) `GET/PUT policies/license-auto-claim` (dưới bảng), `GET/PUT policies/cross-tenant`, `access/*` (truy cập có điều kiện) |
-| Hồ sơ tổ chức | `GET/PATCH tenant` — `name`, `defaultLocale`, `defaultTimeZone`, `usersMayConsent`, (1.23) `profile { street, city, region, postalCode, country (ISO 3166-1 alpha-2), phone, technicalContactName, technicalContactEmail }` (gửi cả `profile`; trường bỏ trống = xoá) |
+| Chính sách | `GET/PUT policies/password\|mfa\|tokens`, (1.25, B-20) `GET/PUT policies/self-service-reset` (dưới bảng), (1.28, B-22) `GET/PUT policies/groups` (dưới bảng), (1.29, B-23) `GET/PUT policies/license-auto-claim` (dưới bảng), (1.30, B-24) `GET/PUT policies/profile-fields` (dưới bảng), `GET/PUT policies/cross-tenant`, `access/*` (truy cập có điều kiện) |
+| Hồ sơ tổ chức | `GET/PATCH tenant` — `name`, `defaultLocale`, `defaultTimeZone`, `usersMayConsent`, (1.23) `profile { street, city, region, postalCode, country (ISO 3166-1 alpha-2), phone, technicalContactName, technicalContactEmail }` (gửi cả `profile`; trường bỏ trống = xoá); (1.30, B-25) `profile.helpdesk { title, phone, email, url }` (dưới bảng), `dataRegion` (chỉ đọc) |
 | Thương hiệu | `GET/PUT branding`, `PUT/DELETE branding/logo\|background` |
 | Nhật ký, báo cáo (B-13) | `GET sign-in-logs`, `GET audit-logs`, `GET reports/*`, `GET overview` |
 | Ứng dụng | `applications`, `consents`, `enterprise-apps`, `federation`, `provisioning` |
@@ -1018,6 +1022,18 @@ truy cập cần quản trị viên toàn cục (403 `group_is_privileged`, như
   giấy phép là quyết định của họ. Hết ghế hoặc gói không còn hiệu lực: không gán, thẻ vẫn cấp (không có SKU), lần sau thử lại.
 - Sai: SKU không có → 400 `license_sku_unknown` (trường `rules[i].sku`); `resource` không khớp SKU, hai quy tắc cùng tài nguyên, quá 50
   → 400 `policy_value_invalid`.
+
+**Danh xưng, cách đọc tên (1.30, B-24, docs/00 D69).** `GET|PUT policies/profile-fields` (đọc `policies.read`, ghi `policies.write`):
+`{ "pronouns": false, "namePronunciation": false }` — mặc định (chưa đặt) cả hai tắt. `ETag`/`If-Match` như `policies/groups` (412
+`etag_mismatch`). Bật: trường có trong đối tượng User (8.3), người dùng và quản trị viên sửa được. **Tắt một trường thì xoá giá trị đó
+của mọi người** trong tenant (bật lại bắt đầu từ trống), mỗi người có giá trị nhận `user.updated` — không giữ dữ liệu cá nhân tổ chức đã
+chọn không dùng.
+
+**Liên hệ hỗ trợ, vùng dữ liệu (1.30, B-25, docs/00 D69).** `profile.helpdesk`: `{ "title": "Phòng CNTT", "phone": "+84 24 1234 5678",
+"email": "it@acme.vn", "url": "https://it.acme.vn" }` — mọi trường tuỳ chọn; `title` ≤ 100, `phone` như `profile.phone`, `email` hợp
+lệ, `url` tuyệt đối `https` ≤ 500 (sai → 400 `profile_url_invalid`). **Khác các trường khác của `profile`**: `PATCH` không có `helpdesk`
+giữ nguyên liên hệ đã lưu (máy khách cũ không biết trường này không xoá nhầm); gửi `"helpdesk": {}` để xoá. Sản phẩm đọc ở
+`GET /directory/v1/tenant` (8.4). `GET /admin/v1/tenant` thêm `dataRegion` (chỉ đọc; người điều hành nền tảng đặt lúc tạo tenant).
 
 ## 9. Token Exchange (RFC 8693) — sản phẩm gọi sản phẩm thay mặt người dùng
 
@@ -1151,6 +1167,8 @@ nút); sản phẩm nhiều nút đăng ký `IBlueIdRevocations` / `IBlueIdEvent
 | `admin_role_tenant_only` | 400 | (1.27) Vai trò quản trị sản phẩm chỉ gán toàn tenant |
 | `group_name_blocked` | 400 | (1.28) Tên nhóm có từ bị chặn theo chính sách đặt tên (mục 8.7) |
 | `group_name_policy` | 400 | (1.28) Tên nhóm sau khi thêm tiền tố/hậu tố quá 256 ký tự |
+| `profile_field_disabled` | 400 | (1.30) Tenant chưa bật trường hồ sơ này (`pronouns`, `namePronunciation`) |
+| `profile_url_invalid` | 400 | (1.30) `profile.helpdesk.url` không phải địa chỉ `https` tuyệt đối |
 | `bad_request` | 400 | Thân hoặc tham số không đọc được (JSON hỏng, sai kiểu); (1.29) `errors[].field` chỉ trường sai khi biết (mục 8.1) |
 | `preauthorized_resource_invalid` | 400 | (1.26) Chỉ sản phẩm Blue được uỷ quyền trước cho API của ứng dụng |
 | `group_source_managed` | 422 | (1.25) Nhóm do SCIM/LDAP đồng bộ: khôi phục ở hệ thống nguồn |
@@ -1309,6 +1327,13 @@ Yêu cầu R1–R6 của **BlueChat** (`docs/00-quyet-dinh-ky-thuat.md` của Bl
 | B-23 BlueAdmin — chính sách tự cấp giấy phép | ✅ | Mục 8.7 `policies/license-auto-claim`, 5.3 `lic`. Chọn (docs/00 D68): chỉ người thuộc tenant, một SKU mỗi tài nguyên, mỗi người mỗi SKU một lần (giấy phép quản trị viên đã gỡ không tự quay lại), gán lúc cấp thẻ nên thẻ đầu đã có SKU |
 | BlueAdmin (góp ý khi làm B-22) — lỗi đọc thân yêu cầu chỉ ra trường | ✅ | Mục 8.1, 12: vẫn `bad_request`, thêm `errors[].field` |
 
+### 13.6. Yêu cầu xử lý ở 1.30
+
+| Yêu cầu | 1.30 | Ở đâu / lý do |
+|---|---|---|
+| B-24 BlueAdmin — danh xưng, cách đọc tên | ✅ | Mục 8.3, 8.7 `policies/profile-fields`, mã lỗi (12). Thêm so với đề xuất (docs/00 D69): tắt một trường thì xoá giá trị đã có |
+| B-25 BlueAdmin — liên hệ hỗ trợ, vùng dữ liệu | ✅ | Mục 8.7 `profile.helpdesk`, `dataRegion`; sản phẩm đọc ở `/directory/v1/tenant` (8.4). `helpdesk` vắng trong `PATCH` = giữ nguyên (khác các trường `profile` khác) |
+
 ## 14. Lịch sử thay đổi hợp đồng
 
 | Phiên bản | Ngày | Thay đổi |
@@ -1324,6 +1349,7 @@ Yêu cầu R1–R6 của **BlueChat** (`docs/00-quyet-dinh-ky-thuat.md` của Bl
 | 1.27 | 2026-12-07 | Thêm (R-OFFICE-03 của BlueOffice; docs/00 D66; mục 13.3): vai trò quản trị sản phẩm `MAIL_ADMIN`, `CHAT_ADMIN`, `DRIVE_ADMIN`, `OFFICE_ADMIN` — gán cho người, toàn tenant, có trong `GET /admin/v1/admin-roles` và `bid_admin_roles`, không cho quyền BlueID (mục 3.1, 5.3); mã lỗi `admin_role_tenant_only` (mục 12). Phép thử: `Contract127Tests`. Bảng mục 8.7 thêm dòng đơn vị tổ chức (`org-units`, đã có trong OpenAPI từ trước; chỉ ghi lại). Gói 1.27.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.28 | 2026-12-07 | Thêm (B-22 của BlueAdmin; docs/00 D67; mục 13.4): chính sách nhóm `GET\|PUT /admin/v1/policies/groups` — đặt tên (tiền tố, hậu tố, từ chặn) khi tạo/đổi tên nhóm, hạn dùng (nhắc chủ sở hữu, xoá mềm khi hết hạn); gia hạn `POST /admin/v1\|/me/v1\|/directory/v1 groups/{id}/renew`, `GET /admin/v1/groups/{id}/expiration`, `GET /me/v1/groups/owned` (mục 8.4, 8.7); sự kiện `group.expiring`, `group.renewed`, `group.deleted.reason = expired` (mục 7.2); mã lỗi `group_name_blocked`, `group_name_policy` (mục 12); OpenAPI cập nhật. Phép thử: `Contract128Tests`, `AdminOpenApiTests`. Gói 1.28.0 (không đổi API). Mặc định (chưa đặt chính sách) giữ nguyên hành vi cũ. Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.29 | 2026-12-07 | Thêm (B-23 của BlueAdmin; docs/00 D68; mục 13.5): chính sách tự cấp giấy phép `GET\|PUT /admin/v1/policies/license-auto-claim` — người thuộc tenant chưa có giấy phép của một tài nguyên được gán SKU của quy tắc lúc nhận thẻ đầu tiên cho tài nguyên đó (còn ghế; mỗi người mỗi SKU một lần), `user.license_changed` như gán tay (mục 5.3, 8.7); lỗi `bad_request` thêm `errors[].field` chỉ trường sai (mục 8.1, 12); OpenAPI cập nhật. Phép thử: `Contract129Tests`, `AdminOpenApiTests`. Gói 1.29.0 (không đổi API). Mặc định giữ nguyên hành vi cũ. Không bỏ, không đổi nghĩa gì sẵn có |
+| 1.30 | 2026-12-07 | Thêm (B-24, B-25 của BlueAdmin; docs/00 D69; mục 13.6): trường người dùng `pronouns`, `namePronunciation` theo chính sách `GET\|PUT /admin/v1/policies/profile-fields` (mặc định tắt; tắt thì xoá giá trị) (mục 8.3, 8.7); `profile.helpdesk` của tổ chức (`PATCH` không có nó = giữ nguyên), đọc ở `GET /directory/v1/tenant`; `dataRegion` ở `GET /admin/v1/tenant` (mục 8.4, 8.7); mã lỗi `profile_field_disabled`, `profile_url_invalid` (mục 12); OpenAPI cập nhật. Phép thử: `Contract130Tests`, `AdminOpenApiTests`. Gói 1.30.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.26 | 2026-12-07 | Thêm (yêu cầu R1, R2, R4, R6 của BlueChat, R-OFFICE-01 của BlueOffice; docs/00 D61–D65; mục 13.2): phạm vi và vai trò ứng dụng của BlueChat cho Bot API và API công khai (mục 3.1); mời khách từ sản phẩm — phạm vi `directory.guests.invite`, `POST /directory/v1/guests/invitations`, chính sách `GET|PUT /admin/v1/policies/guest-invitations` (mục 3.3, 4.1); API của ứng dụng tab `api://{clientId}` và sản phẩm được uỷ quyền trước, `GET|PUT /admin/v1/applications/{id}/api`, Token Exchange tới nó (mục 9.1); truy cập bên ngoài và kết nối trực tiếp trong cài đặt liên tenant, `GET /directory/v1/crossTenantAccess/{đối tác}`, `GET /directory/v1/external/users/by-address` (mục 4.6); sự kiện `tenant.cross_tenant_changed`, `app.preauthorization_changed` (mục 7.2); tài nguyên BlueOffice `BID_RESOURCE_OFFICE` (mục 3.1); mã lỗi mới (mục 12); OpenAPI cập nhật. Mặc định giữ nguyên hành vi cũ (chính sách mời khách chưa đặt = chỉ người có quyền mời khách; truy cập bên ngoài chưa đặt = tắt). Phép thử: `Contract126Tests`, `AdminOpenApiTests`. Gói 1.26.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.25 | 2026-12-07 | Thêm (yêu cầu B-19, B-20 của BlueAdmin, docs/00 D59, D60): nhóm đã xoá giữ 30 ngày — `GET /admin/v1/groups/deleted`, `POST …/groups/{id}/restore`, `DELETE …/groups/{id}/permanent`; `group.deleted` thêm `restoreUntil`, `permanent` (gửi lại với `permanent = true` khi xoá hẳn), sự kiện mới `group.restored` (mục 7.2, 8.7); chính sách tự đặt lại mật khẩu `GET|PUT /admin/v1/policies/self-service-reset` (mục 8.7) — mặc định giữ nguyên hành vi cũ; mã lỗi mới (mục 12); OpenAPI cập nhật. Phép thử: `Contract125Tests`, `AdminOpenApiTests`. Gói 1.25.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.24 | 2026-12-07 | Thêm (yêu cầu R10 của BlueMail, docs/00 D57): `POST /admin/v1/users/{id}/convert-to-shared-mailbox` — người thành hộp thư dùng chung, giữ `sub` và địa chỉ, mất mọi cách đăng nhập, vai trò và giấy phép (mục 8.6); sự kiện `user.converted` và lý do `user_converted` của `user.sessions_revoked` (mục 7.2); mã lỗi mới (mục 12); OpenAPI `docs/openapi/admin-v1.json` cập nhật. Phép thử: `Contract124Tests`, `AdminOpenApiTests`. Gói 1.24.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |

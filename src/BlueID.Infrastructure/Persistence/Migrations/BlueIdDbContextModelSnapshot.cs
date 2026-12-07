@@ -2862,6 +2862,59 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.ToTable("passwords", "auth");
                 });
 
+            modelBuilder.Entity("BlueID.Domain.ProfileFieldPolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<bool>("NamePronunciation")
+                        .HasColumnType("boolean")
+                        .HasColumnName("name_pronunciation");
+
+                    b.Property<bool>("Pronouns")
+                        .HasColumnType("boolean")
+                        .HasColumnName("pronouns");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_profile_field_policies");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_profile_field_policies_tenant_id");
+
+                    b.HasIndex(new[] { "TenantId" }, "ux_profile_field_policies_tenant")
+                        .IsUnique()
+                        .HasDatabaseName("ux_profile_field_policies_tenant")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("profile_field_policies", "policy");
+                });
+
             modelBuilder.Entity("BlueID.Domain.ProvisionedObject", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4388,6 +4441,11 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("mobile_phone");
 
+                    b.Property<string>("NamePronunciation")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name_pronunciation");
+
                     b.Property<string>("Office")
                         .HasColumnType("text")
                         .HasColumnName("office");
@@ -4403,6 +4461,11 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.Property<string>("PhotoKey")
                         .HasColumnType("text")
                         .HasColumnName("photo_key");
+
+                    b.Property<string>("Pronouns")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("pronouns");
 
                     b.Property<string>("ResourceKind")
                         .HasMaxLength(16)

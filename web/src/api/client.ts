@@ -79,6 +79,8 @@ export interface User {
   locale: string | null;
   timeZone: string | null;
   hourCycle: "h12" | "h23" | null;
+  pronouns?: string | null;
+  namePronunciation?: string | null;
   createdAt: string;
   updatedAt: string;
   lastSignInAt: string | null;
@@ -90,6 +92,8 @@ export interface Me {
   tenantDefaultLocale: string;
   isPlatform: boolean;
   permissions: string[];
+  /** Contract 1.30: optional profile fields the organisation uses. */
+  profileFields?: { pronouns: boolean; namePronunciation: boolean };
 }
 
 export interface SessionInfo {

@@ -527,6 +527,26 @@ public sealed class AdminPoliciesController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<SelfServiceResetPolicyDto>> SetSelfServiceReset([FromBody] SetSelfServiceResetPolicy body, CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(body, ct));
 
+    /// <summary>Contract 1.30 (B-24): which optional profile fields (pronouns, name pronunciation) the tenant uses. ETag; If-Match optional.</summary>
+    [HttpGet("profile-fields")]
+    [RequirePermission(Permissions.PoliciesRead)]
+    public async Task<ApiResponse<Application.Features.Me.ProfileFieldsDto>> GetProfileFields(CancellationToken ct)
+    {
+        var result = await mediator.Send(new GetProfileFieldPolicy(), ct);
+        Response.Headers.ETag = result.ETag;
+        return ApiResponses.Ok(result.Policy);
+    }
+
+    [HttpPut("profile-fields")]
+    [RequirePermission(Permissions.PoliciesWrite)]
+    public async Task<ApiResponse<Application.Features.Me.ProfileFieldsDto>> SetProfileFields([FromBody] SetProfileFieldPolicyBody body, CancellationToken ct)
+    {
+        var ifMatch = Request.Headers.IfMatch.ToString();
+        var result = await mediator.Send(new SetProfileFieldPolicy(body, string.IsNullOrEmpty(ifMatch) ? null : ifMatch), ct);
+        Response.Headers.ETag = result.ETag;
+        return ApiResponses.Ok(result.Policy);
+    }
+
     /// <summary>Contract 1.29 (B-23): licence auto-claim — the SKU a member gets at their first token for a resource they hold no licence of.</summary>
     [HttpGet("license-auto-claim")]
     [RequirePermission(Permissions.PoliciesRead)]

@@ -118,6 +118,10 @@ public sealed class User : Entity
     /// <summary>h12 or h23; null = from locale.</summary>
     public string? HourCycle { get; set; }
     public string? UsageLocation { get; set; }
+    /// <summary>Contract 1.30 (B-24): how the person is addressed; only while the tenant's profile-fields policy has it on.</summary>
+    public string? Pronouns { get; set; }
+    /// <summary>Contract 1.30 (B-24): how the person's name is said; only while the tenant's profile-fields policy has it on.</summary>
+    public string? NamePronunciation { get; set; }
     public DateTimeOffset? PasswordLastChangedAt { get; set; }
     public DateTimeOffset? LastSignInAt { get; set; }
     /// <summary>Changes on password change / revocation: older sessions and cookies stop working.</summary>

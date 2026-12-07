@@ -10,28 +10,38 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BlueID.Application.Features.Me;
 
-public sealed record MeDto(UserDto User, string TenantName, string TenantDefaultLocale, bool IsPlatform, IReadOnlyList<string> Permissions);
+/// <param name="ProfileFields">Contract 1.30 (B-24): which optional profile fields the tenant uses (the portal shows only those).</param>
+public sealed record MeDto(UserDto User, string TenantName, string TenantDefaultLocale, bool IsPlatform, IReadOnlyList<string> Permissions,
+    ProfileFieldsDto? ProfileFields = null);
+
+/// <summary>Contract 1.30 (B-24): the tenant's optional profile fields.</summary>
+public sealed record ProfileFieldsDto(bool Pronouns, bool NamePronunciation);
 
 public sealed record GetMe : IRequest<MeDto>;
 
-public sealed class GetMeHandler(BlueIdDbContext db, ICurrentUser me, PermissionService permissions) : IRequestHandler<GetMe, MeDto>
+public sealed class GetMeHandler(BlueIdDbContext db, ICurrentUser me, PermissionService permissions, Auth.PolicyReader policies) : IRequestHandler<GetMe, MeDto>
 {
     public async Task<MeDto> Handle(GetMe r, CancellationToken ct)
     {
         var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == me.UserId, ct) ?? throw AppException.NotFound("user_not_found");
         var tenant = await db.Tenants.AsNoTracking().FirstAsync(t => t.Id == me.TenantId, ct);
         var perms = await permissions.GetAsync(me.UserId, ct);
-        return new MeDto(UserDto.From(user), tenant.Name, tenant.DefaultLocale, tenant.Type == Domain.TenantType.Platform, perms.Order(StringComparer.Ordinal).ToList());
+        var fields = await policies.ProfileFieldsAsync(me.TenantId, ct);
+        return new MeDto(UserDto.From(user, fields), tenant.Name, tenant.DefaultLocale, tenant.Type == Domain.TenantType.Platform, perms.Order(StringComparer.Ordinal).ToList(),
+            new ProfileFieldsDto(fields.Pronouns, fields.NamePronunciation));
     }
 }
 
 /// <summary>What a person may change about themselves in Phase 1: display settings shared by every product (PROMPT 6.7).</summary>
-public sealed record UpdateMySettings(string? Locale, string? TimeZone, string? HourCycle) : IRequest<UserDto>;
+/// <remarks>Contract 1.30 (B-24): also the person's pronouns and name pronunciation, when the tenant uses them ("" clears).</remarks>
+public sealed record UpdateMySettings(string? Locale, string? TimeZone, string? HourCycle, string? Pronouns = null, string? NamePronunciation = null) : IRequest<UserDto>;
 
-public sealed class UpdateMySettingsHandler(IDirectoryWriter writer, ICurrentUser me) : IRequestHandler<UpdateMySettings, UserDto>
+public sealed class UpdateMySettingsHandler(IDirectoryWriter writer, ICurrentUser me, Auth.PolicyReader policies) : IRequestHandler<UpdateMySettings, UserDto>
 {
     public async Task<UserDto> Handle(UpdateMySettings r, CancellationToken ct) =>
-        UserDto.From(await writer.UpdateUserAsync(me.TenantId, me.UserId, new UserPatch(Locale: r.Locale, TimeZone: r.TimeZone, HourCycle: r.HourCycle), me.Actor, ct));
+        UserDto.From(await writer.UpdateUserAsync(me.TenantId, me.UserId,
+            new UserPatch(Locale: r.Locale, TimeZone: r.TimeZone, HourCycle: r.HourCycle, Pronouns: r.Pronouns, NamePronunciation: r.NamePronunciation), me.Actor, ct),
+            await policies.ProfileFieldsAsync(me.TenantId, ct));
 }
 
 public sealed record SessionDto(Guid Id, DateTimeOffset CreatedAt, DateTimeOffset LastSeenAt, string? Ip, string? UserAgent, IReadOnlyList<string> Amr, bool Current);

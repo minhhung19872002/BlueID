@@ -167,6 +167,15 @@ public sealed class LicenseAutoClaimPolicy : Entity
     public List<string> Skus { get; set; } = [];
 }
 
+/// <summary>
+/// Optional profile fields of a tenant (contract 1.30, BlueAdmin B-24, docs/00 D69). No row = both off. Turning one off erases its values.
+/// </summary>
+public sealed class ProfileFieldPolicy : Entity
+{
+    public bool Pronouns { get; set; }
+    public bool NamePronunciation { get; set; }
+}
+
 public enum GuestInviters { Nobody, Admins, Members }
 
 public enum GuestDomainMode { All, Allow, Block }

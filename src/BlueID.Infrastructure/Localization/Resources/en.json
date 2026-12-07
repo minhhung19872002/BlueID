@@ -222,6 +222,8 @@
   "error.delta_token_invalid": "The delta token is not valid.",
   "error.domain_service_invalid": "Unknown service. Known services: email.",
   "error.domain_exists": "This domain is already added to your organisation.",
+  "error.profile_field_disabled": "Your organisation does not use this profile field.",
+  "error.profile_url_invalid": "Enter a full https:// address.",
   "error.profile_field_too_long": "This field is too long.",
   "error.country_invalid": "Use a two-letter country code (ISO 3166-1).",
   "error.phone_invalid": "Enter a valid phone number.",

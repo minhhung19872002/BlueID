@@ -88,7 +88,7 @@ public partial interface IDirectoryWriter
 /// Country = ISO 3166-1 alpha-2.
 /// </summary>
 public sealed record TenantProfile(string? Street = null, string? City = null, string? Region = null, string? PostalCode = null, string? Country = null,
-    string? Phone = null, string? TechnicalContactName = null, string? TechnicalContactEmail = null)
+    string? Phone = null, string? TechnicalContactName = null, string? TechnicalContactEmail = null, HelpdeskContact? Helpdesk = null)
 {
     private static readonly System.Text.Json.JsonSerializerOptions Json = new(System.Text.Json.JsonSerializerDefaults.Web)
     {
@@ -98,6 +98,14 @@ public sealed record TenantProfile(string? Street = null, string? City = null, s
     public static TenantProfile Read(string json) => System.Text.Json.JsonSerializer.Deserialize<TenantProfile>(json, Json) ?? new TenantProfile();
 
     public string Write() => System.Text.Json.JsonSerializer.Serialize(this, Json);
+}
+
+/// <summary>
+/// Contract 1.30 (B-25, docs/00 D69): the organisation's support contact products show instead of the vendor's. All optional; url absolute https.
+/// </summary>
+public sealed record HelpdeskContact(string? Title = null, string? Phone = null, string? Email = null, string? Url = null)
+{
+    public bool IsEmpty => Title is null && Phone is null && Email is null && Url is null;
 }
 
 public sealed partial class DirectoryWriter
@@ -132,6 +140,12 @@ public sealed partial class DirectoryWriter
         return await InTransactionAsync(async () =>
         {
             var before = new { tenant.Name, tenant.DefaultLocale, tenant.DefaultTimeZone, tenant.UsersMayConsent, Profile = TenantProfile.Read(tenant.Profile) };
+            if (cleanProfile is not null && profile!.Helpdesk is null)
+            {
+                // Contract 1.30: a profile without helpdesk keeps the stored one (clients before 1.30 do not know it); {} clears it.
+                cleanProfile = cleanProfile with { Helpdesk = TenantProfile.Read(tenant.Profile).Helpdesk };
+            }
+
             tenant.Profile = cleanProfile?.Write() ?? tenant.Profile;
             tenant.Name = cleanName ?? tenant.Name;
             tenant.DefaultLocale = defaultLocale ?? tenant.DefaultLocale;
@@ -175,7 +189,32 @@ public sealed partial class DirectoryWriter
             errors.Add(new FieldError("profile.technicalContactEmail", "email_invalid"));
         }
 
+        HelpdeskContact? helpdesk = null;
+        if (p.Helpdesk is { } h)
+        {
+            var hPhone = Text(h.Phone, "helpdesk.phone", 32);
+            if (hPhone is not null && !System.Text.RegularExpressions.Regex.IsMatch(hPhone, @"^\+?[0-9 ().-]{4,32}$"))
+            {
+                errors.Add(new FieldError("profile.helpdesk.phone", "phone_invalid"));
+            }
+
+            var hEmail = Text(h.Email, "helpdesk.email", 254);
+            if (hEmail is not null && !System.Text.RegularExpressions.Regex.IsMatch(hEmail, @"^[^@\s]+@[^@\s]+\.[^@\s]+$"))
+            {
+                errors.Add(new FieldError("profile.helpdesk.email", "email_invalid"));
+            }
+
+            var hUrl = Text(h.Url, "helpdesk.url", 500);
+            if (hUrl is not null && !(Uri.TryCreate(hUrl, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps && !string.IsNullOrEmpty(u.Host)))
+            {
+                errors.Add(new FieldError("profile.helpdesk.url", "profile_url_invalid"));
+            }
+
+            helpdesk = new HelpdeskContact(Text(h.Title, "helpdesk.title", 100), hPhone, hEmail, hUrl);
+            helpdesk = helpdesk.IsEmpty ? null : helpdesk;
+        }
+
         return new TenantProfile(Text(p.Street, "street", 200), Text(p.City, "city", 100), Text(p.Region, "region", 100), Text(p.PostalCode, "postalCode", 20),
-            country, phone, Text(p.TechnicalContactName, "technicalContactName", 200), email);
+            country, phone, Text(p.TechnicalContactName, "technicalContactName", 200), email, helpdesk);
     }
 }

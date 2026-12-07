@@ -33,6 +33,11 @@ public sealed class PolicyReader(BlueIdDbContext db)
         await db.SelfServiceResetPolicies.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(p => p.TenantId == tenantId && p.DeletedAt == null, ct)
         ?? new SelfServiceResetPolicy { TenantId = tenantId };
 
+    /// <summary>Contract 1.30: no row = pronouns and name pronunciation both off (docs/00 D69).</summary>
+    public async Task<ProfileFieldPolicy> ProfileFieldsAsync(Guid tenantId, CancellationToken ct) =>
+        await db.ProfileFieldPolicies.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(p => p.TenantId == tenantId && p.DeletedAt == null, ct)
+        ?? new ProfileFieldPolicy { TenantId = tenantId };
+
     /// <summary>Contract 1.29: no row = no licence auto-claim (docs/00 D68).</summary>
     public async Task<LicenseAutoClaimPolicy> LicenseAutoClaimAsync(Guid tenantId, CancellationToken ct) =>
         await db.LicenseAutoClaimPolicies.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(p => p.TenantId == tenantId && p.DeletedAt == null, ct)

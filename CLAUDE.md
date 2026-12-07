@@ -248,3 +248,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   (the writer clears the change tracker on failure). Members only, once per person and SKU (any past direct assignment row stops it).
 - Dev runs Debug (`dev-run.sh`), tests Release: `dotnet test -c Release` works with dev still running; stop dev only for a Debug build or migrations
   that dev must not see yet.
+- Contract 1.30 (D69): optional person fields `pronouns`/`namePronunciation` only while `policy.profile_field_policies` has them on (writer refuses
+  `profile_field_disabled`, queries hide them; turning one off erases it). A new optional person field follows the same policy pattern and is
+  cleared in `PurgeUserAsync`. `profile.helpdesk` is kept when a PATCH omits it (older clients); `{}` clears it.

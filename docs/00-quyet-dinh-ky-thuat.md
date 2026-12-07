@@ -1500,3 +1500,18 @@ Tài khoản điều hành duy nhất của dev (`admin@blue.test`) bắt đổi
 - Hết ghế, gói hết hạn: thẻ vẫn cấp, không có SKU; không báo lỗi cho người dùng ở bước đăng nhập (sản phẩm đã xử lý `lic` rỗng).
 - Lỗi đọc thân yêu cầu: giữ mã `bad_request` (máy khách cũ đọc `errors[0].code` không đổi), thêm `field` từ đường dẫn JSON của ModelState
   (`$.naming.prefix` → `naming.prefix`). Không thêm mã mới: nghĩa không đổi, chỉ thêm chỗ.
+
+## D69. Danh xưng, cách đọc tên; liên hệ hỗ trợ của tổ chức (hợp đồng 1.30, 2026-12-07, BlueAdmin B-24, B-25)
+
+- `pronouns`, `namePronunciation` là cột của `directory.users`, ghi qua `UpdateUserAsync` như mọi trường hồ sơ (sự kiện, kiểm toán, ETag
+  của người dùng). Chính sách bật/tắt riêng (`policy.profile_field_policies`), mặc định tắt: đây là dữ liệu cá nhân, tổ chức chủ động bật.
+- Tắt thì trường **không trả, không nhận** (như đề xuất) và **xoá giá trị đã lưu** của mọi người (thêm so với đề xuất): giữ dữ liệu cá nhân
+  mà tổ chức đã quyết không dùng là trái nguyên tắc tối thiểu dữ liệu; bật lại bắt đầu từ trống. Mỗi người bị xoá nhận `user.updated`
+  để sản phẩm bỏ bản sao. Xoá người (giữ tối thiểu vì lưu giữ pháp lý) cũng xoá hai trường này.
+- Người dùng tự sửa ở `/me/v1/settings` (cùng chỗ ngôn ngữ, múi giờ); quản trị viên ở `PATCH users/{id}`. Không qua SCIM/LDAP: không có
+  thuộc tính chuẩn tương ứng.
+- `profile.helpdesk` lưu trong jsonb `tenants.profile` như các trường hồ sơ khác, nhưng vắng trong `PATCH` thì **giữ nguyên**: các trường
+  khác theo luật "gửi cả `profile`" của 1.23, áp luật đó cho trường mới sẽ làm máy khách 1.23–1.29 (không biết `helpdesk`) xoá nhầm liên hệ
+  mỗi lần lưu địa chỉ. `{}` xoá. `url` chỉ `https` (sản phẩm hiện nó thành liên kết cho mọi người trong tổ chức).
+- Sản phẩm đọc `helpdesk` ở `GET /directory/v1/tenant` (đã có, `directory.read`); không thêm sự kiện — liên hệ hiếm đổi, sản phẩm đọc lại
+  khi cần. `dataRegion` ở `GET /admin/v1/tenant` chỉ đọc (đổi vùng là việc của người điều hành, có di chuyển dữ liệu).

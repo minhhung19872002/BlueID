@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Card, Descriptions, Form, Select, Space, Table, Tag, Typography } from "antd";
+import { App, Button, Card, Descriptions, Form, Input, Select, Space, Table, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type Me, type SessionInfo, type User } from "../api/client";
 import { formatDateTime, timeZones, type DisplayPrefs } from "../format";
@@ -11,6 +11,8 @@ interface SettingsForm {
   locale: string | null;
   timeZone: string | null;
   hourCycle: "h12" | "h23" | null;
+  pronouns?: string | null;
+  namePronunciation?: string | null;
 }
 
 /** "My account": profile, display settings shared by every Blue product, and the person's own sessions. */
@@ -18,9 +20,15 @@ export function AccountPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
   const { t } = useTranslation();
   const { message } = App.useApp();
   const qc = useQueryClient();
+  const fields = me.profileFields;
   const sessions = useQuery({ queryKey: ["me", "sessions"], queryFn: () => api<SessionInfo[]>("/me/v1/sessions") });
   const save = useMutation({
-    mutationFn: (v: SettingsForm) => api<User>("/me/v1/settings", { method: "PATCH", body: { locale: v.locale ?? "", timeZone: v.timeZone ?? "", hourCycle: v.hourCycle ?? "" } }),
+    mutationFn: (v: SettingsForm) => api<User>("/me/v1/settings", { method: "PATCH", body: {
+          locale: v.locale ?? "", timeZone: v.timeZone ?? "", hourCycle: v.hourCycle ?? "",
+          // Only fields the organisation uses are sent (others are refused).
+          ...(fields?.pronouns ? { pronouns: v.pronouns ?? "" } : {}),
+          ...(fields?.namePronunciation ? { namePronunciation: v.namePronunciation ?? "" } : {}),
+        } }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: ["me"] });
       void message.success(t("account.saved"));
@@ -51,10 +59,20 @@ export function AccountPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
       <Card title={t("account.settings")}>
         <Form<SettingsForm>
           layout="vertical"
-          initialValues={{ locale: u.locale, timeZone: u.timeZone, hourCycle: u.hourCycle }}
+          initialValues={{ locale: u.locale, timeZone: u.timeZone, hourCycle: u.hourCycle, pronouns: u.pronouns, namePronunciation: u.namePronunciation }}
           onFinish={(v) => save.mutate(v)}
           style={{ maxWidth: 480 }}
         >
+          {fields?.pronouns && (
+            <Form.Item name="pronouns" label={t("account.pronouns")} extra={t("account.pronouns_help")}>
+              <Input maxLength={40} allowClear />
+            </Form.Item>
+          )}
+          {fields?.namePronunciation && (
+            <Form.Item name="namePronunciation" label={t("account.name_pronunciation")} extra={t("account.name_pronunciation_help")}>
+              <Input maxLength={100} allowClear />
+            </Form.Item>
+          )}
           <Form.Item name="locale" label={t("account.language")}>
             <Select
               allowClear

@@ -45,6 +45,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<SelfServiceResetPolicy> SelfServiceResetPolicies => Set<SelfServiceResetPolicy>();
     public DbSet<GroupPolicy> GroupPolicies => Set<GroupPolicy>();
     public DbSet<LicenseAutoClaimPolicy> LicenseAutoClaimPolicies => Set<LicenseAutoClaimPolicy>();
+    public DbSet<ProfileFieldPolicy> ProfileFieldPolicies => Set<ProfileFieldPolicy>();
     public DbSet<GuestInvitationPolicy> GuestInvitationPolicies => Set<GuestInvitationPolicy>();
     public DbSet<SupportGrant> SupportGrants => Set<SupportGrant>();
     public DbSet<TenantAppLink> TenantAppLinks => Set<TenantAppLink>();
@@ -133,6 +134,8 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.HasIndex(x => new { x.TenantId, x.Mail }).IsUnique().HasFilter("account_type = 'GUEST' AND deleted_at IS NULL").HasDatabaseName("ux_users_guest_mail");
             e.Property(x => x.EmployeeId).HasMaxLength(64);
             e.Property(x => x.UsageLocation).HasMaxLength(2);
+            e.Property(x => x.Pronouns).HasMaxLength(40);
+            e.Property(x => x.NamePronunciation).HasMaxLength(100);
             e.Property(x => x.ResourceKind).UpperEnum().HasMaxLength(16);
             e.Property(x => x.Location).HasMaxLength(256);
             // Contract 1.19: a resource account has a kind and nothing else does; a capacity only for rooms.
@@ -384,6 +387,11 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.Skus).HasDefaultValueSql("'{}'::text[]");
             e.HasIndex(x => x.TenantId, "ux_license_auto_claim_policies_tenant").IsUnique().HasFilter("deleted_at IS NULL")
                 .HasDatabaseName("ux_license_auto_claim_policies_tenant");
+        });
+        Owned<ProfileFieldPolicy>(b, "policy", "profile_field_policies", e =>
+        {
+            e.HasIndex(x => x.TenantId, "ux_profile_field_policies_tenant").IsUnique().HasFilter("deleted_at IS NULL")
+                .HasDatabaseName("ux_profile_field_policies_tenant");
         });
         Owned<GuestInvitationPolicy>(b, "policy", "guest_invitation_policies", e =>
         {

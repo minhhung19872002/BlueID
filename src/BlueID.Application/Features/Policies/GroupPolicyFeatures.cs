@@ -180,3 +180,29 @@ public sealed class LicenseAutoClaimPolicyHandlers(PolicyReader policies, IDirec
         return owners.Where(o => identifiers.ContainsKey(o.Value)).ToDictionary(o => o.Key, o => identifiers[o.Value], StringComparer.Ordinal);
     }
 }
+
+/// <summary>Contract 1.30 (B-24, docs/00 D69): the tenant's optional profile fields, with the policy's ETag.</summary>
+public sealed record ProfileFieldPolicyResult(Features.Me.ProfileFieldsDto Policy, string ETag);
+
+public sealed record GetProfileFieldPolicy : IRequest<ProfileFieldPolicyResult>;
+
+public sealed record SetProfileFieldPolicyBody(bool Pronouns, bool NamePronunciation);
+
+public sealed record SetProfileFieldPolicy(SetProfileFieldPolicyBody Body, string? IfMatch) : IRequest<ProfileFieldPolicyResult>;
+
+public sealed class ProfileFieldPolicyHandlers(PolicyReader policies, IDirectoryWriter writer, ICurrentUser me) :
+    IRequestHandler<GetProfileFieldPolicy, ProfileFieldPolicyResult>, IRequestHandler<SetProfileFieldPolicy, ProfileFieldPolicyResult>
+{
+    public async Task<ProfileFieldPolicyResult> Handle(GetProfileFieldPolicy r, CancellationToken ct)
+    {
+        // No row yet reads as defaults with an empty version: the same fixed ETag as no row.
+        var p = await policies.ProfileFieldsAsync(me.TenantId, ct);
+        return new ProfileFieldPolicyResult(new Features.Me.ProfileFieldsDto(p.Pronouns, p.NamePronunciation), DirectoryWriter.PolicyETag(p));
+    }
+
+    public async Task<ProfileFieldPolicyResult> Handle(SetProfileFieldPolicy r, CancellationToken ct)
+    {
+        var p = await writer.SetProfileFieldPolicyAsync(me.TenantId, r.Body.Pronouns, r.Body.NamePronunciation, r.IfMatch, me.Actor, ct);
+        return new ProfileFieldPolicyResult(new Features.Me.ProfileFieldsDto(p.Pronouns, p.NamePronunciation), DirectoryWriter.PolicyETag(p));
+    }
+}

@@ -51,7 +51,9 @@ public sealed record UserPatch(
     string? EmployeeId = null,
     string? UsageLocation = null,
     int? Capacity = null,
-    string? Location = null);
+    string? Location = null,
+    string? Pronouns = null,
+    string? NamePronunciation = null);
 
 /// <summary>
 /// The only path that writes the directory (PROMPT 11). Every change writes directory.change_log and events.outbox in
@@ -372,6 +374,38 @@ public sealed partial class DirectoryWriter(
         }
 
         Set("usageLocation", patch.UsageLocation, () => user.UsageLocation, v => user.UsageLocation = v);
+        if (patch.Pronouns is not null || patch.NamePronunciation is not null)
+        {
+            // Contract 1.30 (B-24): only fields the tenant turned on; refused, not ignored, so a client learns it.
+            var fields = await policies.ProfileFieldsAsync(tenantId, ct);
+            var fieldErrors = new List<FieldError>();
+            void Check(string field, string? value, bool enabled, int max)
+            {
+                if (value is null)
+                {
+                    return;
+                }
+
+                if (!enabled)
+                {
+                    fieldErrors.Add(new FieldError(field, "profile_field_disabled"));
+                }
+                else if (Identifiers.CleanText(value).Length > max)
+                {
+                    fieldErrors.Add(new FieldError(field, "profile_field_too_long"));
+                }
+            }
+
+            Check("pronouns", patch.Pronouns, fields.Pronouns, 40);
+            Check("namePronunciation", patch.NamePronunciation, fields.NamePronunciation, 100);
+            if (fieldErrors.Count > 0)
+            {
+                throw new ValidationFailedException(fieldErrors);
+            }
+        }
+
+        Set("pronouns", patch.Pronouns, () => user.Pronouns, v => user.Pronouns = v);
+        Set("namePronunciation", patch.NamePronunciation, () => user.NamePronunciation, v => user.NamePronunciation = v);
         // Contract 1.19: capacity (rooms) and location (resource accounts); a capacity can be changed, not removed.
         // An empty location clears it on a resource account; on a person any location is refused.
         var resourceErrors = ResourceFieldErrors(user.ResourceKind, patch.Capacity, patch.Location).ToList();
@@ -1092,7 +1126,7 @@ public sealed partial class DirectoryWriter(
     private static object Snapshot(User u) => new
     {
         u.DisplayName, u.GivenName, u.FamilyName, u.JobTitle, u.Department, u.Office, u.MobilePhone, u.BusinessPhone, u.Locale, u.TimeZone, u.HourCycle,
-        u.EmployeeId, u.UsageLocation,
+        u.EmployeeId, u.UsageLocation, u.Pronouns, u.NamePronunciation,
     };
 
     private static AuditEntry Audit(Actor a, Guid tenantId, string action, string entity, Guid id, object? oldValue, object? newValue) =>

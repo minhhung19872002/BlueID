@@ -81,7 +81,7 @@ public sealed record RevokeTenantConsent(Guid Id) : IRequest<Unit>;
 public sealed record GrantAdminConsent(Guid ApplicationId, IReadOnlyList<string> Scopes) : IRequest<ConsentDto>;
 
 public sealed record TenantSettingsDto(Guid Id, string Name, string Slug, string DefaultLocale, string DefaultTimeZone, string Status, string Type,
-    bool UsersMayConsent = true, TenantProfile? Profile = null);
+    bool UsersMayConsent = true, TenantProfile? Profile = null, string? DataRegion = null);
 
 public sealed record GetTenantSettings : IRequest<TenantSettingsDto>;
 
@@ -256,7 +256,7 @@ public sealed class AppHandlers(BlueIdDbContext db, ICurrentUser me, Application
     {
         var t = await db.Tenants.AsNoTracking().FirstAsync(x => x.Id == me.TenantId, ct);
         return new TenantSettingsDto(t.Id, t.Name, t.Slug, t.DefaultLocale, t.DefaultTimeZone, EnumConversions.ToUpperName(t.Status), EnumConversions.ToUpperName(t.Type),
-            t.UsersMayConsent, TenantProfile.Read(t.Profile));
+            t.UsersMayConsent, TenantProfile.Read(t.Profile), t.DataRegion);
     }
 
     public async Task<TenantSettingsDto> Handle(UpdateTenantSettings r, CancellationToken ct)

@@ -496,7 +496,8 @@ public sealed partial class DirectoryWriter
                     .SetProperty(v => v.JobTitle, (string?)null).SetProperty(v => v.Department, (string?)null).SetProperty(v => v.Office, (string?)null)
                     .SetProperty(v => v.MobilePhone, (string?)null).SetProperty(v => v.BusinessPhone, (string?)null).SetProperty(v => v.EmployeeId, (string?)null)
                     .SetProperty(v => v.PhotoKey, (string?)null).SetProperty(v => v.ManagerId, (Guid?)null).SetProperty(v => v.OrgUnitId, (Guid?)null)
-                    .SetProperty(v => v.ExternalId, (string?)null), ct);
+                    .SetProperty(v => v.ExternalId, (string?)null)
+                    .SetProperty(v => v.Pronouns, (string?)null).SetProperty(v => v.NamePronunciation, (string?)null), ct);
                 await audit.WriteAsync(Audit(actor, tenantId, "user.purged_minimal", "user", userId, null, new { legalHoldUntil = user.LegalHoldUntil }), ct);
                 return true;
             }

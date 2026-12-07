@@ -27,7 +27,7 @@ public sealed record DirectoryUserDto(
     string? EmployeeId, Guid? ManagerId, Guid? OrgUnitId, AccountType AccountType, Guid? HomeTenantId, UserSource Source, string? ExternalId,
     UserStatus Status, bool AccountEnabled, string? Locale, string? TimeZone, string? HourCycle, string? UsageLocation, IReadOnlyList<string> Licenses,
     PhotoDto? Photo, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? LastSignInAt, DateTimeOffset? DeletedAt, DateTimeOffset? RestoreUntil,
-    ResourceAccountDto? Resource = null)
+    ResourceAccountDto? Resource = null, string? Pronouns = null, string? NamePronunciation = null)
 {
     /// <summary>Weak validator for If-Match (changes whenever the row changes).</summary>
     public string ETag => DirectoryQueries.ETagOf(UpdatedAt);
@@ -52,7 +52,9 @@ public sealed record MemberDto(string Type, Guid Id, string DisplayName, string?
 
 public sealed record OrgUnitDto(Guid Id, Guid? ParentId, string Name);
 
-public sealed record TenantInfoDto(Guid Id, string Name, string DefaultLocale, string DefaultTimeZone, string DataRegion, TenantStatus Status);
+/// <param name="Helpdesk">Contract 1.30 (B-25): the organisation's own support contact; null when none is set.</param>
+public sealed record TenantInfoDto(Guid Id, string Name, string DefaultLocale, string DefaultTimeZone, string DataRegion, TenantStatus Status,
+    HelpdeskContact? Helpdesk = null);
 
 /// <summary>A delta page (docs/05 8.5): items, and either the next page or the token for next time.</summary>
 public sealed record DeltaPage(IReadOnlyList<JsonElement> Items, string? NextCursor, string? DeltaToken);
@@ -166,12 +168,18 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
                 .OrderBy(a => a.Type).ThenBy(a => a.Address).ToListAsync(ct))
             .ToLookup(a => a.UserId!.Value);
         var lic = await licensing.EffectiveAsync(ids, ct);
+        // Contract 1.30 (B-24): optional profile fields only where the tenant has them on.
+        var tenantIds = users.Select(u => u.TenantId).Distinct().ToList();
+        var fields = await db.ProfileFieldPolicies.IgnoreQueryFilters().AsNoTracking().Where(p => tenantIds.Contains(p.TenantId) && p.DeletedAt == null)
+            .ToDictionaryAsync(p => p.TenantId, ct);
+        string? Pronouns(User u) => fields.TryGetValue(u.TenantId, out var f) && f.Pronouns ? u.Pronouns : null;
+        string? Pronunciation(User u) => fields.TryGetValue(u.TenantId, out var f) && f.NamePronunciation ? u.NamePronunciation : null;
         return users.Select(u => new DirectoryUserDto(u.Id, u.TenantId, u.UserPrincipalName, u.DisplayName, u.GivenName, u.FamilyName, u.Mail,
             addresses[u.Id].Select(a => new AddressDto(a.Address, a.Type)).ToList(), u.JobTitle, u.Department, u.Office, u.MobilePhone, u.BusinessPhone,
             u.EmployeeId, u.ManagerId, u.OrgUnitId, u.AccountType, u.HomeTenantId, u.Source, u.ExternalId, u.Status, u.Status == UserStatus.Active, u.Locale,
             u.TimeZone, u.HourCycle, u.UsageLocation, lic[u.Id].Order(StringComparer.Ordinal).ToList(), u.PhotoKey is null ? null : new PhotoDto(u.PhotoKey),
             u.CreatedAt, u.UpdatedAt, u.LastSignInAt, u.DeletedAt, u.DeletedRestoreUntil,
-            u.ResourceKind is { } kind ? new ResourceAccountDto(kind, u.Capacity, u.Location) : null)).ToList();
+            u.ResourceKind is { } kind ? new ResourceAccountDto(kind, u.Capacity, u.Location) : null, Pronouns(u), Pronunciation(u))).ToList();
     }
 
     public async Task<DirectoryUserDto> UserDtoAsync(User user, CancellationToken ct) => (await ToDtosAsync([user], ct))[0];
@@ -304,7 +312,7 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
     public async Task<TenantInfoDto> TenantAsync(Guid tenantId, CancellationToken ct)
     {
         var t = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstAsync(x => x.Id == tenantId, ct);
-        return new TenantInfoDto(t.Id, t.Name, t.DefaultLocale, t.DefaultTimeZone, t.DataRegion, t.Status);
+        return new TenantInfoDto(t.Id, t.Name, t.DefaultLocale, t.DefaultTimeZone, t.DataRegion, t.Status, TenantProfile.Read(t.Profile).Helpdesk);
     }
 
     public async Task<IReadOnlyList<OrgUnitDto>> OrgUnitsAsync(Guid tenantId, CancellationToken ct) =>

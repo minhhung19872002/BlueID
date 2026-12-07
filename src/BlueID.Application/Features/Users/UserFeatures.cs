@@ -10,10 +10,17 @@ namespace BlueID.Application.Features.Users;
 public sealed record UserDto(
     Guid Id, Guid TenantId, string UserPrincipalName, string DisplayName, string? GivenName, string? FamilyName, string? Mail,
     string? JobTitle, string? Department, string? Office, AccountType AccountType, UserSource Source, UserStatus Status,
-    string? Locale, string? TimeZone, string? HourCycle, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? LastSignInAt)
+    string? Locale, string? TimeZone, string? HourCycle, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? LastSignInAt,
+    string? Pronouns = null, string? NamePronunciation = null)
 {
     public static UserDto From(User u) => new(u.Id, u.TenantId, u.UserPrincipalName, u.DisplayName, u.GivenName, u.FamilyName, u.Mail,
         u.JobTitle, u.Department, u.Office, u.AccountType, u.Source, u.Status, u.Locale, u.TimeZone, u.HourCycle, u.CreatedAt, u.UpdatedAt, u.LastSignInAt);
+
+    /// <summary>Contract 1.30: with the optional profile fields the tenant has on.</summary>
+    public static UserDto From(User u, ProfileFieldPolicy fields) => From(u) with
+    {
+        Pronouns = fields.Pronouns ? u.Pronouns : null, NamePronunciation = fields.NamePronunciation ? u.NamePronunciation : null,
+    };
 }
 
 /// <summary>

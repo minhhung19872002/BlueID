@@ -3826,6 +3826,81 @@
         }
       }
     },
+    "/admin/v1/policies/profile-fields": {
+      "get": {
+        "tags": [
+          "AdminPolicies"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfProfileFieldsDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfProfileFieldsDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfProfileFieldsDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "AdminPolicies"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetProfileFieldPolicyBody"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetProfileFieldPolicyBody"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/SetProfileFieldPolicyBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfProfileFieldsDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfProfileFieldsDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfProfileFieldsDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1/policies/license-auto-claim": {
       "get": {
         "tags": [
@@ -9236,6 +9311,28 @@
         },
         "additionalProperties": false
       },
+      "ApiResponseOfProfileFieldsDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ProfileFieldsDto"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "ApiResponseOfProvisioningClientDto": {
         "type": "object",
         "properties": {
@@ -10382,6 +10479,14 @@
           "resource": {
             "$ref": "#/components/schemas/ResourceAccountDto"
           },
+          "pronouns": {
+            "type": "string",
+            "nullable": true
+          },
+          "namePronunciation": {
+            "type": "string",
+            "nullable": true
+          },
           "eTag": {
             "type": "string",
             "readOnly": true
@@ -10907,6 +11012,32 @@
             "items": {
               "type": "string"
             }
+          }
+        },
+        "additionalProperties": false
+      },
+      "HelpdeskContact": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "nullable": true
+          },
+          "phone": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "url": {
+            "type": "string",
+            "nullable": true
+          },
+          "isEmpty": {
+            "type": "boolean",
+            "readOnly": true
           }
         },
         "additionalProperties": false
@@ -11716,6 +11847,18 @@
         },
         "additionalProperties": false
       },
+      "ProfileFieldsDto": {
+        "type": "object",
+        "properties": {
+          "pronouns": {
+            "type": "boolean"
+          },
+          "namePronunciation": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
       "ProvisioningClientDto": {
         "type": "object",
         "properties": {
@@ -12509,6 +12652,18 @@
         },
         "additionalProperties": false
       },
+      "SetProfileFieldPolicyBody": {
+        "type": "object",
+        "properties": {
+          "pronouns": {
+            "type": "boolean"
+          },
+          "namePronunciation": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
       "SetSelfServiceResetPolicy": {
         "type": "object",
         "properties": {
@@ -12955,6 +13110,9 @@
           "technicalContactEmail": {
             "type": "string",
             "nullable": true
+          },
+          "helpdesk": {
+            "$ref": "#/components/schemas/HelpdeskContact"
           }
         },
         "additionalProperties": false
@@ -12989,6 +13147,10 @@
           },
           "profile": {
             "$ref": "#/components/schemas/TenantProfile"
+          },
+          "dataRegion": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -13171,6 +13333,14 @@
             "nullable": true
           },
           "location": {
+            "type": "string",
+            "nullable": true
+          },
+          "pronouns": {
+            "type": "string",
+            "nullable": true
+          },
+          "namePronunciation": {
             "type": "string",
             "nullable": true
           }
