@@ -1407,6 +1407,12 @@ public sealed partial class DirectoryWriter
 
         if (scope == AdminScope.OrgUnit)
         {
+            // A product admin role has no BlueID permission to narrow to a unit (contract 1.27): tenant-wide only.
+            if (Security.AdminRoles.ProductAdmins.ContainsKey(roleCode))
+            {
+                throw new ValidationFailedException([new FieldError("scope", "admin_role_tenant_only")]);
+            }
+
             await FindOrgUnitAsync(tenantId, orgUnitId ?? throw new ValidationFailedException([new FieldError("orgUnitId", "org_unit_not_found")]), ct);
         }
 

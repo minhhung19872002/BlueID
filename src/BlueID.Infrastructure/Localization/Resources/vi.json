@@ -208,6 +208,7 @@
   "error.address_not_found": "Không tìm thấy địa chỉ.",
   "error.address_invalid": "Hãy nhập địa chỉ hợp lệ, ví dụ ten@congty.vn.",
   "error.admin_role_unknown": "Vai trò quản trị không tồn tại.",
+  "error.admin_role_tenant_only": "Vai trò này chỉ gán được cho cả tổ chức.",
   "error.app_role_unknown": "Ứng dụng không có vai trò này.",
   "error.app_role_reserved": "Vai trò này dành riêng cho trung tâm quản trị, không gán được.",
   "error.application_not_found": "Không tìm thấy ứng dụng.",

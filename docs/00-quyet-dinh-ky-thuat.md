@@ -1449,3 +1449,15 @@ Tài khoản điều hành duy nhất của dev (`admin@blue.test`) bắt đổi
   chúng nằm trong `ApplicationOnlyRoles` (không hiện như vai trò của người). BlueID không giữ chuyện bot cài ở nhóm nào (RSC): việc của BlueChat.
 - Giới hạn ghi rõ trong hợp đồng: thẻ client credentials của ứng dụng nhiều tenant chỉ mang tenant của nhà phát hành; thẻ cho tenant đã thêm ứng dụng
   là thay đổi sau (chưa ai yêu cầu).
+
+## D66. Vai trò quản trị sản phẩm (hợp đồng 1.27, 2026-12-07, BlueOffice R-OFFICE-03)
+
+- `MAIL_ADMIN`, `CHAT_ADMIN`, `DRIVE_ADMIN`, `OFFICE_ADMIN` là vai trò quản trị BlueID **cố định** (bảng `AdminRoles.BuiltIn`, quyền rỗng), không
+  phải danh sách mỗi tài nguyên tự khai lúc chạy như ví dụ `adminRoles` cũ ở docs/05 3.1: bốn sản phẩm đã biết, tên cố định giữ được hợp đồng
+  ổn định, và không mở đường cho tài nguyên do tenant đăng ký tự đặt mã vào `bid_admin_roles`.
+- Không quyền BlueID nào: người có `OFFICE_ADMIN` không đọc danh bạ hay đổi gì ở `/admin/v1`; cần thì gán thêm vai trò BlueID. Sản phẩm
+  và BlueAdmin quyết định phần quản trị của sản phẩm.
+- Chỉ toàn tenant (không có quyền nào để thu hẹp theo đơn vị), chỉ cho người (D56). Luôn liệt kê và gán được, kể cả khi bản cài đặt
+  chưa bật sản phẩm đó (mã vô hại; danh mục khỏi phụ thuộc cấu hình).
+- Người có chúng tính là quản trị viên ở mọi chỗ BlueID hỏi "có vai trò quản trị không" (BUG-094: chỉ quản trị viên toàn cục đổi được tài
+  khoản đó; bộ lọc `isAdmin`) — hướng an toàn: một quản trị viên hỗ trợ không chiếm được tài khoản quản trị sản phẩm.

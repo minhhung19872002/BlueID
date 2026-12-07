@@ -58,9 +58,29 @@ public static class AdminRoles
     /// <summary>Platform tenant only: operators of the service.</summary>
     public const string PlatformAdmin = "PLATFORM_ADMIN";
 
-    /// <summary>Built-in role → permissions. Product roles (MAIL_ADMIN…) are registered by resources in Phase 4.</summary>
+    // Contract 1.27 (docs/05 3.1 adminRoles, BlueOffice R-OFFICE-03, docs/00 D66): administrator of one Blue product. No BlueID permission:
+    // the code travels in bid_admin_roles and the product (and the admin center) decide what it opens. Tenant-wide, people only.
+    public const string MailAdmin = "MAIL_ADMIN";
+    public const string ChatAdmin = "CHAT_ADMIN";
+    public const string DriveAdmin = "DRIVE_ADMIN";
+    public const string OfficeAdmin = "OFFICE_ADMIN";
+
+    /// <summary>Product admin role → (product name, English display name).</summary>
+    public static readonly IReadOnlyDictionary<string, (string Product, string Name)> ProductAdmins = new Dictionary<string, (string, string)>(StringComparer.Ordinal)
+    {
+        [MailAdmin] = ("BlueMail", "BlueMail administrator"),
+        [ChatAdmin] = ("BlueChat", "BlueChat administrator"),
+        [DriveAdmin] = ("BlueDrive", "BlueDrive administrator"),
+        [OfficeAdmin] = ("BlueOffice", "BlueOffice administrator"),
+    };
+
+    /// <summary>Built-in role → permissions (product admin roles: none).</summary>
     public static readonly IReadOnlyDictionary<string, string[]> BuiltIn = new Dictionary<string, string[]>
     {
+        [MailAdmin] = [],
+        [ChatAdmin] = [],
+        [DriveAdmin] = [],
+        [OfficeAdmin] = [],
         [GlobalAdmin] = [Permissions.UsersRead, Permissions.UsersWrite, Permissions.UsersSecurity, Permissions.AuditRead, Permissions.SignInLogsRead, Permissions.RolesRead,
             Permissions.PoliciesRead, Permissions.PoliciesWrite, Permissions.GroupsRead, Permissions.GroupsWrite, Permissions.DomainsWrite, Permissions.LicensesRead,
             Permissions.LicensesWrite, Permissions.RolesWrite, Permissions.AppRolesWrite, Permissions.OrgUnitsWrite, Permissions.GuestsInvite, Permissions.AppsRead,

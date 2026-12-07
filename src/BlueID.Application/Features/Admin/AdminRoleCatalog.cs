@@ -43,6 +43,9 @@ public sealed class AdminRoleCatalogHandler(BlueIdDbContext db) : IRequestHandle
         // PLATFORM_ADMIN is not handed out through the API (the writer refuses it): not in the catalogue.
         var result = Texts.Select(t => new AdminRoleDefinitionDto(t.Key, "blueid", t.Value.Name, t.Value.Description, AdminRoles.BuiltIn[t.Key],
             AdminRoles.BuiltIn[t.Key].Any(Permissions.OrgUnitScoped.Contains) ? TenantOrUnit : TenantOnly, ["USER"], null, null, null)).ToList();
+        // Contract 1.27: product admin roles, BlueID roles (bid_admin_roles) that open one product's administration; product = its name.
+        result.AddRange(AdminRoles.ProductAdmins.Select(p => new AdminRoleDefinitionDto(p.Key, "blueid", p.Value.Name,
+            $"Administers {p.Value.Product}; no BlueID permission.", [], TenantOnly, ["USER"], null, null, p.Value.Product)));
 
         // Blue products' roles for people (first-party resources): not the roles for applications nor the admin center's own.
         var products = await (from res in db.ApiResources.IgnoreQueryFilters().AsNoTracking()

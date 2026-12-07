@@ -208,6 +208,7 @@
   "error.address_not_found": "Address not found.",
   "error.address_invalid": "Enter a valid address, for example name@company.com.",
   "error.admin_role_unknown": "Unknown administrator role.",
+  "error.admin_role_tenant_only": "This role can only be given for the whole organisation.",
   "error.app_role_unknown": "The application does not have this role.",
   "error.app_role_reserved": "This role is reserved for the admin center and cannot be assigned.",
   "error.application_not_found": "Application not found.",
