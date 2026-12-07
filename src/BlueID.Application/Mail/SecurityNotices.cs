@@ -1,5 +1,6 @@
 using System.Globalization;
 using BlueID.Domain;
+using BlueID.Infrastructure.Configuration;
 using BlueID.Infrastructure.Localization;
 using BlueID.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +12,7 @@ namespace BlueID.Application.Mail;
 /// added or removed, recovery code used. Sent to the primary address, in the person's language, times in their zone
 /// and hour cycle (lesson 11). Never contains a secret.
 /// </summary>
-public sealed class SecurityNotices(BlueIdDbContext db, MailQueue queue, TimeProvider clock)
+public sealed class SecurityNotices(BlueIdDbContext db, MailQueue queue, TimeProvider clock, BidSettings settings)
 {
     public Task NewSignInAsync(User user, string? ip, string? userAgent, CancellationToken ct) =>
         SendAsync(user, "security_new_sign_in", ct, ("ip", ip ?? "-"), ("device", Device(userAgent)));
@@ -82,6 +83,42 @@ public sealed class SecurityNotices(BlueIdDbContext db, MailQueue queue, TimePro
                     ["seats"] = sub.Seats,
                     ["time"] = FormatTime(sub.ValidTo!.Value, person, home, language),
                 }, ct);
+        }
+    }
+
+    /// <summary>
+    /// Contract 1.28 (B-22): a group expires soon. Its active owners hear it, each in their language and zone; a group without owners is
+    /// reported to the tenant's global administrators (it still expires). The link opens the portal, where owners renew.
+    /// </summary>
+    public async Task GroupExpiringAsync(Group expiring, DateTimeOffset expiresAt, int daysLeft, CancellationToken ct)
+    {
+        var tenant = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstAsync(t => t.Id == expiring.TenantId, ct);
+        var recipients = await (from o in db.GroupOwners.IgnoreQueryFilters()
+                                join u in db.Users.IgnoreQueryFilters() on o.UserId equals u.Id
+                                where o.GroupId == expiring.Id && o.DeletedAt == null && u.DeletedAt == null && u.Mail != null && u.Status == UserStatus.Active
+                                select u).AsNoTracking().Distinct().ToListAsync(ct);
+        var template = "group_expiring";
+        if (recipients.Count == 0)
+        {
+            template = "group_expiring_no_owner";
+            recipients = await (from a in db.AdminRoleAssignments.IgnoreQueryFilters()
+                                join u in db.Users.IgnoreQueryFilters() on a.UserId equals u.Id
+                                where a.TenantId == tenant.Id && a.RoleCode == Security.AdminRoles.GlobalAdmin && a.DeletedAt == null && u.DeletedAt == null &&
+                                      u.Mail != null && u.Status == UserStatus.Active
+                                select u).AsNoTracking().Distinct().ToListAsync(ct);
+        }
+
+        foreach (var person in recipients)
+        {
+            var language = LanguageOf(person, tenant);
+            await queue.EnqueueAsync(tenant.Id, person.Id, template, person.Mail!, language, new Dictionary<string, object?>
+            {
+                ["name"] = person.DisplayName,
+                ["group"] = expiring.DisplayName,
+                ["days"] = daysLeft,
+                ["time"] = FormatTime(expiresAt, person, tenant, language),
+                ["link"] = settings.Issuer + "/portal/",
+            }, ct);
         }
     }
 

@@ -211,6 +211,18 @@ public sealed class AdminGroupsController(ISender mediator) : ControllerBase
     [RequirePermission(Permissions.GroupsWrite)]
     public async Task<ApiResponse<object?>> Purge(Guid id, CancellationToken ct) => Done(await mediator.Send(new PurgeGroup(id), ct));
 
+    /// <summary>Contract 1.28 (B-22): whether the group expires under the tenant's group policy, and when.</summary>
+    [HttpGet("{id:guid}/expiration")]
+    [RequirePermission(Permissions.GroupsRead)]
+    public async Task<ApiResponse<GroupExpirationDto>> Expiration(Guid id, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Policies.GetGroupExpiration(id), ct));
+
+    /// <summary>Contract 1.28 (B-22): renews the group now (group.renewed).</summary>
+    [HttpPost("{id:guid}/renew")]
+    [RequirePermission(Permissions.GroupsWrite)]
+    public async Task<ApiResponse<GroupExpirationDto>> Renew(Guid id, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Policies.RenewGroup(id), ct));
+
     [HttpGet("{id:guid}")]
     [RequirePermission(Permissions.GroupsRead)]
     public async Task<ApiResponse<DirectoryGroupDto>> Get(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetGroup(id), ct));
@@ -514,6 +526,26 @@ public sealed class AdminPoliciesController(ISender mediator) : ControllerBase
     [RequirePermission(Permissions.PoliciesWrite)]
     public async Task<ApiResponse<SelfServiceResetPolicyDto>> SetSelfServiceReset([FromBody] SetSelfServiceResetPolicy body, CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(body, ct));
+
+    /// <summary>Contract 1.28 (B-22): group naming (prefix, suffix, blocked words) and expiry. ETag; If-Match on PUT is optional.</summary>
+    [HttpGet("groups")]
+    [RequirePermission(Permissions.PoliciesRead)]
+    public async Task<ApiResponse<GroupPolicyDto>> GetGroups(CancellationToken ct)
+    {
+        var result = await mediator.Send(new GetGroupPolicy(), ct);
+        Response.Headers.ETag = result.ETag;
+        return ApiResponses.Ok(result.Policy);
+    }
+
+    [HttpPut("groups")]
+    [RequirePermission(Permissions.PoliciesWrite)]
+    public async Task<ApiResponse<GroupPolicyDto>> SetGroups([FromBody] SetGroupPolicyBody body, CancellationToken ct)
+    {
+        var ifMatch = Request.Headers.IfMatch.ToString();
+        var result = await mediator.Send(new SetGroupPolicy(body, string.IsNullOrEmpty(ifMatch) ? null : ifMatch), ct);
+        Response.Headers.ETag = result.ETag;
+        return ApiResponses.Ok(result.Policy);
+    }
 }
 
 /// <summary>Platform operators: which product may call which product on a user's behalf (Token Exchange, docs/05 9).</summary>

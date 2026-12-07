@@ -43,6 +43,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<MfaPolicy> MfaPolicies => Set<MfaPolicy>();
     public DbSet<TokenPolicy> TokenPolicies => Set<TokenPolicy>();
     public DbSet<SelfServiceResetPolicy> SelfServiceResetPolicies => Set<SelfServiceResetPolicy>();
+    public DbSet<GroupPolicy> GroupPolicies => Set<GroupPolicy>();
     public DbSet<GuestInvitationPolicy> GuestInvitationPolicies => Set<GuestInvitationPolicy>();
     public DbSet<SupportGrant> SupportGrants => Set<SupportGrant>();
     public DbSet<TenantAppLink> TenantAppLinks => Set<TenantAppLink>();
@@ -366,6 +367,16 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.GroupIds).HasDefaultValueSql("'{}'::uuid[]");
             e.HasIndex(x => x.TenantId, "ux_self_service_reset_policies_tenant").IsUnique().HasFilter("deleted_at IS NULL")
                 .HasDatabaseName("ux_self_service_reset_policies_tenant");
+        });
+        Owned<GroupPolicy>(b, "policy", "group_policies", e =>
+        {
+            e.Property(x => x.NamePrefix).HasMaxLength(64);
+            e.Property(x => x.NameSuffix).HasMaxLength(64);
+            e.Property(x => x.BlockedWords).HasDefaultValueSql("'{}'::text[]");
+            e.Property(x => x.ExpirationAudience).UpperEnum().HasMaxLength(16);
+            e.Property(x => x.ExpirationGroupIds).HasDefaultValueSql("'{}'::uuid[]");
+            e.HasIndex(x => x.TenantId, "ux_group_policies_tenant").IsUnique().HasFilter("deleted_at IS NULL")
+                .HasDatabaseName("ux_group_policies_tenant");
         });
         Owned<GuestInvitationPolicy>(b, "policy", "guest_invitation_policies", e =>
         {

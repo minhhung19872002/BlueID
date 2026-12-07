@@ -2,7 +2,7 @@
   <!-- The integration package products use (docs/05 11). It depends on nothing of BlueID's own code: only the contract. -->
   <PropertyGroup>
     <PackageId>BlueID.AspNetCore</PackageId>
-    <Version>1.27.0</Version>
+    <Version>1.28.0</Version>
     <Authors>BlueID</Authors>
     <Description>BlueID integration for ASP.NET Core products: token validation, scope/role/licence checks, security events, re-challenge, directory and app-password clients.</Description>
     <IsPackable>true</IsPackable>

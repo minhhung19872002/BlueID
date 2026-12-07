@@ -56,7 +56,8 @@ public partial interface IDirectoryWriter
     // Groups
     Task<Group> CreateGroupAsync(Guid tenantId, NewGroup input, Actor actor, CancellationToken ct);
     Task<Group> UpdateGroupAsync(Guid tenantId, Guid groupId, GroupPatch patch, Actor actor, CancellationToken ct);
-    Task DeleteGroupAsync(Guid tenantId, Guid groupId, Actor actor, CancellationToken ct);
+    /// <param name="reason">Contract 1.28: "expired" when the group expiry policy deletes it (group.deleted.reason); null otherwise.</param>
+    Task DeleteGroupAsync(Guid tenantId, Guid groupId, Actor actor, CancellationToken ct, string? reason = null);
     Task AddMemberAsync(Guid tenantId, Guid groupId, Guid? userId, Guid? memberGroupId, Actor actor, CancellationToken ct);
     Task RemoveMemberAsync(Guid tenantId, Guid groupId, Guid memberId, Actor actor, CancellationToken ct);
     Task AddOwnerAsync(Guid tenantId, Guid groupId, Guid userId, Actor actor, CancellationToken ct);
@@ -593,6 +594,12 @@ public sealed partial class DirectoryWriter
             throw new ValidationFailedException([new FieldError("displayName", "display_name_invalid")]);
         }
 
+        if (GroupNaming.Applies(input.Source))
+        {
+            // Contract 1.28 (B-22): the tenant's naming policy, at the one place every new group passes.
+            name = GroupNaming.Apply(await policies.GroupAsync(tenantId, ct), name);
+        }
+
         var mail = await GroupMailAsync(tenantId, input.Type, input.Mail, ct);
         var rule = input.Membership == GroupMembership.Dynamic ? ValidateRule(input.DynamicRule) : input.DynamicRule is null ? null
             : throw new ValidationFailedException([new FieldError("dynamicRule", "group_rule_only_dynamic")]);
@@ -640,6 +647,12 @@ public sealed partial class DirectoryWriter
             if (n.Length is 0 or > 256)
             {
                 throw new ValidationFailedException([new FieldError("displayName", "display_name_invalid")]);
+            }
+
+            if (n != group.DisplayName && GroupNaming.Applies(group.Source))
+            {
+                // Contract 1.28: a rename follows the naming policy too (the stored name carries prefix and suffix).
+                n = GroupNaming.Apply(await policies.GroupAsync(tenantId, ct), n);
             }
 
             if (n != group.DisplayName)
@@ -715,7 +728,7 @@ public sealed partial class DirectoryWriter
         }, ct);
     }
 
-    public async Task DeleteGroupAsync(Guid tenantId, Guid groupId, Actor actor, CancellationToken ct)
+    public async Task DeleteGroupAsync(Guid tenantId, Guid groupId, Actor actor, CancellationToken ct, string? reason = null)
     {
         var group = await FindGroupAsync(tenantId, groupId, ct);
         await InTransactionAsync(async () =>
@@ -734,9 +747,11 @@ public sealed partial class DirectoryWriter
             await db.UserAddresses.IgnoreQueryFilters().Where(a => a.GroupId == groupId && a.DeletedAt == null).ExecuteUpdateAsync(a => a.SetProperty(x => x.DeletedAt, now), ct);
             await db.LicenseAssignments.IgnoreQueryFilters().Where(a => a.GroupId == groupId && a.DeletedAt == null).ExecuteUpdateAsync(a => a.SetProperty(x => x.DeletedAt, now), ct);
             await db.AppRoleAssignments.IgnoreQueryFilters().Where(a => a.GroupId == groupId && a.DeletedAt == null).ExecuteUpdateAsync(a => a.SetProperty(x => x.DeletedAt, now), ct);
-            await ChangeAsync(tenantId, "group", groupId, "deleted", new { restoreUntil = group.RestoreUntil, permanent = false }, ct, "group.deleted");
+            await ChangeAsync(tenantId, "group", groupId, "deleted", reason is null
+                ? new { restoreUntil = group.RestoreUntil, permanent = false }
+                : (object)new { restoreUntil = group.RestoreUntil, permanent = false, reason }, ct, "group.deleted");
             await LicenseEventsAsync(tenantId, before, await licensing.EffectiveAsync(users, ct), ct);
-            await audit.WriteAsync(Audit(actor, tenantId, "group.deleted", "group", groupId, null, new { group.DisplayName }), ct);
+            await audit.WriteAsync(Audit(actor, tenantId, "group.deleted", "group", groupId, null, new { group.DisplayName, reason }), ct);
             return true;
         }, ct);
     }

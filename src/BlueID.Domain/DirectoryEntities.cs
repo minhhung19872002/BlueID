@@ -24,6 +24,12 @@ public sealed class Group : Entity
     public string? ExternalId { get; set; }
     /// <summary>Contract 1.25 (B-19): a deleted group can be restored until then; null on a deleted group = deleted for good.</summary>
     public DateTimeOffset? RestoreUntil { get; set; }
+    /// <summary>Contract 1.28 (B-22): last renewal under the tenant's group expiry policy; null = counts from creation.</summary>
+    public DateTimeOffset? RenewedAt { get; set; }
+    /// <summary>Contract 1.28: the expiry date the reminders in <see cref="ExpiryNotices"/> were sent for (another date = none sent yet).</summary>
+    public DateTimeOffset? ExpiryNoticeFor { get; set; }
+    /// <summary>Contract 1.28: reminders sent for <see cref="ExpiryNoticeFor"/> (1 = 30 days, 2 = 15 days, 3 = 1 day before).</summary>
+    public int ExpiryNotices { get; set; }
 }
 
 /// <summary>A direct member of a group: a user or a group (nesting is limited and acyclic, docs/00 D18).</summary>

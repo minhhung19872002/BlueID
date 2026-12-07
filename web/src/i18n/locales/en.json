@@ -416,6 +416,13 @@
     "title": "My groups",
     "none": "You are in no group"
   },
+  "owned": {
+    "title": "Groups I own",
+    "expires": "Expires {{at}}",
+    "no_expiry": "Does not expire",
+    "renew": "Renew",
+    "renewed": "Renewed"
+  },
   "devices": {
     "title": "Devices",
     "none": "No device recorded",

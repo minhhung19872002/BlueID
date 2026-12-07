@@ -56,6 +56,10 @@ public sealed partial class DirectoryWriter
             var before = await licensing.EffectiveAsync(affected, ct);
             group.DeletedAt = null;
             group.RestoreUntil = null;
+            // Contract 1.28: restoring is renewing (an expired group would otherwise be deleted again at the next run).
+            group.RenewedAt = clock.GetUtcNow();
+            group.ExpiryNoticeFor = null;
+            group.ExpiryNotices = 0;
             foreach (var a in await db.UserAddresses.IgnoreQueryFilters().Where(a => a.GroupId == groupId && a.DeletedAt == deletedAt).ToListAsync(ct))
             {
                 a.DeletedAt = null;

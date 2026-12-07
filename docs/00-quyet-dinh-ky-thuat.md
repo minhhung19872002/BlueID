@@ -1461,3 +1461,28 @@ Tài khoản điều hành duy nhất của dev (`admin@blue.test`) bắt đổi
   chưa bật sản phẩm đó (mã vô hại; danh mục khỏi phụ thuộc cấu hình).
 - Người có chúng tính là quản trị viên ở mọi chỗ BlueID hỏi "có vai trò quản trị không" (BUG-094: chỉ quản trị viên toàn cục đổi được tài
   khoản đó; bộ lọc `isAdmin`) — hướng an toàn: một quản trị viên hỗ trợ không chiếm được tài khoản quản trị sản phẩm.
+
+## D67. Chính sách nhóm: đặt tên và hạn dùng (hợp đồng 1.28, 2026-12-07, BlueAdmin B-22)
+
+- Một bảng `policy.group_policies` mỗi tenant (không có hàng = mặc định: không đặt tên, hạn dùng tắt — hành vi trước 1.28). Kiểm tên ở
+  **một chỗ**: `DirectoryWriter.CreateGroupAsync`/`UpdateGroupAsync` (mọi đường tạo/đổi tên nhóm đều đi qua đó).
+- Tiền tố/hậu tố được **BlueID thêm vào** thay vì bắt người gõ: cổng, BlueAdmin, sản phẩm khỏi phải tự ghép; thêm hai lần không đổi gì
+  (đã có thì không thêm). Chỉ chữ cố định — biến kiểu phòng ban sẽ làm tên đổi theo thuộc tính người tạo, khó đoán và khó kiểm thử.
+- Từ chặn so **trọn từ** (chuỗi chữ/số), không phân biệt hoa thường, cụm nhiều từ phải liền nhau: so chuỗi con sẽ chặn nhầm ("ceo" trong
+  "ceosoft"). Kiểm trên tên người gửi, trước khi thêm tiền tố/hậu tố.
+- Nhóm do SCIM/LDAP đồng bộ **không** theo đặt tên và hạn dùng (khác đề xuất "cả SCIM"): tên và vòng đời do hệ thống nguồn giữ; thêm
+  tiền tố làm máy khách SCIM thấy tên lệch và gửi lại mãi, từ chối tên làm hỏng đồng bộ, tự xoá nhóm đồng bộ thì vòng sau tạo lại. Giống
+  B-19 (khôi phục nhóm đồng bộ → `group_source_managed`).
+- Nhóm **đặc quyền** (BUG-095: giữ vai trò sản phẩm, có trong chính sách truy cập có điều kiện) không tự hết hạn: xoá nhóm có trong
+  điều kiện "bao gồm" của chính sách sẽ thu hẹp nơi chính sách áp — hướng kém an toàn; thay đổi chúng vốn cần quản trị viên toàn cục.
+- Ngày hết hạn **tính lúc đọc** (lần gia hạn cuối hoặc lúc tạo + `days`, không sớm hơn `since` + 30 ngày), không lưu từng nhóm: đổi chính
+  sách không cần cập nhật hàng loạt. `since` đặt lại khi đổi phần hạn dùng, nên bật chính sách không xoá ngay nhóm cũ. Mỗi nhóm chỉ lưu
+  `renewed_at` và mốc nhắc đã gửi (`expiry_notice_for`, `expiry_notices`) — mốc gắn với một ngày hết hạn, đổi ngày thì nhắc lại từ đầu.
+- Nhắc 30, 15, 1 ngày trước (như Entra); chủ sở hữu nhận thư, không có chủ sở hữu thì quản trị viên toàn cục — nhóm vẫn hết hạn (nhóm vô
+  chủ là thứ chính sách này muốn dọn). Hết hạn = xoá mềm như B-19 (khôi phục 30 ngày); khôi phục = gia hạn, nếu không vòng sau xoá lại.
+- Gia hạn không đổi quyền ai nên không cần quản trị viên toàn cục cho nhóm đặc quyền; nhóm không thuộc diện vẫn gia hạn được (không lỗi):
+  phạm vi chính sách có thể đổi sau.
+- `ETag`/`If-Match` chỉ ở `policies/groups` (BlueAdmin đề xuất; danh sách từ chặn dài dễ ghi đè nhau), `If-Match` tuỳ chọn để giữ khuôn
+  các chính sách khác; kiểm dưới khoá tenant nên hai lần ghi cùng thẻ không cùng qua.
+- Việc chạy: `GroupExpiryMonitor` (nút có việc nền, mỗi giờ), chỉ tenant đang hoạt động có bật hạn dùng. Nhiều nút: nút nào dời được mốc
+  nhắc (`UPDATE … WHERE` mốc cũ) thì gửi, nên mỗi mốc một thư; xoá trùng thì nút sau gặp `group_not_found` và bỏ qua.

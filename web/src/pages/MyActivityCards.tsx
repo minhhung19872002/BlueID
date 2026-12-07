@@ -31,6 +31,14 @@ interface MyGroup {
   type: string;
 }
 
+/** Contract 1.28 (B-22): a group I own; expiresAt null = it does not expire. */
+interface OwnedGroup {
+  id: string;
+  displayName: string;
+  mail: string | null;
+  expiresAt: string | null;
+}
+
 interface Device {
   id: string;
   lastSeenAt: string;
@@ -48,7 +56,16 @@ export function MyActivityCards({ prefs }: { prefs: DisplayPrefs }) {
   const signIns = useQuery({ queryKey: ["me", "sign-ins"], queryFn: () => api<SignIn[]>("/me/v1/sign-ins?top=20") });
   const apps = useQuery({ queryKey: ["me", "apps"], queryFn: () => api<MyApp[]>("/me/v1/apps") });
   const groups = useQuery({ queryKey: ["me", "groups"], queryFn: () => api<MyGroup[]>("/me/v1/groups") });
+  const owned = useQuery({ queryKey: ["me", "groups", "owned"], queryFn: () => api<OwnedGroup[]>("/me/v1/groups/owned") });
   const devices = useQuery({ queryKey: ["me", "devices"], queryFn: () => api<Device[]>("/me/v1/devices") });
+  const renew = useMutation({
+    mutationFn: (id: string) => api(`/me/v1/groups/${id}/renew`, { method: "POST" }),
+    onSuccess: () => {
+      void message.success(t("owned.renewed"));
+      return qc.invalidateQueries({ queryKey: ["me", "groups", "owned"] });
+    },
+    onError,
+  });
   const revokeApp = useMutation({
     mutationFn: (id: string) => api(`/me/v1/apps/${id}`, { method: "DELETE" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["me", "apps"] }),
@@ -103,6 +120,23 @@ export function MyActivityCards({ prefs }: { prefs: DisplayPrefs }) {
           renderItem={(g) => <List.Item><Space wrap><bdi>{g.displayName}</bdi>{g.mail && <Typography.Text type="secondary"><bdi>{g.mail}</bdi></Typography.Text>}</Space></List.Item>}
         />
       </Card>
+      {(owned.data?.length ?? 0) > 0 && (
+        <Card title={t("owned.title")}>
+          <List
+            dataSource={owned.data ?? []} loading={owned.isPending}
+            renderItem={(g) => (
+              <List.Item actions={g.expiresAt
+                ? [<Button key="renew" size="small" loading={renew.isPending && renew.variables === g.id} onClick={() => renew.mutate(g.id)}>{t("owned.renew")}</Button>]
+                : []}>
+                <List.Item.Meta
+                  title={<bdi>{g.displayName}</bdi>}
+                  description={g.expiresAt ? t("owned.expires", { at: formatDateTime(g.expiresAt, prefs) }) : t("owned.no_expiry")}
+                />
+              </List.Item>
+            )}
+          />
+        </Card>
+      )}
       <Card title={t("devices.title")}>
         <List
           dataSource={devices.data ?? []} loading={devices.isPending} locale={{ emptyText: t("devices.none") }}

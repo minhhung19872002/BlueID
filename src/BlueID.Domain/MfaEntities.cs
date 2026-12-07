@@ -135,6 +135,27 @@ public sealed class SelfServiceResetPolicy : Entity
     public ResetSecondFactor SecondFactor { get; set; } = ResetSecondFactor.IfRegistered;
 }
 
+/// <summary>
+/// Group naming and expiry of a tenant (contract 1.28, BlueAdmin B-22, docs/00 D67). No row = no naming rules, no expiry (before 1.28).
+/// Groups synchronised by SCIM/LDAP are outside both.
+/// </summary>
+public sealed class GroupPolicy : Entity
+{
+    /// <summary>Added in front of a group's name when it does not start with it already.</summary>
+    public string NamePrefix { get; set; } = "";
+    /// <summary>Added at the end of a group's name when it does not end with it already.</summary>
+    public string NameSuffix { get; set; } = "";
+    /// <summary>Whole words (or runs of words) a group name may not contain, case-insensitively.</summary>
+    public List<string> BlockedWords { get; set; } = [];
+    public bool ExpirationEnabled { get; set; }
+    public int ExpirationDays { get; set; } = 365;
+    public ResetAudience ExpirationAudience { get; set; } = ResetAudience.All;
+    /// <summary>Audience GROUPS: only these groups expire; 1–500 groups.</summary>
+    public List<Guid> ExpirationGroupIds { get; set; } = [];
+    /// <summary>When the expiry part last changed: no group expires sooner than 30 days after it.</summary>
+    public DateTimeOffset? ExpirationSince { get; set; }
+}
+
 public enum GuestInviters { Nobody, Admins, Members }
 
 public enum GuestDomainMode { All, Allow, Block }

@@ -57,6 +57,7 @@ public static class ApplicationServices
         services.AddScoped<PermissionService>();
         services.AddScoped<AdminReach>();
         services.AddScoped<PrivilegedGroups>();
+        services.AddScoped<Directory.GroupExpiry>();
         services.AddScoped<SampleDataSeeder>();
         services.AddScoped<OAuthSeeder>();
         return services;

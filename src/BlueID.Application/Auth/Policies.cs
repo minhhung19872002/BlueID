@@ -32,6 +32,11 @@ public sealed class PolicyReader(BlueIdDbContext db)
     public async Task<SelfServiceResetPolicy> SelfServiceResetAsync(Guid tenantId, CancellationToken ct) =>
         await db.SelfServiceResetPolicies.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(p => p.TenantId == tenantId && p.DeletedAt == null, ct)
         ?? new SelfServiceResetPolicy { TenantId = tenantId };
+
+    /// <summary>Contract 1.28: no row = no naming rules, no expiry (docs/00 D67).</summary>
+    public async Task<GroupPolicy> GroupAsync(Guid tenantId, CancellationToken ct) =>
+        await db.GroupPolicies.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(p => p.TenantId == tenantId && p.DeletedAt == null, ct)
+        ?? new GroupPolicy { TenantId = tenantId };
 }
 
 /// <summary>

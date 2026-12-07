@@ -254,6 +254,26 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
         return NoContent();
     }
 
+    /// <summary>
+    /// Contract 1.28 (B-22): renews a group. A delegated caller who owns the group may; otherwise as for any group write (groups.write,
+    /// application tokens with .all).
+    /// </summary>
+    [HttpPost("groups/{id:guid}/renew")]
+    [RequireScope(ReadWrite, ReadWriteAll)]
+    public async Task<IActionResult> RenewGroup(Guid id, CancellationToken ct)
+    {
+        var group = await FindGroupAsync(id, ct);
+        var owner = Caller.UserId is { } me && Caller.Has(ReadWrite) &&
+                    await db.GroupOwners.IgnoreQueryFilters().AnyAsync(o => o.GroupId == group.Id && o.UserId == me && o.DeletedAt == null, ct);
+        if (!owner)
+        {
+            await EnsureCanWriteAsync(Permissions.GroupsWrite, ct);
+        }
+
+        var expiry = HttpContext.RequestServices.GetRequiredService<GroupExpiry>();
+        return Ok(ApiResponses.Ok(await expiry.RenewAsync(Caller.TenantId, group.Id, Actor, ct)));
+    }
+
     [HttpGet("groups/delta")]
     [RequireScope(Delta)]
     public async Task<IActionResult> GroupsDelta([FromQuery] string? deltaToken, [FromQuery] string? cursor, [FromQuery] int top = 100, CancellationToken ct = default)

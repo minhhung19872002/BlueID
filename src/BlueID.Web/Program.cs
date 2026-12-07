@@ -51,6 +51,7 @@ builder.Services.AddSingleton<BlueID.Infrastructure.Mail.IMailTransport, BlueID.
 builder.Services.AddSingleton<BlueID.Application.Mail.MailSender>();
 builder.Services.AddSingleton<BlueID.Application.Features.Directory.DeletedUserPurger>();
 builder.Services.AddSingleton<BlueID.Application.Directory.SubscriptionMonitor>();
+builder.Services.AddSingleton<BlueID.Application.Directory.GroupExpiryMonitor>();
 builder.Services.AddSingleton<BlueID.Application.Directory.TenantPurger>();
 if (settings.RunsBackgroundWork)
 {
@@ -58,6 +59,7 @@ if (settings.RunsBackgroundWork)
     builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Mail.MailSender>());
     builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Features.Directory.DeletedUserPurger>());
     builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Directory.SubscriptionMonitor>());
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Directory.GroupExpiryMonitor>());
     builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Directory.TenantPurger>());
 }
 // Razor would otherwise write every non-ASCII letter as &#x...; (BUG-003): Vietnamese pages become unreadable source

@@ -416,6 +416,13 @@
     "title": "Nhóm của tôi",
     "none": "Bạn chưa thuộc nhóm nào"
   },
+  "owned": {
+    "title": "Nhóm tôi sở hữu",
+    "expires": "Hết hạn {{at}}",
+    "no_expiry": "Không hết hạn",
+    "renew": "Gia hạn",
+    "renewed": "Đã gia hạn"
+  },
   "devices": {
     "title": "Thiết bị",
     "none": "Chưa ghi nhận thiết bị nào",

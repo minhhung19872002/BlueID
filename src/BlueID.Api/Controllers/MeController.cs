@@ -115,6 +115,16 @@ public sealed class MeController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<IReadOnlyList<Application.Directory.DirectoryGroupDto>>> Groups(CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(new ListMyGroups(), ct));
 
+    /// <summary>Contract 1.28 (B-22): groups I own, with their expiry date under the tenant's group policy.</summary>
+    [HttpGet("groups/owned")]
+    public async Task<ApiResponse<IReadOnlyList<Application.Features.Policies.MyOwnedGroupDto>>> OwnedGroups(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Policies.ListMyOwnedGroups(), ct));
+
+    /// <summary>Contract 1.28: an owner renews their group.</summary>
+    [HttpPost("groups/{id:guid}/renew")]
+    public async Task<ApiResponse<Application.Directory.GroupExpirationDto>> RenewGroup(Guid id, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Policies.RenewMyGroup(id), ct));
+
     [HttpGet("devices")]
     public async Task<ApiResponse<IReadOnlyList<MyDeviceDto>>> Devices(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListMyDevices(), ct));
 
