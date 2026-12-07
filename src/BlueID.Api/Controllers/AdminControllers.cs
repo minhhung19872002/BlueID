@@ -111,6 +111,12 @@ public sealed class AdminUsersController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<DirectoryUserDto>> SetManager(Guid id, [FromBody] ManagerBody body, CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(new SetManager(id, body.ManagerId), ct));
 
+    /// <summary>Contract 1.24: the person becomes a shared mailbox (same id and addresses, no sign-in, no licence); body managerId = new owner.</summary>
+    [HttpPost("{id:guid}/convert-to-shared-mailbox")]
+    [RequirePermission(Permissions.UsersWrite)]
+    public async Task<ApiResponse<DirectoryUserDto>> ConvertToShared(Guid id, [FromBody] ManagerBody? body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new ConvertToSharedMailbox(id, body?.ManagerId), ct));
+
     [HttpPut("{id:guid}/org-unit")]
     [RequirePermission(Permissions.UsersWrite)]
     public async Task<ApiResponse<DirectoryUserDto>> SetOrgUnit(Guid id, [FromBody] OrgUnitBody body, CancellationToken ct) =>

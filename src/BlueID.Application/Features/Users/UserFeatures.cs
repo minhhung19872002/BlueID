@@ -87,6 +87,31 @@ public sealed class CreateResourceAccountHandler(IDirectoryWriter writer, ICurre
     }
 }
 
+/// <summary>
+/// Contract 1.24 (docs/00 D57, BlueMail R10): a person who left becomes a shared mailbox, same id and addresses. Tenant-wide administrators
+/// only, as for creating a resource account; never oneself.
+/// </summary>
+public sealed record ConvertToSharedMailbox(Guid Id, Guid? ManagerId) : IRequest<DirectoryUserDto>;
+
+public sealed class ConvertToSharedMailboxHandler(IDirectoryWriter writer, ICurrentUser me, AdminReach reach, DirectoryQueries queries)
+    : IRequestHandler<ConvertToSharedMailbox, DirectoryUserDto>
+{
+    public async Task<DirectoryUserDto> Handle(ConvertToSharedMailbox r, CancellationToken ct)
+    {
+        if (!await reach.TenantWideAsync(Permissions.UsersWrite, ct))
+        {
+            throw AppException.Forbidden("org_unit_outside_scope");
+        }
+
+        if (r.Id == me.UserId)
+        {
+            throw AppException.Unprocessable("cannot_convert_self");
+        }
+
+        return await queries.UserDtoAsync(await writer.ConvertToSharedMailboxAsync(me.TenantId, r.Id, r.ManagerId, me.Actor, ct), ct);
+    }
+}
+
 public sealed record UpdateUser(Guid Id, UserPatch Patch) : IRequest<DirectoryUserDto>;
 
 public sealed class UpdateUserHandler(IDirectoryWriter writer, ICurrentUser me, AdminReach reach, DirectoryQueries queries) : IRequestHandler<UpdateUser, DirectoryUserDto>

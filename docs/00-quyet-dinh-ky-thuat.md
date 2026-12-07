@@ -1330,3 +1330,21 @@ Bối cảnh: BlueDrive chuyển BlueID trên máy thử từ `id.14-225-83-93.s
 - Đã có sẵn, chỉ ghi vào hợp đồng: giấy phép theo nhóm (B-12), nhật ký với `before` (B-13), nhóm và luật động (B-14), `prompt=login`/`max_age`
   (B-08; thêm phép thử `max_age=0`). B-16 (khởi tạo dữ liệu ở sản phẩm khi tenant mới) là việc của sản phẩm: BlueID đã phát
   `tenant.subscription_changed`; không thêm gì.
+
+## D57. Người nghỉ việc thành hộp thư dùng chung (hợp đồng 1.24, 2026-12-07, BlueMail R10)
+
+Bước nghỉ việc `convertToShared` của trung tâm quản trị: hộp thư dùng chung của BlueMail là tài khoản tài nguyên `SHARED_MAILBOX` của
+BlueID (1.19), nên chỉ BlueID đổi được. Quyết định (chọn phía an toàn khi có lựa chọn):
+
+- **Một API, một chiều**: `POST /admin/v1/users/{id}/convert-to-shared-mailbox` `{ managerId? }`. Chỉ `SHARED_MAILBOX` (người thành phòng
+  hay thiết bị không có nghĩa). Không có chiều ngược: tài khoản tài nguyên đã mất mọi thông tin đăng nhập; muốn có lại người thì tạo mới.
+- **Giữ**: `sub`, sign-in name, bí danh, tên, nhóm (danh sách phân phối vẫn đúng), đơn vị tổ chức, trạng thái (đã khoá thì vẫn khoá —
+  BlueID không tự mở). **Mất, cùng giao dịch**: phiên (+ thu hồi kênh sau), mật khẩu, yếu tố thứ hai, mã khôi phục, "nhớ thiết bị",
+  liên kết đặt lại đang chờ, mật khẩu ứng dụng, liên kết IdP, vai trò quản trị, vai trò sản phẩm gán trực tiếp, giấy phép trực tiếp (giấy
+  phép theo nhóm tự thôi áp vì `Licensing` bỏ qua tài khoản tài nguyên). Đồng ý đã cấp cho ứng dụng giữ nguyên: không còn phiên nào dùng.
+- **Sự kiện**: `user.converted` (loại mới, chỉ thêm) **và** các sự kiện thu hồi sẵn có (`user.sessions_revoked` lý do `user_converted`,
+  `user.credentials_changed`, `role.assignment_changed`, `user.license_changed`) — sản phẩm chưa biết loại mới vẫn ngắt ngay.
+- **Từ chối thay vì tự sửa**: người còn quản lý người khác hay sở hữu tài khoản tài nguyên (`user_has_direct_reports` — tài khoản tài
+  nguyên không làm quản lý/chủ của ai, 1.19; giao lại là quyết định của quản trị viên); người do SCIM/LDAP đồng bộ (`user_source_managed`
+  — nguồn sẽ đẩy lại là người hoặc xoá luôn cả hộp thư); tài khoản truy cập khẩn cấp; quản trị viên toàn cục cuối cùng; chính mình; khách.
+- **Ai được làm**: `directory.users.write` toàn tenant — như tạo tài khoản tài nguyên (nó không thuộc đơn vị tổ chức nào).
