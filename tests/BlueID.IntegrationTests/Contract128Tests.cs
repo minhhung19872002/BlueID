@@ -41,6 +41,11 @@ public sealed class Contract128Tests(StackFixture stack)
         s1.Should().Be(HttpStatusCode.OK, b1.ToString());
         etag1.Should().NotBe(etag);
         b1.GetProperty("data").GetProperty("naming").GetProperty("prefix").GetString().Should().Be("GRP-");
+        // BUG-127: the tag a PUT returns is the tag of the stored row (a GET gives the same; it works as the next If-Match).
+        (await RawAsync(admin, HttpMethod.Get, Policy)).ETag.Should().Be(etag1);
+        var (again, etagAgain, bAgain) = await RawAsync(admin, HttpMethod.Put, Policy, first, etag1);
+        again.Should().Be(HttpStatusCode.OK, bAgain.ToString());
+        etag1 = etagAgain;
 
         // Another administrator still holding the first ETag loses.
         var (s2, _, b2) = await RawAsync(admin, HttpMethod.Put, Policy, new { naming = new { prefix = "X-" } }, etag);

@@ -66,7 +66,12 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
     public const int MaxTop = 999;
     public static readonly TimeSpan DeltaTokenLifetime = TimeSpan.FromDays(30);
 
-    public static string ETagOf(DateTimeOffset updatedAt) => "W/\"" + updatedAt.UtcTicks.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\"";
+    /// <summary>
+    /// Weak ETag of a row version. PostgreSQL keeps microseconds, .NET ticks are 100 ns: the value is cut to microseconds so the tag of a row just
+    /// saved (still in memory) equals the tag of the same row read back (BUG-127).
+    /// </summary>
+    public static string ETagOf(DateTimeOffset updatedAt) =>
+        "W/\"" + (updatedAt.UtcTicks - updatedAt.UtcTicks % 10).ToString(System.Globalization.CultureInfo.InvariantCulture) + "\"";
 
     // ---------------- Users ----------------
 
