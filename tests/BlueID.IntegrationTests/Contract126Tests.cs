@@ -63,7 +63,8 @@ public sealed class Contract126Tests(StackFixture stack)
         first.Body.GetProperty("data").GetProperty("invitationState").GetString().Should().Be("PENDING_ACCEPTANCE");
         // The id is a user of the inviting tenant at once (the product adds it to its team before the guest accepts).
         (await DbAsync(db => db.Users.IgnoreQueryFilters().CountAsync(u => u.Id == guestId && u.TenantId == t.Id && u.AccountType == AccountType.Guest))).Should().Be(1);
-        (await stack.MailToAsync(known.UserPrincipalName)).Should().ContainSingle();
+        // BUG-129: the mail names the person who invited, not the organisation twice.
+        (await stack.MailToAsync(known.UserPrincipalName)).Should().ContainSingle().Which.Body.Should().Contain(member.DisplayName);
 
         var again = await InviteAsync(inviteToken, known.UserPrincipalName);
         again.Status.Should().Be(HttpStatusCode.OK, again.Body.ToString());

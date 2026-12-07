@@ -88,11 +88,19 @@ public sealed class Invitations(BlueIdDbContext db, IDirectoryWriter writer, Mai
     {
         var invitation = await writer.InviteGuestAsync(tenantId, email, displayName, clock.GetUtcNow().AddDays(days), actor, ct);
         var tenant = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstAsync(t => t.Id == tenantId, ct);
+        // BUG-129: a product inviting for its person (/directory/v1, delegated token) has no actor name; the mail names the person, never the
+        // organisation twice. The tenant's name is left only for invitations nobody in particular sent.
+        var inviter = actor.Name;
+        if (string.IsNullOrEmpty(inviter) && actor is { Type: "user", UserId: { } inviterId })
+        {
+            inviter = await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.Id == inviterId).Select(u => u.DisplayName).FirstOrDefaultAsync(ct);
+        }
+
         await mail.EnqueueAsync(tenantId, invitation.Guest.Id, "guest_invitation", invitation.Guest.Mail!, tenant.DefaultLocale,
             new Dictionary<string, object?>
             {
                 ["organisation"] = tenant.Name,
-                ["inviter"] = actor.Name ?? tenant.Name,
+                ["inviter"] = string.IsNullOrEmpty(inviter) ? tenant.Name : inviter,
                 ["link"] = settings.Issuer + "/invite?token=" + invitation.Token,
                 ["days"] = (int)DirectoryWriter.InvitationValidFor.TotalDays,
             }, ct);
