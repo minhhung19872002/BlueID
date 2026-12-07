@@ -240,10 +240,12 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
             {
                 // Contract 1.19: a desktop or mobile application of the product. Code (PKCE S256, required by the registry) and
                 // refresh only, the product's own resource and scopes only: no client credentials, no token exchange, nothing of
-                // the directory, the internal API or the event poll.
+                // the directory, the internal API or the event poll. Contract 1.31 (D70): "deviceCode" adds the device grant (a CLI);
+                // without redirect URIs such a client has no code grant at all.
                 await registry.EnsureClientAsync(platformId, new ClientDefinition(
                     c.ClientId, c.Name, ApplicationKind.Public, c.RedirectUris, c.PostLogoutRedirectUris,
-                    [GrantTypes.AuthorizationCode, GrantTypes.RefreshToken], [c.Resource],
+                    [.. c.RedirectUris.Count > 0 ? [GrantTypes.AuthorizationCode] : Array.Empty<string>(), GrantTypes.RefreshToken,
+                        .. c.DeviceCode ? [GrantTypes.DeviceCode] : Array.Empty<string>()], [c.Resource],
                     [.. ApplicationRegistry.OidcScopes, .. OwnScopes(resource)],
                     FirstParty: true, MultiTenant: true, ResourceIdentifier: c.Resource, RequirePar: c.RequirePar,
                     TokenSigningAlgorithm: c.TokenSigningAlgorithm), ct);

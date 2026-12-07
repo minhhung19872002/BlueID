@@ -24,6 +24,19 @@ public sealed class ProductClientsTests : IDisposable
         clients[0].EventTypes.Should().Equal("user.*", "group.member_added");
     }
 
+    [Fact]
+    public void A_public_client_with_the_device_grant_needs_no_redirect_and_a_confidential_one_cannot_have_it()
+    {
+        var clients = ProductClient.Load(allowPlainHttp: false, path: Write("""
+            [{ "type": "public", "clientId": "blueadmin-cli", "name": "BlueAdmin CLI", "resource": "https://api.admin.example.com", "deviceCode": true }]
+            """));
+        clients.Should().ContainSingle().Which.DeviceCode.Should().BeTrue();
+        clients[0].RedirectUris.Should().BeEmpty();
+        ((Action)(() => ProductClient.Load(allowPlainHttp: false, path: Write("""
+            [{ "clientId": "x", "name": "X", "resource": "https://api.x", "jwks": KEYS, "deviceCode": true }]
+            """.Replace("KEYS", PublicJwks, StringComparison.Ordinal))))).Should().Throw<InvalidOperationException>().WithMessage("*\"deviceCode\" is for public clients*");
+    }
+
     [Theory]
     [InlineData("""[{ "clientId": "x", "name": "X", "resource": "https://api.x" }]""", "exactly one of")]
     [InlineData("""[{ "clientId": "x", "name": "X", "resource": "https://api.x", "jwks": {"keys":[]} }]""", "public keys only")]

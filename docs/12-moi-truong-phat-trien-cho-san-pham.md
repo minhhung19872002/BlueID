@@ -136,6 +136,8 @@ Hai phần (hợp đồng mục 3.1): **tài nguyên** (định danh = `aud` c�
    ]
    ```
 
+   - (1.31) Công cụ dòng lệnh: `{ "type": "public", "clientId": "blueadmin-cli", "name": "BlueAdmin CLI", "resource": "<BID_RESOURCE_ADMIN>",
+     "deviceCode": true }` — grant device code, không cần `redirectUris` (docs/05 mục 3.1, 3.5).
    - Desktop: mở một cổng ngẫu nhiên trên `127.0.0.1` lúc đăng nhập, gửi `redirect_uri=http://127.0.0.1:{cổng}/oauth/callback`
      (cổng tuỳ ý, phần còn lại đúng như đã khai; `localhost` không được nhận — RFC 8252 mục 8.3), mở trình duyệt hệ thống tới
      `/connect/authorize`, đổi mã ở `/connect/token` với `client_id` và `code_verifier` (không `client_assertion`).

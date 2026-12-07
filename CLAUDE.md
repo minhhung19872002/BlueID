@@ -251,3 +251,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Contract 1.30 (D69): optional person fields `pronouns`/`namePronunciation` only while `policy.profile_field_policies` has them on (writer refuses
   `profile_field_disabled`, queries hide them; turning one off erases it). A new optional person field follows the same policy pattern and is
   cleared in `PurgeUserAsync`. `profile.helpdesk` is kept when a PATCH omits it (older clients); `{}` clears it.
+- Contract 1.31 (D70): public product clients may set `"deviceCode": true` (device grant, redirect URIs optional). The admin center's
+  built-in exchange (`AdminCenter.ExchangeScopesAsync`) gives reserved `admin.*`/`<sp>.admin` scopes only for subject tokens issued to its own
+  first-party apps (`blueadmin-cli`); exchange rules still refuse those scopes. Dev `product-clients.json` has `blueadmin-cli`.

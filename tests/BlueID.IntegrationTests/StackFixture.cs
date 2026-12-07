@@ -243,6 +243,8 @@ public sealed class StackFixture : IAsyncLifetime
             // Contract 1.22/1.23: the admin center (Contract123Tests).
             new { clientId = "blueadmin", name = "BlueAdmin", resource = AdminCenterResource, redirectUris = new[] { "https://admin.test/signin-oidc" },
                 jwksFile = "blueadmin.jwks.json" },
+            // Contract 1.31 (B-26): the admin center's command-line tool, device grant only (Contract131Tests).
+            new { type = "public", clientId = "blueadmin-cli", name = "BlueAdmin CLI", resource = AdminCenterResource, deviceCode = true },
         }).TrimStart('['));
         return path;
     }

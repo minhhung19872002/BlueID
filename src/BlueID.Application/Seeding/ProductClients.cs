@@ -30,7 +30,9 @@ public sealed record ProductClient(
     string TokenSigningAlgorithm,
     int? PublicClientRefreshTokenDays,
     string? TenantStatusBaseUrl = null,
-    IReadOnlyDictionary<string, IReadOnlyDictionary<string, long>>? SkuLimits = null)
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, long>>? SkuLimits = null,
+    /// <summary>Contract 1.31 (B-26, docs/00 D70): a public client that may use the device authorization grant (RFC 8628), e.g. a CLI.</summary>
+    bool DeviceCode = false)
 {
     /// <summary>An event type of docs/05 7.2 ("user.disabled") or a prefix pattern of whole segments ("user.*").</summary>
     private static readonly System.Text.RegularExpressions.Regex EventTypePattern =
@@ -90,9 +92,9 @@ public sealed record ProductClient(
                     throw new InvalidOperationException($"BID_PRODUCT_CLIENTS_FILE: {clientId} is a public client: \"{refused}\" is not allowed (keys and the resource's settings go with the product's confidential client).");
                 }
 
-                if ((e.RedirectUris ?? []).Count == 0)
+                if ((e.RedirectUris ?? []).Count == 0 && e.DeviceCode != true)
                 {
-                    throw new InvalidOperationException($"BID_PRODUCT_CLIENTS_FILE: {clientId} is a public client and needs at least one redirect URI.");
+                    throw new InvalidOperationException($"BID_PRODUCT_CLIENTS_FILE: {clientId} is a public client and needs at least one redirect URI (or \"deviceCode\": true).");
                 }
 
                 foreach (var uri in (e.RedirectUris ?? []).Concat(e.PostLogoutRedirectUris ?? []))
@@ -103,6 +105,10 @@ public sealed record ProductClient(
                             "(http://127.0.0.1 or http://[::1] loopback, a private-use scheme with a dot such as vn.example.app:/oauth, or https; no fragment).");
                     }
                 }
+            }
+            else if (e.DeviceCode is not null)
+            {
+                throw new InvalidOperationException($"BID_PRODUCT_CLIENTS_FILE: {clientId}: \"deviceCode\" is for public clients (a command-line tool or a device without a browser).");
             }
             else if ((e.Jwks is null) == (e.JwksFile is null))
             {
@@ -163,7 +169,7 @@ public sealed record ProductClient(
                 e.AccessTokenMinutes, e.RefreshTokenDays, e.RequirePar ?? false,
                 // D46: Blue products' applications sign with ES256 unless the file says RS256 (products accept both since contract 1.5).
                 e.TokenSigningAlgorithm ?? "ES256", e.PublicClientRefreshTokenDays,
-                e.TenantStatusBaseUrl, e.SkuLimits?.ToDictionary(k => k.Key, k => (IReadOnlyDictionary<string, long>)k.Value)));
+                e.TenantStatusBaseUrl, e.SkuLimits?.ToDictionary(k => k.Key, k => (IReadOnlyDictionary<string, long>)k.Value), e.DeviceCode == true));
         }
 
         var duplicate = result.GroupBy(c => c.ClientId, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1)
@@ -222,5 +228,6 @@ public sealed record ProductClient(
         string? TokenSigningAlgorithm,
         int? PublicClientRefreshTokenDays,
         string? TenantStatusBaseUrl,
-        Dictionary<string, Dictionary<string, long>>? SkuLimits);
+        Dictionary<string, Dictionary<string, long>>? SkuLimits,
+        bool? DeviceCode);
 }

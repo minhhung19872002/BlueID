@@ -95,7 +95,7 @@ public sealed class ExchangeRules(BlueIdDbContext db, AuditWriter audit, TimePro
         await db.ApiResources.IgnoreQueryFilters().FirstOrDefaultAsync(r => r.Identifier == identifier && r.DeletedAt == null, ct)
         ?? throw new ValidationFailedException([new FieldError(field, "resource_not_found")]);
 
-    private static HashSet<string> ScopeValues(ApiResource r)
+    public static HashSet<string> ScopeValues(ApiResource r)
     {
         using var doc = JsonDocument.Parse(r.Scopes);
         return doc.RootElement.EnumerateArray().Select(e => e.ValueKind == JsonValueKind.String ? e.GetString()! : e.GetProperty("value").GetString()!)

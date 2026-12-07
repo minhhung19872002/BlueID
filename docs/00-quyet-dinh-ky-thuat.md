@@ -1515,3 +1515,17 @@ Tài khoản điều hành duy nhất của dev (`admin@blue.test`) bắt đổi
   mỗi lần lưu địa chỉ. `{}` xoá. `url` chỉ `https` (sản phẩm hiện nó thành liên kết cho mọi người trong tổ chức).
 - Sản phẩm đọc `helpdesk` ở `GET /directory/v1/tenant` (đã có, `directory.read`); không thêm sự kiện — liên hệ hiếm đổi, sản phẩm đọc lại
   khi cần. `dataRegion` ở `GET /admin/v1/tenant` chỉ đọc (đổi vùng là việc của người điều hành, có di chuyển dữ liệu).
+
+## D70. Script gọi BlueAdmin: device code và đổi thẻ dựng sẵn (hợp đồng 1.31, 2026-12-07, BlueAdmin B-26)
+
+- Máy khách dòng lệnh là máy khách công khai của sản phẩm (1.19) với cờ `deviceCode`, không phải loại máy khách mới: cùng luật (không bí
+  mật, chỉ tài nguyên của sản phẩm, refresh xoay vòng, thu hồi theo phiên). Không có redirect thì không có luồng mã — một CLI không mở
+  cổng loopback được thì không cần mở rộng bề mặt.
+- Phạm vi: dùng `admin.center` có sẵn của tài nguyên BlueAdmin thay vì tên `blueadmin.admin` BlueAdmin đề xuất — cùng nghĩa ("dùng trung
+  tâm quản trị"), đổi tên là thay đổi phá vỡ cho thẻ web đang lưu hành.
+- Đổi thẻ: các phạm vi `admin.*`/`<sp>.admin` bị cấm trong bảng luật từ 1.23 (không sản phẩm nào lấy được quyền quản trị bằng thẻ của
+  người dùng). Ngoại lệ dựng sẵn hẹp nhất có thể thay vì mở bảng luật: người gọi là ứng dụng bí mật của BlueAdmin **và** thẻ gốc do một
+  ứng dụng first-party của chính tài nguyên BlueAdmin cấp (`client_id` của thẻ) với `aud` = BlueAdmin. Thẻ đã đổi từ sản phẩm khác
+  (client_id = sản phẩm đó) không đi tiếp được. Vai trò của người dùng vẫn quyết định ở `/admin/v1` và ở sản phẩm.
+- Truy cập có điều kiện chạy ở cả đăng nhập thiết bị (loại `mobile_desktop`) và lúc đổi thẻ (ứng dụng BlueAdmin và ứng dụng của tài nguyên
+  đích), như mọi đổi thẻ (BUG-089). Không giữ refresh token lâu dài nào ở BlueAdmin: script giữ refresh token của chính nó.

@@ -508,6 +508,12 @@ public sealed class OidcController(
             allowed.Add(GuestsInviteScope);
         }
 
+        if (target is not null)
+        {
+            allowed.UnionWith(await AdminCenter.ExchangeScopesAsync(db, app, subject.GetClaim(Claims.ClientId) ?? subject.GetPresenters().FirstOrDefault(), target,
+                HttpContext.RequestServices.GetRequiredService<BlueID.Infrastructure.Configuration.BidSettings>(), ct));
+        }
+
         if (allowed.Count == 0)
         {
             return Fail(Errors.InvalidTarget, "No exchange rule allows this product to call that resource.");

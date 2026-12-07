@@ -28,6 +28,33 @@ public static class AdminCenter
     /// <summary>A scope no other application is given (seeding) nor may ask for (tenant applications: <see cref="AdminConsentScopes.ProductOnly"/>).</summary>
     public static bool Reserved(string scope) => DirectoryScopes.Contains(scope, StringComparer.Ordinal) || ProductScopes.Values.Contains(scope, StringComparer.Ordinal);
 
+    /// <summary>
+    /// Contract 1.31 (BlueAdmin B-26, docs/00 D70): the reserved scopes the admin center's application obtains by Token Exchange for
+    /// <paramref name="target"/> — no platform rule — when the subject token was issued to one of the admin center's own first-party
+    /// applications (its CLI, itself) for its resource. The same scopes its own sign-in gives; the person's roles still decide. Empty otherwise.
+    /// </summary>
+    public static async Task<IReadOnlyList<string>> ExchangeScopesAsync(BlueIdDbContext db, ClientApplication app, string? subjectClientId, string target,
+        Infrastructure.Configuration.BidSettings settings, CancellationToken ct)
+    {
+        var resource = settings.AdminCenterResource;
+        if (resource is null || subjectClientId is null || !await IsApplicationAsync(db, app, resource, ct) ||
+            !await (from a in db.ClientApplications.IgnoreQueryFilters()
+                    join r in db.ApiResources.IgnoreQueryFilters() on a.ResourceId equals r.Id
+                    where a.ClientId == subjectClientId && a.FirstParty && a.DeletedAt == null && r.Identifier == resource && r.DeletedAt == null
+                    select a.Id).AnyAsync(ct))
+        {
+            return [];
+        }
+
+        if (target == settings.Issuer + Seeding.OAuthSeeder.DirectoryResourceSuffix)
+        {
+            return DirectoryScopes;
+        }
+
+        var api = await db.ApiResources.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(r => r.Identifier == target && r.DeletedAt == null, ct);
+        return api is null ? [] : ExchangeRules.ScopeValues(api).Where(s => ProductScopes.Values.Contains(s, StringComparer.Ordinal)).ToList();
+    }
+
     public static async Task<bool> IsApplicationAsync(BlueIdDbContext db, ClientApplication app, string? adminCenterResource, CancellationToken ct) =>
         adminCenterResource is not null && ProductTenants.IsProductApplication(app) &&
         await db.ApiResources.IgnoreQueryFilters().AnyAsync(r => r.Id == app.ResourceId && r.Identifier == adminCenterResource && r.DeletedAt == null, ct);
