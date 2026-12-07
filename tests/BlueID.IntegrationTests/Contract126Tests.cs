@@ -292,6 +292,40 @@ public sealed class Contract126Tests(StackFixture stack)
         return new TestTenant(id, domain, admin);
     }
 
+    [Fact]
+    public async Task A_platform_rule_lets_a_product_application_from_the_operator_file_exchange_to_another_product()
+    {
+        // BUG-128: "bluedrive" holds permissions only for its own resource and the directory; the rule alone decides the target's scopes.
+        const string Mail = "https://api.mail.test";
+        var t = await TenantAsync("x128");
+        var person = await PersonAsync(t, "attach");
+        var token = await DriveTokenAsync(person);
+        (await ExchangeAsync(token, Mail, "mail.read")).Error.Should().Be("invalid_target", "no rule yet");
+
+        Guid ruleId;
+        await using (var scope = stack.WebScope())
+        {
+            ruleId = (await scope.ServiceProvider.GetRequiredService<BlueID.Application.OAuth.ExchangeRules>()
+                .SetAsync(Drive, Mail, ["mail.read"], Actor.System, default)).Id;
+        }
+
+        try
+        {
+            var exchanged = await ExchangeAsync(token, Mail, "mail.read");
+            exchanged.Status.Should().Be(HttpStatusCode.OK, exchanged.Body.ToString());
+            var jwt = OAuthHelper.Read(exchanged.AccessToken!);
+            jwt.GetClaim("aud").Value.Should().Be(Mail);
+            jwt.GetClaim("scope").Value.Should().Be("mail.read");
+            (await ExchangeAsync(token, Mail, "mail.send")).Error.Should().Be("invalid_scope", "the rule gives mail.read only");
+            (await ExchangeAsync(token, "https://api.office.test", "office.read")).Status.Should().Be(HttpStatusCode.BadRequest, "no rule to BlueOffice");
+        }
+        finally
+        {
+            await using var scope = stack.WebScope();
+            await scope.ServiceProvider.GetRequiredService<BlueID.Application.OAuth.ExchangeRules>().RemoveAsync(ruleId, Actor.System, default);
+        }
+    }
+
     private Task<User> PersonAsync(TestTenant t, string local) =>
         WriterAsync(w => w.CreateUserAsync(t.Id, new NewUser($"{local}-{Guid.NewGuid():N}"[..(local.Length + 7)] + "@" + t.Domain, "Person " + local,
             Password: StackFixture.UserPassword), Actor.System, default));

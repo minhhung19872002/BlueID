@@ -95,6 +95,9 @@ public static class OAuthServer
             // Contract 1.26 (docs/00 D62): an exchange to a tab API (api://…) is decided by its pre-authorization in OidcController.
             o.RemoveEventHandler(OpenIddict.Server.OpenIddictServerHandlers.Exchange.ValidateResourcePermissions.Descriptor);
             o.AddEventHandler(TabApis.ResourcePermissions.Descriptor);
+            // BUG-128: in a Token Exchange the platform rule decides the scopes (OidcController), not the application's scope permissions.
+            o.RemoveEventHandler(OpenIddict.Server.OpenIddictServerHandlers.Exchange.ValidateScopePermissions.Descriptor);
+            o.AddEventHandler(ExchangePermissions.ScopePermissions.Descriptor);
             // Contract 1.23 (B-04, BUG-126): the admin center refreshes into a product's *.admin scope; OidcController decides.
             o.RemoveEventHandler(OpenIddict.Server.OpenIddictServerHandlers.Exchange.ValidateGrantedScopes.Descriptor);
             o.AddEventHandler(AdminCenterRefresh.GrantedScopes.Descriptor);

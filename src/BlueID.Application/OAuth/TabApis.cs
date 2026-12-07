@@ -45,8 +45,8 @@ public static class TabApis
         Seeding.OAuthSeeder.Products.Select(p => config[p.Variable]).Where(v => !string.IsNullOrEmpty(v) && v != settings.AdminCenterResource).Select(v => v!).ToList();
 
     /// <summary>
-    /// Replaces OpenIddict's Exchange.ValidateResourcePermissions: unchanged for every request but a Token Exchange to a tab API, which no
-    /// product's application holds a permission for; OidcController checks the application's pre-authorization instead.
+    /// Replaces OpenIddict's Exchange.ValidateResourcePermissions: unchanged for every request but a Token Exchange, whose target (a tab API,
+    /// another product, the directory) no product's application holds a permission for; OidcController decides it instead.
     /// </summary>
     public sealed class ResourcePermissions(IOpenIddictApplicationManager applications) : IOpenIddictServerHandler<ValidateTokenRequestContext>
     {
@@ -59,7 +59,9 @@ public static class TabApis
         public async ValueTask HandleAsync(ValidateTokenRequestContext context)
         {
             var resources = context.Request.GetResources();
-            if (context.Request.GrantType == OpenIddictConstants.GrantTypes.TokenExchange && resources.Length == 1 && IsTabResource(resources[0]))
+            // A Token Exchange's target is decided in OidcController: a tab API by its pre-authorization, any other resource by the platform
+            // rule or a built-in exchange (BUG-128).
+            if (ExchangePermissions.IsExchange(context))
             {
                 return;
             }
