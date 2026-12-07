@@ -254,3 +254,5 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Contract 1.31 (D70): public product clients may set `"deviceCode": true` (device grant, redirect URIs optional). The admin center's
   built-in exchange (`AdminCenter.ExchangeScopesAsync`) gives reserved `admin.*`/`<sp>.admin` scopes only for subject tokens issued to its own
   first-party apps (`blueadmin-cli`); exchange rules still refuse those scopes. Dev `product-clients.json` has `blueadmin-cli`.
+- Shared-dev exchange rules (D71): `BID_SEED_DEV_EXCHANGE_RULES` in `deploy/.env.dev`, Development only, created once per pair (a pair that ever
+  had a rule is left alone). A product asking for a dev rule: add it there (owner's go), restart web.

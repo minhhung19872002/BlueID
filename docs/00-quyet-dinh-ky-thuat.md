@@ -1529,3 +1529,13 @@ Tài khoản điều hành duy nhất của dev (`admin@blue.test`) bắt đổi
   (client_id = sản phẩm đó) không đi tiếp được. Vai trò của người dùng vẫn quyết định ở `/admin/v1` và ở sản phẩm.
 - Truy cập có điều kiện chạy ở cả đăng nhập thiết bị (loại `mobile_desktop`) và lúc đổi thẻ (ứng dụng BlueAdmin và ứng dụng của tài nguyên
   đích), như mọi đổi thẻ (BUG-089). Không giữ refresh token lâu dài nào ở BlueAdmin: script giữ refresh token của chính nó.
+
+## D71. Luật đổi thẻ của dev dùng chung qua seed (2026-12-07, BlueMail)
+
+- BlueMail cần luật nền tảng `https://api.mail.blue.test` → `https://api.drive.blue.test` (`drive.write`, lưu tệp đính kèm vào BlueDrive)
+  trên dev, và luật phải còn sau khi làm lại dev. Chủ dự án đồng ý (thay đổi cấu hình nền tảng trên dev dùng chung).
+- Cách làm: `BID_SEED_DEV_EXCHANGE_RULES` (`from>to=scope scope;…`), **chỉ Development** như `BID_SEED_DEV_OPERATOR` (D58); bản cài
+  khác bỏ qua và ghi cảnh báo. Đi qua `ExchangeRules.SetAsync` (cùng kiểm tra phạm vi, cấm `admin.*`, có nhật ký kiểm toán, người làm là
+  hệ thống). Giá trị sai thì dừng khởi động với dạng đúng.
+- Mỗi cặp chỉ tạo **một lần**: cặp đã từng có luật (còn hay đã gỡ) thì để nguyên — người điều hành sửa hoặc gỡ trên dev không bị khởi động
+  lại ghi đè. Muốn seed lại thì làm lại CSDL dev. Luật của môi trường thật vẫn chỉ đặt qua `PUT /admin/v1/platform/exchange-rules`.

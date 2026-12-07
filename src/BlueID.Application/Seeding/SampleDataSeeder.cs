@@ -77,6 +77,49 @@ public sealed class SampleDataSeeder(BlueIdDbContext db, IDirectoryWriter writer
         log.LogInformation("Development platform operator {Upn} created", normalized);
     }
 
+    /// <summary>
+    /// Development only (docs/00 D71, BlueMail): platform Token Exchange rules the shared dev needs, in the form
+    /// <c>from&gt;to=scope scope;from&gt;to=scope</c>. A pair that has ever had a rule (live or removed) is left alone, so an operator's edit
+    /// or removal on dev is never undone by a restart; scopes are checked like a PUT of the admin API.
+    /// </summary>
+    public async Task SeedDevExchangeRulesAsync(string spec, OAuth.ExchangeRules rules, CancellationToken ct)
+    {
+        foreach (var (source, target, scopes) in ParseDevExchangeRules(spec))
+        {
+            var known = await (from r in db.ExchangeRules.IgnoreQueryFilters()
+                               join f in db.ApiResources.IgnoreQueryFilters() on r.FromResourceId equals f.Id
+                               join t in db.ApiResources.IgnoreQueryFilters() on r.ToResourceId equals t.Id
+                               where f.Identifier == source && t.Identifier == target
+                               select r.Id).AnyAsync(ct);
+            if (known)
+            {
+                continue;
+            }
+
+            await rules.SetAsync(source, target, scopes, Actor.System, ct);
+            log.LogInformation("Development exchange rule {From} -> {To} ({Scopes}) created", source, target, string.Join(' ', scopes));
+        }
+    }
+
+    public static IReadOnlyList<(string From, string To, IReadOnlyList<string> Scopes)> ParseDevExchangeRules(string spec)
+    {
+        var result = new List<(string, string, IReadOnlyList<string>)>();
+        foreach (var part in spec.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var arrow = part.IndexOf('>');
+            var eq = part.IndexOf('=', Math.Max(arrow, 0));
+            var scopes = eq < 0 ? [] : part[(eq + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (arrow <= 0 || eq <= arrow + 1 || scopes.Length == 0)
+            {
+                throw new InvalidOperationException("BID_SEED_DEV_EXCHANGE_RULES: expected \"from>to=scope scope\" separated by \";\".");
+            }
+
+            result.Add((part[..arrow].Trim(), part[(arrow + 1)..eq].Trim(), scopes));
+        }
+
+        return result;
+    }
+
     public async Task SeedSampleTenantsAsync(SeedOptions o, CancellationToken ct)
     {
         var password = o.SampleUserPassword ?? throw new InvalidOperationException("BID_SEED_USER_PASSWORD is required for sample data.");

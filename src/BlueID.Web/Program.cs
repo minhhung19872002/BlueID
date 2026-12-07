@@ -274,6 +274,18 @@ namespace BlueID.Web
                     sp.GetRequiredService<ILoggerFactory>().CreateLogger("BlueID.Startup").LogWarning("BID_SEED_DEV_OPERATOR ignored outside Development");
                 }
             }
+            // Docs/00 D71 (BlueMail): platform exchange rules the shared dev needs — Development only, like the dev operator.
+            if (config["BID_SEED_DEV_EXCHANGE_RULES"] is { Length: > 0 } devRules)
+            {
+                if (sp.GetRequiredService<IHostEnvironment>().IsDevelopment())
+                {
+                    await seeder.SeedDevExchangeRulesAsync(devRules, sp.GetRequiredService<BlueID.Application.OAuth.ExchangeRules>(), CancellationToken.None);
+                }
+                else
+                {
+                    sp.GetRequiredService<ILoggerFactory>().CreateLogger("BlueID.Startup").LogWarning("BID_SEED_DEV_EXCHANGE_RULES ignored outside Development");
+                }
+            }
             // Contract 1.19 (R9): licences for the sample tenants, once the products' SKUs are registered (dev only, own switch).
             if (string.Equals(config["BID_SEED_SAMPLE_DATA"], "true", StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(config["BID_SEED_SAMPLE_LICENSES"], "true", StringComparison.OrdinalIgnoreCase))

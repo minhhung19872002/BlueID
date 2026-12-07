@@ -159,6 +159,10 @@ Hai phần (hợp đồng mục 3.1): **tài nguyên** (định danh = `aud` c�
    refresh, client credentials, token exchange; phạm vi OIDC, phạm vi của tài nguyên mình, `directory.read`, `directory.read.all`,
    `directory.delta`, `events.poll`, `internal.*`.
 
+   **Đổi thẻ sang sản phẩm khác** cần luật nền tảng (hợp đồng mục 9). Trên dev, luật dùng chung nằm trong `BID_SEED_DEV_EXCHANGE_RULES`
+   của `deploy/.env.dev` (D71; hiện có BlueMail → BlueDrive `drive.write`), tạo một lần mỗi cặp ở lần khởi động `web` kế tiếp. Cần thêm
+   cặp nào thì nhờ phiên BlueID; luật dev không bao giờ tự sang môi trường thật.
+
 5. **Cấu hình sản phẩm** (gói `BlueID.AspNetCore`, `docs/11` mục 3 và 6):
 
    ```csharp
