@@ -27,6 +27,11 @@ public sealed class PolicyReader(BlueIdDbContext db)
     public async Task<TokenPolicy> TokenAsync(Guid tenantId, CancellationToken ct) =>
         await db.TokenPolicies.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(p => p.TenantId == tenantId && p.DeletedAt == null, ct)
         ?? new TokenPolicy { TenantId = tenantId };
+
+    /// <summary>Contract 1.25: no row = on for everyone, as before (docs/00 D60).</summary>
+    public async Task<SelfServiceResetPolicy> SelfServiceResetAsync(Guid tenantId, CancellationToken ct) =>
+        await db.SelfServiceResetPolicies.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(p => p.TenantId == tenantId && p.DeletedAt == null, ct)
+        ?? new SelfServiceResetPolicy { TenantId = tenantId };
 }
 
 /// <summary>

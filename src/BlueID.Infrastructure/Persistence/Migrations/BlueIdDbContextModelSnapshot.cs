@@ -1365,6 +1365,10 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("membership");
 
+                    b.Property<DateTimeOffset?>("RestoreUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("restore_until");
+
                     b.Property<string>("Source")
                         .IsRequired()
                         .HasMaxLength(16)
@@ -3079,6 +3083,82 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasFilter("active AND deleted_at IS NULL");
 
                     b.ToTable("saml_certificates", "apps");
+                });
+
+            modelBuilder.Entity("BlueID.Domain.SelfServiceResetPolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("AlternateEmail")
+                        .HasColumnType("boolean")
+                        .HasColumnName("alternate_email");
+
+                    b.Property<string>("Audience")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("audience");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.PrimitiveCollection<List<Guid>>("GroupIds")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("group_ids")
+                        .HasDefaultValueSql("'{}'::uuid[]");
+
+                    b.Property<bool>("PrimaryEmail")
+                        .HasColumnType("boolean")
+                        .HasColumnName("primary_email");
+
+                    b.Property<string>("SecondFactor")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("second_factor");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_self_service_reset_policies");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_self_service_reset_policies_tenant_id");
+
+                    b.HasIndex(new[] { "TenantId" }, "ux_self_service_reset_policies_tenant")
+                        .IsUnique()
+                        .HasDatabaseName("ux_self_service_reset_policies_tenant")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("self_service_reset_policies", "policy");
                 });
 
             modelBuilder.Entity("BlueID.Domain.Session", b =>

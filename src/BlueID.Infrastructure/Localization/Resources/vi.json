@@ -54,6 +54,8 @@
   "error.password_too_long": "Mật khẩu chỉ được tối đa {max} ký tự.",
   "error.password_same_as_current": "Hãy chọn mật khẩu khác mật khẩu hiện tại.",
   "error.cannot_disable_self": "Bạn không thể khoá chính tài khoản của mình.",
+  "error.group_restore_window_passed": "Nhóm đã xoá chỉ khôi phục được trong 30 ngày sau khi xoá.",
+  "error.group_source_managed": "Nhóm này đến từ đồng bộ danh bạ (SCIM hoặc LDAP); hãy khôi phục ở hệ thống nguồn.",
   "error.cannot_convert_self": "Bạn không thể đổi chính tài khoản của mình thành hộp thư dùng chung.",
   "error.user_not_convertible": "Chỉ thành viên của tổ chức mới đổi được thành hộp thư dùng chung (không phải khách hay tài khoản tài nguyên).",
   "error.user_source_managed": "Người này đến từ đồng bộ danh bạ (SCIM hoặc LDAP); hãy đổi ở hệ thống nguồn.",

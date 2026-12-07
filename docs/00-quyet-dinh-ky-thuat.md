@@ -1360,3 +1360,29 @@ Tài khoản điều hành duy nhất của dev (`admin@blue.test`) bắt đổi
 - **Chỉ ở `ASPNETCORE_ENVIRONMENT=Development`**: ở môi trường khác biến bị bỏ qua (ghi cảnh báo), kể cả bản thử nghiệm/đào tạo có dữ liệu
   mẫu — một người điều hành có mật khẩu công khai trong kho mã là quyền cao nhất của hệ thống. Compose sản xuất không truyền biến này.
 - Tên đăng nhập phải ở tên miền đã xác minh của tenant nền tảng (như mọi người dùng). Phép thử: `DevOperatorSeedTests`.
+
+## D59. Nhóm đã xoá khôi phục được 30 ngày (hợp đồng 1.25, 2026-12-07, BlueAdmin B-19)
+
+- Mọi đường xoá nhóm đặt `groups.restore_until = xoá + 30 ngày` (như người, `RestoreWindow`). Những gì đi theo nhóm (địa chỉ, thành viên,
+  chủ sở hữu, lồng nhau hai chiều, giấy phép, vai trò sản phẩm) mang **đúng thời điểm xoá** của nó; khôi phục chỉ trả lại các dòng đó —
+  liên kết đã gỡ trước đó không quay lại. Không cần bảng mới.
+- **Địa chỉ không giữ chỗ** trong 30 ngày (khác người): trước 1.25 địa chỉ của nhóm đã xoá dùng lại được ngay; giữ chỗ sẽ đổi nghĩa cái đã
+  có. Đổi lại: địa chỉ đã bị lấy thì khôi phục bị từ chối cả gói (`group_mail_taken`), không khôi phục nửa vời.
+- Lồng nhau kiểm lại như khi thêm (vòng, độ sâu D18); liên kết không hợp lệ nữa thì **bỏ qua và báo** (`skippedNestings`) thay vì từ chối
+  cả việc khôi phục — người quản trị thấy rõ và tự xử.
+- Đặc quyền (BUG-095): trả lại vai trò sản phẩm, chỗ trong nhóm đặc quyền hay chính sách truy cập là trao lại quyền → chỉ quản trị viên toàn
+  cục (`roles.write`). Nhóm SCIM/LDAP không khôi phục ở BlueID (nguồn sẽ xoá lại).
+- Xoá hẳn = `restore_until` về null + `group.deleted` `permanent = true` (tác vụ dọn người đã xoá làm luôn việc này); dòng nhóm vẫn ở lại
+  như trước 1.25 (nhóm không chứa dữ liệu cá nhân). Nhóm xoá trước 1.25 không có `restore_until`: coi như đã xoá hẳn.
+
+## D60. Chính sách tự đặt lại mật khẩu của tenant (hợp đồng 1.25, 2026-12-07, BlueAdmin B-20)
+
+- Bảng `policy.self_service_reset_policies` (một dòng mỗi tenant). **Không có dòng = hành vi trước 1.25** (bật cho mọi người, thư phụ rồi
+  địa chỉ chính, yếu tố thứ hai nếu có) — không tenant nào đổi hành vi khi nâng cấp.
+- Đối tượng: mọi người hoặc thành viên (mọi cấp) của ≤ 20 nhóm. Cách nhận liên kết: thư phụ (phương thức mã qua thư đã đăng ký) và/hoặc
+  địa chỉ chính. Yếu tố thứ hai: `IF_REGISTERED` (như cũ) hoặc `REQUIRED` (người không có ứng dụng xác thực/passkey không tự đặt lại được;
+  hộp thư một mình không đủ lấy tài khoản). Không có SMS/câu hỏi bảo mật: BlueID không có các phương thức đó.
+- Lưu chính sách **huỷ mọi liên kết đang chờ** của tenant; mở liên kết còn kiểm lại chính sách (người đã ra khỏi nhóm). Trang quên mật khẩu
+  vẫn trả lời như nhau (không lộ ai được phép).
+- Thư mời quản trị viên đầu tiên (D38) không phải tự đặt lại: mục đích thẻ riêng `ADMIN_SETUP`, không theo chính sách (tắt tự đặt lại không
+  được khoá tenant mới khỏi người quản trị đầu tiên).

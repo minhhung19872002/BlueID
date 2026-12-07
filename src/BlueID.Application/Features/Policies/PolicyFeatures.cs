@@ -92,3 +92,73 @@ public sealed class SetTokenPolicyHandler(IDirectoryWriter writer, ICurrentUser 
     public async Task<TokenPolicyDto> Handle(SetTokenPolicy r, CancellationToken ct) =>
         TokenPolicyDto.From(await writer.SetTokenPolicyAsync(me.TenantId, r.AccessTokenMinutes, r.RefreshTokenDays, me.Actor, ct));
 }
+
+/// <summary>
+/// Contract 1.25 (B-20): self-service password reset of the tenant. <paramref name="AppliesTo"/> ALL | GROUPS (<paramref name="GroupIds"/>,
+/// members at any depth); <paramref name="EmailMethods"/> where the link may go: ALTERNATE_EMAIL (the e-mail sign-in method the person
+/// registered), PRIMARY_EMAIL (their own address), tried in that order; <paramref name="SecondFactor"/> IF_REGISTERED | REQUIRED.
+/// </summary>
+public sealed record SelfServiceResetPolicyDto(bool Enabled, string AppliesTo, IReadOnlyList<Guid> GroupIds, IReadOnlyList<string> EmailMethods, string SecondFactor)
+{
+    public static SelfServiceResetPolicyDto From(SelfServiceResetPolicy p) => new(p.Enabled, p.Audience == ResetAudience.Groups ? "GROUPS" : "ALL", p.GroupIds,
+        [.. p.AlternateEmail ? ["ALTERNATE_EMAIL"] : Array.Empty<string>(), .. p.PrimaryEmail ? ["PRIMARY_EMAIL"] : Array.Empty<string>()],
+        p.SecondFactor == ResetSecondFactor.Required ? "REQUIRED" : "IF_REGISTERED");
+}
+
+public sealed record GetSelfServiceResetPolicy : IRequest<SelfServiceResetPolicyDto>;
+
+public sealed class GetSelfServiceResetPolicyHandler(PolicyReader policies, ICurrentUser me) : IRequestHandler<GetSelfServiceResetPolicy, SelfServiceResetPolicyDto>
+{
+    public async Task<SelfServiceResetPolicyDto> Handle(GetSelfServiceResetPolicy r, CancellationToken ct) =>
+        SelfServiceResetPolicyDto.From(await policies.SelfServiceResetAsync(me.TenantId, ct));
+}
+
+/// <summary>The whole policy is sent; left-out fields take the defaults (ALL, both e-mail methods, IF_REGISTERED).</summary>
+public sealed record SetSelfServiceResetPolicy(bool Enabled, string? AppliesTo, IReadOnlyList<Guid>? GroupIds, IReadOnlyList<string>? EmailMethods, string? SecondFactor)
+    : IRequest<SelfServiceResetPolicyDto>;
+
+public sealed class SetSelfServiceResetPolicyHandler(IDirectoryWriter writer, ICurrentUser me) : IRequestHandler<SetSelfServiceResetPolicy, SelfServiceResetPolicyDto>
+{
+    public async Task<SelfServiceResetPolicyDto> Handle(SetSelfServiceResetPolicy r, CancellationToken ct)
+    {
+        var errors = new List<Common.FieldError>();
+        var audience = (r.AppliesTo ?? "ALL") switch
+        {
+            "ALL" => ResetAudience.All,
+            "GROUPS" => ResetAudience.Groups,
+            _ => (ResetAudience?)null,
+        };
+        var secondFactor = (r.SecondFactor ?? "IF_REGISTERED") switch
+        {
+            "IF_REGISTERED" => ResetSecondFactor.IfRegistered,
+            "REQUIRED" => ResetSecondFactor.Required,
+            _ => (ResetSecondFactor?)null,
+        };
+        var methods = r.EmailMethods ?? ["ALTERNATE_EMAIL", "PRIMARY_EMAIL"];
+        if (audience is null)
+        {
+            errors.Add(new Common.FieldError("appliesTo", "policy_value_invalid"));
+        }
+
+        if (secondFactor is null)
+        {
+            errors.Add(new Common.FieldError("secondFactor", "policy_value_invalid"));
+        }
+
+        if (methods.Any(m => m is not ("ALTERNATE_EMAIL" or "PRIMARY_EMAIL")))
+        {
+            errors.Add(new Common.FieldError("emailMethods", "policy_value_invalid"));
+        }
+
+        if (errors.Count > 0)
+        {
+            throw new Common.ValidationFailedException(errors);
+        }
+
+        return SelfServiceResetPolicyDto.From(await writer.SetSelfServiceResetPolicyAsync(me.TenantId, new SelfServiceResetPolicy
+        {
+            Enabled = r.Enabled, Audience = audience!.Value, GroupIds = [.. r.GroupIds ?? []], AlternateEmail = methods.Contains("ALTERNATE_EMAIL"),
+            PrimaryEmail = methods.Contains("PRIMARY_EMAIL"), SecondFactor = secondFactor!.Value,
+        }, me.Actor, ct));
+    }
+}

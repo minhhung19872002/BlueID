@@ -186,6 +186,11 @@ public sealed record CreateGroup(string DisplayName, GroupType Type, string? Des
     GroupVisibility Visibility) : IRequest<DirectoryGroupDto>;
 public sealed record UpdateGroup(Guid Id, GroupPatch Patch) : IRequest<DirectoryGroupDto>;
 public sealed record DeleteGroup(Guid Id) : IRequest<Unit>;
+public sealed record ListDeletedGroups : IRequest<IReadOnlyList<DeletedGroupDto>>;
+/// <param name="SkippedNestings">Contract 1.25: groups whose nesting with this one did not come back (it would now close a cycle or go too deep).</param>
+public sealed record RestoredGroupDto(DirectoryGroupDto Group, IReadOnlyList<Guid> SkippedNestings);
+public sealed record RestoreGroup(Guid Id) : IRequest<RestoredGroupDto>;
+public sealed record PurgeGroup(Guid Id) : IRequest<Unit>;
 public sealed record GroupMembers(Guid Id, bool Transitive) : IRequest<IReadOnlyList<MemberDto>>;
 public sealed record AddGroupMember(Guid Id, Guid? UserId, Guid? GroupId) : IRequest<Unit>;
 public sealed record RemoveGroupMember(Guid Id, Guid MemberId) : IRequest<Unit>;
@@ -201,8 +206,25 @@ public sealed class GroupHandlers(IDirectoryWriter writer, ICurrentUser me, Dire
     IRequestHandler<UpdateGroup, DirectoryGroupDto>, IRequestHandler<DeleteGroup, Unit>, IRequestHandler<GroupMembers, IReadOnlyList<MemberDto>>,
     IRequestHandler<AddGroupMember, Unit>, IRequestHandler<RemoveGroupMember, Unit>, IRequestHandler<GroupOwners, IReadOnlyList<MemberDto>>,
     IRequestHandler<AddGroupOwner, Unit>, IRequestHandler<RemoveGroupOwner, Unit>, IRequestHandler<GroupLicenses, IReadOnlyList<string>>,
-    IRequestHandler<AssignGroupLicense, Unit>, IRequestHandler<RemoveGroupLicense, Unit>
+    IRequestHandler<AssignGroupLicense, Unit>, IRequestHandler<RemoveGroupLicense, Unit>, IRequestHandler<ListDeletedGroups, IReadOnlyList<DeletedGroupDto>>,
+    IRequestHandler<RestoreGroup, RestoredGroupDto>, IRequestHandler<PurgeGroup, Unit>
 {
+    public Task<IReadOnlyList<DeletedGroupDto>> Handle(ListDeletedGroups r, CancellationToken ct) => queries.DeletedGroupsAsync(me.TenantId, ct);
+
+    public async Task<RestoredGroupDto> Handle(RestoreGroup r, CancellationToken ct)
+    {
+        // Bringing back product roles, or a place in a privileged group or policy, gives rights back: global administrators only (BUG-095).
+        await privileged.EnsureMayRestoreAsync(me.TenantId, r.Id, me.UserId, ct);
+        var (group, skipped) = await writer.RestoreGroupAsync(me.TenantId, r.Id, me.Actor, ct);
+        return new RestoredGroupDto(DirectoryQueries.GroupDto(group), skipped);
+    }
+
+    public async Task<Unit> Handle(PurgeGroup r, CancellationToken ct)
+    {
+        await writer.PurgeGroupAsync(me.TenantId, r.Id, me.Actor, ct);
+        return Unit.Value;
+    }
+
     public Task<Page<DirectoryGroupDto>> Handle(ListGroups r, CancellationToken ct) =>
         queries.GroupsAsync(me.TenantId, r.Filter, r.Search, r.Top, r.Cursor, r.Count, null, ct);
 

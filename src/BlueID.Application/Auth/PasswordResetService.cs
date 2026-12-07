@@ -19,8 +19,27 @@ namespace BlueID.Application.Auth;
 /// </summary>
 public sealed class PasswordResetService(
     BlueIdDbContext db, BidSettings settings, MailQueue mail, PasswordRules rules, IDirectoryWriter writer, TimeProvider clock,
-    Provisioning.PassThrough passThrough)
+    Provisioning.PassThrough passThrough, PolicyReader policies, GroupGraph graph)
 {
+    /// <summary>
+    /// Contract 1.25 (B-20, docs/00 D60): whether the tenant's policy lets this person reset their own password — on, in the audience,
+    /// and (second factor REQUIRED) holding an authenticator app or passkey.
+    /// </summary>
+    private async Task<bool> PolicyAllowsAsync(User user, SelfServiceResetPolicy policy, CancellationToken ct)
+    {
+        if (!policy.Enabled)
+        {
+            return false;
+        }
+
+        if (policy.Audience == ResetAudience.Groups && !(await graph.GroupsOfUserAsync(user.Id, ct)).Intersect(policy.GroupIds).Any())
+        {
+            return false;
+        }
+
+        return policy.SecondFactor != ResetSecondFactor.Required || await NeedsSecondFactorAsync(user, ct);
+    }
+
     /// <summary>
     /// BUG-093: a person whose password lives elsewhere — a domain sent to the organisation's IdP, or LDAP_SYNC people checked by the
     /// pass-through agent — gets no BlueID password by mail: it would wait, unused, until the IdP or the agent is switched off.
@@ -75,10 +94,18 @@ public sealed class PasswordResetService(
             return;
         }
 
-        var to = await db.MfaMethods.IgnoreQueryFilters()
-                     .Where(m => m.UserId == user.Id && m.Type == MfaMethodType.EmailOtp && m.ConfirmedAt != null && m.DeletedAt == null)
-                     .Select(m => m.Email).FirstOrDefaultAsync(ct)
-                 ?? user.Mail;
+        var policy = await policies.SelfServiceResetAsync(user.TenantId, ct);
+        if (!await PolicyAllowsAsync(user, policy, ct))
+        {
+            return;
+        }
+
+        var alternate = policy.AlternateEmail
+            ? await db.MfaMethods.IgnoreQueryFilters()
+                .Where(m => m.UserId == user.Id && m.Type == MfaMethodType.EmailOtp && m.ConfirmedAt != null && m.DeletedAt == null)
+                .Select(m => m.Email).FirstOrDefaultAsync(ct)
+            : null;
+        var to = alternate ?? (policy.PrimaryEmail ? user.Mail : null);
         if (string.IsNullOrEmpty(to))
         {
             return;
@@ -125,7 +152,8 @@ public sealed class PasswordResetService(
         {
             TenantId = user.TenantId,
             UserId = user.Id,
-            Purpose = EmailTokenPurpose.Reset,
+            // Not a self-service reset: the reset policy does not apply to a first administrator choosing a password (1.25).
+            Purpose = EmailTokenPurpose.AdminSetup,
             TokenHash = SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(token)),
             SentTo = to,
             CreatedAt = now,
@@ -154,7 +182,8 @@ public sealed class PasswordResetService(
         var hash = SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(token));
         var now = clock.GetUtcNow();
         var row = await db.EmailTokens.IgnoreQueryFilters().AsNoTracking()
-            .FirstOrDefaultAsync(t => t.TokenHash == hash && t.Purpose == EmailTokenPurpose.Reset && t.UsedAt == null && t.ExpiresAt > now && t.DeletedAt == null, ct);
+            .FirstOrDefaultAsync(t => t.TokenHash == hash && (t.Purpose == EmailTokenPurpose.Reset || t.Purpose == EmailTokenPurpose.AdminSetup) &&
+                                      t.UsedAt == null && t.ExpiresAt > now && t.DeletedAt == null, ct);
         if (row is null)
         {
             return null;
@@ -162,7 +191,13 @@ public sealed class PasswordResetService(
 
         var user = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == row.UserId && u.DeletedAt == null, ct);
         var tenant = user is null ? null : await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(t => t.Id == user.TenantId, ct);
-        return user is not null && SignInService.AccountGate(user, tenant) is null && !await ManagedElsewhereAsync(user, ct) ? user : null;
+        if (user is null || SignInService.AccountGate(user, tenant) is not null || await ManagedElsewhereAsync(user, ct))
+        {
+            return null;
+        }
+
+        // A link already mailed is checked again: the person may have left the audience since (1.25).
+        return row.Purpose == EmailTokenPurpose.AdminSetup || await PolicyAllowsAsync(user, await policies.SelfServiceResetAsync(user.TenantId, ct), ct) ? user : null;
     }
 
     /// <summary>Whether the person must also pass an authenticator app or passkey (or a recovery code).</summary>
@@ -181,7 +216,8 @@ public sealed class PasswordResetService(
         var now = clock.GetUtcNow();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var spent = await db.EmailTokens.IgnoreQueryFilters()
-            .Where(t => t.TokenHash == hash && t.UserId == user.Id && t.Purpose == EmailTokenPurpose.Reset && t.UsedAt == null && t.ExpiresAt > now)
+            .Where(t => t.TokenHash == hash && t.UserId == user.Id && (t.Purpose == EmailTokenPurpose.Reset || t.Purpose == EmailTokenPurpose.AdminSetup) &&
+                        t.UsedAt == null && t.ExpiresAt > now)
             .ExecuteUpdateAsync(t => t.SetProperty(x => x.UsedAt, now), ct);
         if (spent == 0)
         {

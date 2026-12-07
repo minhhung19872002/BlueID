@@ -54,6 +54,8 @@
   "error.password_too_long": "The password must have at most {max} characters.",
   "error.password_same_as_current": "Choose a password different from the current one.",
   "error.cannot_disable_self": "You cannot disable your own account.",
+  "error.group_restore_window_passed": "A deleted group can only be restored within 30 days of its deletion.",
+  "error.group_source_managed": "This group comes from a directory sync (SCIM or LDAP); restore it in the source system.",
   "error.cannot_convert_self": "You cannot turn your own account into a shared mailbox.",
   "error.user_not_convertible": "Only a member of the organisation can become a shared mailbox (not a guest or a resource account).",
   "error.user_source_managed": "This person comes from a directory sync (SCIM or LDAP); change them in the source system.",

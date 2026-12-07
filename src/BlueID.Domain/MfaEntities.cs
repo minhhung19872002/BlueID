@@ -43,7 +43,8 @@ public sealed class RecoveryCode : Entity
     public DateTimeOffset? UsedAt { get; set; }
 }
 
-public enum EmailTokenPurpose { Verify, Reset, Invite, Otp }
+/// <summary>AdminSetup (contract 1.25): a new tenant's first administrator chooses a password — not a self-service reset, so the reset policy does not apply.</summary>
+public enum EmailTokenPurpose { Verify, Reset, Invite, Otp, AdminSetup }
 
 /// <summary>A token or code sent by mail (PROMPT 4 auth.email_tokens). Only its keyed hash is stored.</summary>
 public sealed class EmailToken : Entity
@@ -110,6 +111,28 @@ public sealed class MfaPolicy : Entity
     /// verifies (docs/00 D31). The AAGUID is trusted only because the attestation statement that carries it was verified.
     /// </summary>
     public List<Guid> AllowedAaguids { get; set; } = [];
+}
+
+public enum ResetAudience { All, Groups }
+
+public enum ResetSecondFactor { IfRegistered, Required }
+
+/// <summary>
+/// Self-service password reset of a tenant (contract 1.25, BlueAdmin B-20, docs/00 D60). No row = the behaviour before 1.25: on for
+/// everyone, link to the registered alternate e-mail or else the primary address, second factor when the person has one.
+/// </summary>
+public sealed class SelfServiceResetPolicy : Entity
+{
+    public bool Enabled { get; set; } = true;
+    public ResetAudience Audience { get; set; } = ResetAudience.All;
+    /// <summary>Audience GROUPS: members (at any depth) of these groups may reset; 1–20 groups.</summary>
+    public List<Guid> GroupIds { get; set; } = [];
+    /// <summary>The link may go to the e-mail address the person registered as a sign-in method (an "alternate e-mail").</summary>
+    public bool AlternateEmail { get; set; } = true;
+    /// <summary>The link may go to the person's own primary address (when no alternate e-mail is registered or allowed).</summary>
+    public bool PrimaryEmail { get; set; } = true;
+    /// <summary>REQUIRED: only people with an authenticator app or passkey may reset, and they must pass it.</summary>
+    public ResetSecondFactor SecondFactor { get; set; } = ResetSecondFactor.IfRegistered;
 }
 
 /// <summary>

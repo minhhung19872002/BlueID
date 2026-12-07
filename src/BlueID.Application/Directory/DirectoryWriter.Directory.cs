@@ -725,6 +725,8 @@ public sealed partial class DirectoryWriter
             var users = await DirectUsersAsync(groupId, ct);
             var before = await licensing.EffectiveAsync(users, ct);
             group.DeletedAt = now;
+            // Contract 1.25 (B-19): restorable for the same window as people; links below share its deletion time.
+            group.RestoreUntil = now + RestoreWindow;
             await db.SaveChangesAsync(ct);
             await db.GroupMembers.IgnoreQueryFilters().Where(m => (m.GroupId == groupId || m.MemberGroupId == groupId) && m.DeletedAt == null)
                 .ExecuteUpdateAsync(m => m.SetProperty(x => x.DeletedAt, now), ct);
@@ -732,7 +734,7 @@ public sealed partial class DirectoryWriter
             await db.UserAddresses.IgnoreQueryFilters().Where(a => a.GroupId == groupId && a.DeletedAt == null).ExecuteUpdateAsync(a => a.SetProperty(x => x.DeletedAt, now), ct);
             await db.LicenseAssignments.IgnoreQueryFilters().Where(a => a.GroupId == groupId && a.DeletedAt == null).ExecuteUpdateAsync(a => a.SetProperty(x => x.DeletedAt, now), ct);
             await db.AppRoleAssignments.IgnoreQueryFilters().Where(a => a.GroupId == groupId && a.DeletedAt == null).ExecuteUpdateAsync(a => a.SetProperty(x => x.DeletedAt, now), ct);
-            await ChangeAsync(tenantId, "group", groupId, "deleted", new { }, ct, "group.deleted");
+            await ChangeAsync(tenantId, "group", groupId, "deleted", new { restoreUntil = group.RestoreUntil, permanent = false }, ct, "group.deleted");
             await LicenseEventsAsync(tenantId, before, await licensing.EffectiveAsync(users, ct), ct);
             await audit.WriteAsync(Audit(actor, tenantId, "group.deleted", "group", groupId, null, new { group.DisplayName }), ct);
             return true;

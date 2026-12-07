@@ -28,6 +28,40 @@ public sealed class PrivilegedGroups(BlueIdDbContext db, GroupGraph graph, Permi
             """).ToListAsync(ct))[0];
     }
 
+    /// <summary>
+    /// Contract 1.25: restoring a deleted group gives back what it had at deletion — its product roles, its place in other groups, its mention
+    /// in policies. Privileged if any of that is privileged (the group's own state is read as it was, the parents as they are now).
+    /// </summary>
+    public async Task EnsureMayRestoreAsync(Guid tenantId, Guid groupId, Guid? actingUserId, CancellationToken ct)
+    {
+        if (actingUserId is { } uid && (await permissions.TenantWideAsync(uid, ct)).Contains(Permissions.RolesWrite))
+        {
+            return;
+        }
+
+        var deletedAt = await db.Groups.IgnoreQueryFilters().Where(g => g.Id == groupId && g.TenantId == tenantId && g.DeletedAt != null)
+            .Select(g => g.DeletedAt).FirstOrDefaultAsync(ct);
+        if (deletedAt is null)
+        {
+            return; // the writer answers group_not_found
+        }
+
+        var parents = await db.GroupMembers.IgnoreQueryFilters().Where(m => m.MemberGroupId == groupId && m.DeletedAt == deletedAt).Select(m => m.GroupId).ToListAsync(ct);
+        if (await db.AppRoleAssignments.IgnoreQueryFilters().AnyAsync(a => a.GroupId == groupId && a.DeletedAt == deletedAt, ct) ||
+            await IsPrivilegedAsync(tenantId, groupId, ct))
+        {
+            throw AppException.Forbidden("group_is_privileged");
+        }
+
+        foreach (var parent in parents)
+        {
+            if (await IsPrivilegedAsync(tenantId, parent, ct))
+            {
+                throw AppException.Forbidden("group_is_privileged");
+            }
+        }
+    }
+
     /// <summary>Refuses a change of a privileged group by someone who is not a global administrator.</summary>
     public async Task EnsureMayChangeAsync(Guid tenantId, Guid groupId, Guid? actingUserId, CancellationToken ct)
     {

@@ -38,6 +38,10 @@ public sealed record DirectoryGroupDto(
     Guid Id, string DisplayName, string? Description, string? Mail, GroupType Type, GroupMembership Membership, string? DynamicRule,
     GroupVisibility Visibility, UserSource Source, string? ExternalId, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
 
+/// <summary>Contract 1.25 (B-19): a deleted group that can still be restored (until <paramref name="RestoreUntil"/>).</summary>
+public sealed record DeletedGroupDto(Guid Id, string DisplayName, string? Description, string? Mail, GroupType Type, GroupMembership Membership,
+    UserSource Source, DateTimeOffset DeletedAt, DateTimeOffset RestoreUntil);
+
 public sealed record DomainDto(Guid Id, string Name, string UnicodeName, bool Verified, DateTimeOffset? VerifiedAt, bool IsDefault, bool Federated,
     string VerificationRecord, IReadOnlyList<string> SupportedServices);
 
@@ -171,6 +175,12 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
         await ToDtosAsync(await db.Users.IgnoreQueryFilters().AsNoTracking()
             .Where(u => u.TenantId == tenantId && u.DeletedAt != null && u.DeletedRestoreUntil > clock.GetUtcNow())
             .OrderBy(u => u.DeletedAt).ThenBy(u => u.Id).Take(MaxTop).ToListAsync(ct), ct);
+
+    public async Task<IReadOnlyList<DeletedGroupDto>> DeletedGroupsAsync(Guid tenantId, CancellationToken ct) =>
+        (await db.Groups.IgnoreQueryFilters().AsNoTracking()
+            .Where(g => g.TenantId == tenantId && g.DeletedAt != null && g.RestoreUntil > clock.GetUtcNow())
+            .OrderByDescending(g => g.DeletedAt).ThenBy(g => g.Id).Take(MaxTop).ToListAsync(ct))
+        .Select(g => new DeletedGroupDto(g.Id, g.DisplayName, g.Description, g.Mail, g.Type, g.Membership, g.Source, g.DeletedAt!.Value, g.RestoreUntil!.Value)).ToList();
 
     public async Task<DirectoryUserDto?> ManagerAsync(User user, CancellationToken ct) =>
         user.ManagerId is { } m && await db.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(u => u.Id == m && u.DeletedAt == null, ct) is { } mgr

@@ -267,6 +267,23 @@ public sealed class DeletedUserPurger(IServiceScopeFactory scopes, TimeProvider 
             }
         }
 
+        // Contract 1.25 (B-19): groups past their restore window are deleted for good (group.deleted, permanent = true).
+        var groups = await db.Groups.IgnoreQueryFilters().Where(g => g.DeletedAt != null && g.RestoreUntil < now).OrderBy(g => g.DeletedAt)
+            .Select(g => new { g.Id, g.TenantId }).Take(500).ToListAsync(ct);
+        foreach (var g in groups)
+        {
+            await using var one = scopes.CreateAsyncScope();
+            try
+            {
+                await one.ServiceProvider.GetRequiredService<IDirectoryWriter>().PurgeGroupAsync(g.TenantId, g.Id, Actor.System, ct);
+                purged++;
+            }
+            catch (AppException)
+            {
+                // Purged meanwhile by another node.
+            }
+        }
+
         return purged;
     }
 }

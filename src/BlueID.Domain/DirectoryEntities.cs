@@ -22,6 +22,8 @@ public sealed class Group : Entity
     public GroupVisibility Visibility { get; set; } = GroupVisibility.Private;
     public UserSource Source { get; set; } = UserSource.Local;
     public string? ExternalId { get; set; }
+    /// <summary>Contract 1.25 (B-19): a deleted group can be restored until then; null on a deleted group = deleted for good.</summary>
+    public DateTimeOffset? RestoreUntil { get; set; }
 }
 
 /// <summary>A direct member of a group: a user or a group (nesting is limited and acyclic, docs/00 D18).</summary>

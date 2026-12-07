@@ -107,6 +107,12 @@ public partial interface IDirectoryWriter
     Task<MfaPolicy> SetMfaPolicyAsync(Guid tenantId, MfaPolicy values, Actor actor, CancellationToken ct);
 
     Task<TokenPolicy> SetTokenPolicyAsync(Guid tenantId, int? accessTokenMinutes, int? refreshTokenDays, Actor actor, CancellationToken ct);
+
+    /// <summary>
+    /// Contract 1.25 (B-20, docs/00 D60): the tenant's self-service password reset. Every reset link of the tenant still waiting is
+    /// cancelled — people ask again under the new rules.
+    /// </summary>
+    Task<SelfServiceResetPolicy> SetSelfServiceResetPolicyAsync(Guid tenantId, SelfServiceResetPolicy values, Actor actor, CancellationToken ct);
 }
 
 public sealed partial class DirectoryWriter(
@@ -776,6 +782,66 @@ public sealed partial class DirectoryWriter(
             return row;
         }, ct);
     }
+
+    public const int MaxResetGroups = 20;
+
+    public async Task<SelfServiceResetPolicy> SetSelfServiceResetPolicyAsync(Guid tenantId, SelfServiceResetPolicy values, Actor actor, CancellationToken ct)
+    {
+        var groups = values.GroupIds.Distinct().ToList();
+        var errors = new List<FieldError>();
+        if (values.Audience == ResetAudience.All && groups.Count > 0 ||
+            values.Audience == ResetAudience.Groups && groups.Count is 0 or > MaxResetGroups)
+        {
+            errors.Add(new FieldError("groupIds", "policy_value_invalid"));
+        }
+        else if (groups.Count > 0 &&
+                 await db.Groups.IgnoreQueryFilters().CountAsync(g => g.TenantId == tenantId && g.DeletedAt == null && groups.Contains(g.Id), ct) != groups.Count)
+        {
+            errors.Add(new FieldError("groupIds", "group_not_found"));
+        }
+
+        if (values.Enabled && !values.AlternateEmail && !values.PrimaryEmail)
+        {
+            // Nowhere to send the link: that is "off", said explicitly.
+            errors.Add(new FieldError("emailMethods", "policy_value_invalid"));
+        }
+
+        if (errors.Count > 0)
+        {
+            throw new ValidationFailedException(errors);
+        }
+
+        return await InTransactionAsync(async () =>
+        {
+            var row = await db.SelfServiceResetPolicies.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.TenantId == tenantId && p.DeletedAt == null, ct);
+            object? before = row is null ? null : ResetSnapshot(row);
+            if (row is null)
+            {
+                row = new SelfServiceResetPolicy { TenantId = tenantId };
+                db.SelfServiceResetPolicies.Add(row);
+            }
+
+            row.Enabled = values.Enabled;
+            row.Audience = values.Audience;
+            row.GroupIds = groups;
+            row.AlternateEmail = values.AlternateEmail;
+            row.PrimaryEmail = values.PrimaryEmail;
+            row.SecondFactor = values.SecondFactor;
+            await SaveUniqueAsync(ct, ("ux_self_service_reset_policies_tenant", "conflict"));
+            var now = clock.GetUtcNow();
+            var cancelled = await db.EmailTokens.IgnoreQueryFilters()
+                .Where(t => t.TenantId == tenantId && t.Purpose == EmailTokenPurpose.Reset && t.UsedAt == null && t.ExpiresAt > now)
+                .ExecuteUpdateAsync(t => t.SetProperty(x => x.ExpiresAt, now), ct);
+            await audit.WriteAsync(Audit(actor, tenantId, "policy.self_service_reset_changed", "self_service_reset_policy", row.Id, before,
+                new { after = ResetSnapshot(row), cancelledLinks = cancelled }), ct);
+            return row;
+        }, ct);
+    }
+
+    private static object ResetSnapshot(SelfServiceResetPolicy p) => new
+    {
+        p.Enabled, Audience = p.Audience.ToString(), p.GroupIds, p.AlternateEmail, p.PrimaryEmail, SecondFactor = p.SecondFactor.ToString(),
+    };
 
     public async Task<TokenPolicy> SetTokenPolicyAsync(Guid tenantId, int? accessTokenMinutes, int? refreshTokenDays, Actor actor, CancellationToken ct)
     {

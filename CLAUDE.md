@@ -223,7 +223,7 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   touching the shared dev DB: `createdb` a copy name (+ citext, pg_trgm), `BID_RUN_DB=<name> BID_ROLE=web BID_RUN_WEB_PORT=5190
   BID_RUN_CONFIGURATION=Release sh scripts/dev-run.sh web`, browse http://127.0.0.1:5190, then `dropdb`.
 
-## BlueAdmin (contracts 1.22–1.24, D55–D57)
+## BlueAdmin (contracts 1.22–1.25, D55–D60)
 - `/admin/v1` takes the admin center's delegated bearer token (`Web/AdminBearer.cs`, `admin.read`/`admin.readwrite`): same principal as the
   cookie, roles still decide. Product `*.admin` scopes and `AdminCenter.Read` are reserved for the app of `BID_RESOURCE_ADMIN` (`OAuth/AdminCenter.cs`).
 - `/admin/v1` is contract: `docs/openapi/admin-v1.json` must equal `/admin/v1/openapi.json` (`AdminOpenApiTests`); after changing the admin
@@ -231,3 +231,5 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Contract 1.24 (D57, BlueMail R10): `DirectoryWriter.ConvertToSharedMailboxAsync` turns a person into a SHARED_MAILBOX (same id/addresses).
   A new table holding a way to sign in, a role or a licence of a person must be cleared there too (as in `PurgeUserAsync`).
 - Dev-only platform operator `e2e-operator@blue.test` (BlueAdmin B-21, D58): `BID_SEED_DEV_OPERATOR`, seeded only in Development.
+- Contract 1.25: deleted groups restorable 30 days (`DirectoryWriter.GroupRestore.cs`; whatever is soft-deleted with a group must carry the group's exact
+  `DeletedAt`); tenant self-service reset policy (`PolicyReader.SelfServiceResetAsync`, enforced only in `PasswordResetService`).

@@ -42,6 +42,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<PasswordPolicy> PasswordPolicies => Set<PasswordPolicy>();
     public DbSet<MfaPolicy> MfaPolicies => Set<MfaPolicy>();
     public DbSet<TokenPolicy> TokenPolicies => Set<TokenPolicy>();
+    public DbSet<SelfServiceResetPolicy> SelfServiceResetPolicies => Set<SelfServiceResetPolicy>();
     public DbSet<SupportGrant> SupportGrants => Set<SupportGrant>();
     public DbSet<TenantAppLink> TenantAppLinks => Set<TenantAppLink>();
     public DbSet<MailMessage> MailMessages => Set<MailMessage>();
@@ -356,6 +357,14 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.OperatorName).HasMaxLength(320);
             e.Property(x => x.Reason).HasMaxLength(500);
             e.HasIndex(x => x.TicketHash).IsUnique().HasDatabaseName("ux_support_grants_ticket");
+        });
+        Owned<SelfServiceResetPolicy>(b, "policy", "self_service_reset_policies", e =>
+        {
+            e.Property(x => x.Audience).UpperEnum().HasMaxLength(16);
+            e.Property(x => x.SecondFactor).UpperEnum().HasMaxLength(16);
+            e.Property(x => x.GroupIds).HasDefaultValueSql("'{}'::uuid[]");
+            e.HasIndex(x => x.TenantId, "ux_self_service_reset_policies_tenant").IsUnique().HasFilter("deleted_at IS NULL")
+                .HasDatabaseName("ux_self_service_reset_policies_tenant");
         });
         Owned<TokenPolicy>(b, "policy", "token_policies", e =>
         {

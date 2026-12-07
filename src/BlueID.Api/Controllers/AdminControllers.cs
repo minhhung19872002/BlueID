@@ -198,6 +198,19 @@ public sealed class AdminGroupsController(ISender mediator) : ControllerBase
         [FromQuery] string? cursor = null, [FromQuery] bool count = false, CancellationToken ct = default) =>
         ApiResponses.Ok(await mediator.Send(new ListGroups(search, filter, top, cursor, count), ct));
 
+    /// <summary>Contract 1.25 (B-19): deleted groups that can still be restored, newest first.</summary>
+    [HttpGet("deleted")]
+    [RequirePermission(Permissions.GroupsWrite)]
+    public async Task<ApiResponse<IReadOnlyList<DeletedGroupDto>>> Deleted(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListDeletedGroups(), ct));
+
+    [HttpPost("{id:guid}/restore")]
+    [RequirePermission(Permissions.GroupsWrite)]
+    public async Task<ApiResponse<RestoredGroupDto>> Restore(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new RestoreGroup(id), ct));
+
+    [HttpDelete("{id:guid}/permanent")]
+    [RequirePermission(Permissions.GroupsWrite)]
+    public async Task<ApiResponse<object?>> Purge(Guid id, CancellationToken ct) => Done(await mediator.Send(new PurgeGroup(id), ct));
+
     [HttpGet("{id:guid}")]
     [RequirePermission(Permissions.GroupsRead)]
     public async Task<ApiResponse<DirectoryGroupDto>> Get(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetGroup(id), ct));
@@ -490,6 +503,17 @@ public sealed class AdminPoliciesController(ISender mediator) : ControllerBase
     [HttpPut("tokens")]
     [RequirePermission(Permissions.PoliciesWrite)]
     public async Task<ApiResponse<TokenPolicyDto>> SetTokens([FromBody] SetTokenPolicy body, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(body, ct));
+
+    /// <summary>Contract 1.25 (B-20): self-service password reset — on/off, for whom, where the link goes, second factor.</summary>
+    [HttpGet("self-service-reset")]
+    [RequirePermission(Permissions.PoliciesRead)]
+    public async Task<ApiResponse<SelfServiceResetPolicyDto>> GetSelfServiceReset(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new GetSelfServiceResetPolicy(), ct));
+
+    [HttpPut("self-service-reset")]
+    [RequirePermission(Permissions.PoliciesWrite)]
+    public async Task<ApiResponse<SelfServiceResetPolicyDto>> SetSelfServiceReset([FromBody] SetSelfServiceResetPolicy body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(body, ct));
 }
 
 /// <summary>Platform operators: which product may call which product on a user's behalf (Token Exchange, docs/05 9).</summary>
