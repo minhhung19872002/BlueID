@@ -178,6 +178,7 @@ Mật khẩu chung của dữ liệu mẫu: `Sample-User-Pass-2026` (`BID_SEED_U
 | `admin@acme.test` | Công ty Acme (`acme.test`, tiếng Việt, Asia/Ho_Chi_Minh), 45 người | Quản trị viên toàn cục của tenant |
 | `admin@bluemail.test` | Blue Mail Test (`bluemail.test`, tiếng Anh, Europe/London), 40 người | Quản trị viên toàn cục của tenant |
 | `admin@blue.test` / `Kestrel-Dev-Pass-2026` | Tenant nền tảng | Người điều hành nền tảng (đổi mật khẩu ở lần đăng nhập đầu) |
+| `e2e-operator@blue.test` | Tenant nền tảng | Người điều hành nền tảng **cho chạy thử tự động** (B-21, D58): mật khẩu mẫu chung, không bắt đổi; tạo ở lần khởi động `dev-run.sh web` kế tiếp (`BID_SEED_DEV_OPERATOR`, chỉ Development). Đừng đổi mật khẩu của nó |
 
 Mỗi tenant mẫu có một đơn vị tổ chức và một nhóm bảo mật cho mỗi phòng ban, nhóm lồng "Toàn công ty"/"Everyone" và một nhóm động theo
 phòng ban (nhóm: chỉ có ở CSDL seed sau 2026-11-30; CSDL dev cũ giữ dữ liệu cũ — `down -v` để seed lại). **Đơn vị tổ chức** (từ 2026-12-06): tenant mẫu chưa có đơn vị nào được bù ở lần khởi động `dev-run.sh web` kế tiếp, không cần `down -v` — gốc là tên tổ chức, mỗi phòng ban một đơn vị con, người mẫu vào đơn vị phòng ban của mình (sự kiện `org_unit.created`, `user.updated`); tenant đã có đơn vị nào thì giữ nguyên. Những người còn lại của mỗi tenant có tên sinh ngẫu nhiên (cố định giữa các lần seed): xem ở cổng quản trị → Người dùng khi đăng

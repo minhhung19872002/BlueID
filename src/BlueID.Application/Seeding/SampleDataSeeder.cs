@@ -46,6 +46,37 @@ public sealed class SampleDataSeeder(BlueIdDbContext db, IDirectoryWriter writer
         log.LogInformation("Platform tenant created with administrator {Upn}", admin.UserPrincipalName);
     }
 
+    /// <summary>
+    /// Development only (BlueAdmin B-21, docs/00 D58): a second platform operator for automated checks, with the sample password and no
+    /// forced change, so the shared <c>admin@…</c> account is never touched by a test. Created once; an existing account is left alone.
+    /// The sign-in name must be in the platform tenant's verified domain.
+    /// </summary>
+    public async Task SeedDevOperatorAsync(string upn, string password, CancellationToken ct)
+    {
+        var platform = await db.Tenants.IgnoreQueryFilters().FirstOrDefaultAsync(t => t.Type == TenantType.Platform && t.DeletedAt == null, ct);
+        if (platform is null)
+        {
+            log.LogWarning("No platform tenant: dev operator {Upn} not created", upn);
+            return;
+        }
+
+        if (!BlueID.Infrastructure.Text.Identifiers.TryNormalizeAddress(upn, out var normalized))
+        {
+            throw new InvalidOperationException("BID_SEED_DEV_OPERATOR is not a valid sign-in name.");
+        }
+
+        if (await db.Users.IgnoreQueryFilters().AnyAsync(u => u.UserPrincipalName == normalized, ct))
+        {
+            return;
+        }
+
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var op = await writer.CreateUserAsync(platform.Id, new NewUser(normalized, "E2E Platform Operator", Password: password), Actor.System, ct);
+        await writer.AssignAdminRoleAsync(platform.Id, op.Id, AdminRoles.PlatformAdmin, Actor.System, ct);
+        await tx.CommitAsync(ct);
+        log.LogInformation("Development platform operator {Upn} created", normalized);
+    }
+
     public async Task SeedSampleTenantsAsync(SeedOptions o, CancellationToken ct)
     {
         var password = o.SampleUserPassword ?? throw new InvalidOperationException("BID_SEED_USER_PASSWORD is required for sample data.");

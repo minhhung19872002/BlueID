@@ -1348,3 +1348,15 @@ BlueID (1.19), nên chỉ BlueID đổi được. Quyết định (chọn phía 
   nguyên không làm quản lý/chủ của ai, 1.19; giao lại là quyết định của quản trị viên); người do SCIM/LDAP đồng bộ (`user_source_managed`
   — nguồn sẽ đẩy lại là người hoặc xoá luôn cả hộp thư); tài khoản truy cập khẩn cấp; quản trị viên toàn cục cuối cùng; chính mình; khách.
 - **Ai được làm**: `directory.users.write` toàn tenant — như tạo tài khoản tài nguyên (nó không thuộc đơn vị tổ chức nào).
+
+## D58. Người điều hành nền tảng cho chạy thử tự động ở dev (2026-12-07, BlueAdmin B-21)
+
+Tài khoản điều hành duy nhất của dev (`admin@blue.test`) bắt đổi mật khẩu lần đầu và dùng chung giữa các nhóm: một bài kiểm tra tự động
+đổi nó thì hỏng tài liệu và việc của người khác. Quyết định:
+
+- Biến `BID_SEED_DEV_OPERATOR=<upn>` (dev: `e2e-operator@blue.test` trong `deploy/.env.dev`): lúc khởi động, nếu chưa có thì tạo người đó
+  trong tenant nền tảng với vai trò `PLATFORM_ADMIN`, mật khẩu = `BID_SEED_USER_PASSWORD`, **không** bắt đổi. Đã có (kể cả đã đổi mật
+  khẩu) thì để yên — BlueID không đặt lại mật khẩu ở mỗi lần khởi động.
+- **Chỉ ở `ASPNETCORE_ENVIRONMENT=Development`**: ở môi trường khác biến bị bỏ qua (ghi cảnh báo), kể cả bản thử nghiệm/đào tạo có dữ liệu
+  mẫu — một người điều hành có mật khẩu công khai trong kho mã là quyền cao nhất của hệ thống. Compose sản xuất không truyền biến này.
+- Tên đăng nhập phải ở tên miền đã xác minh của tenant nền tảng (như mọi người dùng). Phép thử: `DevOperatorSeedTests`.

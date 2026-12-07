@@ -230,3 +230,4 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   API run that test with `BID_UPDATE_CONTRACT=1` and record it in docs/05 section 14. Admin roles are assigned to people only (never groups).
 - Contract 1.24 (D57, BlueMail R10): `DirectoryWriter.ConvertToSharedMailboxAsync` turns a person into a SHARED_MAILBOX (same id/addresses).
   A new table holding a way to sign in, a role or a licence of a person must be cleared there too (as in `PurgeUserAsync`).
+- Dev-only platform operator `e2e-operator@blue.test` (BlueAdmin B-21, D58): `BID_SEED_DEV_OPERATOR`, seeded only in Development.

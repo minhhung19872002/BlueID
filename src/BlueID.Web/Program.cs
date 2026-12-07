@@ -258,6 +258,20 @@ namespace BlueID.Web
             }
 
             await sp.GetRequiredService<BlueID.Application.Seeding.OAuthSeeder>().SeedAsync(CancellationToken.None);
+            // BlueAdmin B-21 (docs/00 D58): a platform operator with a known password, for automated checks — Development only, whatever
+            // the setting says elsewhere (a trial or training install with sample data must not get one).
+            if (config["BID_SEED_DEV_OPERATOR"] is { Length: > 0 } devOperator)
+            {
+                if (sp.GetRequiredService<IHostEnvironment>().IsDevelopment())
+                {
+                    await seeder.SeedDevOperatorAsync(devOperator,
+                        config["BID_SEED_USER_PASSWORD"] ?? throw new InvalidOperationException("BID_SEED_DEV_OPERATOR needs BID_SEED_USER_PASSWORD."), CancellationToken.None);
+                }
+                else
+                {
+                    sp.GetRequiredService<ILoggerFactory>().CreateLogger("BlueID.Startup").LogWarning("BID_SEED_DEV_OPERATOR ignored outside Development");
+                }
+            }
             // Contract 1.19 (R9): licences for the sample tenants, once the products' SKUs are registered (dev only, own switch).
             if (string.Equals(config["BID_SEED_SAMPLE_DATA"], "true", StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(config["BID_SEED_SAMPLE_LICENSES"], "true", StringComparison.OrdinalIgnoreCase))

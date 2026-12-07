@@ -18,6 +18,8 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d
 
 - `web` chạy migration và dữ liệu khởi đầu (tenant nền tảng, quản trị viên nền tảng buộc đổi mật khẩu lần đầu); `api` đợi `web`
   khoẻ. Có nhiều bản sao `web` cùng khởi động: một bản làm, các bản khác đợi (khoá tư vấn, D27).
+- `BID_SEED_DEV_OPERATOR` (người điều hành có mật khẩu mẫu cho chạy thử tự động, D58) chỉ có tác dụng ở `Development`; đừng đặt ở
+  bản cài thật.
 - **Dữ liệu mẫu** (thử nghiệm, đào tạo): `BID_SEED_SAMPLE_DATA=true` và `BID_SEED_USER_PASSWORD=…` → tenant `bluemail.test` (en) và
   `acme.test` (vi) với người dùng nhiều nước, phòng ban, quản lý, một người bị khoá (`docs/00` D13).
 - Kiểm: `python scripts/dev-smoke-login.py https://<BID_HOST>` (tài khoản mẫu) hoặc đăng nhập quản trị viên nền tảng.
