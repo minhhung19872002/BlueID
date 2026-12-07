@@ -85,9 +85,10 @@ Hai phần (hợp đồng mục 3.1): **tài nguyên** (định danh = `aud` c�
    | Sản phẩm | Tài nguyên dev | Phạm vi | Giấy phép | Vai trò |
    |---|---|---|---|---|
    | BlueMail | `https://api.mail.blue.test` | `mail.read`, `mail.send`, `mail.settings` | `mail.standard`, `mail.premium` | `Mail.Admin`, `Mail.ComplianceReader` |
-   | BlueChat | `https://api.chat.blue.test` | `chat.read`, `chat.write` | `chat.standard` | `Chat.Admin`, `Chat.ComplianceReader` |
+   | BlueChat | `https://api.chat.blue.test` | `chat.read`, `chat.write`; (1.26) `channel.read`, `channel.messages.read`, `channel.messages.send`, `team.manage`, `meetings.readwrite`, `meetings.artifacts.read`, `presence.read` | `chat.standard` | `Chat.Admin`, `Chat.ComplianceReader`; (1.26, cho ứng dụng) `Chat.Messages.Read.All`, `Chat.Create.All`, `Channel.Messages.Read.All`, `Team.Read.All`, `Team.Manage.All`, `Meetings.ReadWrite.All`, `Presence.Read.All`, `Chat.Bot` |
    | BlueDrive + BlueSite (1.19: một tài nguyên) | `https://api.drive.blue.test` | `drive.read`, `drive.write`, `site.read`, `site.write`, `site.manage` | `drive.standard`, `site.standard` | `Drive.Admin`, `Site.Admin`, `Site.Read.All`, `Site.ReadWrite.All`, `Lists.ReadWrite.All` |
-   | BlueAdmin (1.22) | `https://api.admin.blue.test` | `admin.center` | — | — (dùng `bid_admin_roles`; 1.23: `admin.read`/`admin.readwrite` ở `{issuer}/directory` cho `/admin/v1`, và `mail.admin`, `chat.admin`, `drive.admin`, `AdminCenter.Read` ở tài nguyên sản phẩm — chỉ ứng dụng BlueAdmin, docs/05 mục 3.5) |
+   | BlueOffice (1.26) | `https://api.office.blue.test` | `office.read`, `office.write` | `office.standard` | `Office.Admin` |
+   | BlueAdmin (1.22) | `https://api.admin.blue.test` | `admin.center` | — | — (dùng `bid_admin_roles`; 1.23: `admin.read`/`admin.readwrite` ở `{issuer}/directory` cho `/admin/v1`, và `mail.admin`, `chat.admin`, `drive.admin`, (1.26) `office.admin`, `AdminCenter.Read` ở tài nguyên sản phẩm — chỉ ứng dụng BlueAdmin, docs/05 mục 3.5) |
 
    Sản phẩm mới chưa có trong bảng: thêm vào `OAuthSeeder.Products` qua một thay đổi hợp đồng (`docs/05` mục 1 và 14).
 
@@ -186,8 +187,8 @@ nhập `admin@…`, hoặc `GET /admin/v1/users`. Người cuối cùng của m�
 
 **Gói và giấy phép mẫu** (hợp đồng 1.19, `BID_SEED_SAMPLE_LICENSES=true` trong `deploy/.env.dev`): hai tenant mẫu có gói **đang hiệu
 lực, 1000 ghế, không hết hạn** cho mọi SKU đã đăng ký (`mail.standard`, `mail.premium`, `chat.standard`, `drive.standard`,
-`site.standard` — chỉ SKU của các `BID_RESOURCE_*` đang bật; thêm `sample.standard` khi ứng dụng mẫu bật), và 11 người dưới đây có
-sẵn giấy phép **`mail.standard`, `chat.standard`, `drive.standard`, `site.standard`** (cùng `sample.standard`; không `mail.premium`). Luật chọn: quản trị viên, rồi 10 người đầu theo tên đăng nhập trong số người
+`site.standard`, (1.26) `office.standard` — chỉ SKU của các `BID_RESOURCE_*` đang bật; thêm `sample.standard` khi ứng dụng mẫu bật), và 11 người dưới đây có
+sẵn giấy phép **`mail.standard`, `chat.standard`, `drive.standard`, `site.standard`, `office.standard`** (cùng `sample.standard`; không `mail.premium`). Luật chọn: quản trị viên, rồi 10 người đầu theo tên đăng nhập trong số người
 tạo sẵn ở tên miền của tenant (không tính người đồng bộ LDAP `doitac.test` hay khách). CSDL dev đang có cũng được cấp ở lần khởi động
 `sh scripts/dev-run.sh web` kế tiếp — **không cần `down -v`**: mỗi lần khởi động BlueID chỉ **điền phần còn thiếu** (SKU chưa có gói thì
 tạo gói; gói đã có — kể cả số ghế bạn đặt — giữ nguyên; người mẫu thiếu giấy phép thì gán).

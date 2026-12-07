@@ -89,6 +89,51 @@ public sealed record GetTenantSettings : IRequest<TenantSettingsDto>;
 public sealed record UpdateTenantSettings(string? Name, string? DefaultLocale, string? DefaultTimeZone, bool? UsersMayConsent = null,
     TenantProfile? Profile = null) : IRequest<TenantSettingsDto>;
 
+/// <summary>Contract 1.26 (BlueChat R2, docs/00 D62): the application's own API for tabs inside Blue products.</summary>
+public sealed record GetAppApi(Guid Id) : IRequest<TabApiDto>;
+
+public sealed record SetAppApi(Guid Id, bool Enabled, IReadOnlyList<string>? PreAuthorizedResources) : IRequest<TabApiDto>;
+
+public sealed class AppApiHandlers(BlueIdDbContext db, ICurrentUser me, IDirectoryWriter writer, Microsoft.Extensions.Configuration.IConfiguration config,
+    Infrastructure.Configuration.BidSettings settings)
+    : IRequestHandler<GetAppApi, TabApiDto>, IRequestHandler<SetAppApi, TabApiDto>
+{
+    public async Task<TabApiDto> Handle(GetAppApi r, CancellationToken ct) => await DtoAsync(await OwnAppAsync(r.Id, ct), ct);
+
+    public async Task<TabApiDto> Handle(SetAppApi r, CancellationToken ct)
+    {
+        await OwnAppAsync(r.Id, ct);
+        var wanted = (r.PreAuthorizedResources ?? []).Distinct(StringComparer.Ordinal).ToList();
+        var products = TabApis.ProductIdentifiers(config, settings);
+        if (wanted.Count > 10 || wanted.Any(w => !products.Contains(w, StringComparer.Ordinal)))
+        {
+            // Only Blue products (their own applications exchange the person's token); never another tenant's application.
+            throw new ValidationFailedException([new FieldError("preAuthorizedResources", "preauthorized_resource_invalid")]);
+        }
+
+        var resources = await db.ApiResources.IgnoreQueryFilters().AsNoTracking().Where(x => wanted.Contains(x.Identifier) && x.DeletedAt == null).ToListAsync(ct);
+        if (resources.Count != wanted.Count)
+        {
+            throw new ValidationFailedException([new FieldError("preAuthorizedResources", "preauthorized_resource_invalid")]);
+        }
+
+        return await DtoAsync(await writer.SetApplicationApiAsync(me.TenantId, r.Id, r.Enabled, resources, me.Actor, ct), ct);
+    }
+
+    private async Task<ClientApplication> OwnAppAsync(Guid id, CancellationToken ct) =>
+        await db.ClientApplications.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(a => a.Id == id && a.TenantId == me.TenantId && a.DeletedAt == null && !a.FirstParty && !a.ConformanceTestClient, ct)
+        ?? throw AppException.NotFound("application_not_found");
+
+    private async Task<TabApiDto> DtoAsync(ClientApplication a, CancellationToken ct)
+    {
+        var ids = TabApis.PreAuthorized(a);
+        var identifiers = await db.ApiResources.IgnoreQueryFilters().AsNoTracking().Where(x => ids.Contains(x.Id) && x.DeletedAt == null)
+            .OrderBy(x => x.Identifier).Select(x => x.Identifier).ToListAsync(ct);
+        return new TabApiDto(a.ApiEnabled, TabApis.IdentifierOf(a), TabApis.Scope, identifiers);
+    }
+}
+
 public sealed class AppHandlers(BlueIdDbContext db, ICurrentUser me, ApplicationRegistry registry, IOpenIddictApplicationManager apps, IOpenIddictScopeManager scopeManager,
     IDirectoryWriter writer, ConsentTokens consentTokens, AuditWriter audit, TimeProvider clock)
     : IRequestHandler<ListTenantApps, IReadOnlyList<TenantAppDto>>, IRequestHandler<RegisterApp, RegisteredApp>, IRequestHandler<RotateAppSecret, RegisteredApp>,

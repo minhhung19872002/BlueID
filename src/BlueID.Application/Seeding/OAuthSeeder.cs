@@ -14,7 +14,7 @@ namespace BlueID.Application.Seeding;
 
 /// <summary>
 /// Resources and clients registered at start (PROMPT 6.5): BlueID's own directory resource always; Blue products when
-/// their identifiers are configured (BID_RESOURCE_MAIL, BID_RESOURCE_CHAT, BID_RESOURCE_DRIVE, BID_RESOURCE_SITE, BID_RESOURCE_ADMIN); the sample product (BID_SAMPLE_URL); the
+/// their identifiers are configured (BID_RESOURCE_MAIL, BID_RESOURCE_CHAT, BID_RESOURCE_DRIVE, BID_RESOURCE_SITE, BID_RESOURCE_OFFICE, BID_RESOURCE_ADMIN); the sample product (BID_SAMPLE_URL); the
 /// conformance-suite tenant and clients only with BID_CONFORMANCE_MODE=true (docs/00 D14). Idempotent.
 /// </summary>
 public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry, IDirectoryWriter writer, BidSettings settings, IConfiguration config,
@@ -29,6 +29,8 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
         new("directory.read.all", "Read the whole directory of the organisation (application)", true),
         new("directory.readwrite.all", "Read and change the whole directory of the organisation (application)", true),
         new("directory.delta", "Follow changes of the directory (application)", true),
+        // Contract 1.26 (BlueChat R1, docs/00 D61): invite guests on your behalf; the organisation's guest invitation policy still decides.
+        new("directory.guests.invite", "Invite guests to your organisation on your behalf", true),
         new("internal.app_passwords.verify", "Check app passwords (Blue products only)", true),
         new("internal.users.lookup", "Look up users by address (Blue products only)", true),
         new("internal.sessions.read", "Read the state of sign-in sessions (Blue products only)", true),
@@ -84,6 +86,9 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
     public static readonly IReadOnlySet<string> ApplicationOnlyRoles = new HashSet<string>(StringComparer.Ordinal)
     {
         "Site.Read.All", "Site.ReadWrite.All", "Lists.ReadWrite.All",
+        // Contract 1.26 (BlueChat R4).
+        "Chat.Messages.Read.All", "Chat.Create.All", "Channel.Messages.Read.All", "Team.Read.All", "Team.Manage.All", "Meetings.ReadWrite.All",
+        "Presence.Read.All", "Chat.Bot",
     };
 
     /// <summary>Blue products (docs/05 3.1): variable with the resource identifier → definition. Registered when the variable is set.</summary>
@@ -97,8 +102,25 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
             GroupClaims: GroupClaims.Security)),
         ("BID_RESOURCE_CHAT", id => new ResourceDefinition(id, "BlueChat",
             [new("chat.read", "Read your conversations"), new("chat.write", "Send messages as you"),
+                // Contract 1.26 (BlueChat R4): Bot API and public API on a person's behalf; subscriptions follow the matching read scope.
+                new("channel.read", "Read the teams, channels and members of the teams you are in"),
+                new("channel.messages.read", "Read the channel messages you can read", true),
+                new("channel.messages.send", "Post channel messages as you"),
+                new("team.manage", "Create teams and channels and manage their members and settings, within your rights", true),
+                new("meetings.readwrite", "Read and change your meetings"),
+                new("meetings.artifacts.read", "Read recordings and transcripts of your meetings", true),
+                new("presence.read", "Read the presence of people in your organisation"),
                 new("chat.admin", "Administer BlueChat on your behalf (admin center only)", true)], ["chat.standard"],
-            AppRoles: [new("Chat.Admin", "Chat administrator"), new("Chat.ComplianceReader", "Chat compliance reader"), new(AdminCenter.ReadRole, "Admin center (application)")],
+            AppRoles:
+            [
+                new("Chat.Admin", "Chat administrator"), new("Chat.ComplianceReader", "Chat compliance reader"),
+                // Contract 1.26 (BlueChat R4): roles a tenant gives applications (idtyp = app) — the assignment is the administrator's consent.
+                new("Chat.Messages.Read.All", "Read all chat messages (application)"), new("Chat.Create.All", "Start chats (application)"),
+                new("Channel.Messages.Read.All", "Read all channel messages (application)"), new("Team.Read.All", "Read all teams, channels and members (application)"),
+                new("Team.Manage.All", "Create and manage all teams and channels (application)"), new("Meetings.ReadWrite.All", "Read and change all meetings (application)"),
+                new("Presence.Read.All", "Read everyone's presence (application)"), new("Chat.Bot", "Act as a bot where installed (application)"),
+                new(AdminCenter.ReadRole, "Admin center (application)"),
+            ],
             GroupClaims: GroupClaims.Security)),
         // Contract 1.19 (R2 of BlueDrive): BlueDrive and BlueSite are one server, one web application, one sign-in — one resource, like
         // OneDrive and SharePoint. BID_RESOURCE_SITE is no longer a product of its own (MergedProducts).
@@ -116,6 +138,13 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
                 new("Lists.ReadWrite.All", "Read and change all lists (application)"),
                 new(AdminCenter.ReadRole, "Admin center (application)"),
             ],
+            GroupClaims: GroupClaims.Security)),
+        // Contract 1.26 (BlueOffice R-OFFICE-01): BlueDoc, BlueSheet and BlueSlide — one server, one resource, one SKU (a higher tier is a later
+        // MINOR change if the platform wants one).
+        ("BID_RESOURCE_OFFICE", id => new ResourceDefinition(id, "BlueOffice",
+            [new("office.read", "Open and read your documents"), new("office.write", "Edit your documents and work on them with others"),
+                new("office.admin", "Administer BlueOffice on your behalf (admin center only)", true)], ["office.standard"],
+            AppRoles: [new("Office.Admin", "Office administrator"), new(AdminCenter.ReadRole, "Admin center (application)")],
             GroupClaims: GroupClaims.Security)),
         // Contract 1.22 (BlueAdmin B-01): the shared admin center. Its own resource only names it (audience of events pushed to it); it
         // works with delegated directory tokens and decides nothing itself — BlueID and each product check the person's roles.
@@ -136,6 +165,8 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
         "directory.read", "directory.readwrite", "directory.read.all", "directory.delta", "events.poll", "internal.app_passwords.verify", "internal.users.lookup",
         "internal.sessions.read", "internal.users.legal_hold",
         "internal.tenants.read",
+        // Contract 1.26 (BlueChat R1): obtained by exchanging the person's product token, without an exchange rule (docs/05 4.1).
+        "directory.guests.invite",
     ];
 
     private async Task SeedProductsAsync(Guid platformId, CancellationToken ct)

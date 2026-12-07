@@ -34,6 +34,7 @@ x-app: &app
     BID_RESOURCE_MAIL: ${BID_RESOURCE_MAIL:-}
     BID_RESOURCE_CHAT: ${BID_RESOURCE_CHAT:-}
     BID_RESOURCE_DRIVE: ${BID_RESOURCE_DRIVE:-}
+    BID_RESOURCE_OFFICE: ${BID_RESOURCE_OFFICE:-}
     BID_RESOURCE_ADMIN: ${BID_RESOURCE_ADMIN:-}
     # Contract 1.19: merged into BID_RESOURCE_DRIVE; still passed so an old value is merged at start, not ignored.
     BID_RESOURCE_SITE: ${BID_RESOURCE_SITE:-}

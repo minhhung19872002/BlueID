@@ -233,3 +233,10 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Dev-only platform operator `e2e-operator@blue.test` (BlueAdmin B-21, D58): `BID_SEED_DEV_OPERATOR`, seeded only in Development.
 - Contract 1.25: deleted groups restorable 30 days (`DirectoryWriter.GroupRestore.cs`; whatever is soft-deleted with a group must carry the group's exact
   `DeletedAt`); tenant self-service reset policy (`PolicyReader.SelfServiceResetAsync`, enforced only in `PasswordResetService`).
+
+## BlueChat, BlueOffice (contract 1.26, D61–D65)
+- Guests invited by a person through a product: `Guests/GuestInvitationRules` (tenant policy + both cross-tenant sides), `Invitations.InviteForPersonAsync`,
+  `POST /directory/v1/guests/invitations` (delegated `directory.guests.invite`, exchanged by any first-party product without a rule).
+- Tab APIs `api://{clientId}`: `OAuth/TabApis` (pre-authorized Blue product resources; replaces OpenIddict's Exchange.ValidateResourcePermissions
+  only for those), `OidcController.TabExchangeAsync`. External access/direct connect: extra keys in `policy.cross_tenant` jsonb, partner null = default,
+  `GuestAccess.ExternalDecisionAsync`; a guest-only write must keep them (`SetCrossTenantPolicyAsync`). BlueOffice = `BID_RESOURCE_OFFICE`.

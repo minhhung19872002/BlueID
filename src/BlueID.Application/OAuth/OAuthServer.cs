@@ -92,6 +92,9 @@ public static class OAuthServer
             // that its audience is the calling product.
             o.RemoveEventHandler(OpenIddict.Server.OpenIddictServerHandlers.Exchange.ValidateAuthorizedParty.Descriptor);
             o.AddEventHandler(AuthorizedParty.Descriptor);
+            // Contract 1.26 (docs/00 D62): an exchange to a tab API (api://…) is decided by its pre-authorization in OidcController.
+            o.RemoveEventHandler(OpenIddict.Server.OpenIddictServerHandlers.Exchange.ValidateResourcePermissions.Descriptor);
+            o.AddEventHandler(TabApis.ResourcePermissions.Descriptor);
             // Contract 1.23 (B-04, BUG-126): the admin center refreshes into a product's *.admin scope; OidcController decides.
             o.RemoveEventHandler(OpenIddict.Server.OpenIddictServerHandlers.Exchange.ValidateGrantedScopes.Descriptor);
             o.AddEventHandler(AdminCenterRefresh.GrantedScopes.Descriptor);

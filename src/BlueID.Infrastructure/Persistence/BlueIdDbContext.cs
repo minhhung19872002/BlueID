@@ -43,6 +43,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<MfaPolicy> MfaPolicies => Set<MfaPolicy>();
     public DbSet<TokenPolicy> TokenPolicies => Set<TokenPolicy>();
     public DbSet<SelfServiceResetPolicy> SelfServiceResetPolicies => Set<SelfServiceResetPolicy>();
+    public DbSet<GuestInvitationPolicy> GuestInvitationPolicies => Set<GuestInvitationPolicy>();
     public DbSet<SupportGrant> SupportGrants => Set<SupportGrant>();
     public DbSet<TenantAppLink> TenantAppLinks => Set<TenantAppLink>();
     public DbSet<MailMessage> MailMessages => Set<MailMessage>();
@@ -366,6 +367,14 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.HasIndex(x => x.TenantId, "ux_self_service_reset_policies_tenant").IsUnique().HasFilter("deleted_at IS NULL")
                 .HasDatabaseName("ux_self_service_reset_policies_tenant");
         });
+        Owned<GuestInvitationPolicy>(b, "policy", "guest_invitation_policies", e =>
+        {
+            e.Property(x => x.WhoMayInvite).UpperEnum().HasMaxLength(16);
+            e.Property(x => x.DomainMode).UpperEnum().HasMaxLength(16);
+            e.Property(x => x.Domains).HasDefaultValueSql("'{}'::text[]");
+            e.HasIndex(x => x.TenantId, "ux_guest_invitation_policies_tenant").IsUnique().HasFilter("deleted_at IS NULL")
+                .HasDatabaseName("ux_guest_invitation_policies_tenant");
+        });
         Owned<TokenPolicy>(b, "policy", "token_policies", e =>
         {
             e.HasIndex(x => x.TenantId, "ux_token_policies_tenant").IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_token_policies_tenant");
@@ -422,6 +431,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.Name).HasMaxLength(200);
             e.Property(x => x.Kind).UpperEnum().HasMaxLength(16);
             e.Property(x => x.BackchannelLogoutUri).HasMaxLength(2048);
+            e.Property(x => x.PreAuthorizedResources).HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb");
         });
         Owned<Consent>(b, "apps", "consents", e =>
         {

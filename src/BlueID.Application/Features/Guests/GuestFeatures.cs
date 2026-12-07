@@ -19,9 +19,54 @@ public sealed record InviteGuest(string Email, string? DisplayName, int ExpiresI
 /// <summary>Periodic review (PROMPT 6.4): keep the guest for another period.</summary>
 public sealed record ReviewGuest(Guid Id, int ExpiresInDays) : IRequest<GuestDto>;
 
-public sealed record CrossTenantSettingsDto(bool InboundAllowed, bool InboundTrustMfa, bool OutboundAllowed)
+/// <summary>
+/// Contract 1.26 (docs/00 D63): <c>externalAccess*</c>, <c>directConnect*</c> — on the default, false when never set; on a partner, null =
+/// the default's value applies.
+/// </summary>
+public sealed record CrossTenantSettingsDto(bool InboundAllowed, bool InboundTrustMfa, bool OutboundAllowed, bool? ExternalAccessInbound = null,
+    bool? ExternalAccessOutbound = null, bool? DirectConnectInbound = null, bool? DirectConnectOutbound = null)
 {
     public static CrossTenantSettingsDto From(CrossTenantSettings s) => new(s.InboundAllowed, s.InboundTrustMfa, s.OutboundAllowed);
+
+    public static CrossTenantSettingsDto From(CrossTenantSettings s, ExternalCollaboration e) => new(s.InboundAllowed, s.InboundTrustMfa, s.OutboundAllowed,
+        e.ExternalAccessInbound, e.ExternalAccessOutbound, e.DirectConnectInbound, e.DirectConnectOutbound);
+}
+
+/// <summary>Contract 1.26 (docs/00 D61): <c>whoMayInvite</c> NOBODY | ADMINS | MEMBERS, <c>domainMode</c> ALL | ALLOW | BLOCK.</summary>
+public sealed record GuestInvitationPolicyDto(string WhoMayInvite, string DomainMode, IReadOnlyList<string> Domains);
+
+public sealed record GetGuestInvitationPolicy : IRequest<GuestInvitationPolicyDto>;
+
+public sealed record SetGuestInvitationPolicy(string? WhoMayInvite, string? DomainMode, IReadOnlyList<string>? Domains) : IRequest<GuestInvitationPolicyDto>;
+
+public sealed class GuestInvitationPolicyHandlers(ICurrentUser me, IDirectoryWriter writer, GuestInvitationRules rules)
+    : IRequestHandler<GetGuestInvitationPolicy, GuestInvitationPolicyDto>, IRequestHandler<SetGuestInvitationPolicy, GuestInvitationPolicyDto>
+{
+    public async Task<GuestInvitationPolicyDto> Handle(GetGuestInvitationPolicy r, CancellationToken ct)
+    {
+        var s = await rules.SettingsAsync(me.TenantId, ct);
+        return new GuestInvitationPolicyDto(EnumConversions.ToUpperName(s.WhoMayInvite), EnumConversions.ToUpperName(s.DomainMode), s.Domains);
+    }
+
+    public async Task<GuestInvitationPolicyDto> Handle(SetGuestInvitationPolicy r, CancellationToken ct)
+    {
+        var who = r.WhoMayInvite switch
+        {
+            "NOBODY" => GuestInviters.Nobody,
+            "ADMINS" => GuestInviters.Admins,
+            "MEMBERS" => GuestInviters.Members,
+            _ => throw new ValidationFailedException([new FieldError("whoMayInvite", "policy_value_invalid")]),
+        };
+        var mode = (r.DomainMode ?? "ALL") switch
+        {
+            "ALL" => GuestDomainMode.All,
+            "ALLOW" => GuestDomainMode.Allow,
+            "BLOCK" => GuestDomainMode.Block,
+            _ => throw new ValidationFailedException([new FieldError("domainMode", "policy_value_invalid")]),
+        };
+        await writer.SetGuestInvitationPolicyAsync(me.TenantId, who, mode, GuestInvitationRules.CleanDomains(r.Domains), me.Actor, ct);
+        return await Handle(new GetGuestInvitationPolicy(), ct);
+    }
 }
 
 public sealed record PartnerSettingsDto(Guid TenantId, string Name, CrossTenantSettingsDto Settings);
@@ -35,7 +80,8 @@ public sealed record GetCrossTenant : IRequest<CrossTenantDto>;
 /// PartnerTenantId null = the default. PartnerDomain (contract 1.14) names a partner by one of its verified domains instead of its id —
 /// what a tenant administrator knows; it reveals no more than home realm discovery already does.
 /// </summary>
-public sealed record SetCrossTenant(Guid? PartnerTenantId, bool InboundAllowed, bool InboundTrustMfa, bool OutboundAllowed, string? PartnerDomain = null)
+public sealed record SetCrossTenant(Guid? PartnerTenantId, bool InboundAllowed, bool InboundTrustMfa, bool OutboundAllowed, string? PartnerDomain = null,
+    bool? ExternalAccessInbound = null, bool? ExternalAccessOutbound = null, bool? DirectConnectInbound = null, bool? DirectConnectOutbound = null)
     : IRequest<CrossTenantDto>;
 
 public sealed record RemoveCrossTenant(Guid PartnerTenantId) : IRequest<CrossTenantDto>;
@@ -98,10 +144,12 @@ public sealed class CrossTenantHandlers(BlueIdDbContext db, ICurrentUser me, IDi
                           where p.TenantId == me.TenantId && p.DeletedAt == null
                           select new { Row = p, Name = t == null ? null : t.Name }).AsNoTracking().ToListAsync(ct);
         var defaults = rows.FirstOrDefault(x => x.Row.PartnerTenantId is null)?.Row;
+        var defaultExternal = (defaults is null ? ExternalCollaboration.Unset : GuestAccess.ParseExternal(defaults)).Over(new ExternalCollaboration(false, false, false, false));
         return new CrossTenantDto(
-            CrossTenantSettingsDto.From(defaults is null ? CrossTenantSettings.Default : GuestAccess.Parse(defaults)),
+            CrossTenantSettingsDto.From(defaults is null ? CrossTenantSettings.Default : GuestAccess.Parse(defaults), defaultExternal),
             rows.Where(x => x.Row.PartnerTenantId is not null).OrderBy(x => x.Name)
-                .Select(x => new PartnerSettingsDto(x.Row.PartnerTenantId!.Value, x.Name ?? "", CrossTenantSettingsDto.From(GuestAccess.Parse(x.Row)))).ToList());
+                .Select(x => new PartnerSettingsDto(x.Row.PartnerTenantId!.Value, x.Name ?? "",
+                    CrossTenantSettingsDto.From(GuestAccess.Parse(x.Row), GuestAccess.ParseExternal(x.Row)))).ToList());
     }
 
     public async Task<CrossTenantDto> Handle(SetCrossTenant r, CancellationToken ct)
@@ -118,7 +166,8 @@ public sealed class CrossTenantHandlers(BlueIdDbContext db, ICurrentUser me, IDi
             }
         }
 
-        await writer.SetCrossTenantPolicyAsync(me.TenantId, partner, new CrossTenantSettings(r.InboundAllowed, r.InboundTrustMfa, r.OutboundAllowed), me.Actor, ct);
+        await writer.SetCrossTenantPolicyAsync(me.TenantId, partner, new CrossTenantSettings(r.InboundAllowed, r.InboundTrustMfa, r.OutboundAllowed), me.Actor, ct,
+            new ExternalCollaboration(r.ExternalAccessInbound, r.ExternalAccessOutbound, r.DirectConnectInbound, r.DirectConnectOutbound));
         return await Handle(new GetCrossTenant(), ct);
     }
 

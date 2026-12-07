@@ -1,0 +1,406 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text.Json;
+using BlueID.Application.Directory;
+using BlueID.Domain;
+using BlueID.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Tokens;
+using AdminRoles = BlueID.Application.Security.AdminRoles;
+
+namespace BlueID.IntegrationTests;
+
+/// <summary>
+/// Contract 1.26 (docs/05 4.1, 4.6, 9.1, 13.2; docs/00 D61–D63), requests of BlueChat: guests invited by a person through a product (R1), tokens
+/// for tab APIs that pre-authorized a product (R2), external access and direct connect between organisations (R6).
+/// </summary>
+[Collection(StackCollection.Name)]
+public sealed class Contract126Tests(StackFixture stack)
+{
+    private const string Drive = "https://api.drive.test";
+    private static readonly string DirectoryResource = StackFixture.Issuer.TrimEnd('/') + "/directory";
+
+    // ---- R1: guests invited through a product -----------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task A_product_invites_a_guest_for_its_person_within_the_tenant_policy_and_gets_the_guest_id_at_once()
+    {
+        var t = await TenantAsync("r1");
+        var partner = await TenantAsync("r1p");
+        var member = await PersonAsync(t, "inviter");
+        var known = await PersonAsync(partner, "known");
+        var other = await PersonAsync(partner, "other");
+        var admin = await stack.CookieOfAsync(t.Admin);
+
+        var inviteToken = await GuestInviteTokenAsync(member);
+        var claims = OAuthHelper.Read(inviteToken);
+        claims.Audiences.Should().Equal(DirectoryResource);
+        claims.GetClaim("scp").Value.Should().Be("directory.guests.invite");
+        using (var act = JsonDocument.Parse(claims.GetClaim("act").Value))
+        {
+            act.RootElement.GetProperty("client_id").GetString().Should().Be("bluedrive");
+        }
+
+        // Default policy: administrators only (the behaviour before 1.26).
+        (await InviteAsync(inviteToken, known.UserPrincipalName)).Code.Should().Be("guest_invitation_not_allowed");
+
+        await PutAsync(admin, "/admin/v1/policies/guest-invitations", new { whoMayInvite = "MEMBERS", domainMode = "ALLOW", domains = new[] { partner.Domain } });
+        var (_, policy) = await stack.ApiAsync(admin, HttpMethod.Get, "/admin/v1/policies/guest-invitations");
+        policy.GetProperty("data").GetProperty("whoMayInvite").GetString().Should().Be("MEMBERS");
+        policy.GetProperty("data").GetProperty("domains").EnumerateArray().Select(d => d.GetString()).Should().Equal(partner.Domain);
+
+        (await InviteAsync(inviteToken, "someone@elsewhere-" + Guid.NewGuid().ToString("N")[..6] + ".test")).Code.Should().Be("guest_domain_not_allowed");
+
+        var first = await InviteAsync(inviteToken, known.UserPrincipalName);
+        first.Status.Should().Be(HttpStatusCode.Created, first.Body.ToString());
+        var guestId = Guid.Parse(first.Body.GetProperty("data").GetProperty("id").GetString()!);
+        first.Body.GetProperty("data").GetProperty("existing").GetBoolean().Should().BeFalse();
+        first.Body.GetProperty("data").GetProperty("invitationState").GetString().Should().Be("PENDING_ACCEPTANCE");
+        // The id is a user of the inviting tenant at once (the product adds it to its team before the guest accepts).
+        (await DbAsync(db => db.Users.IgnoreQueryFilters().CountAsync(u => u.Id == guestId && u.TenantId == t.Id && u.AccountType == AccountType.Guest))).Should().Be(1);
+        (await stack.MailToAsync(known.UserPrincipalName)).Should().ContainSingle();
+
+        var again = await InviteAsync(inviteToken, known.UserPrincipalName);
+        again.Status.Should().Be(HttpStatusCode.OK, again.Body.ToString());
+        again.Body.GetProperty("data").GetProperty("existing").GetBoolean().Should().BeTrue();
+        Guid.Parse(again.Body.GetProperty("data").GetProperty("id").GetString()!).Should().Be(guestId);
+        (await stack.MailToAsync(known.UserPrincipalName)).Should().ContainSingle("no second mail");
+
+        // The partner's people may not leave as guests: refused at the invitation already.
+        var partnerAdmin = await stack.CookieOfAsync(partner.Admin);
+        await PutAsync(partnerAdmin, "/admin/v1/policies/cross-tenant", new { partnerTenantId = (Guid?)null, inboundAllowed = true, inboundTrustMfa = false, outboundAllowed = false });
+        (await InviteAsync(inviteToken, other.UserPrincipalName)).Code.Should().Be("cross_tenant_blocked");
+
+        // An application's own token never invites (no person to check).
+        var appToken = await new OAuthHelper(stack).TokenAsync(new Dictionary<string, string>
+        {
+            ["grant_type"] = "client_credentials", ["client_assertion_type"] = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+            ["client_assertion"] = Assertion(), ["scope"] = "directory.guests.invite", ["resource"] = DirectoryResource, ["client_id"] = "bluedrive",
+        });
+        if (appToken.Status == HttpStatusCode.OK)
+        {
+            (await InviteAsync(appToken.AccessToken!, other.UserPrincipalName)).Code.Should().BeOneOf("delegated_token_required", "unauthorized");
+        }
+
+        // Nobody: the administrator API too.
+        await PutAsync(admin, "/admin/v1/policies/guest-invitations", new { whoMayInvite = "NOBODY", domainMode = "ALL" });
+        var (status, body) = await stack.ApiAsync(admin, HttpMethod.Post, "/admin/v1/guests/invitations", new { email = other.UserPrincipalName, expiresInDays = 30 });
+        status.Should().Be(HttpStatusCode.Forbidden, body.ToString());
+        body.GetProperty("errors")[0].GetProperty("code").GetString().Should().Be("guest_invitations_disabled");
+        (await InviteAsync(inviteToken, other.UserPrincipalName)).Code.Should().Be("guest_invitations_disabled");
+    }
+
+    // ---- R2: tabs (pre-authorized products) ------------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task A_pre_authorized_product_exchanges_its_person_token_for_the_tab_api_without_consent()
+    {
+        var t = await TenantAsync("r2");
+        var member = await PersonAsync(t, "tab");
+        var admin = await stack.CookieOfAsync(t.Admin);
+        var (regStatus, reg) = await stack.ApiAsync(admin, HttpMethod.Post, "/admin/v1/applications",
+            new { name = "Planner tab", kind = "confidential", redirectUris = new[] { "https://tab.example/cb" }, scopes = new[] { "openid" } });
+        regStatus.Should().Be(HttpStatusCode.Created, reg.ToString());
+        var appId = Guid.Parse(reg.GetProperty("data").GetProperty("app").GetProperty("id").GetString()!);
+        var clientId = reg.GetProperty("data").GetProperty("app").GetProperty("clientId").GetString()!;
+        var api = "api://" + clientId;
+
+        var userToken = await DriveTokenAsync(member);
+        (await ExchangeAsync(userToken, api)).Error.Should().Be("invalid_target", "the application exposes no API yet");
+
+        var (badStatus, bad) = await stack.ApiAsync(admin, HttpMethod.Put, $"/admin/v1/applications/{appId}/api",
+            new { enabled = true, preAuthorizedResources = new[] { "https://api.not-a-product.test" } });
+        badStatus.Should().Be(HttpStatusCode.BadRequest, bad.ToString());
+
+        var (setStatus, set) = await stack.ApiAsync(admin, HttpMethod.Put, $"/admin/v1/applications/{appId}/api",
+            new { enabled = true, preAuthorizedResources = new[] { Drive } });
+        setStatus.Should().Be(HttpStatusCode.OK, set.ToString());
+        set.GetProperty("data").GetProperty("identifier").GetString().Should().Be(api);
+        set.GetProperty("data").GetProperty("scope").GetString().Should().Be("access_as_user");
+        (await DbAsync(db => db.Outbox.IgnoreQueryFilters().CountAsync(e => e.TenantId == t.Id && e.EventType == "app.preauthorization_changed"))).Should().BeGreaterThan(0);
+
+        var exchanged = await ExchangeAsync(userToken, api);
+        exchanged.Status.Should().Be(HttpStatusCode.OK, exchanged.Body.ToString());
+        exchanged.RefreshToken.Should().BeNull();
+        var before = OAuthHelper.Read(userToken);
+        var after = OAuthHelper.Read(exchanged.AccessToken!);
+        after.Audiences.Should().Equal(api);
+        after.Subject.Should().Be(before.Subject);
+        after.GetClaim("tid").Value.Should().Be(t.Id.ToString("D"));
+        after.GetClaim("sid").Value.Should().Be(before.GetClaim("sid").Value);
+        after.GetClaim("scp").Value.Should().Be("access_as_user");
+        after.Claims.Should().Contain(c => (c.Type == "client_id" || c.Type == "azp") && c.Value == "bluedrive");
+        after.ValidTo.Should().BeOnOrBefore(before.ValidTo).And.BeOnOrBefore(DateTime.UtcNow.AddMinutes(15).AddSeconds(5));
+        using (var act = JsonDocument.Parse(after.GetClaim("act").Value))
+        {
+            act.RootElement.GetProperty("client_id").GetString().Should().Be("bluedrive");
+        }
+
+        (await ExchangeAsync(userToken, api, "openid")).Status.Should().NotBe(HttpStatusCode.OK, "no scope is exchanged for a tab API");
+
+        // A person of another organisation (which does not use this application) gets nothing.
+        var outsider = await DriveTokenAsync(await PersonAsync(await TenantAsync("r2o"), "outsider"));
+        (await ExchangeAsync(outsider, api)).Error.Should().Be("invalid_grant");
+
+        // Assignment required, then pre-authorization withdrawn.
+        await WriterAsync(w => w.SetAssignmentRequiredAsync(t.Id, appId, true, Actor.System, default));
+        (await ExchangeAsync(userToken, api)).Error.Should().Be("invalid_grant");
+        await WriterAsync(w => w.SetAssignmentRequiredAsync(t.Id, appId, false, Actor.System, default));
+        await PutAsync(admin, $"/admin/v1/applications/{appId}/api", new { enabled = true, preAuthorizedResources = Array.Empty<string>() });
+        (await ExchangeAsync(userToken, api)).Error.Should().Be("invalid_target");
+    }
+
+    // ---- R6: external access, direct connect ----------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task External_access_needs_both_organisations_and_products_read_it_and_find_people_only_when_allowed()
+    {
+        var a = await TenantAsync("r6a", "drive.standard");
+        var b = await TenantAsync("r6b", "drive.standard");
+        var colleague = await PersonAsync(b, "colleague");
+        var adminA = await stack.CookieOfAsync(a.Admin);
+        var adminB = await stack.CookieOfAsync(b.Admin);
+        var token = await ProductTokenAsync(a.Id);
+
+        var access = await GetAsync(token, "/directory/v1/crossTenantAccess/" + b.Domain);
+        access.Status.Should().Be(HttpStatusCode.OK, access.Body.ToString());
+        Flags(access.Body).Should().Equal(false, false, false, false);
+        (await GetAsync(token, "/directory/v1/external/users/by-address?address=" + colleague.UserPrincipalName)).Status.Should().Be(HttpStatusCode.Forbidden);
+
+        // A opens to everyone; B still closed (off by default): nothing yet.
+        await PutAsync(adminA, "/admin/v1/policies/cross-tenant", new
+        {
+            partnerTenantId = (Guid?)null, inboundAllowed = true, inboundTrustMfa = false, outboundAllowed = true,
+            externalAccessInbound = true, externalAccessOutbound = true,
+        });
+        Flags((await GetAsync(token, "/directory/v1/crossTenantAccess/" + b.Id)).Body).Should().Equal(false, false, false, false);
+        (await DbAsync(db => db.Outbox.IgnoreQueryFilters().CountAsync(e => e.TenantId == a.Id && e.EventType == "tenant.cross_tenant_changed"))).Should().BeGreaterThan(0);
+
+        // B allows A (allow list: a partner row by domain).
+        await PutAsync(adminB, "/admin/v1/policies/cross-tenant", new
+        {
+            partnerDomain = a.Domain, inboundAllowed = true, inboundTrustMfa = false, outboundAllowed = true,
+            externalAccessInbound = true, externalAccessOutbound = true, directConnectInbound = true,
+        });
+        // External access both ways; direct connect is off on A's side.
+        Flags((await GetAsync(token, "/directory/v1/crossTenantAccess/" + b.Domain)).Body).Should().Equal(true, true, false, false);
+
+        var found = await GetAsync(token, "/directory/v1/external/users/by-address?address=" + colleague.UserPrincipalName);
+        found.Status.Should().Be(HttpStatusCode.OK, found.Body.ToString());
+        found.Body.GetProperty("data").GetProperty("id").GetString().Should().Be(colleague.Id.ToString("D"));
+        found.Body.GetProperty("data").GetProperty("tenantId").GetString().Should().Be(b.Id.ToString("D"));
+        (await GetAsync(token, "/directory/v1/external/users/by-address?address=nobody@" + b.Domain)).Status.Should().Be(HttpStatusCode.NotFound);
+
+        // A guest-only change keeps the external settings; a partner row of A without them inherits A's default.
+        await PutAsync(adminA, "/admin/v1/policies/cross-tenant", new { partnerTenantId = (Guid?)null, inboundAllowed = true, inboundTrustMfa = true, outboundAllowed = true });
+        await PutAsync(adminA, "/admin/v1/policies/cross-tenant", new { partnerTenantId = b.Id, inboundAllowed = true, inboundTrustMfa = false, outboundAllowed = true });
+        var (_, settings) = await stack.ApiAsync(adminA, HttpMethod.Get, "/admin/v1/policies/cross-tenant");
+        settings.GetProperty("data").GetProperty("default").GetProperty("externalAccessOutbound").GetBoolean().Should().BeTrue();
+        settings.GetProperty("data").GetProperty("partners")[0].GetProperty("settings").GetProperty("externalAccessOutbound").ValueKind.Should().Be(JsonValueKind.Null);
+        Flags((await GetAsync(token, "/directory/v1/crossTenantAccess/" + b.Domain)).Body).Should().Equal(true, true, false, false);
+
+        // Block list: A's default stays open, its row for B closes outbound.
+        await PutAsync(adminA, "/admin/v1/policies/cross-tenant", new
+        {
+            partnerTenantId = b.Id, inboundAllowed = true, inboundTrustMfa = false, outboundAllowed = true, externalAccessOutbound = false,
+        });
+        Flags((await GetAsync(token, "/directory/v1/crossTenantAccess/" + b.Domain)).Body).Should().Equal(false, true, false, false);
+        (await GetAsync(token, "/directory/v1/external/users/by-address?address=" + colleague.UserPrincipalName)).Status.Should().Be(HttpStatusCode.Forbidden);
+        (await GetAsync(token, "/directory/v1/crossTenantAccess/" + a.Domain)).Status.Should().Be(HttpStatusCode.BadRequest, "not another organisation");
+        (await GetAsync(token, "/directory/v1/crossTenantAccess/unknown-" + Guid.NewGuid().ToString("N")[..6] + ".test")).Status.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    // ---- R-OFFICE-01: BlueOffice registered like every Blue product ---------------------------------------------------------------------
+
+    [Fact]
+    public async Task BlueOffice_is_a_seeded_product_with_its_scopes_sku_and_roles_and_office_admin_is_the_admin_centers_only()
+    {
+        var row = await DbAsync(db => db.ApiResources.IgnoreQueryFilters().SingleAsync(r => r.Identifier == "https://api.office.test" && r.DeletedAt == null));
+        row.Name.Should().Be("BlueOffice");
+        row.GroupClaims.Should().Be(GroupClaims.Security);
+        JsonSerializer.Deserialize<string[]>(row.LicenseSkus).Should().Equal("office.standard");
+        using (var scopes = JsonDocument.Parse(row.Scopes))
+        {
+            scopes.RootElement.EnumerateArray().Select(s => s.GetProperty("value").GetString()).Should().Equal("office.read", "office.write", "office.admin");
+        }
+
+        using (var roles = JsonDocument.Parse(row.AppRoles))
+        {
+            roles.RootElement.EnumerateArray().Select(s => s.GetProperty("value").GetString()).Should().Equal("Office.Admin", "AdminCenter.Read");
+        }
+
+        BlueID.Application.OAuth.AdminCenter.Reserved("office.admin").Should().BeTrue("only the admin center's application gets it");
+        BlueID.Application.OAuth.AdminConsentScopes.ProductOnly("office.admin").Should().BeTrue();
+    }
+
+    // ---- R4: BlueChat scopes and application roles -----------------------------------------------------------------------------------
+
+    [Fact]
+    public void BlueChat_declares_the_bot_and_public_api_scopes_and_application_roles()
+    {
+        var chat = BlueID.Application.Seeding.OAuthSeeder.Products.Single(p => p.Variable == "BID_RESOURCE_CHAT").Define("https://api.chat.example");
+        chat.Scopes.Select(s => (s.Value, s.AdminConsentRequired)).Should().Equal(
+            ("chat.read", false), ("chat.write", false), ("channel.read", false), ("channel.messages.read", true), ("channel.messages.send", false),
+            ("team.manage", true), ("meetings.readwrite", false), ("meetings.artifacts.read", true), ("presence.read", false), ("chat.admin", true));
+        string[] applicationRoles =
+        [
+            "Chat.Messages.Read.All", "Chat.Create.All", "Channel.Messages.Read.All", "Team.Read.All", "Team.Manage.All", "Meetings.ReadWrite.All",
+            "Presence.Read.All", "Chat.Bot",
+        ];
+        chat.AppRoles!.Select(r => r.Value).Should().Contain(applicationRoles).And.Contain(["Chat.Admin", "Chat.ComplianceReader", "AdminCenter.Read"]);
+        // Roles for applications only: never offered as a person's role in the admin role catalogue.
+        BlueID.Application.Seeding.OAuthSeeder.ApplicationOnlyRoles.Should().Contain(applicationRoles);
+    }
+
+    // ---- helpers --------------------------------------------------------------------------------------------------------------------
+
+    private sealed record TestTenant(Guid Id, string Domain, string Admin);
+
+    private static bool[] Flags(JsonElement body)
+    {
+        var d = body.GetProperty("data");
+        return
+        [
+            d.GetProperty("externalAccess").GetProperty("outbound").GetBoolean(), d.GetProperty("externalAccess").GetProperty("inbound").GetBoolean(),
+            d.GetProperty("directConnect").GetProperty("outbound").GetBoolean(), d.GetProperty("directConnect").GetProperty("inbound").GetBoolean(),
+        ];
+    }
+
+    private async Task<TestTenant> TenantAsync(string tag, string? sku = null)
+    {
+        var slug = "c126" + tag + "-" + Guid.NewGuid().ToString("N")[..8];
+        var domain = slug + ".test";
+        var admin = "owner@" + domain;
+        var id = await WriterAsync(async w =>
+        {
+            var tenant = await w.CreateTenantAsync("T " + slug, slug, TenantType.Customer, "en", "UTC", Actor.System, default);
+            await w.AddDomainAsync(tenant.Id, domain, true, true, Actor.System, default);
+            if (sku is not null)
+            {
+                await w.SetSubscriptionAsync(tenant.Id, sku, 5, null, Actor.System, default);
+            }
+
+            var owner = await w.CreateUserAsync(tenant.Id, new NewUser(admin, "Tenant Owner", Password: StackFixture.UserPassword), Actor.System, default);
+            await w.AssignAdminRoleAsync(tenant.Id, owner.Id, AdminRoles.GlobalAdmin, Actor.System, default);
+            return tenant.Id;
+        });
+        return new TestTenant(id, domain, admin);
+    }
+
+    private Task<User> PersonAsync(TestTenant t, string local) =>
+        WriterAsync(w => w.CreateUserAsync(t.Id, new NewUser($"{local}-{Guid.NewGuid():N}"[..(local.Length + 7)] + "@" + t.Domain, "Person " + local,
+            Password: StackFixture.UserPassword), Actor.System, default));
+
+    /// <summary>The person's token for BlueDrive, as the product's desktop application gets it.</summary>
+    private async Task<string> DriveTokenAsync(User person)
+    {
+        var oauth = new OAuthHelper(stack);
+        var cookie = await stack.CookieOfAsync(person.UserPrincipalName);
+        var (verifier, challenge) = OAuthHelper.Pkce();
+        const string redirect = "http://127.0.0.1:53817/oauth/callback";
+        var a = await oauth.AuthorizeAsync(cookie, OAuthHelper.CodeRequest("bluedrive-desktop", "openid drive.read", Drive, challenge, redirect: redirect));
+        OAuthHelper.ErrorOf(a).Should().Be("none", a.Location ?? a.Body);
+        var tokens = await oauth.TokenAsync(new Dictionary<string, string>
+        {
+            ["grant_type"] = "authorization_code", ["code"] = OAuthHelper.QueryOf(a.Location!)["code"], ["redirect_uri"] = redirect,
+            ["client_id"] = "bluedrive-desktop", ["code_verifier"] = verifier, ["resource"] = Drive,
+        });
+        tokens.Status.Should().Be(HttpStatusCode.OK, tokens.Body.ToString());
+        return tokens.AccessToken!;
+    }
+
+    private Task<TokenResult> ExchangeAsync(string subjectToken, string resource, string? scope = null)
+    {
+        var form = new Dictionary<string, string>
+        {
+            ["grant_type"] = "urn:ietf:params:oauth:grant-type:token-exchange", ["subject_token"] = subjectToken,
+            ["subject_token_type"] = "urn:ietf:params:oauth:token-type:access_token", ["resource"] = resource, ["client_id"] = "bluedrive",
+            ["client_assertion_type"] = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer", ["client_assertion"] = Assertion(),
+        };
+        if (scope is not null)
+        {
+            form["scope"] = scope;
+        }
+
+        return new OAuthHelper(stack).TokenAsync(form);
+    }
+
+    /// <summary>BlueDrive's server trades its person's token for a directory token that only invites guests (no exchange rule needed).</summary>
+    private async Task<string> GuestInviteTokenAsync(User person)
+    {
+        var exchanged = await ExchangeAsync(await DriveTokenAsync(person), DirectoryResource, "directory.guests.invite");
+        exchanged.Status.Should().Be(HttpStatusCode.OK, exchanged.Body.ToString());
+        return exchanged.AccessToken!;
+    }
+
+    private async Task<string> ProductTokenAsync(Guid tenant)
+    {
+        var token = await new OAuthHelper(stack).TokenAsync(new Dictionary<string, string>
+        {
+            ["grant_type"] = "client_credentials", ["client_assertion_type"] = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
+            ["client_assertion"] = Assertion(), ["scope"] = "directory.read.all", ["resource"] = DirectoryResource, ["client_id"] = "bluedrive",
+            ["tenant"] = tenant.ToString("D"),
+        });
+        token.Status.Should().Be(HttpStatusCode.OK, token.Body.ToString());
+        return token.AccessToken!;
+    }
+
+    private async Task<(HttpStatusCode Status, JsonElement Body, string? Code)> InviteAsync(string token, string email)
+    {
+        using var api = stack.Api.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
+        using var req = new HttpRequestMessage(HttpMethod.Post, "/directory/v1/guests/invitations") { Content = JsonContent.Create(new { email, expiresInDays = 90 }) };
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var res = await api.SendAsync(req);
+        var text = await res.Content.ReadAsStringAsync();
+        var body = string.IsNullOrEmpty(text) ? default : JsonDocument.Parse(text).RootElement.Clone();
+        var code = body.ValueKind == JsonValueKind.Object && body.TryGetProperty("errors", out var errors) && errors.GetArrayLength() > 0
+            ? errors[0].GetProperty("code").GetString() : null;
+        return (res.StatusCode, body, code);
+    }
+
+    private async Task<(HttpStatusCode Status, JsonElement Body)> GetAsync(string token, string path)
+    {
+        using var api = stack.Api.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
+        using var req = new HttpRequestMessage(HttpMethod.Get, path);
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        using var res = await api.SendAsync(req);
+        var text = await res.Content.ReadAsStringAsync();
+        return (res.StatusCode, string.IsNullOrEmpty(text) ? default : JsonDocument.Parse(text).RootElement.Clone());
+    }
+
+    private async Task PutAsync(string cookie, string path, object body)
+    {
+        var (status, response) = await stack.ApiAsync(cookie, HttpMethod.Put, path, body);
+        status.Should().Be(HttpStatusCode.OK, response.ToString());
+    }
+
+    private string Assertion() => new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+    {
+        Issuer = "bluedrive", Audience = StackFixture.Issuer, Expires = DateTime.UtcNow.AddMinutes(2), TokenType = "client-authentication+jwt",
+        Claims = new Dictionary<string, object> { ["sub"] = "bluedrive", ["jti"] = Guid.NewGuid().ToString("N") },
+        SigningCredentials = new SigningCredentials(new RsaSecurityKey(stack.DriveKey) { KeyId = "drive-test" }, SecurityAlgorithms.RsaSha256),
+    });
+
+    private async Task<T> WriterAsync<T>(Func<IDirectoryWriter, Task<T>> work)
+    {
+        await using var scope = stack.WebScope();
+        return await work(scope.ServiceProvider.GetRequiredService<IDirectoryWriter>());
+    }
+
+    private async Task WriterAsync(Func<IDirectoryWriter, Task> work)
+    {
+        await using var scope = stack.WebScope();
+        await work(scope.ServiceProvider.GetRequiredService<IDirectoryWriter>());
+    }
+
+    private async Task<T> DbAsync<T>(Func<BlueIdDbContext, Task<T>> work)
+    {
+        await using var scope = stack.WebScope();
+        return await work(scope.ServiceProvider.GetRequiredService<BlueIdDbContext>());
+    }
+}

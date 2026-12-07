@@ -135,6 +135,22 @@ public sealed class SelfServiceResetPolicy : Entity
     public ResetSecondFactor SecondFactor { get; set; } = ResetSecondFactor.IfRegistered;
 }
 
+public enum GuestInviters { Nobody, Admins, Members }
+
+public enum GuestDomainMode { All, Allow, Block }
+
+/// <summary>
+/// Who may invite guests and which addresses (contract 1.26, BlueChat R1, docs/00 D61). No row = the behaviour before 1.26: holders of
+/// the guest invitation permission invite any address; members cannot.
+/// </summary>
+public sealed class GuestInvitationPolicy : Entity
+{
+    public GuestInviters WhoMayInvite { get; set; } = GuestInviters.Admins;
+    public GuestDomainMode DomainMode { get; set; } = GuestDomainMode.All;
+    /// <summary>Lower-case domains (ASCII form) the mode allows or blocks; a domain also covers its subdomains.</summary>
+    public List<string> Domains { get; set; } = [];
+}
+
 /// <summary>
 /// Token lifetimes of a tenant (PROMPT 2.3 "cấu hình theo tenant", docs/05 5.4). Absent row or null = the defaults; a resource may
 /// set its own (apps.resources.token_lifetime_overrides) and the shorter of the two wins.

@@ -32,10 +32,39 @@ public partial interface IDirectoryWriter
         CancellationToken ct);
 
     Task DeleteOutboundProvisioningAsync(Guid tenantId, Guid appId, Actor actor, CancellationToken ct);
+
+    /// <summary>
+    /// Contract 1.26 (BlueChat R2, docs/00 D62): the application's own API (api://{clientId}) and the Blue product resources pre-authorized for it
+    /// (validated by the caller). Products hear app.preauthorization_changed.
+    /// </summary>
+    Task<ClientApplication> SetApplicationApiAsync(Guid tenantId, Guid applicationId, bool enabled, IReadOnlyList<ApiResource> preAuthorized, Actor actor,
+        CancellationToken ct);
 }
 
 public sealed partial class DirectoryWriter
 {
+    public async Task<ClientApplication> SetApplicationApiAsync(Guid tenantId, Guid applicationId, bool enabled, IReadOnlyList<ApiResource> preAuthorized, Actor actor,
+        CancellationToken ct)
+    {
+        var app = await db.ClientApplications.IgnoreQueryFilters()
+                      .FirstOrDefaultAsync(a => a.Id == applicationId && a.TenantId == tenantId && a.DeletedAt == null && !a.FirstParty, ct)
+                  ?? throw AppException.NotFound("application_not_found");
+        return await InTransactionAsync(async () =>
+        {
+            var before = new { app.ApiEnabled, app.PreAuthorizedResources };
+            app.ApiEnabled = enabled;
+            app.PreAuthorizedResources = System.Text.Json.JsonSerializer.Serialize(preAuthorized.Select(r => r.Id));
+            await db.SaveChangesAsync(ct);
+            var api = OAuth.TabApis.IdentifierOf(app);
+            await ChangeAsync(tenantId, "tenant", tenantId, "preauthorization_changed",
+                new { applicationId = app.Id, clientId = app.ClientId, api, enabled, preAuthorizedResources = preAuthorized.Select(r => r.Identifier) }, ct,
+                "app.preauthorization_changed");
+            await audit.WriteAsync(Audit(actor, tenantId, "app.api_changed", "application", app.Id, before,
+                new { enabled, api, preAuthorizedResources = preAuthorized.Select(r => r.Identifier) }), ct);
+            return app;
+        }, ct);
+    }
+
     public async Task<TenantAppLink> AddExternalAppAsync(Guid tenantId, string clientId, Actor actor, CancellationToken ct)
     {
         var app = await db.ClientApplications.IgnoreQueryFilters().AsNoTracking()

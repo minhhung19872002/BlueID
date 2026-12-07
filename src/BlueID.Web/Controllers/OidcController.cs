@@ -485,6 +485,12 @@ public sealed class OidcController(
             return Fail(Errors.InvalidScope, "Only the target resource's scopes can be exchanged.");
         }
 
+        // Contract 1.26 (BlueChat R2, docs/00 D62): a tab API (api://…) that pre-authorized this product.
+        if (request.GetResources() is [var asked] && TabApis.IsTabResource(asked))
+        {
+            return await TabExchangeAsync(app, fromResourceId, subject, userId, sessionId, scopes, asked, ct);
+        }
+
         var (target, targetError) = await ValidateTargetAsync(scopes, request.GetResources(), ct);
         if (targetError is not null)
         {
@@ -493,7 +499,15 @@ public sealed class OidcController(
 
         var targetId = target is null ? (Guid?)null
             : await db.ApiResources.IgnoreQueryFilters().Where(r => r.Identifier == target && r.DeletedAt == null).Select(r => (Guid?)r.Id).FirstOrDefaultAsync(ct);
-        var allowed = targetId is { } tid ? await exchangeRules.AllowedAsync(fromResourceId, tid, ct) : new HashSet<string>();
+        var allowed = new HashSet<string>(targetId is { } tid ? await exchangeRules.AllowedAsync(fromResourceId, tid, ct) : [], StringComparer.Ordinal);
+        // Contract 1.26 (BlueChat R1, docs/00 D61): every Blue product invites guests for its person without a platform rule — the scope
+        // carries only what the organisation's guest invitation policy already lets that person do.
+        if (app.FirstParty && target == HttpContext.RequestServices.GetRequiredService<BlueID.Infrastructure.Configuration.BidSettings>().Issuer +
+            Application.Seeding.OAuthSeeder.DirectoryResourceSuffix)
+        {
+            allowed.Add(GuestsInviteScope);
+        }
+
         if (allowed.Count == 0)
         {
             return Fail(Errors.InvalidTarget, "No exchange rule allows this product to call that resource.");
@@ -545,6 +559,15 @@ public sealed class OidcController(
 
         var principal = TokenClaims.ForUser(user, new TokenClaims.SessionFacts(session.Id, session.CreatedAt, TokenClaims.AmrOf(session)), scopes, target,
             await directoryClaims.ForUserAsync(user, target, ct));
+        return await ExchangedAsync(principal, app, session, lifetime, ct);
+    }
+
+    private const string GuestsInviteScope = "directory.guests.invite";
+
+    /// <summary>The exchanged token: act names the calling product (and a support session's operator before it), access token only.</summary>
+    private async Task<IActionResult> ExchangedAsync(System.Security.Claims.ClaimsPrincipal principal, ClientApplication app, Session session, TimeSpan lifetime,
+        CancellationToken ct)
+    {
         var actor = new Dictionary<string, object>
         {
             ["sub"] = app.Id.ToString("D"),
@@ -562,6 +585,67 @@ public sealed class OidcController(
         principal.SetDestinations(c => c.Type == TokenClaims.Actor ? [Destinations.AccessToken] : c.GetDestinations());
         principal.SetAccessTokenLifetime(lifetime);
         return SignIn(principal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+    }
+
+    /// <summary>
+    /// Contract 1.26 (BlueChat R2, docs/00 D62): a Blue product's application trades its person's token for one of a tab API — an application
+    /// of the person's organisation (or one it added) that exposes <c>api://{clientId}</c> and pre-authorized the product. No consent asked
+    /// (the organisation's administrator declared it), same session, user and amr, act = the product, access token only, at most 15 minutes and
+    /// never beyond the subject token. Every check of a sign-in to that application applies: available to the organisation, assignment,
+    /// conditional access (for it and for the product).
+    /// </summary>
+    private async Task<IActionResult> TabExchangeAsync(ClientApplication app, Guid fromResourceId, System.Security.Claims.ClaimsPrincipal subject, Guid userId,
+        Guid sessionId, IReadOnlyList<string> scopes, string resource, CancellationToken ct)
+    {
+        if (scopes.Count > 0)
+        {
+            return Fail(Errors.InvalidScope, "A tab API has one scope, access_as_user: send no scope.");
+        }
+
+        if (await TabApis.FindAsync(db, resource, ct) is not { } tab || !TabApis.PreAuthorized(tab).Contains(fromResourceId))
+        {
+            return Fail(Errors.InvalidTarget, "No application exposes this API for this product (pre-authorization).");
+        }
+
+        if (await sessions.LoadValidAsync(userId, sessionId, ct) is not { } loaded)
+        {
+            return Fail(Errors.InvalidGrant, "The user's session is no longer valid.");
+        }
+
+        var (session, user, _, _) = loaded;
+        if (!await AvailableToTenantAsync(tab, user.TenantId, ct))
+        {
+            return Fail(Errors.InvalidGrant, "The person's organisation does not use this application.");
+        }
+
+        if (tab.AssignmentRequired && !await appAccess.AllowedAsync(tab.Id, true, user.Id, ct))
+        {
+            return Fail(Errors.InvalidGrant, "The person is not assigned to this application.");
+        }
+
+        foreach (var clientId in new[] { app.ClientId, tab.ClientId })
+        {
+            var decision = await access.EvaluateAsync(new Application.Access.AccessContext(user, clientId, HttpContext.Connection.RemoteIpAddress?.ToString(),
+                subject.GetClaim(TokenClaims.ClientType) ?? Application.Access.ClientTypes.Browser, TokenClaims.AmrOf(session), session.CreatedAt), ct,
+                riskWithoutPolicies: false);
+            if (!decision.Satisfied)
+            {
+                await signIn.LogPolicyBlockAsync(user, clientId, resource, HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString(),
+                    decision, ct);
+                return Fail(Errors.InvalidGrant, "A conditional access policy of the organisation requires signing in again.");
+            }
+        }
+
+        var expires = subject.GetExpirationDate() ?? DateTimeOffset.MinValue;
+        var lifetime = new[] { expires - clock.GetUtcNow(), TimeSpan.FromMinutes(15), (await lifetimes.ForAsync(user.TenantId, null, ct)).Access }.Min();
+        if (lifetime <= TimeSpan.Zero)
+        {
+            return Fail(Errors.InvalidGrant, "The subject token has expired.");
+        }
+
+        var principal = TokenClaims.ForUser(user, new TokenClaims.SessionFacts(session.Id, session.CreatedAt, TokenClaims.AmrOf(session)), [TabApis.Scope], resource,
+            await directoryClaims.ForUserAsync(user, null, ct));
+        return await ExchangedAsync(principal, app, session, lifetime, ct);
     }
 
     [HttpGet("~/connect/userinfo")]

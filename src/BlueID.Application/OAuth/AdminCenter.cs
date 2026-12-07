@@ -19,6 +19,7 @@ public static class AdminCenter
         ["BID_RESOURCE_MAIL"] = "mail.admin",
         ["BID_RESOURCE_CHAT"] = "chat.admin",
         ["BID_RESOURCE_DRIVE"] = "drive.admin",
+        ["BID_RESOURCE_OFFICE"] = "office.admin",
     };
 
     /// <summary>App role every Blue product resource declares; given to the admin center's own tokens for a tenant (B-06 b).</summary>

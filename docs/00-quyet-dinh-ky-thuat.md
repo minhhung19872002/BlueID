@@ -1386,3 +1386,66 @@ Tài khoản điều hành duy nhất của dev (`admin@blue.test`) bắt đổi
   vẫn trả lời như nhau (không lộ ai được phép).
 - Thư mời quản trị viên đầu tiên (D38) không phải tự đặt lại: mục đích thẻ riêng `ADMIN_SETUP`, không theo chính sách (tắt tự đặt lại không
   được khoá tenant mới khỏi người quản trị đầu tiên).
+
+## D61. Mời khách từ sản phẩm (hợp đồng 1.26, 2026-12-07, BlueChat R1)
+
+- Lời mời từ sản phẩm luôn **thay mặt một người** (phạm vi uỷ quyền `directory.guests.invite`), không có phạm vi ứng dụng `…invite.all`: chính
+  sách "ai được mời" chỉ kiểm được khi biết người mời, và lời mời là thư gửi tới địa chỉ ai đó gõ vào — phải có người chịu trách nhiệm.
+- Sản phẩm lấy thẻ đó bằng Token Exchange thẻ của người dùng cho sản phẩm, **không cần luật** của nền tảng: phạm vi chỉ mở đúng việc chính sách
+  của tenant đã cho người đó làm, nên luật thêm không bảo vệ gì. Chỉ ứng dụng first-party; `act.client_id` ghi sản phẩm.
+- Bảng `policy.guest_invitation_policies` (một dòng mỗi tenant): `whoMayInvite` `NOBODY | ADMINS | MEMBERS`, tên miền `ALL | ALLOW | BLOCK`
+  (≤ 500, gồm tên miền con). **Không có dòng = `ADMINS`, `ALL`** = hành vi trước 1.26 (thành viên thường không mời được tới khi quản trị viên
+  mở). Khách không bao giờ mời được (API danh bạ của khách chỉ đọc hồ sơ của mình). `NOBODY` và luật tên miền áp cả cho API quản trị.
+- Lời mời từ sản phẩm kiểm cài đặt liên tenant của **cả hai** tổ chức ngay khi mời (API quản trị vẫn như cũ: kiểm khi khách đăng nhập) — không
+  để sản phẩm thêm vào nhóm một người không bao giờ vào được.
+- Địa chỉ đã là khách → trả khách đó (200, `existing`), không thư thứ hai; hai lời mời cùng lúc → cả hai nhận cùng khách (đụng chỉ mục duy nhất
+  thì đọc lại). Giới hạn 200 lời mời/giờ mỗi tenant (chống dùng sản phẩm để gửi thư rác).
+
+## D62. API của ứng dụng tab và sản phẩm được uỷ quyền trước (hợp đồng 1.26, 2026-12-07, BlueChat R2)
+
+- Ứng dụng do tenant đăng ký bật được **một** API: định danh cố định `api://{clientId}` (duy nhất theo cách dựng, không phải chứng minh sở hữu
+  URL), **một** phạm vi cố định `access_as_user`. Không cho tenant tự đặt phạm vi: tên phạm vi trong BlueID là duy nhất toàn hệ thống
+  (`ApplicationRegistry`), và tab chỉ cần "người này, qua sản phẩm này".
+- Uỷ quyền trước theo **tài nguyên sản phẩm Blue** (không theo `client_id` web/desktop như yêu cầu nêu): thẻ luôn do máy chủ sản phẩm xin, từ
+  thẻ của người dùng cho sản phẩm do bất kỳ máy khách nào của sản phẩm lấy — khai `bluechat-web` hay ứng dụng desktop không thêm gì mà phải sửa
+  mỗi khi sản phẩm có máy khách mới. Chỉ sản phẩm Blue (`BID_RESOURCE_*`, trừ BlueAdmin): ứng dụng của tenant khác không được tự cho mình quyền
+  xin thẻ thay người.
+- Cách xin: Token Exchange (mục 9 của docs/05), không phải refresh token với `resource` khác — giữ nguyên luật BUG-126 (refresh token chỉ cho tài
+  nguyên của nó). Bộ kiểm quyền tài nguyên của OpenIddict (`Exchange.ValidateResourcePermissions`) được thay bằng bản giống hệt trừ yêu cầu đổi
+  thẻ tới `api://…` (`TabApis.ResourcePermissions`), OidcController kiểm uỷ quyền trước thay nó. Không gửi `scope` (tên phạm vi không nằm trong
+  danh mục phạm vi của OpenIddict).
+- Không refresh token, tối đa 15 phút: không có gì phải thu hồi ngoài việc từ chối lần đổi kế tiếp. Kiểm như mọi lần vào ứng dụng: tổ chức dùng
+  ứng dụng, gán, truy cập có điều kiện cho cả ứng dụng tab và sản phẩm. Sự kiện `app.preauthorization_changed` cho sản phẩm bỏ thẻ sớm.
+- Uỷ quyền trước là đồng ý của quản trị viên cho cả tổ chức; người dùng không rút riêng được (như Entra).
+
+## D63. Truy cập bên ngoài và kết nối trực tiếp (hợp đồng 1.26, 2026-12-07, BlueChat R6)
+
+- Bốn giá trị mới nằm trong cài đặt liên tenant sẵn có (`policy.cross_tenant`, jsonb `inbound`/`outbound`: `externalAccess`, `directConnect`),
+  không bảng mới: một chỗ cho mọi quan hệ với một tổ chức, cùng cách đặt theo đối tác (`partnerDomain` 1.14). Dòng đối tác không đặt → theo dòng
+  mặc định (khác cài đặt khách, vốn luôn đủ trên mỗi dòng) — nhờ đó có cả ba kiểu: cho tất cả, danh sách cho phép, danh sách chặn.
+- **Mặc định tắt** (an toàn hơn; Teams mặc định mở truy cập bên ngoài nhưng ở BlueID chưa tổ chức nào chọn): không tenant nào tự dưng nói chuyện
+  được với tổ chức khác khi nâng cấp.
+- Hai bên phải cùng cho (ra của bên này và vào của bên kia). Sản phẩm đọc kết quả đã tính cho một cặp (không đọc cài đặt thô của tenant khác).
+- Tra người tổ chức khác chỉ khi cặp đã được phép, từ chối trước khi tìm (không dò được ai có tài khoản ở đâu); chỉ thành viên đang hoạt động.
+  Tên miền → tenant chỉ lộ những gì home realm discovery đã lộ.
+- Sự kiện `tenant.cross_tenant_changed` một cái ở tenant đổi cài đặt, kèm đối tác (hoặc `null` = mặc định): sản phẩm nền tảng nhận sự kiện của
+  mọi tenant nên tự đọc lại các cặp liên quan.
+
+## D64. Tài nguyên BlueOffice (hợp đồng 1.26, 2026-12-07, BlueOffice R-OFFICE-01)
+
+- `BID_RESOURCE_OFFICE`, tên "BlueOffice" (BlueDoc, BlueSheet, BlueSlide một máy chủ, một tài nguyên — như BlueDrive + BlueSite). Phạm vi
+  `office.read`, `office.write`, `office.admin` (chỉ BlueAdmin, D56); vai trò `Office.Admin`, `AdminCenter.Read`; nhóm trong thẻ `SECURITY`.
+- **Một SKU** `office.standard`: chưa ai định nghĩa hạng cao hơn khác gì; thêm `office.premium` sau là thay đổi MINOR, không phá gì. Dev cấp sẵn
+  gói và giấy phép như mọi SKU `*.standard` (`SampleDataSeeder`).
+- Luật Token Exchange BlueOffice → BlueDrive (R-OFFICE-02, nếu cần) là cấu hình của nền tảng (`/admin/v1/platform/exchange-rules`), không phải
+  thay đổi hợp đồng.
+
+## D65. Phạm vi và vai trò ứng dụng của BlueChat cho Bot API (hợp đồng 1.26, 2026-12-07, BlueChat R4)
+
+- Nhận nguyên danh sách của BlueChat (tên do sản phẩm đặt, đối chiếu quyền Microsoft Graph): chín phạm vi uỷ quyền, trong đó `channel.messages.read`,
+  `team.manage`, `meetings.artifacts.read` cần quản trị viên đồng ý (đọc nội dung người khác viết, đổi tổ chức nhóm); tám vai trò ứng dụng.
+- Không có phạm vi "đăng ký nhận thay đổi": quyền đăng ký đi theo quyền đọc (như Graph), BlueChat tự kiểm.
+- Vai trò ứng dụng (cả `Chat.Bot`) cấp bằng cơ chế sẵn có: quản trị viên tenant gán vai trò cho ứng dụng — đó là đồng ý của quản trị viên, một lần;
+  chúng nằm trong `ApplicationOnlyRoles` (không hiện như vai trò của người). BlueID không giữ chuyện bot cài ở nhóm nào (RSC): việc của BlueChat.
+- Giới hạn ghi rõ trong hợp đồng: thẻ client credentials của ứng dụng nhiều tenant chỉ mang tenant của nhà phát hành; thẻ cho tenant đã thêm ứng dụng
+  là thay đổi sau (chưa ai yêu cầu).

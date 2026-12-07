@@ -96,6 +96,13 @@ public sealed class ClientApplication : Entity
     public string TokenSigningAlgorithm { get; set; } = "RS256";
     /// <summary>When the client secret stops working (PROMPT 6.5); reports warn 30 days before. Null = no secret / no expiry.</summary>
     public DateTimeOffset? SecretExpiresAt { get; set; }
+    /// <summary>
+    /// Contract 1.26 (BlueChat R2, docs/00 D62): the application exposes an API, <c>api://{ClientId}</c>, for which Blue products obtain a
+    /// person's token by Token Exchange (tabs inside a product).
+    /// </summary>
+    public bool ApiEnabled { get; set; }
+    /// <summary>jsonb string[]: ids of the Blue product resources pre-authorized for that API (no consent asked of the person).</summary>
+    public string PreAuthorizedResources { get; set; } = "[]";
 }
 
 /// <summary>Consent of a user (or of an administrator for the whole tenant when UserId is null).</summary>

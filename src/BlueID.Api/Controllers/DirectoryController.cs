@@ -27,6 +27,7 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
     private const string ReadWrite = "directory.readwrite";
     private const string ReadWriteAll = "directory.readwrite.all";
     private const string Delta = "directory.delta";
+    private const string GuestsInvite = "directory.guests.invite";
 
     private DirectoryCaller Caller => (DirectoryCaller)HttpContext.Items[DirectoryCaller.ItemKey]!;
 
@@ -270,6 +271,116 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
         return Ok(ApiResponses.Ok(await queries.DeltaAsync(Caller.TenantId, "orgUnits", deltaToken, cursor, top, ct)));
     }
 
+    // ---------------- Guests and other organisations (contract 1.26, BlueChat R1, R6) ----------------
+
+    /// <summary>
+    /// A person invites a guest through a product (docs/00 D61): delegated token with directory.guests.invite only — the tenant's guest
+    /// invitation policy and the cross-tenant settings decide about that person. 201 with the new guest's id at once (usable before the
+    /// guest accepts), 200 with <c>existing = true</c> when the address is already a guest here.
+    /// </summary>
+    [HttpPost("guests/invitations")]
+    [RequireScope(GuestsInvite)]
+    public async Task<IActionResult> InviteGuest([FromBody] GuestInvitationBody body, CancellationToken ct)
+    {
+        if (Caller.UserId is not { } me)
+        {
+            return Error(HttpStatusCode.Forbidden, "delegated_token_required");
+        }
+
+        var invitations = HttpContext.RequestServices.GetRequiredService<Application.Guests.Invitations>();
+        var (guest, existing) = await invitations.InviteForPersonAsync(Caller.TenantId, me, body.Email ?? "", body.DisplayName, body.ExpiresInDays ?? 180, Actor, ct);
+        var dto = new
+        {
+            id = guest.Id, mail = guest.Mail, displayName = guest.DisplayName, userPrincipalName = guest.UserPrincipalName,
+            invitationState = guest.InvitationState, expiresAt = guest.GuestExpiresAt, existing,
+        };
+        return existing ? Ok(ApiResponses.Ok(dto)) : Created($"/directory/v1/users/{guest.Id}", ApiResponses.Ok(dto));
+    }
+
+    /// <summary>
+    /// What this tenant and another organisation (its id, or one of its verified domains) allow together (docs/00 D63): external access and
+    /// direct connect, each way. Products check it before people of the two meet, and again on <c>tenant.cross_tenant_changed</c>.
+    /// </summary>
+    [HttpGet("crossTenantAccess/{partner}")]
+    [RequireScope(Read, ReadAll, ReadWrite, ReadWriteAll)]
+    public async Task<IActionResult> CrossTenantAccess(string partner, CancellationToken ct)
+    {
+        var partnerId = await PartnerAsync(partner, ct);
+        return Ok(ApiResponses.Ok(await AccessDtoAsync(partnerId, ct)));
+    }
+
+    /// <summary>
+    /// A person of another organisation by e-mail address (docs/00 D63), for external access or direct connect: only when this tenant's
+    /// people may reach that organisation's (either way of working); members that are active only. Refused before anyone is looked up.
+    /// </summary>
+    [HttpGet("external/users/by-address")]
+    [RequireScope(Read, ReadAll, ReadWrite, ReadWriteAll)]
+    public async Task<IActionResult> ExternalUserByAddress([FromQuery] string? address, CancellationToken ct)
+    {
+        if (!BlueID.Infrastructure.Text.Identifiers.TryNormalizeAddress(address ?? "", out var normalized))
+        {
+            throw new ValidationFailedException([new FieldError("address", "email_invalid")]);
+        }
+
+        var partnerId = await PartnerAsync(BlueID.Infrastructure.Text.Identifiers.DomainOf(normalized), ct);
+        var access = await HttpContext.RequestServices.GetRequiredService<Application.Guests.GuestAccess>().ExternalDecisionAsync(Caller.TenantId, partnerId, ct);
+        if (!access.ExternalAccessOutbound && !access.DirectConnectOutbound)
+        {
+            return Error(HttpStatusCode.Forbidden, "cross_tenant_blocked");
+        }
+
+        var person = await (from a in db.UserAddresses.IgnoreQueryFilters()
+                            join u in db.Users.IgnoreQueryFilters() on a.UserId equals u.Id
+                            where a.Address == normalized && a.DeletedAt == null && u.TenantId == partnerId && u.DeletedAt == null &&
+                                  u.AccountType == AccountType.Member && u.Status == UserStatus.Active
+                            select new { u.Id, u.TenantId, u.DisplayName, u.Mail, u.UserPrincipalName }).AsNoTracking().FirstOrDefaultAsync(ct);
+        if (person is null)
+        {
+            return NotFoundError("user_not_found");
+        }
+
+        return Ok(ApiResponses.Ok(new
+        {
+            person.Id, person.TenantId, person.DisplayName, person.Mail, person.UserPrincipalName, accountType = "MEMBER",
+            access = await AccessDtoAsync(partnerId, ct),
+        }));
+    }
+
+    private async Task<Guid> PartnerAsync(string partner, CancellationToken ct)
+    {
+        Guid? id;
+        if (Guid.TryParse(partner, out var g))
+        {
+            id = await db.Tenants.IgnoreQueryFilters().Where(t => t.Id == g && t.DeletedAt == null).Select(t => (Guid?)t.Id).FirstOrDefaultAsync(ct);
+        }
+        else
+        {
+            id = BlueID.Infrastructure.Text.Identifiers.TryNormalizeDomain(partner.Trim().TrimStart('@'), out var domain)
+                ? await db.Domains.IgnoreQueryFilters().Where(d => d.Domain == domain && d.VerifiedAt != null && d.DeletedAt == null)
+                    .Select(d => (Guid?)d.TenantId).FirstOrDefaultAsync(ct)
+                : null;
+        }
+
+        return id switch
+        {
+            null => throw AppException.NotFound("partner_not_found"),
+            { } same when same == Caller.TenantId => throw new ValidationFailedException([new FieldError("partner", "partner_is_self")]),
+            { } found => found,
+        };
+    }
+
+    private async Task<object> AccessDtoAsync(Guid partnerId, CancellationToken ct)
+    {
+        var d = await HttpContext.RequestServices.GetRequiredService<Application.Guests.GuestAccess>().ExternalDecisionAsync(Caller.TenantId, partnerId, ct);
+        var name = await db.Tenants.IgnoreQueryFilters().Where(t => t.Id == partnerId).Select(t => t.Name).FirstAsync(ct);
+        return new
+        {
+            partnerTenantId = partnerId, partnerName = name,
+            externalAccess = new { outbound = d.ExternalAccessOutbound, inbound = d.ExternalAccessInbound },
+            directConnect = new { outbound = d.DirectConnectOutbound, inbound = d.DirectConnectInbound },
+        };
+    }
+
     // ---------------- Tenant ----------------
 
     [HttpGet("domains")]
@@ -398,4 +509,6 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
     public sealed record DirectoryMember(string Type, Guid Id);
 
     public sealed record LicenseBody(string? Sku);
+
+    public sealed record GuestInvitationBody(string? Email, string? DisplayName, int? ExpiresInDays);
 }

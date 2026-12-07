@@ -598,5 +598,22 @@ public sealed class AdminCrossTenantController(ISender mediator) : ControllerBas
         ApiResponses.Ok(await mediator.Send(new Application.Features.Guests.RemoveCrossTenant(partnerTenantId), ct));
 }
 
+/// <summary>Contract 1.26 (BlueChat R1, docs/00 D61): who may invite guests (also through products) and which domains.</summary>
+[ApiController]
+[Route("admin/v1/policies/guest-invitations")]
+public sealed class AdminGuestInvitationPolicyController(ISender mediator) : ControllerBase
+{
+    [HttpGet]
+    [RequirePermission(Permissions.PoliciesRead)]
+    public async Task<ApiResponse<Application.Features.Guests.GuestInvitationPolicyDto>> Get(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Guests.GetGuestInvitationPolicy(), ct));
+
+    [HttpPut]
+    [RequirePermission(Permissions.PoliciesWrite)]
+    public async Task<ApiResponse<Application.Features.Guests.GuestInvitationPolicyDto>> Set([FromBody] Application.Features.Guests.SetGuestInvitationPolicy body,
+        CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(body, ct));
+}
+
 /// <summary>Body of <c>PATCH /admin/v1/domains/{id}</c> (contract 1.21).</summary>
 public sealed record DomainChange(IReadOnlyList<string>? SupportedServices);

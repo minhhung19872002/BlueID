@@ -26,9 +26,17 @@ public partial interface IDirectoryWriter
     /// <summary>Periodic review: keeps the guest until <paramref name="until"/>.</summary>
     Task ExtendGuestAsync(Guid tenantId, Guid guestId, DateTimeOffset until, Actor actor, CancellationToken ct);
 
-    Task<CrossTenantPolicy> SetCrossTenantPolicyAsync(Guid tenantId, Guid? partnerTenantId, CrossTenantSettings settings, Actor actor, CancellationToken ct);
+    /// <summary>
+    /// Guest settings, and (contract 1.26) external collaboration: a null field of <paramref name="external"/> keeps what the row holds (on a
+    /// new partner row: takes the default row's).
+    /// </summary>
+    Task<CrossTenantPolicy> SetCrossTenantPolicyAsync(Guid tenantId, Guid? partnerTenantId, CrossTenantSettings settings, Actor actor, CancellationToken ct,
+        ExternalCollaboration? external = null);
 
     Task RemoveCrossTenantPolicyAsync(Guid tenantId, Guid partnerTenantId, Actor actor, CancellationToken ct);
+
+    /// <summary>Contract 1.26 (docs/00 D61): who may invite guests and which domains; domains already cleaned.</summary>
+    Task SetGuestInvitationPolicyAsync(Guid tenantId, GuestInviters whoMayInvite, GuestDomainMode mode, List<string> domains, Actor actor, CancellationToken ct);
 }
 
 public sealed partial class DirectoryWriter
@@ -157,7 +165,8 @@ public sealed partial class DirectoryWriter
         }, ct);
     }
 
-    public async Task<CrossTenantPolicy> SetCrossTenantPolicyAsync(Guid tenantId, Guid? partnerTenantId, CrossTenantSettings settings, Actor actor, CancellationToken ct)
+    public async Task<CrossTenantPolicy> SetCrossTenantPolicyAsync(Guid tenantId, Guid? partnerTenantId, CrossTenantSettings settings, Actor actor, CancellationToken ct,
+        ExternalCollaboration? external = null)
     {
         if (partnerTenantId is { } pid && (pid == tenantId || !await db.Tenants.IgnoreQueryFilters().AnyAsync(t => t.Id == pid && t.DeletedAt == null, ct)))
         {
@@ -175,10 +184,19 @@ public sealed partial class DirectoryWriter
                 db.CrossTenantPolicies.Add(row);
             }
 
-            row.Inbound = JsonSerializer.Serialize(new { allowed = settings.InboundAllowed, trustMfa = settings.InboundTrustMfa });
-            row.Outbound = JsonSerializer.Serialize(new { allowed = settings.OutboundAllowed });
+            // Contract 1.26: the external collaboration keys live next to the guest ones; a guest-only change keeps them.
+            var ext = (external ?? ExternalCollaboration.Unset).Over(GuestAccess.ParseExternal(row));
+            var inbound = new Dictionary<string, bool> { ["allowed"] = settings.InboundAllowed, ["trustMfa"] = settings.InboundTrustMfa };
+            var outbound = new Dictionary<string, bool> { ["allowed"] = settings.OutboundAllowed };
+            if (ext.ExternalAccessInbound is { } eai) inbound["externalAccess"] = eai;
+            if (ext.DirectConnectInbound is { } dci) inbound["directConnect"] = dci;
+            if (ext.ExternalAccessOutbound is { } eao) outbound["externalAccess"] = eao;
+            if (ext.DirectConnectOutbound is { } dco) outbound["directConnect"] = dco;
+            row.Inbound = JsonSerializer.Serialize(inbound);
+            row.Outbound = JsonSerializer.Serialize(outbound);
             await SaveUniqueAsync(ct, ("ux_cross_tenant_partner", "conflict"));
-            await audit.WriteAsync(Audit(actor, tenantId, "policy.cross_tenant_changed", "cross_tenant", row.Id, before, new { partnerTenantId, settings }), ct);
+            await CrossTenantChangedAsync(tenantId, partnerTenantId, ct);
+            await audit.WriteAsync(Audit(actor, tenantId, "policy.cross_tenant_changed", "cross_tenant", row.Id, before, new { partnerTenantId, settings, external = ext }), ct);
             return row;
         }, ct);
     }
@@ -192,8 +210,43 @@ public sealed partial class DirectoryWriter
         {
             row.DeletedAt = clock.GetUtcNow();
             await db.SaveChangesAsync(ct);
+            await CrossTenantChangedAsync(tenantId, partnerTenantId, ct);
             await audit.WriteAsync(Audit(actor, tenantId, "policy.cross_tenant_removed", "cross_tenant", row.Id, new { row.Inbound, row.Outbound }, null), ct);
             return true;
         }, ct);
     }
+
+    public async Task SetGuestInvitationPolicyAsync(Guid tenantId, GuestInviters whoMayInvite, GuestDomainMode mode, List<string> domains, Actor actor, CancellationToken ct)
+    {
+        if (mode != GuestDomainMode.All && domains.Count == 0)
+        {
+            throw new ValidationFailedException([new FieldError("domains", "policy_value_invalid")]);
+        }
+
+        await InTransactionAsync(async () =>
+        {
+            var row = await db.GuestInvitationPolicies.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.TenantId == tenantId && p.DeletedAt == null, ct);
+            var before = row is null ? null : new { row.WhoMayInvite, row.DomainMode, row.Domains };
+            if (row is null)
+            {
+                row = new GuestInvitationPolicy { TenantId = tenantId };
+                db.GuestInvitationPolicies.Add(row);
+            }
+
+            row.WhoMayInvite = whoMayInvite;
+            row.DomainMode = mode;
+            row.Domains = mode == GuestDomainMode.All ? [] : domains;
+            await SaveUniqueAsync(ct, ("ux_guest_invitation_policies_tenant", "conflict"));
+            await audit.WriteAsync(Audit(actor, tenantId, "policy.guest_invitations_changed", "guest_invitation_policy", row.Id, before,
+                new { row.WhoMayInvite, row.DomainMode, row.Domains }), ct);
+            return true;
+        }, ct);
+    }
+
+    /// <summary>
+    /// Contract 1.26 (docs/05 7.2): products re-read what pairs involving this tenant (and the partner, when one is named) allow — guests,
+    /// external access, direct connect. Null partner = the default row, every partner may be affected.
+    /// </summary>
+    private Task CrossTenantChangedAsync(Guid tenantId, Guid? partnerTenantId, CancellationToken ct) =>
+        ChangeAsync(tenantId, "tenant", tenantId, "cross_tenant_changed", new { partnerTenantId }, ct, "tenant.cross_tenant_changed");
 }

@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.25** · Ngày: 2026-12-07 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.26** · Ngày: 2026-12-07 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -98,6 +98,7 @@ Mỗi sản phẩm là **một tài nguyên** (resource server) cộng **một h
 | BlueMail | `https://api.mail.<domain>` | `https://api.mail.blue.test` |
 | BlueChat | `https://api.chat.<domain>` | `https://api.chat.blue.test` |
 | BlueDrive (gồm BlueSite, 1.19) | `https://api.drive.<domain>` | `https://api.drive.blue.test` |
+| BlueOffice (BlueDoc, BlueSheet, BlueSlide; 1.26) | `https://api.office.<domain>` | `https://api.office.blue.test` |
 | BlueAdmin (trung tâm quản trị chung, 1.22) | `https://api.admin.<domain>` | `https://api.admin.blue.test` |
 | Ứng dụng mẫu | — | `https://sample.blue.test:54443/api` |
 
@@ -106,9 +107,14 @@ Tài nguyên đăng ký sẵn (bật khi BlueID có biến tương ứng; nhóm 
 | Sản phẩm | Biến | Phạm vi | Giấy phép | Vai trò ứng dụng |
 |---|---|---|---|---|
 | BlueMail | `BID_RESOURCE_MAIL` | `mail.read`, `mail.send`, `mail.settings`; (1.23) `mail.admin` | `mail.standard`, `mail.premium` | `Mail.Admin`, `Mail.ComplianceReader`; (1.23) `AdminCenter.Read` |
-| BlueChat | `BID_RESOURCE_CHAT` | `chat.read`, `chat.write`; (1.23) `chat.admin` | `chat.standard` | `Chat.Admin`, `Chat.ComplianceReader`; (1.23) `AdminCenter.Read` |
+| BlueChat | `BID_RESOURCE_CHAT` | `chat.read`, `chat.write`; (1.23) `chat.admin`; (1.26) `channel.read`, `channel.messages.read`\*, `channel.messages.send`, `team.manage`\*, `meetings.readwrite`, `meetings.artifacts.read`\*, `presence.read` | `chat.standard` | `Chat.Admin`, `Chat.ComplianceReader`; (1.23) `AdminCenter.Read`; (1.26) cho ứng dụng (thẻ `idtyp = app`): `Chat.Messages.Read.All`, `Chat.Create.All`, `Channel.Messages.Read.All`, `Team.Read.All`, `Team.Manage.All`, `Meetings.ReadWrite.All`, `Presence.Read.All`, `Chat.Bot` |
 | BlueDrive + BlueSite (1.19) | `BID_RESOURCE_DRIVE` | `drive.read`, `drive.write`, `site.read`, `site.write`, `site.manage`; (1.23) `drive.admin` | `drive.standard`, `site.standard` | `Drive.Admin`, `Site.Admin`; cho ứng dụng của tenant (thẻ `idtyp = app`): `Site.Read.All`, `Site.ReadWrite.All`, `Lists.ReadWrite.All`; (1.23) `AdminCenter.Read` |
+| BlueOffice (1.26) | `BID_RESOURCE_OFFICE` | `office.read` (mở, xem, xuất PDF), `office.write` (soạn, lưu phiên bản, cộng tác, chạy BlueScript), `office.admin` (chỉ BlueAdmin) | `office.standard` | `Office.Admin`, `AdminCenter.Read` (chỉ BlueAdmin) |
 | BlueAdmin (1.22) | `BID_RESOURCE_ADMIN` | `admin.center` | — | — (BlueAdmin dùng thẻ uỷ quyền `{issuer}/directory` và `bid_admin_roles`; BlueID và từng sản phẩm tự kiểm quyền — mục 3.5) |
+
+(1.26) `office.admin` của BlueOffice theo đúng luật dưới đây như `mail.admin`.
+
+(1.26, R4 của BlueChat) Phạm vi đánh `*` cần **quản trị viên đồng ý** cho ứng dụng không phải first-party (người dùng không tự đồng ý được, BUG-103); máy khách của chính BlueChat không bị hỏi. Đăng ký nhận thay đổi không có phạm vi riêng: theo phạm vi đọc tương ứng (như Graph). Vai trò ứng dụng của BlueChat chỉ có nghĩa trong thẻ ứng dụng (`idtyp = app`) — BlueChat **PHẢI** kiểm `idtyp`; quản trị viên tenant **gán** vai trò cho ứng dụng (`/admin/v1` gán vai trò ứng dụng, chủ thể là ứng dụng) và chính việc gán đó là đồng ý của quản trị viên; `Chat.Bot` cũng thế (một lần cho ứng dụng). Cài bot vào nhóm/cuộc trò chuyện nào (kiểu RSC) là việc của BlueChat. Thẻ client credentials mang `tid` của tenant sở hữu ứng dụng: bot do chính tenant đăng ký dùng được ngay; ứng dụng nhiều tenant của nhà phát hành khác chưa xin được thẻ ứng dụng cho tenant đã thêm nó (chưa có trong hợp đồng).
 
 (1.23) `mail.admin`, `chat.admin`, `drive.admin` và vai trò `AdminCenter.Read` **chỉ** dành cho ứng dụng của BlueAdmin (mục 3.5): ứng
 dụng của chính sản phẩm, ứng dụng do tenant đăng ký, luật Token Exchange đều không có được chúng (`scope_product_only`), và
@@ -213,6 +219,7 @@ BlueAdmin là trung tâm quản trị chung của các sản phẩm Blue. Ứng 
 | `directory.read.all` | ứng dụng (client credentials) | Đọc toàn tenant đã đồng ý cho ứng dụng |
 | `directory.readwrite.all` | ứng dụng | + ghi (chỉ ứng dụng first-party hoặc quản trị viên đồng ý) |
 | `directory.delta` | ứng dụng | Truy vấn delta |
+| `directory.guests.invite` | uỷ quyền | (1.26) Mời khách thay người dùng: `POST /directory/v1/guests/invitations` (mục 4.1); chính sách mời khách của tenant vẫn quyết. Ứng dụng bí mật của sản phẩm Blue có sẵn và đổi được thẻ sản phẩm của người dùng lấy nó **không cần luật** (mục 9); ứng dụng do tenant đăng ký cần quản trị viên đồng ý |
 | `internal.app_passwords.verify` | ứng dụng, chỉ tài nguyên đã đăng ký | `POST /internal/v1/app-passwords/verify` |
 | `internal.users.lookup` | ứng dụng | `GET /internal/v1/users/by-address` |
 | `internal.sessions.read` | ứng dụng | `GET /internal/v1/sessions/{sid}` |
@@ -261,6 +268,25 @@ Phạm vi OIDC chuẩn: `openid`, `profile`, `email`, `offline_access` (cấp re
   như xoá người dùng; `GET|PUT /admin/v1/policies/cross-tenant` (`{ "partnerTenantId": null|"…", "inboundAllowed",
   "inboundTrustMfa", "outboundAllowed" }`), `DELETE /admin/v1/policies/cross-tenant/partners/{id}`. Mặc định khi chưa cài:
   vào/ra được, **không** tin MFA của tổ chức gốc.
+
+**(1.26) Mời khách từ sản phẩm** (yêu cầu R1 của BlueChat, `docs/00` D61) — như Teams cho chủ nhóm thêm khách:
+
+- Máy chủ sản phẩm đổi thẻ của người dùng (`aud` = sản phẩm) lấy thẻ danh bạ: Token Exchange (mục 9) với `resource={issuer}/directory`,
+  `scope=directory.guests.invite`, bằng ứng dụng bí mật của sản phẩm — **không cần luật** của nền tảng (chỉ phạm vi này). Thẻ có `act.client_id`
+  = ứng dụng của sản phẩm.
+- `POST /directory/v1/guests/invitations` `{ "email", "displayName"?, "expiresInDays"? (1–730, mặc định 180) }` với thẻ đó (chỉ thẻ uỷ quyền;
+  thẻ ứng dụng → 403 `delegated_token_required`). Trả **201** `{ "id", "mail", "displayName", "userPrincipalName", "invitationState":
+  "PENDING_ACCEPTANCE", "expiresAt", "existing": false }` — `id` là `sub` của khách **ngay lúc mời**, sản phẩm thêm khách vào nhóm/kênh trước khi
+  khách chấp nhận (khách chưa đăng nhập được tới khi chấp nhận). Địa chỉ đã là khách của tenant (kể cả chưa chấp nhận) → **200** cùng khuôn,
+  `existing: true`, không gửi thư lần nữa. Địa chỉ là thành viên của chính tenant → 409 `guest_is_member`.
+- BlueID kiểm cho **người mời**: chính sách mời khách của tenant (dưới), tên miền của địa chỉ, và nếu địa chỉ là tài khoản BlueID của tổ chức
+  khác thì cài đặt liên tenant của **cả hai** (vào của tenant mời, ra của tổ chức kia) → 403 `guest_invitations_disabled`,
+  `guest_invitation_not_allowed`, `guest_domain_not_allowed`, `cross_tenant_blocked`. Tối đa 200 lời mời mỗi giờ mỗi tenant → 429 `rate_limited`.
+  Sự kiện như mọi lời mời: `user.created` (`accountType = guest`), chấp nhận → `user.updated`.
+- Chính sách mời khách: `GET|PUT /admin/v1/policies/guest-invitations` `{ "whoMayInvite": "NOBODY | ADMINS | MEMBERS", "domainMode":
+  "ALL | ALLOW | BLOCK", "domains": ["doitac.vn"] }` (≤ 500 tên miền, gồm cả tên miền con; `ALLOW`/`BLOCK` cần ít nhất một). `ADMINS` = người có
+  quyền `directory.guests.invite` toàn tenant (vai trò Guest Inviter, quản trị viên…); `MEMBERS` = mọi thành viên (khách không mời được).
+  **Chưa đặt = `ADMINS`, `ALL`** — đúng hành vi trước 1.26. `NOBODY` và luật tên miền áp cả cho `POST /admin/v1/guests/invitations`.
 
 ### 4.2. Truy cập có điều kiện — điều sản phẩm thấy (1.7)
 
@@ -371,6 +397,29 @@ lần đăng xuất (đăng xuất kênh sau OIDC tới sản phẩm).
 Chữ ký `private_key_jwt`: `RS256`, `PS256`, `ES256`; tiêu đề **`typ: client-authentication+jwt`**
 (draft-ietf-oauth-rfc7523bis; assertion `typ: JWT` bị từ chối); `aud` của assertion là **issuer** (cũng chấp nhận URL token
 endpoint trong v1); `jti` dùng **một lần** (dùng lại → `invalid_client`) trong thời hạn `exp` (tối đa 5 phút).
+
+### 4.6. Truy cập bên ngoài và kết nối trực tiếp (1.26)
+
+Yêu cầu R6 của BlueChat (`docs/00` D63), cùng ý như *external access* và *B2B direct connect* của Teams: người của hai tổ chức làm việc với
+nhau **bằng tài khoản của chính mình** (không thành khách).
+
+- Cài đặt liên tenant (mục 4.1) có thêm bốn giá trị: `externalAccessInbound`, `externalAccessOutbound` (trò chuyện, gọi với người tổ chức khác),
+  `directConnectInbound`, `directConnectOutbound` (kênh chia sẻ liên tenant). `PUT /admin/v1/policies/cross-tenant` nhận chúng (tuỳ chọn; không
+  gửi = giữ nguyên); `GET` trả chúng ở `default` (luôn `true`/`false`) và ở từng đối tác (`null` = theo `default`). **Chưa đặt = tắt.**
+  Cho tất cả: bật ở `default`. Danh sách cho phép: `default` tắt, bật ở dòng của từng đối tác (`partnerDomain` hoặc `partnerTenantId`). Danh sách
+  chặn: `default` bật, tắt ở dòng của đối tác. Đổi chỉ cài đặt khách vẫn giữ nguyên bốn giá trị này.
+- Hai bên phải cùng cho: `outbound` của A với B = A cho người mình ra **và** B cho người của A vào; `inbound` ngược lại.
+- Sản phẩm đọc (thẻ ứng dụng `directory.read.all`, kể cả `tenant=<tid>` của mục 3.4, hoặc thẻ uỷ quyền đọc danh bạ):
+  `GET /directory/v1/crossTenantAccess/{đối tác}` (mã tenant hoặc tên miền đã xác minh) → `{ "partnerTenantId", "partnerName",
+  "externalAccess": { "outbound", "inbound" }, "directConnect": { "outbound", "inbound" } }`. Đối tác không có → 404 `partner_not_found`;
+  chính tenant → 400 `partner_is_self`; một trong hai tenant không hoạt động → mọi giá trị `false`.
+- Tìm người tổ chức khác theo e-mail: `GET /directory/v1/external/users/by-address?address=` → `{ "id", "tenantId", "displayName", "mail",
+  "userPrincipalName", "accountType": "MEMBER", "access": { như trên } }` — chỉ khi `externalAccess.outbound` hoặc `directConnect.outbound` là
+  `true` (không thì 403 `cross_tenant_blocked`, trước khi tìm ai); chỉ thành viên đang hoạt động (không khách, không tài khoản tài nguyên),
+  không có → 404 `user_not_found`.
+- Thẻ của người tổ chức B gửi tới sản phẩm (đa tenant) được kiểm **như mọi thẻ** (mục 5.2): cùng issuer, `aud` = sản phẩm, `tid` = B. Sản phẩm
+  **PHẢI** kiểm thêm cặp (tenant của mình, B) bằng API trên trước khi cho hai người gặp nhau, và đọc lại khi nhận
+  `tenant.cross_tenant_changed` (mục 7.2) cho mọi cặp có tenant của sự kiện (và `partnerTenantId` nếu có).
 
 ---
 
@@ -581,6 +630,8 @@ gọi API danh bạ.
 | `org_unit.deleted` | org_unit | (1.19) `{ "id" }` |
 | `tenant.deleted` | tenant | (1.18) `{ "deletedAt": "…" }` — tenant đã kết thúc (hết thời gian chờ sau khi người điều hành lên lịch xoá; trước đó tenant ở trạng thái tạm ngừng, đã có `tenant.suspended` với `reason = deletion_scheduled`). Sản phẩm **PHẢI** xoá mọi dữ liệu của tenant này; BlueID không gửi `user.deleted` cho từng người. Sự kiện cũ của tenant mất các trường cá nhân như mục 7.5a |
 | `app.consent_revoked` | user hoặc tenant | `{ "clientId", "scopes": [...] }` — (1.6) phát khi người dùng gỡ quyền ở "Tài khoản của tôi" (subject = user) hoặc quản trị viên rút đồng ý cho cả tổ chức (subject = tenant); refresh token của ứng dụng cho những người đó thôi hiệu lực ngay |
+| `tenant.cross_tenant_changed` | tenant | (1.26) `{ "partnerTenantId": "…" \| null }` — tenant đổi hoặc xoá cài đặt liên tenant (khách, truy cập bên ngoài, kết nối trực tiếp — mục 4.1, 4.6); `null` = cài đặt mặc định (mọi đối tác có thể đổi). Sản phẩm đọc lại `/directory/v1/crossTenantAccess` cho các cặp có tenant này |
+| `app.preauthorization_changed` | tenant | (1.26) `{ "applicationId", "clientId", "api": "api://…", "enabled", "preAuthorizedResources": ["https://api.chat…"] }` — ứng dụng của tenant đổi API của nó hoặc danh sách sản phẩm được uỷ quyền trước (mục 9.1); sản phẩm không còn trong danh sách bỏ thẻ tab đang giữ |
 | `role.assignment_changed` | user \| group \| app | `{ "added": ["Mail.Admin"], "removed": [] }` (vai trò của tài nguyên nhận) |
 
 `actor` (tuỳ chọn, mọi loại): `{ "type": "user \| app \| system", "id" }`.
@@ -948,6 +999,30 @@ Chi tiết (1.5):
   nền tảng); có nhật ký kiểm toán.
 - Gói `BlueID.AspNetCore`: `IBlueIdTokenExchange.ExchangeAsync(userAccessToken, targetResource, scope)`.
 
+### 9.1. Thẻ cho API của ứng dụng tab — máy khách được uỷ quyền trước (1.26)
+
+Yêu cầu R2 của BlueChat (`docs/00` D62): ứng dụng bên thứ ba chạy trong một tab của sản phẩm Blue nhận thẻ của người đang dùng mà **không hỏi
+đồng ý, không iframe đăng nhập** — như "pre-authorized client applications" của Microsoft Entra.
+
+- Quản trị viên tenant bật API của ứng dụng mình đã đăng ký và khai sản phẩm Blue được uỷ quyền trước: `GET|PUT
+  /admin/v1/applications/{id}/api` `{ "enabled": true, "preAuthorizedResources": ["https://api.chat.<domain>"] }` → `{ "enabled", "identifier":
+  "api://{clientId}", "scope": "access_as_user", "preAuthorizedResources" }`. Chỉ `identifier` của sản phẩm Blue (mục 3.1, trừ BlueAdmin), tối đa
+  10 → khác: 400 `preauthorized_resource_invalid`. Khai cho **sản phẩm** (tài nguyên), nên mọi máy khách của nó (web, desktop, di động) đều dùng
+  được: thẻ luôn do máy chủ sản phẩm xin.
+- Máy chủ sản phẩm xin thẻ: Token Exchange (mục 9) bằng ứng dụng bí mật của sản phẩm, `subject_token` = thẻ của người dùng cho sản phẩm (từ
+  bất kỳ máy khách nào của nó), `resource=api://{clientId}`, **không gửi `scope`**. Không cần luật của nền tảng: khai báo của ứng dụng là luật.
+- Thẻ: `aud` = `api://{clientId}`, `scp` = `access_as_user`, cùng `sub`, `tid`, `sid`, `amr`, `acct` như thẻ gốc; `client_id` = ứng dụng bí mật
+  của sản phẩm (ví dụ `bluechat`) và `act: { "sub", "client_id" }` cùng giá trị — ứng dụng tab biết thẻ do sản phẩm nào xin. Ký như thẻ của ứng
+  dụng sản phẩm (ES256, mục 5.1): ứng dụng tab kiểm theo JWKS, nhận cả RS256 và ES256. **Thời hạn tối đa 15 phút**, không quá thẻ gốc, ngắn hơn
+  nếu tenant đặt ngắn hơn (mục 5.4); **không** refresh token, không id_token — cần nữa thì đổi lại.
+- Mỗi lần đổi đều kiểm: phiên của người dùng còn sống; tổ chức của người dùng dùng ứng dụng này (ứng dụng của chính tenant, hoặc ứng dụng nhiều
+  tenant tenant đã thêm); người được gán nếu ứng dụng "chỉ người được gán"; truy cập có điều kiện cho **cả** ứng dụng tab và sản phẩm. Lỗi:
+  ứng dụng không bật API / không uỷ quyền sản phẩm này / tắt / xoá → `invalid_target`; người hoặc tổ chức không được → `invalid_grant`; gửi
+  `scope` → `invalid_scope`.
+- **Thu hồi**: uỷ quyền trước là đồng ý của quản trị viên cho cả tổ chức (người dùng không tự rút được, như Entra). Gỡ sản phẩm khỏi
+  danh sách, tắt API, tắt/xoá ứng dụng, tổ chức gỡ ứng dụng nhiều tenant, bỏ gán, phiên kết thúc → lần đổi kế tiếp bị từ chối; thẻ đã cấp hết
+  hạn trong ≤ 15 phút. Sản phẩm nhận `app.preauthorization_changed` (mục 7.2) để bỏ thẻ tab đang giữ sớm hơn.
+
 ---
 
 ## 10. API nội bộ `/internal/v1` (chỉ cho tài nguyên đã đăng ký)
@@ -1014,6 +1089,12 @@ nút); sản phẩm nhiều nút đăng ký `IBlueIdRevocations` / `IBlueIdEvent
 | `app_role_reserved` | 400 | (1.23) `AdminCenter.Read` không gán được (mục 3.5) |
 | `cannot_convert_self`, `user_not_convertible`, `user_source_managed`, `user_has_direct_reports` | 422 | (1.24) Đổi người thành hộp thư dùng chung (mục 8.6) |
 | `group_restore_window_passed` | 409 | (1.25) Nhóm quá 30 ngày hoặc đã xoá hẳn |
+| `guest_invitations_disabled` | 403 | (1.26) Chính sách mời khách của tenant là `NOBODY` |
+| `guest_invitation_not_allowed` | 403 | (1.26) Người mời không được mời khách theo chính sách (`ADMINS` mà người không có quyền mời khách) |
+| `guest_domain_not_allowed` | 403 | (1.26) Tên miền của địa chỉ không được mời |
+| `cross_tenant_blocked` | 403 | (1.26) Cài đặt liên tenant của một trong hai tổ chức không cho (mời khách từ sản phẩm, tìm người tổ chức khác) |
+| `delegated_token_required` | 403 | (1.26) Việc này chỉ làm thay mặt một người (thẻ uỷ quyền) |
+| `preauthorized_resource_invalid` | 400 | (1.26) Chỉ sản phẩm Blue được uỷ quyền trước cho API của ứng dụng |
 | `group_source_managed` | 422 | (1.25) Nhóm do SCIM/LDAP đồng bộ: khôi phục ở hệ thống nguồn |
 | `user_is_emergency_account` | 409 | (1.24) Tài khoản truy cập khẩn cấp không đổi thành hộp thư dùng chung |
 | `scope_product_only` | 400 | Phạm vi chỉ dành cho sản phẩm Blue / (1.23) BlueAdmin, không cho ứng dụng của tenant hay luật Token Exchange |
@@ -1138,6 +1219,19 @@ Yêu cầu R1–R9 của BlueDrive (`docs/chuyen-sang-blueid.md` mục 6 của B
 | (1.21) R14 BlueDrive — `tid`/`sub` có phải luôn UUID không | ✅ | Ghi rõ ở mục 1 quy tắc 4: chuỗi mờ, hiện là UUID chữ thường, so nguyên chuỗi, không suy ra gì từ định dạng; cùng đối tượng cùng chuỗi ở thẻ, userinfo, danh bạ, sự kiện. Không đổi gì đang chạy |
 | R9 BlueDrive, R2 BlueMail — gán giấy phép/vai trò cho seeder, e2e | ◐ | Giấy phép: `POST|DELETE /directory/v1/users/{id}/licenses` (mục 8.4) với thẻ uỷ quyền `directory.readwrite` của quản trị viên tenant (ứng dụng sản phẩm có phạm vi này từ 1.19) hoặc ứng dụng `directory.readwrite.all`; BlueID dev (`BID_SEED_SAMPLE_LICENSES=true`, R7 của BlueMail) cấp sẵn gói còn hiệu lực cho mọi SKU ở `bluemail.test`, `acme.test` và giấy phép `mail/chat/drive/site.standard` cho quản trị viên cùng 10 người mỗi tenant (danh sách: `docs/12` mục 5), áp cả cho CSDL dev đang có. **Vai trò** (quản trị, ứng dụng) không gán qua `/directory/v1`: chúng mang quyền, nên chỉ quản trị viên gán ở cổng hoặc `/admin/v1` |
 
+### 13.2. Yêu cầu của BlueChat và BlueOffice xử lý ở 1.26
+
+Yêu cầu R1–R6 của **BlueChat** (`docs/00-quyet-dinh-ky-thuat.md` của BlueChat, mục "Cần chuyển cho BlueID") và R-OFFICE-01 của **BlueOffice**:
+
+| Yêu cầu | 1.26 | Ở đâu / lý do |
+|---|---|---|
+| R1 BlueChat — mời khách từ sản phẩm | ✅ | Mục 4.1 (1.26): phạm vi uỷ quyền `directory.guests.invite` (đổi thẻ không cần luật), `POST /directory/v1/guests/invitations` trả `id` của khách ngay; chính sách `GET\|PUT /admin/v1/policies/guest-invitations` (ai được mời, tên miền) cùng cài đặt liên tenant của hai bên. Không có phạm vi ứng dụng `…invite.all`: lời mời luôn có một người chịu trách nhiệm để kiểm chính sách (D61) |
+| R2 BlueChat — thẻ cho tab SSO | ✅ | Mục 9.1: ứng dụng của tenant có API `api://{clientId}` và khai sản phẩm Blue được uỷ quyền trước; máy chủ sản phẩm đổi thẻ (Token Exchange, không hỏi đồng ý, không iframe); tối đa 15 phút, `client_id`/`act.client_id` = ứng dụng của sản phẩm, thu hồi bằng gỡ uỷ quyền + sự kiện `app.preauthorization_changed`. Không dùng refresh token của `bluechat-web` với `resource` khác: refresh token chỉ cho tài nguyên của nó (mục 3.2, BUG-126) |
+| R3, R5 BlueChat | ✅ | Đã xong trước 1.26 (đăng ký BlueChat, tenant dev) |
+| R4 BlueChat — phạm vi Bot API, API công khai | ✅ | Mục 3.1: chín phạm vi uỷ quyền (ba cần quản trị viên đồng ý) và tám vai trò ứng dụng theo danh sách của BlueChat (Z1/R4, commit c0fb979 bên BlueChat); `Chat.Bot` = quản trị viên gán vai trò cho ứng dụng một lần; đăng ký nhận thay đổi theo phạm vi đọc (D65) |
+| R6 BlueChat — truy cập bên ngoài, kênh liên tenant | ✅ | Mục 4.6: `externalAccess*`, `directConnect*` trong cài đặt liên tenant (mặc định tắt, cho tất cả / danh sách cho phép / danh sách chặn), `GET /directory/v1/crossTenantAccess/{đối tác}`, `GET /directory/v1/external/users/by-address`, sự kiện `tenant.cross_tenant_changed`; thẻ của người tổ chức khác kiểm như mọi thẻ (`tid`) |
+| R-OFFICE-01 BlueOffice — tài nguyên đăng ký sẵn | ✅ | Mục 3.1: `BID_RESOURCE_OFFICE` (dev `https://api.office.blue.test`), `office.read`, `office.write`, `office.admin` (chỉ BlueAdmin), SKU `office.standard` (một hạng; thêm hạng sau là MINOR), `Office.Admin`, `AdminCenter.Read`; dev cấp sẵn gói và giấy phép `office.standard` như `drive.standard` (`docs/12` mục 5). Máy khách `blueoffice`, `blueoffice-desktop` khai trong `BID_PRODUCT_CLIENTS_FILE` |
+
 ## 14. Lịch sử thay đổi hợp đồng
 
 | Phiên bản | Ngày | Thay đổi |
@@ -1150,6 +1244,7 @@ Yêu cầu R1–R9 của BlueDrive (`docs/chuyen-sang-blueid.md` mục 6 của B
 | 1.5 | 2026-11-29 | Thêm (Phase 6, trước khi có sản phẩm nào tích hợp): Device Authorization và Token Exchange chạy thật (đã có trong 1.0, nay ghi chi tiết: trang `/device`, luật đổi thẻ và API quản trị của nó, claim `act`, trả lời không có refresh token), `grant_types_supported` thêm hai grant đó; PAR bắt buộc theo ứng dụng có phép thử; ES256 theo ứng dụng, JWKS có khoá EC; cổng loopback tuỳ ý (đã có trong 1.0) chạy thật; `IBlueIdTokenExchange` trong gói. Khách mời và nhiều tổ chức (mục 4.1): tham số `bid_tenant`, phiên khách gắn phiên gốc, giới hạn danh bạ của khách, API khách mời và cài đặt liên tenant, mã lỗi mới. Không đổi gì sẵn có |
 | 1.6 | 2026-11-29 | Ghi rõ (Phase 7): `app.consent_revoked` bắt đầu được phát (đã có từ 1.0) và việc rút đồng ý dừng refresh token ngay; bí mật của ứng dụng có hạn dùng — bí mật hết hạn bị từ chối như bí mật sai (`invalid_client`); mã lỗi mới của API quản trị. Không đổi gì sẵn có |
 | 1.18 | 2026-11-29 | Thêm (Phase 12, quản trị tenant của nền tảng): sự kiện `tenant.deleted` (mục 7.2, 7.5); endpoint mỗi sản phẩm phải có `GET {resource}/blueid/tenants/{tid}/status` (mục 7.7, gói `MapBlueIdTenantStatus`); phiên hỗ trợ: `amr` `support` và `act { sub, bid_support }` (mục 5.3); API quản trị tenant của nền tảng (mục 9); mã lỗi mới (mục 12). Sửa: `amr`, `roles`, `lic`, `groups`, `xms_cc` luôn là mảng JSON như đã ghi (BUG-056). Ứng dụng do tenant đăng ký có thể bắt buộc PAR và chọn chữ ký ES256 (BUG-057). Tenant có thể tắt việc người dùng tự đồng ý (`PATCH /admin/v1/tenant { usersMayConsent }`): ứng dụng không phải first-party chưa có đồng ý của quản trị viên thì authorize trả `access_denied` (BUG-058). `GET /admin/v1/reports/expiring-secrets` thêm trường `kind` (`client_secret`, `saml_signing_certificate`, `idp_signing_certificate`) và gồm cả chứng chỉ (BUG-059). Thương hiệu: `PUT /admin/v1/branding` nhận thêm `termsUrl`, `privacyUrl` (https); `PUT|DELETE /admin/v1/branding/background` `{ image }` (BUG-061). Ứng dụng nhiều tenant của nhà phát hành khác: `POST /admin/v1/applications` nhận `multiTenant`; `GET|POST /admin/v1/applications/external` (`{ clientId }`), `DELETE …/external/{id}`; ứng dụng chưa được tenant thêm → authorize `access_denied`, làm mới `invalid_grant`; mã lỗi `application_not_multi_tenant` (422), `application_already_added` (409) (BUG-063). Giấy phép chỉ có hiệu lực khi gói của SKU còn sống — gói hết hạn phát `user.license_changed` `removed` (D37, BUG-055). Thẻ đổi từ phiên hỗ trợ giữ người điều hành ở `act.act` (BUG-065). Mã lỗi `slug_reserved` (400) khi tạo tenant (BUG-071); `outbound_token_required_for_new_url` (400), `user_still_provisioned` (409) (BUG-076/077). Xoá/khoá quản trị viên toàn cục còn hoạt động cuối cùng (cả SCIM `DELETE`, `active:false`) → 409 `last_global_admin`; SCIM PUT không có `active` giữ nguyên trạng thái (BUG-078/079). `app-passwords/verify` thêm lý do `federated_domain` (BUG-083). Mã lỗi 403 `target_is_administrator`, `group_is_privileged`; `/directory/v1` thay mặt người theo quyền của người, delta 403 cho người không đọc được toàn tenant (BUG-094..097). Phép thử: `Phase12SubscriptionTests`, `Phase12TenantAdminTests`, `Phase12TenantLifecycleTests`, `Phase2Tests` (amr mảng), `Phase6Tests.Token_exchange_from_a_support_session_keeps_the_operator_as_the_prior_actor`. Không bỏ, không đổi nghĩa gì sẵn có |
+| 1.26 | 2026-12-07 | Thêm (yêu cầu R1, R2, R4, R6 của BlueChat, R-OFFICE-01 của BlueOffice; docs/00 D61–D65; mục 13.2): phạm vi và vai trò ứng dụng của BlueChat cho Bot API và API công khai (mục 3.1); mời khách từ sản phẩm — phạm vi `directory.guests.invite`, `POST /directory/v1/guests/invitations`, chính sách `GET|PUT /admin/v1/policies/guest-invitations` (mục 3.3, 4.1); API của ứng dụng tab `api://{clientId}` và sản phẩm được uỷ quyền trước, `GET|PUT /admin/v1/applications/{id}/api`, Token Exchange tới nó (mục 9.1); truy cập bên ngoài và kết nối trực tiếp trong cài đặt liên tenant, `GET /directory/v1/crossTenantAccess/{đối tác}`, `GET /directory/v1/external/users/by-address` (mục 4.6); sự kiện `tenant.cross_tenant_changed`, `app.preauthorization_changed` (mục 7.2); tài nguyên BlueOffice `BID_RESOURCE_OFFICE` (mục 3.1); mã lỗi mới (mục 12); OpenAPI cập nhật. Mặc định giữ nguyên hành vi cũ (chính sách mời khách chưa đặt = chỉ người có quyền mời khách; truy cập bên ngoài chưa đặt = tắt). Phép thử: `Contract126Tests`, `AdminOpenApiTests`. Gói 1.26.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.25 | 2026-12-07 | Thêm (yêu cầu B-19, B-20 của BlueAdmin, docs/00 D59, D60): nhóm đã xoá giữ 30 ngày — `GET /admin/v1/groups/deleted`, `POST …/groups/{id}/restore`, `DELETE …/groups/{id}/permanent`; `group.deleted` thêm `restoreUntil`, `permanent` (gửi lại với `permanent = true` khi xoá hẳn), sự kiện mới `group.restored` (mục 7.2, 8.7); chính sách tự đặt lại mật khẩu `GET|PUT /admin/v1/policies/self-service-reset` (mục 8.7) — mặc định giữ nguyên hành vi cũ; mã lỗi mới (mục 12); OpenAPI cập nhật. Phép thử: `Contract125Tests`, `AdminOpenApiTests`. Gói 1.25.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.24 | 2026-12-07 | Thêm (yêu cầu R10 của BlueMail, docs/00 D57): `POST /admin/v1/users/{id}/convert-to-shared-mailbox` — người thành hộp thư dùng chung, giữ `sub` và địa chỉ, mất mọi cách đăng nhập, vai trò và giấy phép (mục 8.6); sự kiện `user.converted` và lý do `user_converted` của `user.sessions_revoked` (mục 7.2); mã lỗi mới (mục 12); OpenAPI `docs/openapi/admin-v1.json` cập nhật. Phép thử: `Contract124Tests`, `AdminOpenApiTests`. Gói 1.24.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.23 | 2026-12-06 | Thêm (yêu cầu B-02…B-16 của BlueAdmin, docs/00 D56): `/admin/v1` nhận thẻ uỷ quyền `admin.read`/`admin.readwrite` của ứng dụng BlueAdmin, quyền vẫn theo vai trò của người (mục 8.7, B-02, B-07); **`/admin/v1` vào hợp đồng** bằng OpenAPI `/admin/v1/openapi.json` = `docs/openapi/admin-v1.json` (B-03); phạm vi `mail.admin`, `chat.admin`, `drive.admin` và vai trò ứng dụng `AdminCenter.Read` trên tài nguyên sản phẩm, chỉ cho BlueAdmin (mục 3.1, 3.5, B-04); thẻ ứng dụng của BlueAdmin cho danh bạ và tài nguyên sản phẩm của mọi tenant đang hoạt động, `/internal/v1/tenants` trả mọi tenant (mục 3.5, 10, B-06); `GET {issuer}/health/status` (mục 2, B-09); `GET /admin/v1/admin-roles` (B-10); `validFrom` ở `GET /admin/v1/subscriptions` (B-11); `GET /admin/v1/users?isAdmin=&licensed=`, `POST …/reset-password` không kèm mật khẩu → BlueID sinh, `GET /admin/v1/domains/{id}/usage`, `profile` ở `/admin/v1/tenant` (B-03); mã lỗi `app_role_reserved`, `profile_field_too_long`, `country_invalid`, `phone_invalid` (mục 12). Ghi rõ: `prompt=login`/`max_age` và `auth_time` (mục 4, B-08); thân `POST`/`PATCH /directory/v1/users` (mục 8.4, B-15); `bid_admin_roles` có cả khi không xin `resource`, `PLATFORM_ADMIN` cho người điều hành, vai trò quản trị chỉ gán cho người (mục 5.3). Không làm (D56): gán vai trò quản trị BlueID cho nhóm (B-10 — vai trò sản phẩm thì gán được cho nhóm), gửi mật khẩu qua thư (B-15); B-16: khởi tạo ở sản phẩm là việc của sản phẩm, BlueAdmin hỏi sản phẩm. Phép thử: `Contract123Tests`, `AdminOpenApiTests`. Gói 1.23.0 (không đổi API). Sửa cùng ngày (BUG-126, B-18 của BlueAdmin): refresh với `resource` khác không còn trả thẻ của tài nguyên cũ (`invalid_target`); BlueAdmin refresh được sang `<sp>.admin` (mục 3.2, 3.5). Không bỏ, không đổi nghĩa gì sẵn có |

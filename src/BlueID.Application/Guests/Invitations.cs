@@ -19,11 +19,12 @@ public sealed record OpenInvitation(User Guest, Tenant Tenant, Guid? HomeUserId)
 /// only its SHA-256 stored, 30 days), and the 6-digit codes guests without a BlueID account sign in with (10 minutes,
 /// 5 attempts, compared in fixed time).
 /// </summary>
-public sealed class Invitations(BlueIdDbContext db, IDirectoryWriter writer, MailQueue mail, BidSettings settings, TimeProvider clock)
+public sealed class Invitations(BlueIdDbContext db, IDirectoryWriter writer, MailQueue mail, BidSettings settings, TimeProvider clock, GuestInvitationRules rules)
 {
     public static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(10);
     public const int CodeAttempts = 5;
 
+    /// <summary>The administrator API (permission checked by the endpoint); contract 1.26: "nobody" and the domain rule of the tenant apply.</summary>
     public async Task<User> InviteAsync(Guid tenantId, string email, string? displayName, int days, Actor actor, CancellationToken ct)
     {
         if (days is < 1 or > 730)
@@ -31,6 +32,60 @@ public sealed class Invitations(BlueIdDbContext db, IDirectoryWriter writer, Mai
             throw new ValidationFailedException([new FieldError("expiresInDays", "guest_expiry_invalid")]);
         }
 
+        if (Identifiers.TryNormalizeAddress(email ?? "", out var address))
+        {
+            await rules.EnsureAdminMayInviteAsync(tenantId, address, ct);
+        }
+
+        return await SendAsync(tenantId, email ?? "", displayName, days, actor, ct);
+    }
+
+    /// <summary>
+    /// Contract 1.26 (BlueChat R1, docs/00 D61): a person invites through a product (delegated token <c>directory.guests.invite</c>). The
+    /// tenant's guest invitation policy and both organisations' cross-tenant settings decide. A live guest of this address already in the
+    /// tenant is answered as it is (<c>Existing</c>, no second mail): the product needs its id, not a new invitation.
+    /// </summary>
+    public async Task<(User Guest, bool Existing)> InviteForPersonAsync(Guid tenantId, Guid inviterId, string email, string? displayName, int days, Actor actor,
+        CancellationToken ct)
+    {
+        if (!Identifiers.TryNormalizeAddress(email ?? "", out var address))
+        {
+            throw new ValidationFailedException([new FieldError("email", "email_invalid")]);
+        }
+
+        if (days is < 1 or > 730)
+        {
+            throw new ValidationFailedException([new FieldError("expiresInDays", "guest_expiry_invalid")]);
+        }
+
+        await rules.EnsurePersonMayInviteAsync(tenantId, inviterId, address, ct);
+        if (await db.Users.IgnoreQueryFilters().AsNoTracking()
+                .FirstOrDefaultAsync(u => u.TenantId == tenantId && u.Mail == address && u.AccountType == AccountType.Guest && u.DeletedAt == null, ct) is { } known)
+        {
+            return (known, true);
+        }
+
+        var since = clock.GetUtcNow().AddHours(-1);
+        if (await db.EmailTokens.IgnoreQueryFilters().CountAsync(t => t.TenantId == tenantId && t.Purpose == EmailTokenPurpose.Invite && t.CreatedAt > since, ct) >=
+            GuestInvitationRules.ProductInvitationsPerHour)
+        {
+            throw new AppException(System.Net.HttpStatusCode.TooManyRequests, "rate_limited");
+        }
+
+        try
+        {
+            return (await SendAsync(tenantId, address, displayName, days, actor, ct), false);
+        }
+        catch (AppException e) when (e.Code == "guest_already_invited")
+        {
+            // Two products (or two clicks) invited the same address at once: the other one's guest is the answer.
+            return (await db.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(u => u.TenantId == tenantId && u.Mail == address &&
+                u.AccountType == AccountType.Guest && u.DeletedAt == null, ct) ?? throw AppException.Conflict(e.Code), true);
+        }
+    }
+
+    private async Task<User> SendAsync(Guid tenantId, string email, string? displayName, int days, Actor actor, CancellationToken ct)
+    {
         var invitation = await writer.InviteGuestAsync(tenantId, email, displayName, clock.GetUtcNow().AddDays(days), actor, ct);
         var tenant = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstAsync(t => t.Id == tenantId, ct);
         await mail.EnqueueAsync(tenantId, invitation.Guest.Id, "guest_invitation", invitation.Guest.Mail!, tenant.DefaultLocale,

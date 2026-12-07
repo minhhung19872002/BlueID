@@ -1,0 +1,86 @@
+using System.Text.Json;
+using BlueID.Application.Common;
+using BlueID.Domain;
+using BlueID.Infrastructure.Configuration;
+using BlueID.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using OpenIddict.Abstractions;
+using OpenIddict.Server;
+using static OpenIddict.Server.OpenIddictServerEvents;
+
+namespace BlueID.Application.OAuth;
+
+/// <summary>
+/// Contract 1.26 (BlueChat R2, docs/00 D62): an application a tenant registered may expose an API, <c>api://{clientId}</c>, and pre-authorize
+/// Blue products for it. A pre-authorized product's own application then exchanges a person's token for the product (Token Exchange) for a
+/// token of that API — no consent asked, no iframe (tabs inside a product). One fixed delegated scope; tokens only by exchange, never refreshed.
+/// </summary>
+public static class TabApis
+{
+    public const string Prefix = "api://";
+    public const string Scope = "access_as_user";
+
+    public static string IdentifierOf(ClientApplication app) => Prefix + app.ClientId;
+
+    public static bool IsTabResource(string? resource) => resource is not null && resource.StartsWith(Prefix, StringComparison.Ordinal);
+
+    public static IReadOnlyList<Guid> PreAuthorized(ClientApplication app) => JsonSerializer.Deserialize<Guid[]>(app.PreAuthorizedResources) ?? [];
+
+    /// <summary>The application behind <c>api://{clientId}</c>, when it exposes its API.</summary>
+    public static async Task<ClientApplication?> FindAsync(BlueIdDbContext db, string resource, CancellationToken ct)
+    {
+        if (!IsTabResource(resource))
+        {
+            return null;
+        }
+
+        var clientId = resource[Prefix.Length..];
+        return await db.ClientApplications.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(a => a.ClientId == clientId && a.ApiEnabled && a.Enabled && a.DeletedAt == null, ct);
+    }
+
+    /// <summary>The identifiers of the Blue products (BID_RESOURCE_*, not the admin center) — the only resources that can be pre-authorized.</summary>
+    public static IReadOnlyList<string> ProductIdentifiers(IConfiguration config, BidSettings settings) =>
+        Seeding.OAuthSeeder.Products.Select(p => config[p.Variable]).Where(v => !string.IsNullOrEmpty(v) && v != settings.AdminCenterResource).Select(v => v!).ToList();
+
+    /// <summary>
+    /// Replaces OpenIddict's Exchange.ValidateResourcePermissions: unchanged for every request but a Token Exchange to a tab API, which no
+    /// product's application holds a permission for; OidcController checks the application's pre-authorization instead.
+    /// </summary>
+    public sealed class ResourcePermissions(IOpenIddictApplicationManager applications) : IOpenIddictServerHandler<ValidateTokenRequestContext>
+    {
+        public static OpenIddictServerHandlerDescriptor Descriptor { get; } = OpenIddictServerHandlerDescriptor.CreateBuilder<ValidateTokenRequestContext>()
+            .UseScopedHandler<ResourcePermissions>()
+            .SetOrder(OpenIddictServerHandlers.Exchange.ValidateResourcePermissions.Descriptor.Order)
+            .SetType(OpenIddictServerHandlerType.Custom)
+            .Build();
+
+        public async ValueTask HandleAsync(ValidateTokenRequestContext context)
+        {
+            var resources = context.Request.GetResources();
+            if (context.Request.GrantType == OpenIddictConstants.GrantTypes.TokenExchange && resources.Length == 1 && IsTabResource(resources[0]))
+            {
+                return;
+            }
+
+            if (string.IsNullOrEmpty(context.ClientId) || resources.Length == 0)
+            {
+                return;
+            }
+
+            var application = await applications.FindByClientIdAsync(context.ClientId, context.CancellationToken)
+                              ?? throw new InvalidOperationException("The client application was not found.");
+            foreach (var resource in resources)
+            {
+                if (!await applications.HasPermissionAsync(application, OpenIddictConstants.Permissions.Prefixes.Resource + resource, context.CancellationToken))
+                {
+                    context.Reject(OpenIddictConstants.Errors.InvalidRequest, "This client application is not allowed to use the specified resource.");
+                    return;
+                }
+            }
+        }
+    }
+}
+
+public sealed record TabApiDto(bool Enabled, string Identifier, string Scope, IReadOnlyList<string> PreAuthorizedResources);

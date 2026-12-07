@@ -82,6 +82,19 @@ public sealed class AdminAppsController(ISender mediator) : ControllerBase
         return ApiResponses.Ok<object?>(null);
     }
 
+    /// <summary>Contract 1.26 (BlueChat R2): the application's API api://{clientId} and the Blue products pre-authorized for it (tabs).</summary>
+    [HttpGet("applications/{id:guid}/api")]
+    [RequirePermission(Permissions.AppsRead)]
+    public async Task<ApiResponse<BlueID.Application.OAuth.TabApiDto>> Api(Guid id, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new GetAppApi(id), ct));
+
+    [HttpPut("applications/{id:guid}/api")]
+    [RequirePermission(Permissions.AppsWrite)]
+    public async Task<ApiResponse<BlueID.Application.OAuth.TabApiDto>> SetApi(Guid id, [FromBody] ApiBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new SetAppApi(id, body.Enabled, body.PreAuthorizedResources), ct));
+
+    public sealed record ApiBody(bool Enabled, IReadOnlyList<string>? PreAuthorizedResources);
+
     [HttpPost("applications/{id:guid}/secret")]
     [RequirePermission(Permissions.AppsWrite)]
     public async Task<ApiResponse<RegisteredApp>> Rotate(Guid id, [FromBody] SecretBody body, CancellationToken ct) =>

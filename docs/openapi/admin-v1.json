@@ -610,6 +610,103 @@
         }
       }
     },
+    "/admin/v1/applications/{id}/api": {
+      "get": {
+        "tags": [
+          "AdminApps"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfTabApiDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfTabApiDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfTabApiDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "AdminApps"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminAppsController.ApiBody"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminAppsController.ApiBody"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminAppsController.ApiBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfTabApiDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfTabApiDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfTabApiDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1/applications/{id}/secret": {
       "post": {
         "tags": [
@@ -2765,6 +2862,81 @@
               "text/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ApiResponseOfObject"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1/policies/guest-invitations": {
+      "get": {
+        "tags": [
+          "AdminGuestInvitationPolicy"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfGuestInvitationPolicyDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfGuestInvitationPolicyDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfGuestInvitationPolicyDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "AdminGuestInvitationPolicy"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetGuestInvitationPolicy"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetGuestInvitationPolicy"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/SetGuestInvitationPolicy"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfGuestInvitationPolicyDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfGuestInvitationPolicyDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfGuestInvitationPolicyDto"
                 }
               }
             }
@@ -6959,6 +7131,22 @@
         ],
         "type": "string"
       },
+      "AdminAppsController.ApiBody": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "preAuthorizedResources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "AdminAppsController.SecretBody": {
         "type": "object",
         "properties": {
@@ -7651,6 +7839,28 @@
           },
           "data": {
             "$ref": "#/components/schemas/GuestDto"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ApiResponseOfGuestInvitationPolicyDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/GuestInvitationPolicyDto"
           },
           "message": {
             "type": "string",
@@ -8950,6 +9160,28 @@
         },
         "additionalProperties": false
       },
+      "ApiResponseOfTabApiDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/TabApiDto"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "ApiResponseOfTenantBranding": {
         "type": "object",
         "properties": {
@@ -9580,6 +9812,22 @@
           },
           "outboundAllowed": {
             "type": "boolean"
+          },
+          "externalAccessInbound": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "externalAccessOutbound": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "directConnectInbound": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "directConnectOutbound": {
+            "type": "boolean",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -10191,6 +10439,24 @@
           },
           "emailCodeGuest": {
             "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "GuestInvitationPolicyDto": {
+        "type": "object",
+        "properties": {
+          "whoMayInvite": {
+            "type": "string"
+          },
+          "domainMode": {
+            "type": "string"
+          },
+          "domains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "additionalProperties": false
@@ -11638,6 +11904,22 @@
           "partnerDomain": {
             "type": "string",
             "nullable": true
+          },
+          "externalAccessInbound": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "externalAccessOutbound": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "directConnectInbound": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "directConnectOutbound": {
+            "type": "boolean",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -11651,6 +11933,27 @@
               "type": "string",
               "format": "uuid"
             }
+          }
+        },
+        "additionalProperties": false
+      },
+      "SetGuestInvitationPolicy": {
+        "type": "object",
+        "properties": {
+          "whoMayInvite": {
+            "type": "string",
+            "nullable": true
+          },
+          "domainMode": {
+            "type": "string",
+            "nullable": true
+          },
+          "domains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -11874,6 +12177,27 @@
           "ticketExpiresAt": {
             "type": "string",
             "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TabApiDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "identifier": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "preAuthorizedResources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "additionalProperties": false
@@ -12429,6 +12753,9 @@
     },
     {
       "name": "AdminGroups"
+    },
+    {
+      "name": "AdminGuestInvitationPolicy"
     },
     {
       "name": "AdminGuests"

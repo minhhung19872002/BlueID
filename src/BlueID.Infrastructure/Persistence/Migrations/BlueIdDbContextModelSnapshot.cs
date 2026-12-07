@@ -664,6 +664,10 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("allow_client_secret_post");
 
+                    b.Property<bool>("ApiEnabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("api_enabled");
+
                     b.Property<bool>("AssignmentRequired")
                         .HasColumnType("boolean")
                         .HasColumnName("assignment_required");
@@ -718,6 +722,13 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("name");
+
+                    b.Property<string>("PreAuthorizedResources")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("pre_authorized_resources")
+                        .HasDefaultValueSql("'[]'::jsonb");
 
                     b.Property<string>("Publisher")
                         .HasColumnType("text")
@@ -1538,6 +1549,70 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasFilter("deleted_at IS NULL");
 
                     b.ToTable("group_owners", "directory");
+                });
+
+            modelBuilder.Entity("BlueID.Domain.GuestInvitationPolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("DomainMode")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("domain_mode");
+
+                    b.PrimitiveCollection<List<string>>("Domains")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasColumnName("domains")
+                        .HasDefaultValueSql("'{}'::text[]");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<string>("WhoMayInvite")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("who_may_invite");
+
+                    b.HasKey("Id")
+                        .HasName("pk_guest_invitation_policies");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_guest_invitation_policies_tenant_id");
+
+                    b.HasIndex(new[] { "TenantId" }, "ux_guest_invitation_policies_tenant")
+                        .IsUnique()
+                        .HasDatabaseName("ux_guest_invitation_policies_tenant")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("guest_invitation_policies", "policy");
                 });
 
             modelBuilder.Entity("BlueID.Domain.IdentityProvider", b =>

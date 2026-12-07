@@ -93,6 +93,7 @@ public sealed class StackFixture : IAsyncLifetime
             ["BID_SEED_USER_PASSWORD"] = UserPassword,
             ["BID_RESOURCE_MAIL"] = "https://api.mail.test",
             ["BID_RESOURCE_DRIVE"] = "https://api.drive.test",
+            ["BID_RESOURCE_OFFICE"] = "https://api.office.test",
             ["BID_RESOURCE_ADMIN"] = AdminCenterResource,
             ["BID_PRODUCT_CLIENTS_FILE"] = WriteProductClients(),
             ["BID_SAMPLE_URL"] = SampleUrl,

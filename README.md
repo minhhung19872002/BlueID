@@ -31,7 +31,7 @@ All phases done. The "token refresh ≥ 500/s" target was dropped from the speci
 dedicated machine; measured 219–411/s on a shared, saturated machine — `tests/perf/dedicated-refresh.sh` is ready for a real one).
 
 **State on 2026-12-06:**
-- `main` = contract **1.25** (1.25: deleted groups restorable 30 days, self-service reset policy — D59, D60; 1.24: a person becomes a shared mailbox, `user.converted` — D57; BlueAdmin: `/admin/v1` with bearer tokens and its OpenAPI `docs/openapi/admin-v1.json`, product `*.admin` scopes, `/health/status` — D55, D56); packages `BlueID.AspNetCore` / `@blueid/client` **1.25.0** (no API change from 1.21.0; published when tag `v1.25.0` is pushed).
+- `main` = contract **1.26** (1.26: BlueChat R1/R2/R4/R6 — guests invited through products, tab APIs with pre-authorized products, Bot API scopes and application roles, external access and direct connect; BlueOffice resource — D61–D65; 1.25: deleted groups restorable 30 days, self-service reset policy — D59, D60; 1.24: a person becomes a shared mailbox, `user.converted` — D57; BlueAdmin: `/admin/v1` with bearer tokens and its OpenAPI `docs/openapi/admin-v1.json`, product `*.admin` scopes, `/health/status` — D55, D56); packages `BlueID.AspNetCore` / `@blueid/client` **1.26.0** (no API change from 1.21.0; published when tag `v1.26.0` is pushed).
 - Dev stack: web (5090) and api (5091) running; sample tenants have their org-unit tree; `doitac.test` (Acme) is sign-in only
   (`supportedServices: []`). Claude Code may stop host-run processes when memory is low — start them again with `sh scripts/dev-run.sh web|api`.
 
