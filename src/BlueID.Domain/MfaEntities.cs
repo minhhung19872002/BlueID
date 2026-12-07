@@ -156,6 +156,17 @@ public sealed class GroupPolicy : Entity
     public DateTimeOffset? ExpirationSince { get; set; }
 }
 
+/// <summary>
+/// Licence auto-claim of a tenant (contract 1.29, BlueAdmin B-23, docs/00 D68): a member with no licence of a resource gets the listed SKU of that
+/// resource when BlueID issues them a token for it (seats permitting, once per person and SKU). No row = off (before 1.29).
+/// </summary>
+public sealed class LicenseAutoClaimPolicy : Entity
+{
+    public bool Enabled { get; set; }
+    /// <summary>At most one SKU per resource; the resource follows from the SKU.</summary>
+    public List<string> Skus { get; set; } = [];
+}
+
 public enum GuestInviters { Nobody, Admins, Members }
 
 public enum GuestDomainMode { All, Allow, Block }

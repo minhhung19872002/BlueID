@@ -44,6 +44,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<TokenPolicy> TokenPolicies => Set<TokenPolicy>();
     public DbSet<SelfServiceResetPolicy> SelfServiceResetPolicies => Set<SelfServiceResetPolicy>();
     public DbSet<GroupPolicy> GroupPolicies => Set<GroupPolicy>();
+    public DbSet<LicenseAutoClaimPolicy> LicenseAutoClaimPolicies => Set<LicenseAutoClaimPolicy>();
     public DbSet<GuestInvitationPolicy> GuestInvitationPolicies => Set<GuestInvitationPolicy>();
     public DbSet<SupportGrant> SupportGrants => Set<SupportGrant>();
     public DbSet<TenantAppLink> TenantAppLinks => Set<TenantAppLink>();
@@ -377,6 +378,12 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.ExpirationGroupIds).HasDefaultValueSql("'{}'::uuid[]");
             e.HasIndex(x => x.TenantId, "ux_group_policies_tenant").IsUnique().HasFilter("deleted_at IS NULL")
                 .HasDatabaseName("ux_group_policies_tenant");
+        });
+        Owned<LicenseAutoClaimPolicy>(b, "policy", "license_auto_claim_policies", e =>
+        {
+            e.Property(x => x.Skus).HasDefaultValueSql("'{}'::text[]");
+            e.HasIndex(x => x.TenantId, "ux_license_auto_claim_policies_tenant").IsUnique().HasFilter("deleted_at IS NULL")
+                .HasDatabaseName("ux_license_auto_claim_policies_tenant");
         });
         Owned<GuestInvitationPolicy>(b, "policy", "guest_invitation_policies", e =>
         {

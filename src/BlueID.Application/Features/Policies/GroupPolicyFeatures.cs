@@ -119,3 +119,64 @@ public sealed class GroupExpiryHandlers(BlueIdDbContext db, GroupExpiry expiry, 
         return await expiry.RenewAsync(me.TenantId, r.Id, me.Actor, ct);
     }
 }
+
+/// <summary>Contract 1.29 (B-23): one auto-claim rule — the resource (its identifier) and the SKU of it a member gets.</summary>
+public sealed record AutoClaimRuleDto(string Resource, string Sku);
+
+/// <summary>Contract 1.29 (B-23, docs/00 D68): licence auto-claim policy of the tenant.</summary>
+public sealed record LicenseAutoClaimPolicyDto(bool Enabled, IReadOnlyList<AutoClaimRuleDto> Rules);
+
+public sealed record GetLicenseAutoClaimPolicy : IRequest<LicenseAutoClaimPolicyDto>;
+
+/// <summary><paramref name="Resource"/> is optional; when given it must be the resource of <paramref name="Sku"/>.</summary>
+public sealed record AutoClaimRuleBody(string? Resource, string? Sku);
+
+/// <summary>The whole policy is sent; left-out rules = none.</summary>
+public sealed record SetLicenseAutoClaimPolicy(bool Enabled, IReadOnlyList<AutoClaimRuleBody>? Rules) : IRequest<LicenseAutoClaimPolicyDto>;
+
+public sealed class LicenseAutoClaimPolicyHandlers(PolicyReader policies, IDirectoryWriter writer, Licensing licensing, BlueIdDbContext db, ICurrentUser me) :
+    IRequestHandler<GetLicenseAutoClaimPolicy, LicenseAutoClaimPolicyDto>, IRequestHandler<SetLicenseAutoClaimPolicy, LicenseAutoClaimPolicyDto>
+{
+    public async Task<LicenseAutoClaimPolicyDto> Handle(GetLicenseAutoClaimPolicy r, CancellationToken ct) =>
+        await DtoAsync(await policies.LicenseAutoClaimAsync(me.TenantId, ct), ct);
+
+    public async Task<LicenseAutoClaimPolicyDto> Handle(SetLicenseAutoClaimPolicy r, CancellationToken ct)
+    {
+        var rules = r.Rules ?? [];
+        var resources = await ResourcesBySkuAsync(ct);
+        var errors = new List<FieldError>();
+        for (var i = 0; i < rules.Count; i++)
+        {
+            if (string.IsNullOrEmpty(rules[i].Sku))
+            {
+                errors.Add(new FieldError($"rules[{i}].sku", "license_sku_unknown"));
+            }
+            else if (rules[i].Resource is { Length: > 0 } given && resources.TryGetValue(rules[i].Sku!, out var actual) && !string.Equals(given, actual, StringComparison.Ordinal))
+            {
+                errors.Add(new FieldError($"rules[{i}].resource", "policy_value_invalid"));
+            }
+        }
+
+        if (errors.Count > 0)
+        {
+            throw new ValidationFailedException(errors);
+        }
+
+        return await DtoAsync(await writer.SetLicenseAutoClaimPolicyAsync(me.TenantId, r.Enabled, [.. rules.Select(x => x.Sku!)], me.Actor, ct), ct);
+    }
+
+    private async Task<LicenseAutoClaimPolicyDto> DtoAsync(LicenseAutoClaimPolicy p, CancellationToken ct)
+    {
+        var resources = await ResourcesBySkuAsync(ct);
+        return new LicenseAutoClaimPolicyDto(p.Enabled, [.. p.Skus.Select(s => new AutoClaimRuleDto(resources.GetValueOrDefault(s, ""), s))]);
+    }
+
+    /// <summary>SKU → identifier of the resource it belongs to.</summary>
+    private async Task<Dictionary<string, string>> ResourcesBySkuAsync(CancellationToken ct)
+    {
+        var owners = await licensing.SkuOwnersAsync(ct);
+        var ids = owners.Values.Distinct().ToList();
+        var identifiers = await db.ApiResources.IgnoreQueryFilters().AsNoTracking().Where(x => ids.Contains(x.Id)).ToDictionaryAsync(x => x.Id, x => x.Identifier, ct);
+        return owners.Where(o => identifiers.ContainsKey(o.Value)).ToDictionary(o => o.Key, o => identifiers[o.Value], StringComparer.Ordinal);
+    }
+}

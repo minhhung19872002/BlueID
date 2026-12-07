@@ -234,7 +234,7 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Contract 1.25: deleted groups restorable 30 days (`DirectoryWriter.GroupRestore.cs`; whatever is soft-deleted with a group must carry the group's exact
   `DeletedAt`); tenant self-service reset policy (`PolicyReader.SelfServiceResetAsync`, enforced only in `PasswordResetService`).
 
-## BlueChat, BlueOffice, BlueAdmin groups (contracts 1.26–1.28, D61–D67)
+## BlueChat, BlueOffice, BlueAdmin (contracts 1.26–1.29, D61–D68)
 - Guests invited by a person through a product: `Guests/GuestInvitationRules` (tenant policy + both cross-tenant sides), `Invitations.InviteForPersonAsync`,
   `POST /directory/v1/guests/invitations` (delegated `directory.guests.invite`, exchanged by any first-party product without a rule).
 - Tab APIs `api://{clientId}`: `OAuth/TabApis` (pre-authorized Blue product resources; replaces OpenIddict's Exchange.ValidateResourcePermissions
@@ -244,3 +244,7 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Group policy (1.28, D67): `policy.group_policies`; naming via `GroupNaming.Apply` in `CreateGroupAsync`/`UpdateGroupAsync` only (a new way to
   create or rename groups must pass there); SCIM/LDAP groups and privileged groups are outside. Expiry is computed (`GroupExpiry.ExpiresAt`), never
   stored; `GroupExpiryMonitor.RunOnceAsync` reminds/deletes (tests call it). Anything that brings a group back must reset `RenewedAt` like restore.
+- Licence auto-claim (1.29, D68): `LicenseAutoClaim.TryAsync` from `DirectoryClaims.ForUserAsync` (every user token for a resource), in its own DI scope
+  (the writer clears the change tracker on failure). Members only, once per person and SKU (any past direct assignment row stops it).
+- Dev runs Debug (`dev-run.sh`), tests Release: `dotnet test -c Release` works with dev still running; stop dev only for a Debug build or migrations
+  that dev must not see yet.

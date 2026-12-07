@@ -74,7 +74,8 @@ public partial interface IDirectoryWriter
 
     /// <summary>Marks subscriptions past their end EXPIRED and tells the products (user.license_changed); returns how many ended.</summary>
     Task<int> ExpireSubscriptionsAsync(CancellationToken ct);
-    Task AssignLicenseAsync(Guid tenantId, Guid? userId, Guid? groupId, string sku, Actor actor, CancellationToken ct);
+    /// <param name="reason">Contract 1.29: "auto_claim" when the licence auto-claim policy assigns it (recorded in the audit); null otherwise.</param>
+    Task AssignLicenseAsync(Guid tenantId, Guid? userId, Guid? groupId, string sku, Actor actor, CancellationToken ct, string? reason = null);
     Task RemoveLicenseAsync(Guid tenantId, Guid? userId, Guid? groupId, string sku, Actor actor, CancellationToken ct);
     Task AssignAppRoleAsync(Guid tenantId, Guid resourceId, string role, RoleHolder holder, Actor actor, CancellationToken ct);
     Task RemoveAppRoleAsync(Guid tenantId, Guid resourceId, string role, RoleHolder holder, Actor actor, CancellationToken ct);
@@ -1178,7 +1179,7 @@ public sealed partial class DirectoryWriter
         }, ct);
     }
 
-    public async Task AssignLicenseAsync(Guid tenantId, Guid? userId, Guid? groupId, string sku, Actor actor, CancellationToken ct)
+    public async Task AssignLicenseAsync(Guid tenantId, Guid? userId, Guid? groupId, string sku, Actor actor, CancellationToken ct, string? reason = null)
     {
         // Contract 1.19: a resource account takes no seat and holds no licence (group licences pass it by, Licensing).
         if (userId is { } holder && await db.Users.IgnoreQueryFilters().AnyAsync(u => u.Id == holder && u.AccountType == AccountType.Resource, ct))
@@ -1200,7 +1201,8 @@ public sealed partial class DirectoryWriter
             await SaveUniqueAsync(ct, ("ux_license_assignments_user", "license_already_assigned"), ("ux_license_assignments_group", "license_already_assigned"));
             await EnsureSeatsAsync(tenantId, new HashSet<string>(StringComparer.Ordinal) { sku }, ct);
             await LicenseEventsAsync(tenantId, before, await licensing.EffectiveAsync(users, ct), ct);
-            await audit.WriteAsync(Audit(actor, tenantId, "license.assigned", userId is null ? "group" : "user", userId ?? groupId!.Value, null, new { sku }), ct);
+            await audit.WriteAsync(Audit(actor, tenantId, "license.assigned", userId is null ? "group" : "user", userId ?? groupId!.Value, null,
+                reason is null ? new { sku } : (object)new { sku, reason }), ct);
             return true;
         }, ct);
     }

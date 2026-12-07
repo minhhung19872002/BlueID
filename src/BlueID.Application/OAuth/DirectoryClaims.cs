@@ -19,7 +19,7 @@ public sealed record ResourceFacts(IReadOnlyList<string> Roles, IReadOnlyList<st
 /// roles or SKUs. Roles come directly or through any group (nested); groups follow the resource's groupClaims setting
 /// and switch to hasgroups above <see cref="MaxGroupsInToken"/>.
 /// </summary>
-public sealed class DirectoryClaims(BlueIdDbContext db, GroupGraph graph, Licensing licensing)
+public sealed class DirectoryClaims(BlueIdDbContext db, GroupGraph graph, Licensing licensing, LicenseAutoClaim autoClaim)
 {
     public const int MaxGroupsInToken = 200;
 
@@ -40,6 +40,11 @@ public sealed class DirectoryClaims(BlueIdDbContext db, GroupGraph graph, Licens
         var lic = skus.Count == 0
             ? []
             : (await licensing.EffectiveAsync([user.Id], ct))[user.Id].Where(skus.Contains).Order(StringComparer.Ordinal).ToList();
+        if (skus.Count > 0 && lic.Count == 0 && await autoClaim.TryAsync(user, skus, ct) is { } claimed)
+        {
+            // Contract 1.29 (B-23): the tenant's auto-claim policy gave the SKU just now; this very token carries it.
+            lic = [claimed];
+        }
 
         IReadOnlyList<string>? groupClaim = null;
         var hasGroups = false;

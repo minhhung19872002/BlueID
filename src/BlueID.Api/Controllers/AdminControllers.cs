@@ -527,6 +527,17 @@ public sealed class AdminPoliciesController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<SelfServiceResetPolicyDto>> SetSelfServiceReset([FromBody] SetSelfServiceResetPolicy body, CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(body, ct));
 
+    /// <summary>Contract 1.29 (B-23): licence auto-claim — the SKU a member gets at their first token for a resource they hold no licence of.</summary>
+    [HttpGet("license-auto-claim")]
+    [RequirePermission(Permissions.PoliciesRead)]
+    public async Task<ApiResponse<LicenseAutoClaimPolicyDto>> GetLicenseAutoClaim(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new GetLicenseAutoClaimPolicy(), ct));
+
+    [HttpPut("license-auto-claim")]
+    [RequirePermission(Permissions.PoliciesWrite)]
+    public async Task<ApiResponse<LicenseAutoClaimPolicyDto>> SetLicenseAutoClaim([FromBody] SetLicenseAutoClaimPolicy body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(body, ct));
+
     /// <summary>Contract 1.28 (B-22): group naming (prefix, suffix, blocked words) and expiry. ETag; If-Match on PUT is optional.</summary>
     [HttpGet("groups")]
     [RequirePermission(Permissions.PoliciesRead)]

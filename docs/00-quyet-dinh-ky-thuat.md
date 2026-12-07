@@ -1486,3 +1486,17 @@ Tài khoản điều hành duy nhất của dev (`admin@blue.test`) bắt đổi
   các chính sách khác; kiểm dưới khoá tenant nên hai lần ghi cùng thẻ không cùng qua.
 - Việc chạy: `GroupExpiryMonitor` (nút có việc nền, mỗi giờ), chỉ tenant đang hoạt động có bật hạn dùng. Nhiều nút: nút nào dời được mốc
   nhắc (`UPDATE … WHERE` mốc cũ) thì gửi, nên mỗi mốc một thư; xoá trùng thì nút sau gặp `group_not_found` và bỏ qua.
+
+## D68. Tự cấp giấy phép, lỗi đọc thân yêu cầu theo trường (hợp đồng 1.29, 2026-12-07, BlueAdmin B-23)
+
+- Gán **lúc cấp thẻ**, ở `DirectoryClaims.ForUserAsync` (mọi đường cấp thẻ người dùng cho một tài nguyên đi qua đó: mã, refresh, đổi thẻ,
+  thiết bị) — thẻ đầu tiên đã mang SKU, sản phẩm khỏi phải bắt người dùng đăng nhập lại. Gán bằng chính `AssignLicenseAsync` (khoá tenant,
+  kiểm ghế, sự kiện, kiểm toán) nên không có đường gán thứ hai. Hai thẻ cùng lúc: một bên gặp `license_already_assigned`, coi như đã có.
+- Chỉ người thuộc tenant (`member`): khách và tài khoản tài nguyên không giữ ghế của tenant (D44; khách là người ngoài, mỗi ghế là tiền).
+- Một SKU mỗi tài nguyên: một sản phẩm nhiều hạng (vd. `mail.standard`, `mail.premium`) thì tự cấp hạng nào phải do quản trị viên chọn rõ,
+  không đoán. Lưu chỉ danh sách SKU (`policy.license_auto_claim_policies.skus`): tài nguyên suy ra từ SKU, khỏi lưu hai thứ có thể lệch nhau.
+- **Mỗi người mỗi SKU một lần**, xét theo mọi hàng `license_assignments` trực tiếp của người đó (kể cả đã xoá mềm): quản trị viên gỡ giấy phép
+  thì người đó không tự nhận lại ở thẻ sau — hướng an toàn cho chi phí và cho ý định của quản trị viên. Muốn cấp lại thì gán tay.
+- Hết ghế, gói hết hạn: thẻ vẫn cấp, không có SKU; không báo lỗi cho người dùng ở bước đăng nhập (sản phẩm đã xử lý `lic` rỗng).
+- Lỗi đọc thân yêu cầu: giữ mã `bad_request` (máy khách cũ đọc `errors[0].code` không đổi), thêm `field` từ đường dẫn JSON của ModelState
+  (`$.naming.prefix` → `naming.prefix`). Không thêm mã mới: nghĩa không đổi, chỉ thêm chỗ.

@@ -44,8 +44,16 @@ builder.Services.AddControllers()
     .AddJsonOptions(o => WebJson.Configure(o.JsonSerializerOptions))
     .ConfigureApiBehaviorOptions(o =>
     {
-        // Model binding errors use the same envelope and stable code as everything else.
-        o.InvalidModelStateResponseFactory = ctx => new BadRequestObjectResult(ApiResponses.Error(ctx.HttpContext, "bad_request"));
+        // Model binding errors use the same envelope and stable code as everything else; (contract 1.29) each field that could not be read is
+        // named by its JSON path without "$." (query/route parameters by their name).
+        o.InvalidModelStateResponseFactory = ctx =>
+        {
+            var keys = ctx.ModelState.Where(e => e.Value?.Errors.Count > 0 && e.Key.Length > 0 && e.Key != "$").Select(e => e.Key).ToList();
+            var json = keys.Where(k => k.StartsWith("$.", StringComparison.Ordinal) || k.StartsWith("$[", StringComparison.Ordinal)).ToList();
+            var fields = (json.Count > 0 ? json.Select(k => k[1] == '.' ? k[2..] : k[1..]) : keys)
+                .Distinct(StringComparer.Ordinal).Select(k => new BlueID.Application.Common.FieldError(k, "bad_request")).ToList();
+            return new BadRequestObjectResult(ApiResponses.Error(ctx.HttpContext, "bad_request", fields: fields));
+        };
     });
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("database", tags: ["ready"])
     .AddCheck<BlueID.Infrastructure.Health.ShutdownDrain>("shutdown", tags: ["ready"]);

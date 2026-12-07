@@ -1989,6 +1989,62 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BlueID.Domain.LicenseAutoClaimPolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.PrimitiveCollection<List<string>>("Skus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasColumnName("skus")
+                        .HasDefaultValueSql("'{}'::text[]");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_license_auto_claim_policies");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_license_auto_claim_policies_tenant_id");
+
+                    b.HasIndex(new[] { "TenantId" }, "ux_license_auto_claim_policies_tenant")
+                        .IsUnique()
+                        .HasDatabaseName("ux_license_auto_claim_policies_tenant")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("license_auto_claim_policies", "policy");
+                });
+
             modelBuilder.Entity("BlueID.Domain.Lockout", b =>
                 {
                     b.Property<string>("Key")
