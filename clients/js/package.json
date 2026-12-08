@@ -1,6 +1,6 @@
 {
   "name": "@blueid/client",
-  "version": "1.31.0",
+  "version": "1.32.0",
   "description": "BlueID for single-page apps without a BFF: Authorization Code + PKCE, refresh, insufficient_claims re-challenge.",
   "license": "UNLICENSED",
   "type": "module",

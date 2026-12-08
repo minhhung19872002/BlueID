@@ -1539,3 +1539,12 @@ Tài khoản điều hành duy nhất của dev (`admin@blue.test`) bắt đổi
   hệ thống). Giá trị sai thì dừng khởi động với dạng đúng.
 - Mỗi cặp chỉ tạo **một lần**: cặp đã từng có luật (còn hay đã gỡ) thì để nguyên — người điều hành sửa hoặc gỡ trên dev không bị khởi động
   lại ghi đè. Muốn seed lại thì làm lại CSDL dev. Luật của môi trường thật vẫn chỉ đặt qua `PUT /admin/v1/platform/exchange-rules`.
+
+## D72. Script của BlueAdmin gọi `/directory/v1` (hợp đồng 1.32, 2026-12-08, BlueAdmin B-27)
+
+- Đổi thẻ dựng sẵn của D70 cấp thêm `directory.read` / `directory.readwrite` cho `{issuer}/directory`, cùng giới hạn: người gọi là ứng
+  dụng bí mật của BlueAdmin, thẻ gốc do ứng dụng first-party của chính tài nguyên BlueAdmin cấp. Không mở bảng luật (luật cấm `admin.*`,
+  còn `directory.*` qua luật sẽ mở cho mọi cặp sản phẩm).
+- Chỉ phạm vi **uỷ quyền**: `/directory/v1` đã áp vai trò của người đó cho mỗi lần ghi (`EnsureCanWriteAsync`), người không có vai trò
+  nhận 403. Không cấp `directory.read.all` / `directory.readwrite.all` (ứng dụng tự thân, cả tenant, không có người để kiểm vai trò).
+- Hai phạm vi này không vào danh sách dành riêng (`AdminCenter.Reserved`): ứng dụng của tenant vẫn xin chúng với sự đồng ý như trước.

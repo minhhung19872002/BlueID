@@ -256,3 +256,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   first-party apps (`blueadmin-cli`); exchange rules still refuse those scopes. Dev `product-clients.json` has `blueadmin-cli`.
 - Shared-dev exchange rules (D71): `BID_SEED_DEV_EXCHANGE_RULES` in `deploy/.env.dev`, Development only, created once per pair (a pair that ever
   had a rule is left alone). A product asking for a dev rule: add it there (owner's go), restart web.
+- Contract 1.32 (D72): `AdminCenter.ExchangeScopesAsync` also gives delegated `directory.read`/`directory.readwrite` (never `.all`) for the
+  directory; /directory/v1 still applies the person's roles. Token Exchange skips OpenIddict's per-app scope/resource permissions (BUG-128):
+  the platform rule and the built-in exchanges in `OidcController` decide — keep every new exchange path deciding there.

@@ -13,6 +13,13 @@ public static class AdminCenter
     /// <summary>Delegated scopes of <c>{issuer}/directory</c> that open <c>/admin/v1</c> (the administrator's own roles still decide).</summary>
     public static readonly string[] DirectoryScopes = [Web.AdminBearerMiddleware.ReadScope, Web.AdminBearerMiddleware.WriteScope];
 
+    /// <summary>
+    /// Contract 1.32 (BlueAdmin B-27, docs/00 D72): delegated <c>/directory/v1</c> scopes the admin center's built-in exchange also gives for
+    /// <c>{issuer}/directory</c>, so its scripts read and write the directory as the person (roles decide, as for every delegated caller).
+    /// Not reserved: tenant applications keep asking for them with consent.
+    /// </summary>
+    public static readonly string[] ExchangeDirectoryScopes = ["directory.read", "directory.readwrite"];
+
     /// <summary>Delegated scope of each Blue product's resource: the product's administration contract on an administrator's behalf.</summary>
     public static readonly IReadOnlyDictionary<string, string> ProductScopes = new Dictionary<string, string>(StringComparer.Ordinal)
     {
@@ -31,7 +38,8 @@ public static class AdminCenter
     /// <summary>
     /// Contract 1.31 (BlueAdmin B-26, docs/00 D70): the reserved scopes the admin center's application obtains by Token Exchange for
     /// <paramref name="target"/> — no platform rule — when the subject token was issued to one of the admin center's own first-party
-    /// applications (its CLI, itself) for its resource. The same scopes its own sign-in gives; the person's roles still decide. Empty otherwise.
+    /// applications (its CLI, itself) for its resource. The same scopes its own sign-in gives, plus <see cref="ExchangeDirectoryScopes"/> for the
+    /// directory (1.32); the person's roles still decide. Empty otherwise.
     /// </summary>
     public static async Task<IReadOnlyList<string>> ExchangeScopesAsync(BlueIdDbContext db, ClientApplication app, string? subjectClientId, string target,
         Infrastructure.Configuration.BidSettings settings, CancellationToken ct)
@@ -48,7 +56,7 @@ public static class AdminCenter
 
         if (target == settings.Issuer + Seeding.OAuthSeeder.DirectoryResourceSuffix)
         {
-            return DirectoryScopes;
+            return [.. DirectoryScopes, .. ExchangeDirectoryScopes];
         }
 
         var api = await db.ApiResources.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(r => r.Identifier == target && r.DeletedAt == null, ct);
