@@ -445,5 +445,22 @@
   "oauth_error.saml_acs_mismatch": "The application asked BlueID to answer at an address it has not registered.",
   "error.target_is_administrator": "Only a global administrator can change another administrator's account.",
   "error.group_is_privileged": "This group grants product roles or is named by a conditional access policy: only a global administrator can change who is in it.",
-  "error.scope_product_only": "This permission is only for Blue products and cannot be given to an organisation's own application."
+  "error.scope_product_only": "This permission is only for Blue products and cannot be given to an organisation's own application.",
+  "consent.request_intro": "Your organisation's administrators must approve this application before you can use it. You can ask them: tell them why you need it.",
+  "consent.request_reason": "Why do you need this application?",
+  "consent.request_send": "Send request",
+  "consent.request_cancel": "Cancel",
+  "consent.request_pending": "Your request is waiting for an administrator. You will get an email when they decide.",
+  "consent.request_back": "Back to the application",
+  "error.consent_request_reason_invalid": "Give a reason of at most 500 characters.",
+  "error.consent_request_not_found": "This request does not exist.",
+  "error.consent_request_decided": "This request has already been decided.",
+  "error.consent_request_pending": "A request for this application is already waiting.",
+  "error.status_invalid": "Unknown status.",
+  "mail.consent_request.subject": "{person} asks to use {application}",
+  "mail.consent_request.body": "Hello {name},\n\n{person} ({account}) asks your organisation to approve the application {application} (publisher: {publisher}) with these permissions: {scopes}.\n\nTheir reason: {reason}\n\nApprove or deny it in the admin center, under integrated applications, requests.",
+  "mail.consent_request_approved.subject": "{application} was approved",
+  "mail.consent_request_approved.body": "Hello {name},\n\nAn administrator of {organisation} approved {application}. Open the application again to sign in.",
+  "mail.consent_request_denied.subject": "{application} was not approved",
+  "mail.consent_request_denied.body": "Hello {name},\n\nAn administrator of {organisation} did not approve {application}.\n\nReason: {reason}"
 }

@@ -469,6 +469,11 @@ public sealed partial class DirectoryWriter
             await db.AppRoleAssignments.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             await db.AdminRoleAssignments.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             await db.Consents.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            // Contract 1.33: the person's consent requests go; requests they decided keep the decision without naming them.
+            await db.ConsentRequests.IgnoreQueryFilters().Where(x => x.RequestedBy == userId).ExecuteDeleteAsync(ct);
+            await db.ConsentRequests.IgnoreQueryFilters().Where(x => x.DecidedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.DecidedBy, (Guid?)null), ct);
+            await db.ConsentRequests.IgnoreQueryFilters().Where(x => x.CreatedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.CreatedBy, (Guid?)null), ct);
+            await db.ConsentRequests.IgnoreQueryFilters().Where(x => x.UpdatedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedBy, (Guid?)null), ct);
             // SAML Single Logout records of the person's sessions name them (NameID): gone with the sessions (docs/00 D51).
             var userSessions = db.Sessions.IgnoreQueryFilters().Where(x => x.UserId == userId).Select(x => x.Id);
             await db.SamlAppSessions.IgnoreQueryFilters().Where(x => userSessions.Contains(x.SessionId)).ExecuteDeleteAsync(ct);

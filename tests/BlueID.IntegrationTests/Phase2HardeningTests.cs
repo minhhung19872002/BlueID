@@ -51,9 +51,14 @@ public sealed class Phase2HardeningTests(StackFixture stack)
         var cookie = await stack.CookieOfAsync(person.UserPrincipalName);
         var (_, challenge) = OAuthHelper.Pkce();
 
-        // BUG-103: "directory.readwrite" needs an administrator's consent — no consent page for the person.
+        // BUG-103: "directory.readwrite" needs an administrator's consent. Contract 1.33 (B-28): the consent page only lets the
+        // person ask an administrator (request mode), never grant it; prompt=none keeps access_denied.
         var refused = await oauth.AuthorizeAsync(cookie, OAuthHelper.CodeRequest(clientId, "openid directory.readwrite", DirectoryWorld.DirectoryResource, challenge));
-        OAuthHelper.ErrorOf(refused).Should().Be(Errors.AccessDenied);
+        refused.Location.Should().StartWith("/consent?ReturnUrl=").And.NotContain("code=");
+        var silentRequest = OAuthHelper.CodeRequest(clientId, "openid directory.readwrite", DirectoryWorld.DirectoryResource, challenge);
+        silentRequest["prompt"] = "none";
+        var silent = await oauth.AuthorizeAsync(cookie, silentRequest);
+        OAuthHelper.ErrorOf(silent).Should().Be(Errors.AccessDenied);
 
         (await stack.ApiAsync(admin, HttpMethod.Post, "/admin/v1/consents",
             new { applicationId = app.GetProperty("id").GetString(), scopes = new[] { "openid", "directory.readwrite" } })).Status.Should().Be(HttpStatusCode.OK);

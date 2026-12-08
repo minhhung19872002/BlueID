@@ -124,6 +124,24 @@ public sealed class AdminAppsController(ISender mediator) : ControllerBase
         return ApiResponses.Ok<object?>(null);
     }
 
+    /// <summary>Contract 1.33 (B-28): requests people sent for an administrator's approval of an application.</summary>
+    [HttpGet("consent-requests")]
+    [RequirePermission(Permissions.AppsRead)]
+    public async Task<ApiResponse<IReadOnlyList<ConsentRequestDto>>> ConsentRequests([FromQuery] string? status, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new ListConsentRequests(status), ct));
+
+    [HttpPost("consent-requests/{id:guid}/approve")]
+    [RequirePermission(Permissions.AppsWrite)]
+    public async Task<ApiResponse<ConsentRequestDto>> ApproveConsentRequest(Guid id, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new ApproveConsentRequest(id), ct));
+
+    [HttpPost("consent-requests/{id:guid}/deny")]
+    [RequirePermission(Permissions.AppsWrite)]
+    public async Task<ApiResponse<ConsentRequestDto>> DenyConsentRequest(Guid id, [FromBody] DenyBody? body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new DenyConsentRequest(id, body?.Reason), ct));
+
+    public sealed record DenyBody(string? Reason);
+
     [HttpGet("tenant")]
     [RequirePermission(Permissions.UsersRead)]
     public async Task<ApiResponse<TenantSettingsDto>> Tenant(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetTenantSettings(), ct));

@@ -168,7 +168,10 @@ public sealed class OidcController(
             var adminOnly = await AdminConsentScopes.OfAsync(db, scopes, ct);
             if (adminOnly.Count > 0 && !adminOnly.IsSubsetOf(await AdminConsentScopes.GrantedByAdminAsync(db, app.Id, user.TenantId, ct)))
             {
-                return Fail(Errors.AccessDenied, "An administrator of the organisation must approve this application for these permissions.");
+                // Contract 1.33 (B-28): the person may ask the administrators on the consent page (request mode); never without a page.
+                return request.HasPromptValue(PromptValues.None)
+                    ? Fail(Errors.AccessDenied, "An administrator of the organisation must approve this application for these permissions.")
+                    : Redirect("/consent?ReturnUrl=" + Uri.EscapeDataString(AuthorizeUrlWithout(PromptValues.Consent)));
             }
 
             var granted = await GrantedScopesAsync(app, user, ct);
@@ -182,11 +185,7 @@ public sealed class OidcController(
                     return Fail(Errors.ConsentRequired, "The user has not consented.");
                 }
 
-                if (!usersMayConsent)
-                {
-                    return Fail(Errors.AccessDenied, "An administrator of the organisation must approve this application first.");
-                }
-
+                // Contract 1.33 (B-28): when the tenant keeps people from consenting, the same page lets them ask an administrator instead.
                 return Redirect("/consent?ReturnUrl=" + Uri.EscapeDataString(AuthorizeUrlWithout(PromptValues.Consent)));
             }
         }

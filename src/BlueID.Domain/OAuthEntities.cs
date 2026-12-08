@@ -116,6 +116,32 @@ public sealed class Consent : Entity
     public DateTimeOffset? RevokedAt { get; set; }
 }
 
+public enum ConsentRequestStatus
+{
+    Pending,
+    Approved,
+    Denied,
+}
+
+/// <summary>
+/// Contract 1.33 (BlueAdmin B-28, docs/00 D73): a person asks the organisation's administrators to approve an application they may not
+/// consent to themselves (the tenant turned user consent off, or a permission needs an administrator). One pending request per person and
+/// application; a decision is taken per application (it settles every pending request for it).
+/// </summary>
+public sealed class ConsentRequest : Entity
+{
+    public Guid ApplicationId { get; set; }
+    public Guid RequestedBy { get; set; }
+    /// <summary>jsonb array of the scopes asked for.</summary>
+    public string Scopes { get; set; } = "[]";
+    public string Reason { get; set; } = "";
+    public ConsentRequestStatus Status { get; set; }
+    public DateTimeOffset RequestedAt { get; set; }
+    public Guid? DecidedBy { get; set; }
+    public DateTimeOffset? DecidedAt { get; set; }
+    public string? DecisionReason { get; set; }
+}
+
 /// <summary>Which applications obtained tokens through a browser session: targets of back-channel logout.</summary>
 public sealed class SessionClient
 {

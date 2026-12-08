@@ -1548,3 +1548,18 @@ Tài khoản điều hành duy nhất của dev (`admin@blue.test`) bắt đổi
 - Chỉ phạm vi **uỷ quyền**: `/directory/v1` đã áp vai trò của người đó cho mỗi lần ghi (`EnsureCanWriteAsync`), người không có vai trò
   nhận 403. Không cấp `directory.read.all` / `directory.readwrite.all` (ứng dụng tự thân, cả tenant, không có người để kiểm vai trò).
 - Hai phạm vi này không vào danh sách dành riêng (`AdminCenter.Reserved`): ứng dụng của tenant vẫn xin chúng với sự đồng ý như trước.
+
+## D73. Yêu cầu đồng ý của quản trị viên (hợp đồng 1.33, 2026-12-08, BlueAdmin B-28)
+
+- Trang yêu cầu ở BlueID: chính trang đồng ý, chế độ yêu cầu, khi người đó không được tự đồng ý (tenant tắt, hoặc phạm vi cần quản trị
+  viên). Không thêm trang mới, người dùng ở đúng chỗ họ bị chặn; trang không bao giờ ghi đồng ý trong chế độ này (POST `allow` bị từ chối).
+  Phiên hỗ trợ không gửi được yêu cầu nhân danh người dùng (D41).
+- `prompt=none` giữ lỗi cũ (không có trang để hiện). Đăng nhập thiết bị không có lối gửi yêu cầu (trang thiết bị chỉ xác nhận mã);
+  vẫn `access_denied` (BUG-088).
+- Lý do bắt buộc (≤ 500): người duyệt cần biết vì sao. Phạm vi lấy từ yêu cầu authorize, bỏ phạm vi không tồn tại.
+- Quyết định theo ứng dụng (như Entra): duyệt = đồng ý cho cả tổ chức, gộp vào đồng ý sẵn có (không bao giờ bớt quyền đã cấp), và đóng
+  mọi yêu cầu đang chờ đã được phủ; từ chối đóng mọi yêu cầu đang chờ của ứng dụng. Hai quản trị viên quyết cùng lúc: khoá dòng, người sau
+  nhận 409 `consent_request_decided`.
+- Thông báo: thư (không phải sự kiện) cho quản trị viên toàn cục và quản trị viên ứng dụng khi có yêu cầu mới (gửi lại không gửi thư lần
+  nữa), và cho người gửi khi có quyết định. Sản phẩm không cần biết.
+- Xoá hẳn người dùng: yêu cầu của họ bị xoá, quyết định họ đã đưa giữ lại nhưng không còn tên (`decided_by` = null).

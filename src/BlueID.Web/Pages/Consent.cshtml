@@ -10,15 +10,47 @@
         <span class="hint">@T["consent.publisher"] <bdi>@Model.App.Publisher</bdi></span>
     }
 </p>
-<p>@T["consent.intro"]</p>
+@if (Model.RequestMode)
+{
+    <p>@T["consent.request_intro"]</p>
+}
+else
+{
+    <p>@T["consent.intro"]</p>
+}
 <ul class="scopes">
     @foreach (var p in Model.Permissions)
     {
         <li>@(p.Text.StartsWith("consent.scope.", StringComparison.Ordinal) ? T[p.Text].Value : p.Text)</li>
     }
 </ul>
+@if (!Model.RequestMode)
+{
 <form method="post">
     <input type="hidden" asp-for="ReturnUrl">
     <button type="submit" name="decision" value="allow">@T["consent.allow"]</button>
     <button type="submit" name="decision" value="deny" class="secondary">@T["consent.deny"]</button>
 </form>
+}
+else if (Model.Pending is not null)
+{
+<p id="consent-request-pending" role="status">@T["consent.request_pending"]</p>
+<form method="post">
+    <input type="hidden" asp-for="ReturnUrl">
+    <button type="submit" name="decision" value="back">@T["consent.request_back"]</button>
+</form>
+}
+else
+{
+<form method="post">
+    <input type="hidden" asp-for="ReturnUrl">
+    <label for="reason">@T["consent.request_reason"]</label>
+    <textarea id="reason" name="Reason" maxlength="500" required rows="4" aria-describedby="@(Model.ReasonInvalid ? "reason-error" : null)">@Model.Reason</textarea>
+    @if (Model.ReasonInvalid)
+    {
+        <p id="reason-error" class="error" role="alert">@T["error.consent_request_reason_invalid"]</p>
+    }
+    <button type="submit" name="decision" value="request">@T["consent.request_send"]</button>
+    <button type="submit" name="decision" value="back" formnovalidate class="secondary">@T["consent.request_cancel"]</button>
+</form>
+}

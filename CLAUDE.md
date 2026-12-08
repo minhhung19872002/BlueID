@@ -259,3 +259,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Contract 1.32 (D72): `AdminCenter.ExchangeScopesAsync` also gives delegated `directory.read`/`directory.readwrite` (never `.all`) for the
   directory; /directory/v1 still applies the person's roles. Token Exchange skips OpenIddict's per-app scope/resource permissions (BUG-128):
   the platform rule and the built-in exchanges in `OidcController` decide — keep every new exchange path deciding there.
+- Contract 1.33 (D73): admin consent requests `apps.consent_requests` (writer `DirectoryWriter.ConsentRequests.cs`, service `OAuth/ConsentRequests`
+  for scopes and mails). Where a person may not consent, authorize redirects to `/consent` in request mode (never writes consent there);
+  `prompt=none` and the device flow keep their errors. Decisions settle every pending request of the application.

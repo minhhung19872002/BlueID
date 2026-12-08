@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.32** · Ngày: 2026-12-08 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.33** · Ngày: 2026-12-08 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -969,9 +969,27 @@ toán: lọc theo thời gian (`from`, `to`), người (`userId` / `actorId`), t
 | Hồ sơ tổ chức | `GET/PATCH tenant` — `name`, `defaultLocale`, `defaultTimeZone`, `usersMayConsent`, (1.23) `profile { street, city, region, postalCode, country (ISO 3166-1 alpha-2), phone, technicalContactName, technicalContactEmail }` (gửi cả `profile`; trường bỏ trống = xoá); (1.30, B-25) `profile.helpdesk { title, phone, email, url }` (dưới bảng), `dataRegion` (chỉ đọc) |
 | Thương hiệu | `GET/PUT branding`, `PUT/DELETE branding/logo\|background` |
 | Nhật ký, báo cáo (B-13) | `GET sign-in-logs`, `GET audit-logs`, `GET reports/*`, `GET overview` |
-| Ứng dụng | `applications`, `consents`, `enterprise-apps`, `federation`, `provisioning` |
+| Ứng dụng | `applications`, `consents`, (1.33, B-28) `consent-requests` (dưới bảng), `enterprise-apps`, `federation`, `provisioning` |
 | Nền tảng (B-07) | `platform/tenants…`, `platform/catalog`, `platform/exchange-rules` (chỉ `PLATFORM_ADMIN`) |
 
+
+**Yêu cầu đồng ý của quản trị viên (1.33, B-28, docs/00 D73).** Khi người dùng không được tự đồng ý cho một ứng dụng bên thứ ba (tenant
+đặt `usersMayConsent = false`, hoặc ứng dụng xin phạm vi cần quản trị viên đồng ý mà chưa được cấp), `/connect/authorize` không trả
+`access_denied` ngay nữa mà đưa người đó tới trang đồng ý ở **chế độ yêu cầu**: người đó gửi yêu cầu kèm lý do (bắt buộc, ≤ 500 ký tự)
+hoặc thấy yêu cầu đang chờ, rồi quay về ứng dụng với `access_denied` như trước. Với `prompt=none` lỗi giữ nguyên (`consent_required` /
+`access_denied`). Đăng nhập thiết bị (device code) không có lối gửi yêu cầu: vẫn `access_denied`.
+
+- `GET consent-requests?status=PENDING|APPROVED|DENIED` (bỏ trống = tất cả; mới trước, tối đa 500; `apps.read`) →
+  `[{ id, applicationId, application, publisher, scopes[], requestedBy { userId, userPrincipalName }, reason, requestedAt, status,
+  decidedAt, decidedBy, decisionReason }]`; `status` khác → 400 `status_invalid`.
+- `POST consent-requests/{id}/approve` (`apps.write`): đồng ý cho cả tổ chức như `POST consents`, với phạm vi của yêu cầu **gộp** vào đồng
+  ý sẵn có của quản trị viên (không bớt). Mọi yêu cầu đang chờ của ứng dụng đó mà phạm vi nay đã được cấp cũng thành `APPROVED`.
+- `POST consent-requests/{id}/deny` `{ reason? }` (`apps.write`, lý do ≤ 500): quyết định theo **ứng dụng** — mọi yêu cầu đang chờ của ứng
+  dụng đó thành `DENIED` với cùng lý do. Người dùng gửi lại được về sau (yêu cầu mới).
+- Trả về yêu cầu `{id}` sau quyết định. Không có 404 `consent_request_not_found`; đã quyết 409 `consent_request_decided`.
+- Mỗi người một yêu cầu đang chờ cho mỗi ứng dụng: gửi lại thì gộp phạm vi, giữ lý do mới. Thư: quản trị viên toàn cục và quản trị viên
+  ứng dụng của tenant nhận thư khi có yêu cầu **mới**; người gửi nhận thư khi được duyệt / bị từ chối (kèm lý do). Không có sự kiện cho
+  sản phẩm. Có nhật ký kiểm toán (`app.consent_requested`, `app.consent_request_approved`, `app.consent_request_denied`).
 
 **Nhóm đã xoá (1.25, B-19, docs/00 D59).** `DELETE groups/{id}` (và mọi đường xoá nhóm) giữ nhóm **30 ngày** (`restoreUntil`). Khôi
 phục (`groups.write`) trả lại đúng những gì mất **lúc xoá**: địa chỉ thư, thành viên trực tiếp, chủ sở hữu, chỗ trong nhóm cha, nhóm con,
@@ -1369,6 +1387,12 @@ Yêu cầu R1–R6 của **BlueChat** (`docs/00-quyet-dinh-ky-thuat.md` của Bl
 |---|---|---|
 | B-27 BlueAdmin — script gọi `/directory/v1` | ✅ | Mục 3.5, 9: đổi thẻ dựng sẵn của BlueAdmin cấp thêm `directory.read`/`directory.readwrite` với cùng giới hạn (thẻ gốc của ứng dụng first-party của chính BlueAdmin). Không cấp phạm vi `.all` của ứng dụng; vai trò của người quản trị quyết định ghi |
 
+### 13.9. Yêu cầu xử lý ở 1.33
+
+| Yêu cầu | 1.33 | Ở đâu / lý do |
+|---|---|---|
+| B-28 BlueAdmin — yêu cầu đồng ý của quản trị viên | ✅ | Mục 8 (bảng `/admin/v1`, dưới bảng). Trang yêu cầu ở BlueID (trang đồng ý, chế độ yêu cầu); thư cho người duyệt và người gửi; quyết định theo ứng dụng như Entra. Không phát sự kiện (sản phẩm không cần biết) |
+
 ## 14. Lịch sử thay đổi hợp đồng
 
 | Phiên bản | Ngày | Thay đổi |
@@ -1387,6 +1411,7 @@ Yêu cầu R1–R6 của **BlueChat** (`docs/00-quyet-dinh-ky-thuat.md` của Bl
 | 1.30 | 2026-12-07 | Thêm (B-24, B-25 của BlueAdmin; docs/00 D69; mục 13.6): trường người dùng `pronouns`, `namePronunciation` theo chính sách `GET\|PUT /admin/v1/policies/profile-fields` (mặc định tắt; tắt thì xoá giá trị) (mục 8.3, 8.7); `profile.helpdesk` của tổ chức (`PATCH` không có nó = giữ nguyên), đọc ở `GET /directory/v1/tenant`; `dataRegion` ở `GET /admin/v1/tenant` (mục 8.4, 8.7); mã lỗi `profile_field_disabled`, `profile_url_invalid` (mục 12); OpenAPI cập nhật. Phép thử: `Contract130Tests`, `AdminOpenApiTests`. Gói 1.30.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.31 | 2026-12-07 | Thêm (B-26 của BlueAdmin; docs/00 D70; mục 13.7): máy khách công khai của sản phẩm khai được `"deviceCode": true` (grant device code, không cần redirect, mục 3.1); BlueAdmin có công cụ dòng lệnh `blueadmin-cli` và đổi thẻ do ứng dụng của chính nó cấp lấy `admin.read`/`admin.readwrite` và `<sp>.admin` không cần luật của nền tảng (mục 3.5, 9). Phép thử: `Contract131Tests`, `ProductClientsTests`. Gói 1.31.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.32 | 2026-12-08 | Thêm (B-27 của BlueAdmin; docs/00 D72; mục 13.8): đổi thẻ dựng sẵn của trung tâm quản trị (1.31) cấp thêm `directory.read` / `directory.readwrite` cho `{issuer}/directory` — script của BlueAdmin gọi `/directory/v1` với tư cách người quản trị, cùng giới hạn thẻ gốc. Làm rõ mục 9: luật của nền tảng quyết định phạm vi của lần đổi thẻ, ứng dụng không cần quyền riêng với tài nguyên đích (BUG-128). Không đổi gì sẵn có |
+| 1.33 | 2026-12-08 | Thêm (B-28 của BlueAdmin; docs/00 D73; mục 13.9): yêu cầu đồng ý của quản trị viên — `GET /admin/v1/consent-requests`, `POST …/{id}/approve`, `POST …/{id}/deny`; người không được tự đồng ý gửi yêu cầu kèm lý do trên trang đồng ý. Đổi hành vi có báo trước: khi người dùng không được tự đồng ý, authorize (không `prompt=none`) đưa tới trang đồng ý ở chế độ yêu cầu thay vì trả `access_denied` ngay; ứng dụng vẫn nhận `access_denied` khi người đó quay lại |
 | 1.26 | 2026-12-07 | Thêm (yêu cầu R1, R2, R4, R6 của BlueChat, R-OFFICE-01 của BlueOffice; docs/00 D61–D65; mục 13.2): phạm vi và vai trò ứng dụng của BlueChat cho Bot API và API công khai (mục 3.1); mời khách từ sản phẩm — phạm vi `directory.guests.invite`, `POST /directory/v1/guests/invitations`, chính sách `GET|PUT /admin/v1/policies/guest-invitations` (mục 3.3, 4.1); API của ứng dụng tab `api://{clientId}` và sản phẩm được uỷ quyền trước, `GET|PUT /admin/v1/applications/{id}/api`, Token Exchange tới nó (mục 9.1); truy cập bên ngoài và kết nối trực tiếp trong cài đặt liên tenant, `GET /directory/v1/crossTenantAccess/{đối tác}`, `GET /directory/v1/external/users/by-address` (mục 4.6); sự kiện `tenant.cross_tenant_changed`, `app.preauthorization_changed` (mục 7.2); tài nguyên BlueOffice `BID_RESOURCE_OFFICE` (mục 3.1); mã lỗi mới (mục 12); OpenAPI cập nhật. Mặc định giữ nguyên hành vi cũ (chính sách mời khách chưa đặt = chỉ người có quyền mời khách; truy cập bên ngoài chưa đặt = tắt). Phép thử: `Contract126Tests`, `AdminOpenApiTests`. Gói 1.26.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.25 | 2026-12-07 | Thêm (yêu cầu B-19, B-20 của BlueAdmin, docs/00 D59, D60): nhóm đã xoá giữ 30 ngày — `GET /admin/v1/groups/deleted`, `POST …/groups/{id}/restore`, `DELETE …/groups/{id}/permanent`; `group.deleted` thêm `restoreUntil`, `permanent` (gửi lại với `permanent = true` khi xoá hẳn), sự kiện mới `group.restored` (mục 7.2, 8.7); chính sách tự đặt lại mật khẩu `GET|PUT /admin/v1/policies/self-service-reset` (mục 8.7) — mặc định giữ nguyên hành vi cũ; mã lỗi mới (mục 12); OpenAPI cập nhật. Phép thử: `Contract125Tests`, `AdminOpenApiTests`. Gói 1.25.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.24 | 2026-12-07 | Thêm (yêu cầu R10 của BlueMail, docs/00 D57): `POST /admin/v1/users/{id}/convert-to-shared-mailbox` — người thành hộp thư dùng chung, giữ `sub` và địa chỉ, mất mọi cách đăng nhập, vai trò và giấy phép (mục 8.6); sự kiện `user.converted` và lý do `user_converted` của `user.sessions_revoked` (mục 7.2); mã lỗi mới (mục 12); OpenAPI `docs/openapi/admin-v1.json` cập nhật. Phép thử: `Contract124Tests`, `AdminOpenApiTests`. Gói 1.24.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |

@@ -445,5 +445,22 @@
   "oauth_error.saml_acs_mismatch": "Ứng dụng yêu cầu BlueID trả lời về một địa chỉ chưa được đăng ký.",
   "error.target_is_administrator": "Chỉ quản trị viên toàn cục mới được thay đổi tài khoản của một quản trị viên khác.",
   "error.group_is_privileged": "Nhóm này mang vai trò trong sản phẩm hoặc được nêu trong một chính sách truy cập: chỉ quản trị viên toàn cục được thay đổi thành viên của nó.",
-  "error.scope_product_only": "Quyền này chỉ dành cho các sản phẩm Blue, không cấp cho ứng dụng riêng của tổ chức."
+  "error.scope_product_only": "Quyền này chỉ dành cho các sản phẩm Blue, không cấp cho ứng dụng riêng của tổ chức.",
+  "consent.request_intro": "Quản trị viên của tổ chức phải duyệt ứng dụng này trước khi bạn dùng được. Bạn có thể gửi yêu cầu, kèm lý do bạn cần nó.",
+  "consent.request_reason": "Vì sao bạn cần ứng dụng này?",
+  "consent.request_send": "Gửi yêu cầu",
+  "consent.request_cancel": "Huỷ",
+  "consent.request_pending": "Yêu cầu của bạn đang chờ quản trị viên duyệt. Bạn sẽ nhận thư khi có quyết định.",
+  "consent.request_back": "Quay lại ứng dụng",
+  "error.consent_request_reason_invalid": "Hãy nhập lý do, tối đa 500 ký tự.",
+  "error.consent_request_not_found": "Yêu cầu này không tồn tại.",
+  "error.consent_request_decided": "Yêu cầu này đã được quyết định.",
+  "error.consent_request_pending": "Đã có yêu cầu cho ứng dụng này đang chờ duyệt.",
+  "error.status_invalid": "Trạng thái không hợp lệ.",
+  "mail.consent_request.subject": "{person} xin dùng {application}",
+  "mail.consent_request.body": "Chào {name},\n\n{person} ({account}) đề nghị tổ chức duyệt ứng dụng {application} (nhà phát hành: {publisher}) với các quyền: {scopes}.\n\nLý do: {reason}\n\nDuyệt hoặc từ chối ở trung tâm quản trị, mục ứng dụng tích hợp, phần yêu cầu.",
+  "mail.consent_request_approved.subject": "{application} đã được duyệt",
+  "mail.consent_request_approved.body": "Chào {name},\n\nQuản trị viên của {organisation} đã duyệt {application}. Mở lại ứng dụng để đăng nhập.",
+  "mail.consent_request_denied.subject": "{application} không được duyệt",
+  "mail.consent_request_denied.body": "Chào {name},\n\nQuản trị viên của {organisation} đã không duyệt {application}.\n\nLý do: {reason}"
 }

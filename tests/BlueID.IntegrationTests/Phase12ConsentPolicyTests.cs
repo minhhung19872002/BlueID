@@ -40,7 +40,8 @@ public sealed class Phase12ConsentPolicyTests(StackFixture stack)
             var cookie = await stack.CookieOfAsync(upn);
             var (_, challenge) = OAuthHelper.Pkce();
             var refused = await oauth.AuthorizeAsync(cookie, OAuthHelper.CodeRequest("t-third", "openid t.read", OAuthHelper.Api, challenge));
-            OAuthHelper.ErrorOf(refused).Should().Be(Errors.AccessDenied, "people of the tenant may not consent themselves");
+            // Contract 1.33 (B-28): people of the tenant may not consent themselves; the consent page lets them ask an administrator.
+            refused.Location.Should().StartWith("/consent?ReturnUrl=").And.NotContain("code=");
 
             var (granted, grant) = await stack.ApiAsync(admin, HttpMethod.Post, "/admin/v1/consents",
                 new { applicationId = third.GetProperty("id").GetString(), scopes = new[] { "openid", "t.read" } });

@@ -32,6 +32,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<ApiResource> ApiResources => Set<ApiResource>();
     public DbSet<ClientApplication> ClientApplications => Set<ClientApplication>();
     public DbSet<Consent> Consents => Set<Consent>();
+    public DbSet<ConsentRequest> ConsentRequests => Set<ConsentRequest>();
     public DbSet<SessionClient> SessionClients => Set<SessionClient>();
     public DbSet<LogoutDelivery> LogoutDeliveries => Set<LogoutDelivery>();
     public DbSet<UsedToken> UsedTokens => Set<UsedToken>();
@@ -465,6 +466,17 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             // One live consent per (tenant, application, user); null user = tenant-wide administrator consent.
             e.HasIndex(x => new { x.TenantId, x.ApplicationId, x.UserId }).IsUnique()
                 .HasFilter("revoked_at IS NULL AND deleted_at IS NULL").AreNullsDistinct(false).HasDatabaseName("ux_consents_live");
+        });
+        Owned<ConsentRequest>(b, "apps", "consent_requests", e =>
+        {
+            e.Property(x => x.Scopes).HasColumnType("jsonb");
+            e.Property(x => x.Reason).HasMaxLength(500);
+            e.Property(x => x.DecisionReason).HasMaxLength(500);
+            e.Property(x => x.Status).UpperEnum().HasMaxLength(16);
+            // One pending request per (tenant, application, person): asking again updates it (contract 1.33).
+            e.HasIndex(x => new { x.TenantId, x.ApplicationId, x.RequestedBy }).IsUnique()
+                .HasFilter("status = 'PENDING' AND deleted_at IS NULL").HasDatabaseName("ux_consent_requests_pending");
+            e.HasIndex(x => new { x.TenantId, x.Status, x.RequestedAt });
         });
         b.Entity<SessionClient>(e =>
         {

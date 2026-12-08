@@ -16,14 +16,28 @@ namespace BlueID.Web.Pages;
 /// <summary>
 /// Consent for third-party applications (PROMPT 6.1): application name, publisher and the permissions asked. Blue
 /// products (first party) never reach this page. The decision goes back to /connect/authorize.
+/// Contract 1.33 (B-28, docs/00 D73): when the person may not consent (the tenant turned it off, or a permission needs an administrator) the
+/// page is in request mode: the person asks the administrators with a reason, or sees the request already waiting, and goes back to the
+/// application with access_denied.
 /// </summary>
-public sealed class ConsentModel(BlueIdDbContext db, IOpenIddictScopeManager scopeManager, TimeProvider clock) : PageModel
+public sealed class ConsentModel(BlueIdDbContext db, IOpenIddictScopeManager scopeManager, TimeProvider clock, ConsentRequests requests) : PageModel
 {
     [BindProperty(SupportsGet = true)]
     public string? ReturnUrl { get; set; }
 
     public ClientApplication? App { get; private set; }
     public IReadOnlyList<(string Scope, string Text)> Permissions { get; private set; } = [];
+
+    /// <summary>The person may not consent here: ask an administrator instead (1.33).</summary>
+    public bool RequestMode { get; private set; }
+
+    /// <summary>The person's request for this application already waiting (request mode).</summary>
+    public ConsentRequest? Pending { get; private set; }
+
+    [BindProperty]
+    public string? Reason { get; set; }
+
+    public bool ReasonInvalid { get; private set; }
 
     public async Task<IActionResult> OnGetAsync(CancellationToken ct) => await LoadAsync(ct) ? Page() : Redirect("/login");
 
@@ -35,18 +49,43 @@ public sealed class ConsentModel(BlueIdDbContext db, IOpenIddictScopeManager sco
             return Redirect("/login");
         }
 
-        // docs/00 D41: a support session leaves no consent behind in the person's name.
-        if (decision != "allow" || SessionCookie.SupportWriteRefused(HttpContext))
+        var denied = ReturnUrl + "&" + Controllers.OidcController.DeniedMarker + "=1";
+        // docs/00 D41: a support session leaves no consent (and no request) behind in the person's name.
+        if (decision is not ("allow" or "request") || SessionCookie.SupportWriteRefused(HttpContext))
         {
-            return LocalRedirect(ReturnUrl + "&" + Controllers.OidcController.DeniedMarker + "=1");
+            return LocalRedirect(denied);
         }
 
         var userId = Guid.Parse(cookie.Principal!.FindFirstValue(BidClaims.Subject)!);
         var tenantId = Guid.Parse(cookie.Principal!.FindFirstValue(BidClaims.Tenant)!);
-        // The page is never reached when the tenant forbids it (OidcController); a direct POST is refused the same way.
-        if (!await db.Tenants.IgnoreQueryFilters().Where(t => t.Id == tenantId).Select(t => t.UsersMayConsent).FirstAsync(ct))
+        if (decision == "request")
         {
-            return LocalRedirect(ReturnUrl + "&" + Controllers.OidcController.DeniedMarker + "=1");
+            if (!RequestMode)
+            {
+                return LocalRedirect(denied);
+            }
+
+            if (Pending is null)
+            {
+                var reason = Infrastructure.Text.Identifiers.CleanText(Reason ?? "");
+                if (reason.Length is 0 or > 500)
+                {
+                    ReasonInvalid = true;
+                    return Page();
+                }
+
+                Pending = await requests.RequestAsync(tenantId, userId, App!, Permissions.Select(p => p.Scope), reason,
+                    new BlueID.Application.Directory.Actor(userId, null, HttpContext.Connection.RemoteIpAddress?.ToString(),
+                        Request.Headers.UserAgent.ToString()), ct);
+            }
+
+            return Page();
+        }
+
+        // The page offers no consent in request mode (tenant forbids it, or a permission needs an administrator); a direct POST is refused.
+        if (RequestMode)
+        {
+            return LocalRedirect(denied);
         }
 
         var scopes = Permissions.Select(p => p.Scope).ToHashSet(StringComparer.Ordinal);
@@ -95,6 +134,17 @@ public sealed class ConsentModel(BlueIdDbContext db, IOpenIddictScopeManager sco
         }
 
         Permissions = list;
+        if (await HttpContext.AuthenticateAsync(SessionCookie.Scheme) is { Succeeded: true } signedIn)
+        {
+            var tenantId = Guid.Parse(signedIn.Principal!.FindFirstValue(BidClaims.Tenant)!);
+            var userId = Guid.Parse(signedIn.Principal!.FindFirstValue(BidClaims.Subject)!);
+            var scopes = list.Select(p => p.Item1).ToList();
+            var adminOnly = await AdminConsentScopes.OfAsync(db, scopes, ct);
+            RequestMode = !await db.Tenants.IgnoreQueryFilters().Where(t => t.Id == tenantId).Select(t => t.UsersMayConsent).FirstAsync(ct) ||
+                          (adminOnly.Count > 0 && !adminOnly.IsSubsetOf(await AdminConsentScopes.GrantedByAdminAsync(db, App.Id, tenantId, ct)));
+            Pending = RequestMode ? await requests.PendingAsync(tenantId, userId, App.Id, ct) : null;
+        }
+
         return true;
     }
 }

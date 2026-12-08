@@ -106,8 +106,12 @@ máy chủ: `docs/04`; sao lưu, khoá chủ: `docs/03`.
 - Kiểm trên dev bằng trình duyệt thật: `python scripts/dev-tenant-admin-check.py [thư mục ảnh]`.
 
 **Đồng ý cho ứng dụng** — Cài đặt → Tổ chức → *Người dùng được tự đồng ý cho ứng dụng*. Tắt: ứng dụng của nhà phát hành khác chỉ dùng
-được sau khi quản trị viên đồng ý cho cả tổ chức (Ứng dụng → Đồng ý); người dùng gặp lỗi "access_denied" ở ứng dụng thay vì trang đồng ý.
+được sau khi quản trị viên đồng ý cho cả tổ chức (Ứng dụng → Đồng ý); người dùng thấy trang đồng ý ở chế độ **yêu cầu**: họ gửi yêu cầu kèm lý do cho quản trị viên (từ 1.33).
 Sản phẩm Blue (first-party) không bị ảnh hưởng.
+
+**Yêu cầu đồng ý** (từ 1.33) — quản trị viên toàn cục và quản trị viên ứng dụng nhận thư khi có người gửi yêu cầu mới; duyệt hoặc từ chối ở
+trung tâm quản trị (BlueAdmin) hoặc qua `/admin/v1/consent-requests`. Duyệt = đồng ý cho cả tổ chức (gộp vào quyền đã cấp); từ chối đóng mọi
+yêu cầu đang chờ của ứng dụng đó. Người gửi nhận thư báo kết quả.
 
 **Ứng dụng của nhà phát hành khác** — Ứng dụng → *Ứng dụng của nhà phát hành khác*: nhập client ID của ứng dụng nhiều tổ chức (nhà phát hành
 cung cấp) để người trong tổ chức dùng được; gỡ thì đăng nhập và làm mới thẻ dừng ngay. Khi đăng ký ứng dụng của chính tổ chức, chọn
