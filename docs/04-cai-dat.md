@@ -69,6 +69,22 @@ docker image prune -f                                                      # m�
 
 Sau mỗi lượt triển khai kiểm chính thứ vừa đổi trên máy thật (bài học 13).
 
+## 4b. Nâng phiên bản hợp đồng (có migration)
+
+Migration của BlueID chỉ thêm (bảng, cột, chỉ mục mới; không đổi định dạng thẻ, khoá ký, issuer). Web chạy migration khi khởi động. Cách làm
+đã chạy thử từ 1.21 (`7d9950b`) lên 1.35 trên bản thử có dữ liệu mẫu (2026-12-08): thẻ refresh cấp ở bản cũ vẫn dùng được sau khi nâng.
+
+1. Trước: `python scripts/ops/upgrade-check.py https://<BID_HOST> --save before.json --client <id>=<redirect> …` (mọi client sản phẩm;
+   `BID_CHECK_USER`/`BID_CHECK_PASSWORD` của một người thử không có MFA để đi hết đường đăng nhập + đổi mã + refresh). Ghi lại tag image đang chạy.
+2. Sao lưu: `scripts/ops/backup.sh` + bản sao `deploy/.env` và tệp sản phẩm (`BID_PRODUCT_CLIENTS_FILE`) — `.env` có khoá chủ, để 600 trên máy.
+3. Image mới build **ngoài máy chủ** (`docker build -f deploy/docker/blueid.Dockerfile`), `docker save | gzip`, chép lên, `docker load`.
+4. Đổi `BID_IMAGE_TAG`, `docker compose … up -d --no-build --wait`. Biến mới của bản mới chỉ thêm vào `.env` sau bước này, từng việc một.
+5. Sau: `upgrade-check.py … --compare before.json` (cùng issuer, mọi khoá ký cũ còn công bố, mọi client còn bắt đầu được, đăng nhập được), rồi
+   một lượt đăng nhập qua từng sản phẩm.
+6. Quay lui (khi bước 5 hỏng): dừng web/api/worker, `scripts/ops/restore.sh <postgres> <user> <tên CSDL mới> <bản sao>` (không bao giờ đè
+   CSDL đang chạy), `BID_DB_NAME=<tên CSDL mới>`, `BID_IMAGE_TAG=<tag cũ>`, trả `.env`/tệp sản phẩm về bản sao, `up -d`, chạy lại bước 5.
+   Dữ liệu ghi sau lúc sao lưu mất: làm trong giờ ít người dùng và giữ khoảng giữa bước 2 và 5 ngắn.
+
 ## 4a. Đổi tên miền (issuer)
 
 Đổi `BID_HOST` (issuer `https://<BID_HOST>`) của một bản cài đặt đang có dữ liệu (D54):
