@@ -76,6 +76,12 @@ public sealed partial class DirectoryWriter
             throw AppException.Unprocessable("application_not_multi_tenant");
         }
 
+        // Contract 1.35 (B-30): an application the tenant blocked (1.34) is not added (from the catalog or by client ID) until unblocked.
+        if (await OAuth.BlockedApps.IsBlockedAsync(db, app.Id, tenantId, ct))
+        {
+            throw AppException.Conflict("app_blocked");
+        }
+
         return await InTransactionAsync(async () =>
         {
             var link = new TenantAppLink { TenantId = tenantId, ApplicationId = app.Id };

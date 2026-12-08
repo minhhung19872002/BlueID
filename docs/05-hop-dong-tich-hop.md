@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.34** · Ngày: 2026-12-08 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.35** · Ngày: 2026-12-08 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -969,8 +969,8 @@ toán: lọc theo thời gian (`from`, `to`), người (`userId` / `actorId`), t
 | Hồ sơ tổ chức | `GET/PATCH tenant` — `name`, `defaultLocale`, `defaultTimeZone`, `usersMayConsent`, (1.23) `profile { street, city, region, postalCode, country (ISO 3166-1 alpha-2), phone, technicalContactName, technicalContactEmail }` (gửi cả `profile`; trường bỏ trống = xoá); (1.30, B-25) `profile.helpdesk { title, phone, email, url }` (dưới bảng), `dataRegion` (chỉ đọc) |
 | Thương hiệu | `GET/PUT branding`, `PUT/DELETE branding/logo\|background` |
 | Nhật ký, báo cáo (B-13) | `GET sign-in-logs`, `GET audit-logs`, `GET reports/*`, `GET overview` |
-| Ứng dụng | `applications`, `consents`, (1.33, B-28) `consent-requests` (dưới bảng), (1.34, B-29) `applications/blocked` (dưới bảng), `enterprise-apps`, `federation`, `provisioning` |
-| Nền tảng (B-07) | `platform/tenants…`, `platform/catalog`, `platform/exchange-rules` (chỉ `PLATFORM_ADMIN`) |
+| Ứng dụng | `applications`, `consents`, (1.33, B-28) `consent-requests` (dưới bảng), (1.34, B-29) `applications/blocked` (dưới bảng), (1.35, B-30) `applications/catalog`, `applications/{id}/listing` (dưới bảng), `enterprise-apps`, `federation`, `provisioning` |
+| Nền tảng (B-07) | `platform/tenants…`, `platform/catalog`, `platform/exchange-rules`, (1.35) `platform/catalog-reviews` (chỉ `PLATFORM_ADMIN`) |
 
 
 **Yêu cầu đồng ý của quản trị viên (1.33, B-28, docs/00 D73).** Khi người dùng không được tự đồng ý cho một ứng dụng bên thứ ba (tenant
@@ -1008,6 +1008,39 @@ hành khác) theo `applicationId`:
 - Đồng ý, gán người và yêu cầu đồng ý đang chờ được **giữ nguyên**: bỏ chặn là ứng dụng dùng lại như trước (người dùng đăng nhập lại để
   có refresh token mới). Ứng dụng SAML của tổ chức không thuộc mục này (đã có bật/tắt riêng). Không có sự kiện cho sản phẩm. Có nhật ký
   kiểm toán (`app.blocked`, `app.block_updated`, `app.unblocked`).
+
+**Danh mục ứng dụng (1.35, B-30, docs/00 D75).** Nhà phát hành (tenant chủ một ứng dụng nhiều tổ chức) đưa ứng dụng vào danh mục chung
+của nền tảng; người vận hành nền tảng **duyệt trước** khi tổ chức khác thấy (chống lừa đồng ý bằng ứng dụng giả danh).
+
+- Nhà phát hành: `GET|PUT applications/{id}/listing` (`apps.read` / `apps.write`, chỉ ứng dụng của chính tổ chức; ứng dụng không nhiều
+  tổ chức hoặc first-party → 422 `app_not_multitenant`). `PUT` `{ listed, description, category, homepageUrl, privacyUrl, termsUrl }`:
+  `listed: true` cần `description` (≤ 1000), `category`, `homepageUrl`; URL là địa chỉ https tuyệt đối (sai → 400 `listing_url_invalid`).
+  Trả `{ applicationId, listed, status, reviewReason, description, category, homepageUrl, privacyUrl, termsUrl, submittedAt, reviewedAt,
+  visible }`. `status`: `PENDING_REVIEW` | `LISTED` | `REJECTED`, `null` khi chưa đưa vào hoặc đã rút (`listed: false`).
+- Đưa vào, hoặc đổi mục đang có (mô tả, loại, URL), hoặc ứng dụng tự đổi sau khi duyệt (tên, nhà phát hành, phạm vi, redirect URI) →
+  `PENDING_REVIEW`; bản **đã duyệt** vẫn hiện trong danh mục cho tới khi có quyết định. Bị từ chối → ẩn khỏi danh mục cho tới khi một bản
+  mới được duyệt (`visible: false`). Rút rồi đưa lại → duyệt lại.
+- `category` ∈ `PRODUCTIVITY`, `COMMUNICATION`, `FINANCE`, `HR`, `SALES`, `IT`, `SECURITY`, `EDUCATION`, `OTHER` (không phân biệt hoa
+  thường khi gửi, trả về chữ hoa); khác → 422 `category_invalid`. Thêm loại sau là MINOR.
+- Duyệt (`PLATFORM_ADMIN`): `GET platform/catalog-reviews?status=PENDING_REVIEW|LISTED|REJECTED` (bỏ trống = tất cả; khác → 400
+  `status_invalid`; mới gửi trước, tối đa 500) → `data [{ applicationId, clientId, application, publisher, publisherTenantId,
+  publisherDomain, verifiedPublisher, description, category, logoUrl, homepageUrl, privacyUrl, termsUrl, scopes[], redirectUris[],
+  submittedAt, status, reviewReason, previous }]` — giá trị **hiện tại** của ứng dụng và mục; `previous` là bản đã duyệt gần nhất
+  `{ application, publisher, description, category, homepageUrl, privacyUrl, termsUrl, scopes[], redirectUris[] }` khi mục đang chờ hoặc
+  bị từ chối (null khi chưa từng duyệt hoặc đang `LISTED`). `POST platform/catalog-reviews/{applicationId}/approve`, `POST …/reject
+  { reason }` (lý do bắt buộc ≤ 500) → 200 với mục đó; không chờ duyệt → 409 `catalog_review_decided`; không có / đã rút → 404
+  `catalog_review_not_found`. Quản trị viên toàn cục và quản trị viên ứng dụng của nhà phát hành nhận thư kết quả.
+- Xem: `GET applications/catalog?search=&category=&cursor=` (`apps.read`) → `data { items, nextCursor }` (theo tên, 50 mục một trang;
+  `cursor` sai → 400 `cursor_invalid`). Chỉ mục đang hiện, không có ứng dụng của chính tổ chức, ứng dụng bị tắt hay nhà phát hành không
+  hoạt động. Mục `{ applicationId, clientId, application, publisher, publisherDomain, verifiedPublisher, description, category, logoUrl,
+  homepageUrl, privacyUrl, termsUrl, scopes[], adminConsentScopes[], added, blocked, consented }` lấy từ **bản đã duyệt**. `search` tìm
+  trong tên, nhà phát hành, mô tả.
+  - `publisherDomain`: tên miền mặc định của nhà phát hành; `verifiedPublisher` = tên miền đó đã xác minh và không phải tên miền khởi tạo
+    nền tảng cấp sẵn (`{slug}.{BID_PLATFORM_DOMAIN}`). `logoUrl`: logo thương hiệu của nhà phát hành (`{issuer}/branding/{tenantId}/logo`)
+    hoặc null. `adminConsentScopes`: phạm vi cần quản trị viên đồng ý. `added`: tổ chức đã thêm; `blocked`: tổ chức đã chặn (1.34);
+    `consented`: có đồng ý của quản trị viên cho cả tổ chức.
+- Thêm: vẫn `POST applications/external { clientId }`; ứng dụng bị tổ chức chặn → 409 `app_blocked`. Đồng ý là bước riêng (`POST consents`
+  hoặc yêu cầu đồng ý 1.33). Có nhật ký kiểm toán (`app.catalog_listing_saved`, `app.catalog_listing_approved`, `app.catalog_listing_rejected`).
 
 **Nhóm đã xoá (1.25, B-19, docs/00 D59).** `DELETE groups/{id}` (và mọi đường xoá nhóm) giữ nhóm **30 ngày** (`restoreUntil`). Khôi
 phục (`groups.write`) trả lại đúng những gì mất **lúc xoá**: địa chỉ thư, thành viên trực tiếp, chủ sở hữu, chỗ trong nhóm cha, nhóm con,
@@ -1286,6 +1319,10 @@ nút); sản phẩm nhiều nút đăng ký `IBlueIdRevocations` / `IBlueIdEvent
 | `app_not_blocked` | 404 | (1.34) |
 | `app_blocked` | 409 | (1.34) Ứng dụng bị tổ chức chặn (gửi yêu cầu đồng ý; ở OAuth chỉ là `access_denied`) |
 | `app_block_reason_invalid` | 400 | (1.34) Lý do quá 500 ký tự; trong `errors[].code` |
+| `app_not_multitenant`, `category_invalid` | 422 | (1.35) Chỉ ứng dụng nhiều tổ chức vào danh mục; loại ngoài danh sách cố định |
+| `listing_description_invalid`, `listing_url_invalid`, `catalog_review_reason_invalid`, `cursor_invalid` | 400 | (1.35) Trong `errors[].code` |
+| `catalog_review_not_found` | 404 | (1.35) Ứng dụng không có trong danh mục (hoặc đã rút) |
+| `catalog_review_decided` | 409 | (1.35) Mục không còn chờ duyệt |
 
 Lỗi OAuth/OIDC dùng đúng mã của RFC 6749/OIDC; SCIM dùng `scimType` của RFC 7644.
 
@@ -1425,6 +1462,12 @@ Yêu cầu R1–R6 của **BlueChat** (`docs/00-quyet-dinh-ky-thuat.md` của Bl
 |---|---|---|
 | B-29 BlueAdmin — chặn ứng dụng trong tổ chức | ✅ | Mục 8 (bảng `/admin/v1`, dưới bảng). Chặn ở mọi đường cấp thẻ cho người hay ứng dụng trong tổ chức; thu hồi refresh token khi chặn; giữ đồng ý và gán để bỏ chặn là dùng lại. Ứng dụng first-party không chặn được (sản phẩm Blue tắt bằng giấy phép) |
 
+### 13.11. Yêu cầu xử lý ở 1.35
+
+| Yêu cầu | 1.35 | Ở đâu / lý do |
+|---|---|---|
+| B-30 BlueAdmin — danh mục ứng dụng | ✅ | Mục 8 (bảng `/admin/v1`, dưới bảng). Người vận hành nền tảng duyệt ngay từ đầu (chống lừa đồng ý); danh mục hiện bản đã duyệt; mọi thay đổi sau đó (kể cả của ứng dụng) phải duyệt lại |
+
 ## 14. Lịch sử thay đổi hợp đồng
 
 | Phiên bản | Ngày | Thay đổi |
@@ -1445,6 +1488,7 @@ Yêu cầu R1–R6 của **BlueChat** (`docs/00-quyet-dinh-ky-thuat.md` của Bl
 | 1.32 | 2026-12-08 | Thêm (B-27 của BlueAdmin; docs/00 D72; mục 13.8): đổi thẻ dựng sẵn của trung tâm quản trị (1.31) cấp thêm `directory.read` / `directory.readwrite` cho `{issuer}/directory` — script của BlueAdmin gọi `/directory/v1` với tư cách người quản trị, cùng giới hạn thẻ gốc. Làm rõ mục 9: luật của nền tảng quyết định phạm vi của lần đổi thẻ, ứng dụng không cần quyền riêng với tài nguyên đích (BUG-128). Không đổi gì sẵn có |
 | 1.33 | 2026-12-08 | Thêm (B-28 của BlueAdmin; docs/00 D73; mục 13.9): yêu cầu đồng ý của quản trị viên — `GET /admin/v1/consent-requests`, `POST …/{id}/approve`, `POST …/{id}/deny`; người không được tự đồng ý gửi yêu cầu kèm lý do trên trang đồng ý. Đổi hành vi có báo trước: khi người dùng không được tự đồng ý, authorize (không `prompt=none`) đưa tới trang đồng ý ở chế độ yêu cầu thay vì trả `access_denied` ngay; ứng dụng vẫn nhận `access_denied` khi người đó quay lại |
 | 1.34 | 2026-12-08 | Thêm (B-29 của BlueAdmin; docs/00 D74; mục 13.10): chặn ứng dụng trong tổ chức — `GET\|POST /admin/v1/applications/blocked`, `DELETE …/blocked/{applicationId}`; ứng dụng bị chặn nhận `access_denied` ở authorize, làm mới và mọi grant khác trong tổ chức đó, refresh token bị thu hồi khi chặn; mã lỗi `app_not_blockable` (422), `app_not_blocked` (404), `app_blocked` (409); OpenAPI cập nhật. Phép thử: `Contract134Tests`, `AdminOpenApiTests`. Gói 1.34.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
+| 1.35 | 2026-12-08 | Thêm (B-30 của BlueAdmin; docs/00 D75; mục 13.11): danh mục ứng dụng — nhà phát hành `GET\|PUT /admin/v1/applications/{id}/listing`, người vận hành duyệt `GET /admin/v1/platform/catalog-reviews`, `POST …/{applicationId}/approve\|reject`, tổ chức xem `GET /admin/v1/applications/catalog`; `POST /admin/v1/applications/external` trả 409 `app_blocked` cho ứng dụng tổ chức đã chặn; mã lỗi mới (mục 12); OpenAPI cập nhật. Phép thử: `Contract135Tests`, `AdminOpenApiTests`. Gói 1.35.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.26 | 2026-12-07 | Thêm (yêu cầu R1, R2, R4, R6 của BlueChat, R-OFFICE-01 của BlueOffice; docs/00 D61–D65; mục 13.2): phạm vi và vai trò ứng dụng của BlueChat cho Bot API và API công khai (mục 3.1); mời khách từ sản phẩm — phạm vi `directory.guests.invite`, `POST /directory/v1/guests/invitations`, chính sách `GET|PUT /admin/v1/policies/guest-invitations` (mục 3.3, 4.1); API của ứng dụng tab `api://{clientId}` và sản phẩm được uỷ quyền trước, `GET|PUT /admin/v1/applications/{id}/api`, Token Exchange tới nó (mục 9.1); truy cập bên ngoài và kết nối trực tiếp trong cài đặt liên tenant, `GET /directory/v1/crossTenantAccess/{đối tác}`, `GET /directory/v1/external/users/by-address` (mục 4.6); sự kiện `tenant.cross_tenant_changed`, `app.preauthorization_changed` (mục 7.2); tài nguyên BlueOffice `BID_RESOURCE_OFFICE` (mục 3.1); mã lỗi mới (mục 12); OpenAPI cập nhật. Mặc định giữ nguyên hành vi cũ (chính sách mời khách chưa đặt = chỉ người có quyền mời khách; truy cập bên ngoài chưa đặt = tắt). Phép thử: `Contract126Tests`, `AdminOpenApiTests`. Gói 1.26.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.25 | 2026-12-07 | Thêm (yêu cầu B-19, B-20 của BlueAdmin, docs/00 D59, D60): nhóm đã xoá giữ 30 ngày — `GET /admin/v1/groups/deleted`, `POST …/groups/{id}/restore`, `DELETE …/groups/{id}/permanent`; `group.deleted` thêm `restoreUntil`, `permanent` (gửi lại với `permanent = true` khi xoá hẳn), sự kiện mới `group.restored` (mục 7.2, 8.7); chính sách tự đặt lại mật khẩu `GET|PUT /admin/v1/policies/self-service-reset` (mục 8.7) — mặc định giữ nguyên hành vi cũ; mã lỗi mới (mục 12); OpenAPI cập nhật. Phép thử: `Contract125Tests`, `AdminOpenApiTests`. Gói 1.25.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.24 | 2026-12-07 | Thêm (yêu cầu R10 của BlueMail, docs/00 D57): `POST /admin/v1/users/{id}/convert-to-shared-mailbox` — người thành hộp thư dùng chung, giữ `sub` và địa chỉ, mất mọi cách đăng nhập, vai trò và giấy phép (mục 8.6); sự kiện `user.converted` và lý do `user_converted` của `user.sessions_revoked` (mục 7.2); mã lỗi mới (mục 12); OpenAPI `docs/openapi/admin-v1.json` cập nhật. Phép thử: `Contract124Tests`, `AdminOpenApiTests`. Gói 1.24.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |

@@ -1583,3 +1583,20 @@ Tài khoản điều hành duy nhất của dev (`admin@blue.test`) bắt đổi
 - First-party không chặn được (422 `app_not_blockable`): chặn sản phẩm Blue hay BlueAdmin có thể khoá cả tổ chức khỏi trung tâm quản trị;
   sản phẩm Blue tắt bằng giấy phép. Ứng dụng SAML ngoài phạm vi (đã có `enabled`).
 - Xoá hẳn người dùng: dòng chặn họ đặt giữ lại, `blocked_by` = null.
+
+## D75. Danh mục ứng dụng (hợp đồng 1.35, 2026-12-08, BlueAdmin B-30)
+
+- Người vận hành nền tảng duyệt **trước khi** tổ chức khác thấy (BlueAdmin đề xuất để sau; chọn phía chặt): một danh mục chung giữa các
+  tổ chức là đường lừa đồng ý quen thuộc (ứng dụng giả danh tên tin được). Duyệt kèm redirect URI và phạm vi để nhận ra ứng dụng giả.
+- Danh mục hiện **ảnh chụp đã duyệt** (`apps.catalog_listings.approved`, JSON chuẩn hoá dạng text): tên, nhà phát hành, mục, phạm vi,
+  redirect URI. Thay đổi phát hiện bằng so ảnh chụp hiện tại với ảnh đã duyệt lúc đọc (`Apps/AppCatalog.EffectiveStatus`), không phải nhớ
+  ở từng đường ghi: đổi tên/phạm vi/redirect của ứng dụng bằng bất kỳ đường nào cũng về `PENDING_REVIEW`. Cột text (không jsonb) để so
+  nguyên chuỗi.
+- Đang chờ duyệt lại: bản đã duyệt vẫn hiện (như đã thống nhất). Bị từ chối: **ẩn** khỏi danh mục cho tới khi có bản mới được duyệt —
+  ứng dụng đã đổi mà người vận hành không chấp nhận thì không giữ dấu "đã duyệt" trên nó.
+- `verifiedPublisher` chỉ khi tên miền mặc định đã xác minh **và** không phải tên miền khởi tạo `{slug}.{BID_PLATFORM_DOMAIN}` (mọi tổ chức
+  đều có, không chứng minh gì). Logo lấy từ thương hiệu của nhà phát hành (ứng dụng chưa có logo riêng).
+- Danh mục lọc và phân trang trong bộ nhớ trên các mục đang hiện (số mục được duyệt tay, nhỏ); con trỏ là (tên, id). Khi lớn lên mới cần
+  cột tìm kiếm riêng.
+- Ứng dụng bị tổ chức chặn (D74) vẫn hiện với `blocked: true`, không thêm được (409 `app_blocked` ở `applications/external`, mọi đường thêm).
+- Xoá hẳn người dùng: quyết định duyệt của người vận hành giữ lại, `reviewed_by` = null.

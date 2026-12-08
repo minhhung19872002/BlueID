@@ -117,6 +117,10 @@ yêu cầu đang chờ của ứng dụng đó. Người gửi nhận thư báo 
 của ứng dụng đó nữa (thẻ đang dùng hết hạn trong tối đa 15 phút), trang đồng ý báo ứng dụng bị chặn. Đồng ý và gán người được giữ: bỏ chặn
 là dùng lại như cũ, người dùng chỉ cần đăng nhập lại. Không chặn được sản phẩm Blue và trung tâm quản trị (dùng giấy phép để tắt sản phẩm).
 
+**Danh mục ứng dụng** (từ 1.35) — tổ chức phát hành ứng dụng nhiều tổ chức đưa nó vào danh mục (mô tả, loại, trang chủ, chính sách riêng
+tư); người vận hành nền tảng duyệt rồi tổ chức khác mới thấy. Sửa mục hoặc đổi ứng dụng (tên, phạm vi, địa chỉ chuyển hướng) thì phải duyệt
+lại; trong lúc chờ, bản đã duyệt vẫn hiện. Tổ chức khác tìm trong danh mục, thêm ứng dụng như thêm bằng client ID, rồi đồng ý riêng.
+
 **Ứng dụng của nhà phát hành khác** — Ứng dụng → *Ứng dụng của nhà phát hành khác*: nhập client ID của ứng dụng nhiều tổ chức (nhà phát hành
 cung cấp) để người trong tổ chức dùng được; gỡ thì đăng nhập và làm mới thẻ dừng ngay. Khi đăng ký ứng dụng của chính tổ chức, chọn
 *Tổ chức khác được thêm ứng dụng này* nếu muốn phát hành cho tổ chức khác.

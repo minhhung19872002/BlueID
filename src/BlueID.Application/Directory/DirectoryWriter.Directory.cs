@@ -478,6 +478,10 @@ public sealed partial class DirectoryWriter
             await db.BlockedApplications.IgnoreQueryFilters().Where(x => x.BlockedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.BlockedBy, (Guid?)null), ct);
             await db.BlockedApplications.IgnoreQueryFilters().Where(x => x.CreatedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.CreatedBy, (Guid?)null), ct);
             await db.BlockedApplications.IgnoreQueryFilters().Where(x => x.UpdatedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedBy, (Guid?)null), ct);
+            // Contract 1.35: catalog reviews an operator decided keep the decision without naming them.
+            await db.CatalogListings.IgnoreQueryFilters().Where(x => x.ReviewedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.ReviewedBy, (Guid?)null), ct);
+            await db.CatalogListings.IgnoreQueryFilters().Where(x => x.CreatedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.CreatedBy, (Guid?)null), ct);
+            await db.CatalogListings.IgnoreQueryFilters().Where(x => x.UpdatedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedBy, (Guid?)null), ct);
             // SAML Single Logout records of the person's sessions name them (NameID): gone with the sessions (docs/00 D51).
             var userSessions = db.Sessions.IgnoreQueryFilters().Where(x => x.UserId == userId).Select(x => x.Id);
             await db.SamlAppSessions.IgnoreQueryFilters().Where(x => userSessions.Contains(x.SessionId)).ExecuteDeleteAsync(ct);

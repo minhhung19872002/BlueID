@@ -40,6 +40,7 @@ public static class ApplicationServices
         services.AddScoped<Guests.GuestAccess>();
         services.AddScoped<Guests.Invitations>();
         services.AddScoped<OAuth.ConsentRequests>();
+        services.AddScoped<Apps.AppCatalog>();
         services.AddScoped<Guests.GuestInvitationRules>();
         services.AddScoped<OAuth.ConsentTokens>();
         services.AddScoped<Access.ConditionalAccess>();

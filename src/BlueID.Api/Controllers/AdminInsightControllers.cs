@@ -82,6 +82,27 @@ public sealed class AdminAppsController(ISender mediator) : ControllerBase
         return ApiResponses.Ok<object?>(null);
     }
 
+    /// <summary>Contract 1.35 (B-30): the platform's catalog of other publishers' applications (listed and approved).</summary>
+    [HttpGet("applications/catalog")]
+    [RequirePermission(Permissions.AppsRead)]
+    public async Task<ApiResponse<CatalogPage>> Catalog([FromQuery] string? search, [FromQuery] string? category, [FromQuery] string? cursor,
+        CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new BrowseCatalog(search, category, cursor), ct));
+
+    /// <summary>Contract 1.35 (B-30): the catalog listing of one of the tenant's own multi-tenant applications.</summary>
+    [HttpGet("applications/{id:guid}/listing")]
+    [RequirePermission(Permissions.AppsRead)]
+    public async Task<ApiResponse<CatalogListingDto>> Listing(Guid id, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new GetCatalogListing(id), ct));
+
+    /// <summary>Lists (reviewed by the platform operators first) or withdraws the application.</summary>
+    [HttpPut("applications/{id:guid}/listing")]
+    [RequirePermission(Permissions.AppsWrite)]
+    public async Task<ApiResponse<CatalogListingDto>> SaveListing(Guid id, [FromBody] ListingBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new SaveCatalogListing(id, new BlueID.Application.Directory.CatalogListingInput(body.Listed, body.Description,
+            body.Category, body.HomepageUrl, body.PrivacyUrl, body.TermsUrl)), ct));
+
+    public sealed record ListingBody(bool Listed, string? Description, string? Category, string? HomepageUrl, string? PrivacyUrl, string? TermsUrl);
+
     /// <summary>Contract 1.34 (B-29): applications the organisation blocked.</summary>
     [HttpGet("applications/blocked")]
     [RequirePermission(Permissions.AppsRead)]

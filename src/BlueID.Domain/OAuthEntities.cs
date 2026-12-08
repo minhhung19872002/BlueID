@@ -155,6 +155,40 @@ public sealed class BlockedApplication : Entity
     public Guid? BlockedBy { get; set; }
 }
 
+public enum CatalogListingStatus
+{
+    PendingReview,
+    Listed,
+    Rejected,
+}
+
+/// <summary>
+/// Contract 1.35 (BlueAdmin B-30, docs/00 D75): a publisher's multi-tenant application in the platform's catalog. TenantId is the publisher's
+/// tenant. A platform operator approves each submission before other tenants see it; <see cref="Approved"/> is the snapshot that was approved
+/// (what the catalog shows), so a later change waits for review while the approved version stays visible.
+/// </summary>
+public sealed class CatalogListing : Entity
+{
+    public Guid ApplicationId { get; set; }
+    /// <summary>The publisher wants it in the catalog; false = withdrawn (no status).</summary>
+    public bool Listed { get; set; }
+    public string? Description { get; set; }
+    public string? Category { get; set; }
+    public string? HomepageUrl { get; set; }
+    public string? PrivacyUrl { get; set; }
+    public string? TermsUrl { get; set; }
+    public CatalogListingStatus? Status { get; set; }
+    public DateTimeOffset? SubmittedAt { get; set; }
+    public DateTimeOffset? ReviewedAt { get; set; }
+    public Guid? ReviewedBy { get; set; }
+    public string? ReviewReason { get; set; }
+    /// <summary>
+    /// The approved snapshot (application name, publisher, listing fields, scopes, redirect URIs) as canonical JSON text: compared as text with
+    /// the current one to find changes made after approval (text, not jsonb, which would rewrite it).
+    /// </summary>
+    public string? Approved { get; set; }
+}
+
 /// <summary>Which applications obtained tokens through a browser session: targets of back-channel logout.</summary>
 public sealed class SessionClient
 {

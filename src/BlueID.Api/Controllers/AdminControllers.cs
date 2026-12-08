@@ -614,6 +614,32 @@ public sealed class PlatformExchangeRulesController(Application.OAuth.ExchangeRu
     public sealed record RuleBody(string? From, string? To, IReadOnlyList<string>? Scopes);
 }
 
+/// <summary>
+/// Contract 1.35 (B-30, docs/00 D75): platform operators review what publishers list in the application catalog before other tenants see it.
+/// The handlers check the platform tenant as well (PlatformGuard).
+/// </summary>
+[ApiController]
+[Route("admin/v1/platform/catalog-reviews")]
+public sealed class PlatformCatalogReviewsController(ISender mediator) : ControllerBase
+{
+    [HttpGet]
+    [RequirePermission(Permissions.PlatformAppsWrite)]
+    public async Task<ApiResponse<IReadOnlyList<Application.Features.Admin.CatalogReviewDto>>> List([FromQuery] string? status, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Admin.ListCatalogReviews(status), ct));
+
+    [HttpPost("{applicationId:guid}/approve")]
+    [RequirePermission(Permissions.PlatformAppsWrite)]
+    public async Task<ApiResponse<Application.Features.Admin.CatalogReviewDto>> Approve(Guid applicationId, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Admin.DecideCatalogReview(applicationId, true, null), ct));
+
+    [HttpPost("{applicationId:guid}/reject")]
+    [RequirePermission(Permissions.PlatformAppsWrite)]
+    public async Task<ApiResponse<Application.Features.Admin.CatalogReviewDto>> Reject(Guid applicationId, [FromBody] RejectBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Admin.DecideCatalogReview(applicationId, false, body.Reason), ct));
+
+    public sealed record RejectBody(string? Reason);
+}
+
 /// <summary>Guests of the administrator's tenant (PROMPT 6.4): invitations and periodic review.</summary>
 [ApiController]
 [Route("admin/v1/guests")]

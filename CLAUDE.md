@@ -265,3 +265,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Contract 1.34 (D74): blocked applications `apps.blocked_applications` (writer `DirectoryWriter.BlockedApps.cs`). Every way that issues tokens in a
   tenant asks `OAuth/BlockedApps.IsBlockedAsync` (a new grant path must too) and answers `access_denied` + `BlockedApps.Description`, logging
   `app_blocked`; the API revokes the tenant's refresh tokens after the block (`ConsentTokens.RevokeTenantAsync`). Consents/assignments are kept.
+- Contract 1.35 (D75): application catalog `apps.catalog_listings` (writer `DirectoryWriter.Catalog.cs`, service `Apps/AppCatalog`). Operators approve
+  first; the catalog shows the approved snapshot (canonical JSON text). Changes are found by comparing snapshots (`AppCatalog.EffectiveStatus`), so a
+  new field that other tenants should review must go into `CatalogSnapshot`. Reviews: `PLATFORM_ADMIN` + `PlatformGuard`.
