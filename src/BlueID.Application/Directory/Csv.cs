@@ -134,7 +134,7 @@ public static class SkeletonBackfill
         {
             var batch = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(
                 Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.IgnoreQueryFilters(db.Users)
-                    .Where(u => u.UpnSkeleton == "" || u.DisplayNameSkeleton == "").Take(500), ct);
+                    .Where(u => u.UpnSkeleton == "" || u.DisplayNameSkeleton == "").OrderBy(u => u.Id).Take(500), ct);
             if (batch.Count == 0)
             {
                 return total;
