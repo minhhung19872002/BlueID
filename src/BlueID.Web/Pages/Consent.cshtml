@@ -10,7 +10,11 @@
         <span class="hint">@T["consent.publisher"] <bdi>@Model.App.Publisher</bdi></span>
     }
 </p>
-@if (Model.RequestMode)
+@if (Model.Blocked)
+{
+    <p id="consent-blocked" role="alert">@T["consent.blocked"]</p>
+}
+else if (Model.RequestMode)
 {
     <p>@T["consent.request_intro"]</p>
 }
@@ -24,7 +28,14 @@ else
         <li>@(p.Text.StartsWith("consent.scope.", StringComparison.Ordinal) ? T[p.Text].Value : p.Text)</li>
     }
 </ul>
-@if (!Model.RequestMode)
+@if (Model.Blocked)
+{
+<form method="post">
+    <input type="hidden" asp-for="ReturnUrl">
+    <button type="submit" name="decision" value="back">@T["consent.request_back"]</button>
+</form>
+}
+else if (!Model.RequestMode)
 {
 <form method="post">
     <input type="hidden" asp-for="ReturnUrl">

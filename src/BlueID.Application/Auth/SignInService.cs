@@ -249,6 +249,13 @@ public sealed class SignInService(
             decision.ToLogJson());
     }
 
+    /// <summary>Contract 1.34 (B-29): a sign-in or token refused because the organisation blocked the application (reason <c>app_blocked</c>).</summary>
+    public async Task LogAppBlockedAsync(User user, string? clientId, string? resource, string? ip, string? userAgent, CancellationToken ct)
+    {
+        var tenant = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(t => t.Id == user.TenantId, ct);
+        await LogAsync(user.UserPrincipalName, clientId, resource, ip, userAgent, user, tenant, Domain.SignInResult.Blocked, OAuth.BlockedApps.LogReason, false, ct);
+    }
+
     /// <summary>Many different accounts failed from this IP recently (credential stuffing, password spraying).</summary>
     public async Task<bool> SuspiciousIpAsync(string ip, CancellationToken ct)
     {

@@ -31,6 +31,9 @@ public sealed class ConsentModel(BlueIdDbContext db, IOpenIddictScopeManager sco
     /// <summary>The person may not consent here: ask an administrator instead (1.33).</summary>
     public bool RequestMode { get; private set; }
 
+    /// <summary>Contract 1.34 (B-29): the person's organisation blocked the application: no consent and no request, only the way back.</summary>
+    public bool Blocked { get; private set; }
+
     /// <summary>The person's request for this application already waiting (request mode).</summary>
     public ConsentRequest? Pending { get; private set; }
 
@@ -52,6 +55,12 @@ public sealed class ConsentModel(BlueIdDbContext db, IOpenIddictScopeManager sco
         var denied = ReturnUrl + "&" + Controllers.OidcController.DeniedMarker + "=1";
         // docs/00 D41: a support session leaves no consent (and no request) behind in the person's name.
         if (decision is not ("allow" or "request") || SessionCookie.SupportWriteRefused(HttpContext))
+        {
+            return LocalRedirect(denied);
+        }
+
+        // Contract 1.34 (B-29): blocked since the page was shown — neither a consent nor a request is written.
+        if (Blocked)
         {
             return LocalRedirect(denied);
         }
@@ -138,6 +147,12 @@ public sealed class ConsentModel(BlueIdDbContext db, IOpenIddictScopeManager sco
         {
             var tenantId = Guid.Parse(signedIn.Principal!.FindFirstValue(BidClaims.Tenant)!);
             var userId = Guid.Parse(signedIn.Principal!.FindFirstValue(BidClaims.Subject)!);
+            Blocked = await BlockedApps.IsBlockedAsync(db, App.Id, tenantId, ct);
+            if (Blocked)
+            {
+                return true;
+            }
+
             var scopes = list.Select(p => p.Item1).ToList();
             var adminOnly = await AdminConsentScopes.OfAsync(db, scopes, ct);
             RequestMode = !await db.Tenants.IgnoreQueryFilters().Where(t => t.Id == tenantId).Select(t => t.UsersMayConsent).FirstAsync(ct) ||

@@ -113,6 +113,10 @@ Sản phẩm Blue (first-party) không bị ảnh hưởng.
 trung tâm quản trị (BlueAdmin) hoặc qua `/admin/v1/consent-requests`. Duyệt = đồng ý cho cả tổ chức (gộp vào quyền đã cấp); từ chối đóng mọi
 yêu cầu đang chờ của ứng dụng đó. Người gửi nhận thư báo kết quả.
 
+**Chặn ứng dụng** (từ 1.34) — ở trung tâm quản trị hoặc `/admin/v1/applications/blocked`: không ai trong tổ chức đăng nhập hay làm mới thẻ
+của ứng dụng đó nữa (thẻ đang dùng hết hạn trong tối đa 15 phút), trang đồng ý báo ứng dụng bị chặn. Đồng ý và gán người được giữ: bỏ chặn
+là dùng lại như cũ, người dùng chỉ cần đăng nhập lại. Không chặn được sản phẩm Blue và trung tâm quản trị (dùng giấy phép để tắt sản phẩm).
+
 **Ứng dụng của nhà phát hành khác** — Ứng dụng → *Ứng dụng của nhà phát hành khác*: nhập client ID của ứng dụng nhiều tổ chức (nhà phát hành
 cung cấp) để người trong tổ chức dùng được; gỡ thì đăng nhập và làm mới thẻ dừng ngay. Khi đăng ký ứng dụng của chính tổ chức, chọn
 *Tổ chức khác được thêm ứng dụng này* nếu muốn phát hành cho tổ chức khác.

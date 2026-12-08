@@ -154,6 +154,13 @@ public sealed class OidcController(
             return Fail(Errors.AccessDenied, "The application is not available to this organisation.");
         }
 
+        // Contract 1.34 (B-29): an application the organisation blocked lets no one in, consent or not (prompt=none alike).
+        if (await BlockedApps.IsBlockedAsync(db, app.Id, user.TenantId, ct))
+        {
+            await signIn.LogAppBlockedAsync(user, app.ClientId, resource, HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString(), ct);
+            return Fail(Errors.AccessDenied, BlockedApps.Description);
+        }
+
         // Assignment (PROMPT 6.11): an application that requires it only lets in people assigned to it, directly or by group.
         if (app.AssignmentRequired && !await appAccess.AllowedAsync(app.Id, true, user.Id, ct))
         {
@@ -285,7 +292,7 @@ public sealed class OidcController(
                 // Every code redemption and refresh asks again: the session must still be live, the user and tenant active
                 // (the same rule as the browser, lesson 8).
                 // One round trip for session, person and tenant (P12-08).
-                if (await sessions.LoadValidAsync(userId, sessionId, ct) is not { } loaded)
+                if (await sessions.LoadValidAsync(userId, sessionId, ct, app.Id) is not { } loaded)
                 {
                     return Fail(Errors.InvalidGrant, "The session is no longer valid.");
                 }
@@ -343,6 +350,13 @@ public sealed class OidcController(
                 if (!await AvailableToTenantAsync(app, user.TenantId, ct))
                 {
                     return Fail(Errors.InvalidGrant, "The organisation no longer uses this application.");
+                }
+
+                // Contract 1.34 (B-29): blocked since the code or the tokens were issued: no new tokens (read with the session, P12-08).
+                if (loaded.AppBlocked)
+                {
+                    await signIn.LogAppBlockedAsync(user, app.ClientId, resource, HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString(), ct);
+                    return Fail(Errors.AccessDenied, BlockedApps.Description);
                 }
 
                 // Unassigned since the tokens were issued (PROMPT 6.11): no new tokens.
@@ -437,6 +451,12 @@ public sealed class OidcController(
 
                 served = tid;
                 servedRoles = productRead ? [AdminCenter.ReadRole] : [];
+            }
+
+            // Contract 1.34 (B-29): an application blocked by the organisation it would act in gets no token of its own there either.
+            if (await BlockedApps.IsBlockedAsync(db, app.Id, served ?? app.TenantId, ct))
+            {
+                return Fail(Errors.AccessDenied, BlockedApps.Description);
             }
 
             var appPrincipal = TokenClaims.ForApplication(app, scopes, resource, served is null ? await directoryClaims.RolesForApplicationAsync(app, resource, ct) : servedRoles,
@@ -535,6 +555,13 @@ public sealed class OidcController(
 
         var (session, user, _, _) = loaded;
 
+        // Contract 1.34 (B-29): the calling application blocked by the person's organisation exchanges nothing for them.
+        if (await BlockedApps.IsBlockedAsync(db, app.Id, user.TenantId, ct))
+        {
+            await signIn.LogAppBlockedAsync(user, app.ClientId, target, HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString(), ct);
+            return Fail(Errors.AccessDenied, BlockedApps.Description);
+        }
+
         // Conditional access (BUG-089), as at refresh: for the calling product and for the product's own applications whose token is asked
         // for — a policy on BlueChat is not stepped around by asking BlueMail to exchange. No interaction here: sign in again.
         var targetClients = await (from a in db.ClientApplications.IgnoreQueryFilters()
@@ -621,6 +648,13 @@ public sealed class OidcController(
         if (!await AvailableToTenantAsync(tab, user.TenantId, ct))
         {
             return Fail(Errors.InvalidGrant, "The person's organisation does not use this application.");
+        }
+
+        // Contract 1.34 (B-29): no token for the API of an application the person's organisation blocked.
+        if (await BlockedApps.IsBlockedAsync(db, tab.Id, user.TenantId, ct))
+        {
+            await signIn.LogAppBlockedAsync(user, tab.ClientId, resource, HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString(), ct);
+            return Fail(Errors.AccessDenied, BlockedApps.Description);
         }
 
         if (tab.AssignmentRequired && !await appAccess.AllowedAsync(tab.Id, true, user.Id, ct))

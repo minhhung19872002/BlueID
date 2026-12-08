@@ -474,6 +474,10 @@ public sealed partial class DirectoryWriter
             await db.ConsentRequests.IgnoreQueryFilters().Where(x => x.DecidedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.DecidedBy, (Guid?)null), ct);
             await db.ConsentRequests.IgnoreQueryFilters().Where(x => x.CreatedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.CreatedBy, (Guid?)null), ct);
             await db.ConsentRequests.IgnoreQueryFilters().Where(x => x.UpdatedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedBy, (Guid?)null), ct);
+            // Contract 1.34: blocks the person set stay (the organisation's decision) without naming them.
+            await db.BlockedApplications.IgnoreQueryFilters().Where(x => x.BlockedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.BlockedBy, (Guid?)null), ct);
+            await db.BlockedApplications.IgnoreQueryFilters().Where(x => x.CreatedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.CreatedBy, (Guid?)null), ct);
+            await db.BlockedApplications.IgnoreQueryFilters().Where(x => x.UpdatedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedBy, (Guid?)null), ct);
             // SAML Single Logout records of the person's sessions name them (NameID): gone with the sessions (docs/00 D51).
             var userSessions = db.Sessions.IgnoreQueryFilters().Where(x => x.UserId == userId).Select(x => x.Id);
             await db.SamlAppSessions.IgnoreQueryFilters().Where(x => userSessions.Contains(x.SessionId)).ExecuteDeleteAsync(ct);

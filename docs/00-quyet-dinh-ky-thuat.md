@@ -1563,3 +1563,23 @@ Tài khoản điều hành duy nhất của dev (`admin@blue.test`) bắt đổi
 - Thông báo: thư (không phải sự kiện) cho quản trị viên toàn cục và quản trị viên ứng dụng khi có yêu cầu mới (gửi lại không gửi thư lần
   nữa), và cho người gửi khi có quyết định. Sản phẩm không cần biết.
 - Xoá hẳn người dùng: yêu cầu của họ bị xoá, quyết định họ đã đưa giữ lại nhưng không còn tên (`decided_by` = null).
+
+## D74. Chặn ứng dụng trong tổ chức (hợp đồng 1.34, 2026-12-08, BlueAdmin B-29)
+
+- Bảng riêng `apps.blocked_applications` (một dòng sống mỗi tenant và ứng dụng, ràng buộc unique có lọc `deleted_at IS NULL`), không phải
+  cờ trên ứng dụng: ứng dụng nhiều tổ chức thuộc nhà phát hành, mỗi tổ chức chặn riêng. Bỏ chặn = xoá mềm dòng (giữ lịch sử).
+- Kiểm tra ở **mọi** đường cấp thẻ trong tổ chức (`OAuth/BlockedApps.IsBlockedAsync`): authorize, đổi mã, làm mới, device code (cả lúc
+  duyệt ở trang thiết bị, trước khi ghi đồng ý), client credentials (tổ chức của ứng dụng hoặc tổ chức sản phẩm phục vụ), Token Exchange
+  (ứng dụng gọi, API tab đích). Đường cấp thẻ mới phải hỏi nó. Ghi nhật ký đăng nhập với lý do `app_blocked`.
+  Ở đổi mã/làm mới, cờ chặn đọc cùng câu lệnh nạp phiên (`SessionService.LoadValidAsync(..., applicationId)`): làm mới không tốn
+  thêm lệnh SQL nào (ngân sách P12-08 giữ 12).
+- Lỗi cho ứng dụng là `access_denied` kèm mô tả cố định, kể cả ở endpoint token (đã thống nhất với BlueAdmin): ứng dụng biết dừng hẳn, không
+  thử đăng nhập lại như với `invalid_grant`. Mã `app_blocked` không ra ngoài `/admin/v1` và nhật ký (không lộ quyết định nội bộ cho
+  nhà phát hành).
+- Khi chặn, thu hồi refresh token và authorization của ứng dụng cho mọi người của tổ chức (`ConsentTokens.RevokeTenantAsync`), sau khi
+  dòng chặn đã ghi: lần làm mới chạy song song bị chính dòng chặn từ chối. Thẻ truy cập hết hạn tự nhiên (≤ 15 phút).
+- Không đụng đồng ý, gán, yêu cầu đồng ý: bỏ chặn là trở lại như cũ (an toàn hơn xoá rồi bắt quản trị viên làm lại từ đầu và có thể cấp
+  sai). Trong khi chặn không ghi đồng ý mới (trang đồng ý, trang thiết bị) và không nhận yêu cầu đồng ý (409 `app_blocked`).
+- First-party không chặn được (422 `app_not_blockable`): chặn sản phẩm Blue hay BlueAdmin có thể khoá cả tổ chức khỏi trung tâm quản trị;
+  sản phẩm Blue tắt bằng giấy phép. Ứng dụng SAML ngoài phạm vi (đã có `enabled`).
+- Xoá hẳn người dùng: dòng chặn họ đặt giữ lại, `blocked_by` = null.

@@ -7,7 +7,11 @@ namespace BlueID.Application.Auth;
 
 /// <summary>SupportGrantId: the session is a platform operator's support session (docs/00 D41), read from the row, never from the cookie.</summary>
 /// <summary>A valid session, its person, and the tenant's token policy (null = none set).</summary>
-public sealed record LoadedSession(Session Session, User User, int? TenantAccessMinutes, int? TenantRefreshDays);
+public sealed record LoadedSession(Session Session, User User, int? TenantAccessMinutes, int? TenantRefreshDays)
+{
+    /// <summary>Contract 1.34 (B-29): the person's organisation blocked the application asked about (read in the same query, P12-08).</summary>
+    public bool AppBlocked { get; init; }
+}
 
 public sealed record SessionCheck(bool IsValid, Guid TenantId, Guid UserId, Guid SessionId, Guid? SupportGrantId = null);
 
@@ -88,7 +92,7 @@ public sealed class SessionService(BlueIdDbContext db, OAuth.BackchannelLogoutQu
     /// The token endpoint's check (P12-08): the session and its person, loaded and validated in one round trip (they are needed anyway to
     /// issue the tokens); null when the session no longer holds. Same rules as <see cref="ValidateAsync"/> — the stamp is the user's own.
     /// </summary>
-    public async Task<LoadedSession?> LoadValidAsync(Guid userId, Guid sessionId, CancellationToken ct)
+    public async Task<LoadedSession?> LoadValidAsync(Guid userId, Guid sessionId, CancellationToken ct, Guid? applicationId = null)
     {
         var now = clock.GetUtcNow();
         // The tenant's token policy comes along (left join): the token endpoint needs it for the lifetimes anyway (P12-08).
@@ -99,7 +103,9 @@ public sealed class SessionService(BlueIdDbContext db, OAuth.BackchannelLogoutQu
                          from p in policies.DefaultIfEmpty()
                          where s.Id == sessionId && s.UserId == userId
                          select new { Session = s, User = u, TenantStatus = t.Status, Access = p == null ? null : p.AccessTokenMinutes,
-                             Refresh = p == null ? null : p.RefreshTokenDays })
+                             Refresh = p == null ? null : p.RefreshTokenDays,
+                             Blocked = applicationId != null && db.BlockedApplications.IgnoreQueryFilters()
+                                 .Any(b => b.TenantId == u.TenantId && b.ApplicationId == applicationId && b.DeletedAt == null) })
             .AsNoTracking().FirstOrDefaultAsync(ct);
         if (row is null)
         {
@@ -110,7 +116,7 @@ public sealed class SessionService(BlueIdDbContext db, OAuth.BackchannelLogoutQu
         var valid = s0.RevokedAt is null && s0.DeletedAt is null && s0.ExpiresAt > now && u0.DeletedAt is null && u0.Status == UserStatus.Active &&
                     row.TenantStatus is TenantStatus.Active or TenantStatus.Trial &&
                     await StillHoldsAsync(userId, sessionId, s0.ParentSessionId, s0.SupportGrantId, u0.AccountType, u0, s0.LastSeenAt, now, ct);
-        return valid ? new LoadedSession(s0, u0, row.Access, row.Refresh) : null;
+        return valid ? new LoadedSession(s0, u0, row.Access, row.Refresh) { AppBlocked = row.Blocked } : null;
     }
 
     /// <summary>The checks beyond the session row itself: parent session, support grant, guest access; touches the session.</summary>

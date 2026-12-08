@@ -262,3 +262,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Contract 1.33 (D73): admin consent requests `apps.consent_requests` (writer `DirectoryWriter.ConsentRequests.cs`, service `OAuth/ConsentRequests`
   for scopes and mails). Where a person may not consent, authorize redirects to `/consent` in request mode (never writes consent there);
   `prompt=none` and the device flow keep their errors. Decisions settle every pending request of the application.
+- Contract 1.34 (D74): blocked applications `apps.blocked_applications` (writer `DirectoryWriter.BlockedApps.cs`). Every way that issues tokens in a
+  tenant asks `OAuth/BlockedApps.IsBlockedAsync` (a new grant path must too) and answers `access_denied` + `BlockedApps.Description`, logging
+  `app_blocked`; the API revokes the tenant's refresh tokens after the block (`ConsentTokens.RevokeTenantAsync`). Consents/assignments are kept.

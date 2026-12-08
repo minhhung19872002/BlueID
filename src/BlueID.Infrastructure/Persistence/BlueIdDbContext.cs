@@ -33,6 +33,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<ClientApplication> ClientApplications => Set<ClientApplication>();
     public DbSet<Consent> Consents => Set<Consent>();
     public DbSet<ConsentRequest> ConsentRequests => Set<ConsentRequest>();
+    public DbSet<BlockedApplication> BlockedApplications => Set<BlockedApplication>();
     public DbSet<SessionClient> SessionClients => Set<SessionClient>();
     public DbSet<LogoutDelivery> LogoutDeliveries => Set<LogoutDelivery>();
     public DbSet<UsedToken> UsedTokens => Set<UsedToken>();
@@ -477,6 +478,12 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.HasIndex(x => new { x.TenantId, x.ApplicationId, x.RequestedBy }).IsUnique()
                 .HasFilter("status = 'PENDING' AND deleted_at IS NULL").HasDatabaseName("ux_consent_requests_pending");
             e.HasIndex(x => new { x.TenantId, x.Status, x.RequestedAt });
+        });
+        Owned<BlockedApplication>(b, "apps", "blocked_applications", e =>
+        {
+            e.Property(x => x.Reason).HasMaxLength(500);
+            // One live block per (tenant, application) (contract 1.34); blocking again updates the reason.
+            e.HasIndex(x => new { x.TenantId, x.ApplicationId }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_blocked_applications_live");
         });
         b.Entity<SessionClient>(e =>
         {

@@ -82,6 +82,24 @@ public sealed class AdminAppsController(ISender mediator) : ControllerBase
         return ApiResponses.Ok<object?>(null);
     }
 
+    /// <summary>Contract 1.34 (B-29): applications the organisation blocked.</summary>
+    [HttpGet("applications/blocked")]
+    [RequirePermission(Permissions.AppsRead)]
+    public async Task<ApiResponse<IReadOnlyList<BlockedAppDto>>> Blocked(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListBlockedApps(), ct));
+
+    /// <summary>Blocks an application in the organisation (blocking again updates the reason); its refresh tokens in the tenant are revoked.</summary>
+    [HttpPost("applications/blocked")]
+    [RequirePermission(Permissions.AppsWrite)]
+    public async Task<ApiResponse<BlockedAppDto>> Block([FromBody] BlockApp body, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(body, ct));
+
+    [HttpDelete("applications/blocked/{applicationId:guid}")]
+    [RequirePermission(Permissions.AppsWrite)]
+    public async Task<ApiResponse<object?>> Unblock(Guid applicationId, CancellationToken ct)
+    {
+        await mediator.Send(new UnblockApp(applicationId), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
     /// <summary>Contract 1.26 (BlueChat R2): the application's API api://{clientId} and the Blue products pre-authorized for it (tabs).</summary>
     [HttpGet("applications/{id:guid}/api")]
     [RequirePermission(Permissions.AppsRead)]

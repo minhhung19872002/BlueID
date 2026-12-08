@@ -46,6 +46,12 @@ public sealed partial class DirectoryWriter
             throw AppException.NotFound("application_not_found");
         }
 
+        // Contract 1.34 (B-29): nothing is asked for an application the organisation blocked.
+        if (await OAuth.BlockedApps.IsBlockedAsync(db, applicationId, tenantId, ct))
+        {
+            throw AppException.Conflict("app_blocked");
+        }
+
         return await InTransactionAsync(async () =>
         {
             var row = await db.ConsentRequests.IgnoreQueryFilters().FirstOrDefaultAsync(r => r.TenantId == tenantId && r.ApplicationId == applicationId &&

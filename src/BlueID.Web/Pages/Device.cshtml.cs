@@ -86,6 +86,13 @@ public sealed class DeviceModel(BlueIdDbContext db, OAuthTargets targets, Direct
             return Forbid(new AuthenticationProperties { RedirectUri = "/device?denied=1" }, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
         }
 
+        // Contract 1.34 (B-29): an application the organisation blocked gets no device approval (and no consent with it).
+        if (await Application.OAuth.BlockedApps.IsBlockedAsync(db, App.Id, user.TenantId, ct))
+        {
+            await signIn.LogAppBlockedAsync(user, App.ClientId, resource, HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString(), ct);
+            return Forbid(new AuthenticationProperties { RedirectUri = "/device?denied=1" }, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
+        }
+
         // Conditional access for the device's application (docs/00 D23): blocked → the device is refused; a stronger sign-in
         // needed → the person signs in again here and comes back to the same code.
         var policy = await access.EvaluateAsync(new Application.Access.AccessContext(user, App.ClientId, HttpContext.Connection.RemoteIpAddress?.ToString(),

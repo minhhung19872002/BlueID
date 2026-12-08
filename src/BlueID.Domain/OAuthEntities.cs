@@ -142,6 +142,19 @@ public sealed class ConsentRequest : Entity
     public string? DecisionReason { get; set; }
 }
 
+/// <summary>
+/// Contract 1.34 (BlueAdmin B-29, docs/00 D74): an application the organisation blocked. No one of the tenant signs in to it, refreshes a
+/// token for it or consents to it while the row is live; consents, assignments and pending consent requests are kept, so unblocking (the row
+/// soft-deleted) restores the application as it was. First-party applications of the platform cannot be blocked.
+/// </summary>
+public sealed class BlockedApplication : Entity
+{
+    public Guid ApplicationId { get; set; }
+    public string? Reason { get; set; }
+    public DateTimeOffset BlockedAt { get; set; }
+    public Guid? BlockedBy { get; set; }
+}
+
 /// <summary>Which applications obtained tokens through a browser session: targets of back-channel logout.</summary>
 public sealed class SessionClient
 {
