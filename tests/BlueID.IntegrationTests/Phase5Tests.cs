@@ -265,6 +265,68 @@ public sealed partial class Phase5Tests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_receiver_that_does_not_answer_delays_no_other_product()
+    {
+        // BUG-130 (BlueDrive R15): one batch carried every resource's deliveries, so a product that never answers (10 s timeout)
+        // held the next events of every other product. docs/05 7.3: p95 below 5 seconds for each resource, whatever the others do.
+        var tenant = await world.TenantAsync();
+        var slowHost = $"slow-{Guid.NewGuid():N}.events.test";
+        var slow = new ApiResource
+        {
+            TenantId = tenant, Identifier = $"https://{slowHost}", Name = "Slow receiver", EventsEnabled = true,
+            EventEndpoint = $"https://{slowHost}/blueid/events", CreatedAt = DateTimeOffset.UtcNow, UpdatedAt = DateTimeOffset.UtcNow,
+        };
+        await world.DbAsync(async db =>
+        {
+            db.ApiResources.Add(slow);
+            return await db.SaveChangesAsync();
+        });
+        var sample = stack.Sample.Server.CreateHandler();
+        var slowCalls = 0;
+        stack.EventTarget = new LambdaHandler(async (req, ct) =>
+        {
+            if (req.RequestUri!.Host == slowHost)
+            {
+                Interlocked.Increment(ref slowCalls);
+                await Task.Delay(Timeout.Infinite, ct);
+            }
+
+            var copy = new HttpRequestMessage(req.Method, req.RequestUri) { Content = new StringContent(await req.Content!.ReadAsStringAsync(ct)) };
+            copy.Content.Headers.ContentType = req.Content.Headers.ContentType;
+            copy.Headers.Authorization = req.Headers.Authorization;
+            return await new HttpMessageInvoker(sample, false).SendAsync(copy, ct);
+        });
+        try
+        {
+            var user = await world.UserAsync("ev.isolated");
+            await WaitForEventAsync(user.Id, "user.created", TimeSpan.FromSeconds(5));
+            var hanging = Stopwatch.StartNew();
+            while (Volatile.Read(ref slowCalls) == 0 && hanging.Elapsed < TimeSpan.FromSeconds(5))
+            {
+                await Task.Delay(20);
+            }
+
+            slowCalls.Should().BeGreaterThan(0, "the slow receiver is being pushed to (and does not answer)");
+            var sw = Stopwatch.StartNew();
+            await world.WriterAsync((w, t) => w.SetUserEnabledAsync(t, user.Id, false, "test", Actor.System, default));
+            await WaitForEventAsync(user.Id, "user.disabled", TimeSpan.FromSeconds(8));
+            sw.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(5), "a receiver that does not answer delays only its own events");
+        }
+        finally
+        {
+            stack.EventTarget = null;
+            await world.DbAsync(async db =>
+            {
+                await db.EventDeliveries.Where(d => d.ResourceId == slow.Id && d.Status == DeliveryStatus.Pending)
+                    .ExecuteUpdateAsync(d => d.SetProperty(x => x.Status, DeliveryStatus.Failed));
+                return await db.ApiResources.IgnoreQueryFilters().Where(r => r.Id == slow.Id)
+                    .ExecuteUpdateAsync(r => r.SetProperty(x => x.EventsEnabled, false).SetProperty(x => x.EventEndpoint, (string?)null)
+                        .SetProperty(x => x.DeletedAt, DateTimeOffset.UtcNow));
+            });
+        }
+    }
+
+    [Fact]
     public async Task Polling_returns_pending_events_and_acknowledgements_close_them()
     {
         var resource = await SampleResourceAsync();

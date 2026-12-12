@@ -52,7 +52,8 @@ public sealed class SetFactory(KeyRing keys, BidSettings settings)
 /// Pushes SETs (RFC 8935, docs/05 7.3): at least once, in order within each subject (a later event of a subject waits
 /// for the earlier one to be delivered or failed), different subjects in parallel. 2xx = delivered; 400 = refused for
 /// good; 429/5xx/timeouts retry 1 s, 2 s, 4 s … at most 10 minutes apart for 72 hours, honouring Retry-After.
-/// Several nodes can run it: rows are claimed with FOR UPDATE SKIP LOCKED.
+/// Each resource has its own lane (BUG-130, BlueDrive R15): a product that answers slowly or not at all only delays its own
+/// events, never another product's. Several nodes can run it: rows are claimed with FOR UPDATE SKIP LOCKED.
 /// </summary>
 public sealed class EventPusher(IServiceScopeFactory scopes, IHttpClientFactory http, SetFactory sets, TimeProvider clock, ILogger<EventPusher> log)
     : BackgroundService
@@ -61,26 +62,74 @@ public sealed class EventPusher(IServiceScopeFactory scopes, IHttpClientFactory 
     public static readonly TimeSpan GiveUpAfter = TimeSpan.FromHours(72);
     private static readonly TimeSpan Tick = TimeSpan.FromMilliseconds(200);
 
+    // Resources whose lane runs on this node; a lane drains its resource and then ends.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, byte> busy = new();
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        var lanes = new List<Task>();
         using var timer = new PeriodicTimer(Tick, clock);
-        while (await timer.WaitForNextTickAsync(stoppingToken))
+        try
         {
-            try
+            while (await timer.WaitForNextTickAsync(stoppingToken))
             {
-                while (await RunOnceAsync(stoppingToken) > 0)
+                lanes.RemoveAll(t => t.IsCompleted);
+                try
                 {
+                    foreach (var resource in await DueResourcesAsync(stoppingToken))
+                    {
+                        if (busy.TryAdd(resource, 0))
+                        {
+                            lanes.Add(Task.Run(() => DrainAsync(resource, stoppingToken), CancellationToken.None));
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    log.LogError(ex, "Security event delivery loop failed");
                 }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                log.LogError(ex, "Security event delivery loop failed");
-            }
+        }
+        finally
+        {
+            await Task.WhenAll(lanes);
         }
     }
 
-    /// <summary>Claims and pushes one batch; returns how many deliveries were attempted (tests call it directly).</summary>
-    public async Task<int> RunOnceAsync(CancellationToken ct)
+    private async Task DrainAsync(Guid resource, CancellationToken ct)
+    {
+        try
+        {
+            while (await RunOnceAsync(resource, ct) > 0)
+            {
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            log.LogError(ex, "Security event delivery to resource {Resource} failed", resource);
+        }
+        finally
+        {
+            busy.TryRemove(resource, out _);
+        }
+    }
+
+    private async Task<List<Guid>> DueResourcesAsync(CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
+        var now = clock.GetUtcNow();
+        return await db.Database.SqlQuery<Guid>($"""
+            SELECT DISTINCT d.resource_id AS "Value" FROM events.deliveries d JOIN apps.resources r ON r.id = d.resource_id
+            WHERE d.status = 'PENDING' AND d.next_attempt_at <= {now} AND r.event_endpoint IS NOT NULL
+            """).ToListAsync(ct);
+    }
+
+    /// <summary>Claims and pushes one batch of one resource; returns how many deliveries were attempted.</summary>
+    public async Task<int> RunOnceAsync(Guid resourceId, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
@@ -88,7 +137,7 @@ public sealed class EventPusher(IServiceScopeFactory scopes, IHttpClientFactory 
         var now = clock.GetUtcNow();
         var batch = await db.EventDeliveries.FromSql($"""
             SELECT d.* FROM events.deliveries d JOIN apps.resources r ON r.id = d.resource_id
-            WHERE d.status = 'PENDING' AND d.next_attempt_at <= {now} AND r.event_endpoint IS NOT NULL
+            WHERE d.resource_id = {resourceId} AND d.status = 'PENDING' AND d.next_attempt_at <= {now} AND r.event_endpoint IS NOT NULL
               AND NOT EXISTS (SELECT 1 FROM events.deliveries p
                               WHERE p.resource_id = d.resource_id AND p.subject_type = d.subject_type AND p.subject_id = d.subject_id
                                 AND p.status = 'PENDING' AND p.subject_seq < d.subject_seq)
@@ -101,11 +150,10 @@ public sealed class EventPusher(IServiceScopeFactory scopes, IHttpClientFactory 
 
         var outboxIds = batch.Select(d => d.OutboxId).ToList();
         var events = await db.Outbox.AsNoTracking().Where(o => outboxIds.Contains(o.Id)).ToDictionaryAsync(o => o.Id, ct);
-        var resourceIds = batch.Select(d => d.ResourceId).Distinct().ToList();
-        var resources = await db.ApiResources.IgnoreQueryFilters().Where(r => resourceIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, ct);
+        var resource = await db.ApiResources.IgnoreQueryFilters().SingleAsync(r => r.Id == resourceId, ct);
         var master = scope.ServiceProvider.GetRequiredService<MasterKey>();
-        var results = await Task.WhenAll(batch.Select(d => SendAsync(d, events[d.OutboxId], resources[d.ResourceId], master, ct)));
-        var failedResources = new HashSet<Guid>();
+        var results = await Task.WhenAll(batch.Select(d => SendAsync(d, events[d.OutboxId], resource, master, ct)));
+        var failed = false;
         foreach (var (d, (ok, permanent, error, retryAfter)) in batch.Zip(results))
         {
             d.Attempts++;
@@ -123,8 +171,8 @@ public sealed class EventPusher(IServiceScopeFactory scopes, IHttpClientFactory 
             {
                 // Still available by polling for 7 more days (docs/05 7.3).
                 d.Status = DeliveryStatus.Failed;
-                failedResources.Add(d.ResourceId);
-                log.LogWarning("Security event {Jti} to {Resource} failed for good: {Error}", d.Jti, resources[d.ResourceId].Identifier, d.LastError);
+                failed = true;
+                log.LogWarning("Security event {Jti} to {Resource} failed for good: {Error}", d.Jti, resource.Identifier, d.LastError);
             }
             else
             {
@@ -134,9 +182,9 @@ public sealed class EventPusher(IServiceScopeFactory scopes, IHttpClientFactory 
 
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
-        foreach (var r in failedResources)
+        if (failed)
         {
-            await scope.ServiceProvider.GetRequiredService<PlatformNotices>().EventDeliveryFailingAsync(resources[r], ct);
+            await scope.ServiceProvider.GetRequiredService<PlatformNotices>().EventDeliveryFailingAsync(resource, ct);
         }
 
         return batch.Count;

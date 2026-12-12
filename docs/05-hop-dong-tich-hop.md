@@ -673,6 +673,7 @@ gọi API danh bạ.
 - **Giao ít nhất một lần, theo thứ tự trong từng đối tượng**: sự kiện sau của cùng một đối tượng không được gửi trước
   khi sự kiện trước đã giao xong (hoặc `FAILED`). Đối tượng khác nhau gửi song song.
 - Mục tiêu: từ lúc thao tác (ví dụ khoá tài khoản) tới lúc mọi tài nguyên nhận: **p95 < 5 giây**.
+  Mục tiêu này tính cho **từng tài nguyên**: mỗi tài nguyên được giao trên một làn riêng, tài nguyên trả lời chậm hay không trả lời (chờ tới 10 giây rồi thử lại) chỉ làm chậm sự kiện của chính nó (ghi rõ 2026-12-12, R15 của BlueDrive, BUG-130; không đổi nghĩa — sản phẩm không cần kéo song song với đẩy để đạt 5 giây).
 
 ### 7.4. Giao bằng kéo (RFC 8936) — dự phòng
 
@@ -1397,6 +1398,7 @@ Yêu cầu R1–R9 của BlueDrive (`docs/chuyen-sang-blueid.md` mục 6 của B
 | R13 BlueDrive — sự kiện khi chạy nhiều nút | ✅ | (1.20) Ghi rõ: thứ tự trong một tiến trình, không khoá phân tán, cùng sự kiện có thể tới handler hai lần ở hai nút — handler idempotent là cách được đảm bảo. Không thêm thao tác "nhận-giữ" vào `IBlueIdEventStore` (thêm thành viên interface phá bản cài của sản phẩm; nguyên tử giữa SET và handler cũng không loại trừ được lần giao lại sau lỗi) |
 | (1.21) R9 BlueMail — tên miền nào mang thư | ✅ | `supportedServices` ở `GET /directory/v1/domains` (mục 8.4) và sự kiện `tenant.domain_verified`, mới `tenant.domain_updated` (mục 7.2); quản trị viên đặt ở `/admin/v1/domains` và cổng (D53). Dev: `doitac.test` của Acme (chỉ do các script kiểm thật thêm) đặt `[]` |
 | (1.21) R14 BlueDrive — `tid`/`sub` có phải luôn UUID không | ✅ | Ghi rõ ở mục 1 quy tắc 4: chuỗi mờ, hiện là UUID chữ thường, so nguyên chuỗi, không suy ra gì từ định dạng; cùng đối tượng cùng chuỗi ở thẻ, userinfo, danh bạ, sự kiện. Không đổi gì đang chạy |
+| R15 BlueDrive — sản phẩm chậm làm chậm sự kiện của sản phẩm khác | ✅ | Mục 7.3 ghi rõ: p95 < 5 s cho từng tài nguyên, mỗi tài nguyên một làn giao (BUG-130, 2026-12-12). Lỗi phía BlueID, không đổi hợp đồng; không cần kéo song song |
 | R9 BlueDrive, R2 BlueMail — gán giấy phép/vai trò cho seeder, e2e | ◐ | Giấy phép: `POST|DELETE /directory/v1/users/{id}/licenses` (mục 8.4) với thẻ uỷ quyền `directory.readwrite` của quản trị viên tenant (ứng dụng sản phẩm có phạm vi này từ 1.19) hoặc ứng dụng `directory.readwrite.all`; BlueID dev (`BID_SEED_SAMPLE_LICENSES=true`, R7 của BlueMail) cấp sẵn gói còn hiệu lực cho mọi SKU ở `bluemail.test`, `acme.test` và giấy phép `mail/chat/drive/site.standard` cho quản trị viên cùng 10 người mỗi tenant (danh sách: `docs/12` mục 5), áp cả cho CSDL dev đang có. **Vai trò** (quản trị, ứng dụng) không gán qua `/directory/v1`: chúng mang quyền, nên chỉ quản trị viên gán ở cổng hoặc `/admin/v1` |
 
 ### 13.2. Yêu cầu của BlueChat và BlueOffice xử lý ở 1.26
