@@ -182,7 +182,9 @@ public sealed class AppHandlers(BlueIdDbContext db, ICurrentUser me, Application
         var clientId = "app-" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
         var secret = kind == ApplicationKind.Confidential ? Base64Url.Encode(RandomNumberGenerator.GetBytes(32)) : null;
         var row = await registry.EnsureClientAsync(me.TenantId, new ClientDefinition(clientId, name, kind, r.RedirectUris, [],
-            [GrantTypes.AuthorizationCode, GrantTypes.RefreshToken], resources, [.. r.Scopes ?? []], ClientSecret: secret,
+            // Contract 1.36 (BlueChat R7): a confidential application also acts as itself, with the application roles the tenant assigns it.
+            kind == ApplicationKind.Confidential ? [GrantTypes.AuthorizationCode, GrantTypes.RefreshToken, GrantTypes.ClientCredentials]
+                : [GrantTypes.AuthorizationCode, GrantTypes.RefreshToken], resources, [.. r.Scopes ?? []], ClientSecret: secret,
             SecretExpiresAt: secret is null ? null : clock.GetUtcNow().AddDays(SecretDays(r.SecretDays)), Publisher: await TenantNameAsync(ct),
             RequirePar: r.RequirePar, TokenSigningAlgorithm: algorithm, MultiTenant: r.MultiTenant), ct);
         await AuditAsync("app.registered", row.Id, new { clientId, name, kind = r.Kind, r.RedirectUris, r.Scopes, r.RequirePar, algorithm }, ct);

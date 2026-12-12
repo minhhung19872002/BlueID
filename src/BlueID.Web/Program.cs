@@ -292,6 +292,7 @@ namespace BlueID.Web
             {
                 await seeder.SeedSampleLicensesAsync(["bluemail", "acme"], CancellationToken.None);
             }
+            await sp.GetRequiredService<ApplicationRegistry>().GrantClientCredentialsToTenantAppsAsync(CancellationToken.None);
             await sp.GetRequiredService<ApplicationRegistry>().EnforceConformanceModeAsync(CancellationToken.None);
         }
     }

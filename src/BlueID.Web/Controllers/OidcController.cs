@@ -423,6 +423,28 @@ public sealed class OidcController(
                 return Fail(Errors.InvalidTarget, "Client credentials need a resource and only that resource's scopes.");
             }
 
+            // Contract 1.36 (BlueChat R7, docs/00 D76): an organisation's own application (not a Blue product's) acts as itself in its own
+            // organisation only, for a resource whose application roles that organisation assigned it; the token carries those roles, no scope.
+            IReadOnlyList<string>? tenantAppRoles = null;
+            if (app.ResourceId is null && !app.FirstParty)
+            {
+                if (request.GetParameter("tenant") is not null)
+                {
+                    return Fail(Errors.InvalidRequest, "An organisation's application acts only in its own organisation.");
+                }
+
+                if (scopes.Count > 0)
+                {
+                    return Fail(Errors.InvalidScope, "An organisation's application acting as itself gets application roles, not scopes: ask without scope.");
+                }
+
+                tenantAppRoles = await directoryClaims.RolesForApplicationAsync(app, resource, ct, app.TenantId);
+                if (tenantAppRoles.Count == 0)
+                {
+                    return Fail(Errors.UnauthorizedClient, "The organisation assigned this application no application role of this resource.");
+                }
+            }
+
             // Contract 1.19 (R5): a platform product reads the directory of a tenant it serves (active, live subscription of one of its
             // SKUs) — tenant=<tid>, directory resource, read and delta only. The token carries that tid; /directory/v1 checks again.
             Guid? served = null;
@@ -459,7 +481,8 @@ public sealed class OidcController(
                 return Fail(Errors.AccessDenied, BlockedApps.Description);
             }
 
-            var appPrincipal = TokenClaims.ForApplication(app, scopes, resource, served is null ? await directoryClaims.RolesForApplicationAsync(app, resource, ct) : servedRoles,
+            var appPrincipal = TokenClaims.ForApplication(app, scopes, resource,
+                tenantAppRoles ?? (served is null ? await directoryClaims.RolesForApplicationAsync(app, resource, ct) : servedRoles),
                 served);
             appPrincipal.SetAccessTokenLifetime((await lifetimes.ForAsync(served ?? app.TenantId, resource, ct)).Access);
             return SignIn(appPrincipal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);

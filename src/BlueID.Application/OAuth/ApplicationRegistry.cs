@@ -398,6 +398,30 @@ public sealed class ApplicationRegistry(
         }
     }
 
+    /// <summary>
+    /// Contract 1.36 (BlueChat R7, docs/00 D76): an organisation's confidential applications act as themselves with the application roles the
+    /// tenant assigned them. Applications registered before 1.36 get the client credentials grant once, at start (idempotent).
+    /// </summary>
+    public async Task GrantClientCredentialsToTenantAppsAsync(CancellationToken ct)
+    {
+        var clientIds = await db.ClientApplications.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => a.DeletedAt == null && a.Kind == ApplicationKind.Confidential && a.ResourceId == null && !a.FirstParty && !a.ConformanceTestClient)
+            .Select(a => a.ClientId).ToListAsync(ct);
+        foreach (var clientId in clientIds)
+        {
+            if (await apps.FindByClientIdAsync(clientId, ct) is not { } app ||
+                await apps.HasPermissionAsync(app, Permissions.GrantTypes.ClientCredentials, ct))
+            {
+                continue;
+            }
+
+            var descriptor = new OpenIddictApplicationDescriptor();
+            await apps.PopulateAsync(descriptor, app, ct);
+            descriptor.Permissions.Add(Permissions.GrantTypes.ClientCredentials);
+            await apps.UpdateAsync(app, descriptor, ct);
+        }
+    }
+
     public async Task EnforceConformanceModeAsync(CancellationToken ct)
     {
         if (ConformanceMode)

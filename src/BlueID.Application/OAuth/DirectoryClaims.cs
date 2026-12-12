@@ -78,14 +78,15 @@ public sealed class DirectoryClaims(BlueIdDbContext db, GroupGraph graph, Licens
             .Select(a => a.RoleCode).Distinct().OrderBy(r => r).ToListAsync(ct);
 
     /// <summary>App roles given to an application acting as itself (client credentials) on a resource.</summary>
-    public async Task<IReadOnlyList<string>> RolesForApplicationAsync(ClientApplication app, string resourceIdentifier, CancellationToken ct)
+    public async Task<IReadOnlyList<string>> RolesForApplicationAsync(ClientApplication app, string resourceIdentifier, CancellationToken ct,
+        Guid? inTenant = null)
     {
         var resourceId = await db.ApiResources.IgnoreQueryFilters().Where(r => r.Identifier == resourceIdentifier && r.DeletedAt == null)
             .Select(r => (Guid?)r.Id).FirstOrDefaultAsync(ct);
         return resourceId is null
             ? []
             : await db.AppRoleAssignments.IgnoreQueryFilters()
-                .Where(a => a.ResourceId == resourceId && a.ApplicationId == app.Id && a.DeletedAt == null)
+                .Where(a => a.ResourceId == resourceId && a.ApplicationId == app.Id && a.DeletedAt == null && (inTenant == null || a.TenantId == inTenant))
                 .Select(a => a.Role).Distinct().OrderBy(r => r).ToListAsync(ct);
     }
 }

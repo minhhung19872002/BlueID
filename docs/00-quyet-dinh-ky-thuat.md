@@ -1600,3 +1600,17 @@ Tài khoản điều hành duy nhất của dev (`admin@blue.test`) bắt đổi
   cột tìm kiếm riêng.
 - Ứng dụng bị tổ chức chặn (D74) vẫn hiện với `blocked: true`, không thêm được (409 `app_blocked` ở `applications/external`, mọi đường thêm).
 - Xoá hẳn người dùng: quyết định duyệt của người vận hành giữ lại, `reviewed_by` = null.
+
+## D76. Ứng dụng của tổ chức tự lấy thẻ ứng dụng (hợp đồng 1.36, 2026-12-13, BlueChat R7)
+
+- Ứng dụng **bí mật** do tổ chức đăng ký được grant `client_credentials` (như Entra: ứng dụng nào cũng có thể có thẻ của chính nó). Ứng dụng
+  đăng ký trước 1.36 được thêm grant một lần lúc khởi động (`ApplicationRegistry.GrantClientCredentialsToTenantAppsAsync`, idempotent).
+  Ứng dụng công khai không bao giờ.
+- Chọn phía chặt: thẻ **chỉ** cho tài nguyên mà chính tổ chức đó đã gán ít nhất một vai trò ứng dụng cho ứng dụng (không có → `unauthorized_client`),
+  **không phạm vi** (`invalid_scope` — thẻ ứng dụng không mang quyền uỷ quyền của ai), **chỉ trong tổ chức của nó** (`tenant` → `invalid_request`;
+  ứng dụng nhiều tổ chức không tự lấy thẻ ở tổ chức khác). `roles` = vai trò tổ chức đó gán (vai trò do tổ chức khác gán cho ứng dụng nhiều
+  tổ chức không tính). Quyền tài nguyên ghi lúc đăng ký không quyết định đường này (vai trò gán sau mới quyết định) — handler
+  `TabApis.ResourcePermissions` để OidcController quyết.
+- Vai trò chưa có "loại thành viên được phép" (`allowedMemberTypes`): vai trò nào gán cho ứng dụng cũng vào thẻ; sản phẩm phân biệt thẻ ứng dụng
+  bằng `idtyp = app` (hợp đồng 5.3) và tự quyết vai trò người như `Chat.Admin` có nghĩa gì với ứng dụng.
+- Chặn ứng dụng (D74), tổ chức tạm ngưng, đời thẻ theo chính sách tổ chức áp như mọi thẻ ứng dụng.

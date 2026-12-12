@@ -48,7 +48,7 @@ public static class TabApis
     /// Replaces OpenIddict's Exchange.ValidateResourcePermissions: unchanged for every request but a Token Exchange, whose target (a tab API,
     /// another product, the directory) no product's application holds a permission for; OidcController decides it instead.
     /// </summary>
-    public sealed class ResourcePermissions(IOpenIddictApplicationManager applications) : IOpenIddictServerHandler<ValidateTokenRequestContext>
+    public sealed class ResourcePermissions(IOpenIddictApplicationManager applications, BlueIdDbContext db) : IOpenIddictServerHandler<ValidateTokenRequestContext>
     {
         public static OpenIddictServerHandlerDescriptor Descriptor { get; } = OpenIddictServerHandlerDescriptor.CreateBuilder<ValidateTokenRequestContext>()
             .UseScopedHandler<ResourcePermissions>()
@@ -67,6 +67,14 @@ public static class TabApis
             }
 
             if (string.IsNullOrEmpty(context.ClientId) || resources.Length == 0)
+            {
+                return;
+            }
+
+            // Contract 1.36 (BlueChat R7, docs/00 D76): an organisation's own application acting as itself reaches the resources whose
+            // application roles its tenant assigned it — decided in OidcController, not by resource permissions fixed at registration.
+            if (context.Request.IsClientCredentialsGrantType() && await db.ClientApplications.IgnoreQueryFilters().AnyAsync(a =>
+                    a.ClientId == context.ClientId && a.DeletedAt == null && a.ResourceId == null && !a.FirstParty, context.CancellationToken))
             {
                 return;
             }
