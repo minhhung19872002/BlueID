@@ -5,7 +5,7 @@ sự kiện. Hợp đồng là `docs/05`; gói và mẫu BFF ở `docs/11`. Mọ
 
 ## 1. Cần có
 
-- Docker Desktop (hoặc Docker Engine) với Compose v2; .NET SDK **10.0.404** (`global.json`); Node 22 (cổng quản trị); Python 3.10+
+- Docker Desktop (hoặc Docker Engine) với Compose v2; .NET SDK **10.0.405** (`global.json`); Node 22 (cổng quản trị); Python 3.10+
   và `openssl` trên PATH (các script `scripts/dev-*`).
 - Một bản sao kho BlueID: `git clone https://github.com/minhhung19872002/BlueID && cd BlueID`.
 - Dòng hosts (Windows: `C:\Windows\System32\drivers\etc\hosts`, Linux/macOS: `/etc/hosts`):

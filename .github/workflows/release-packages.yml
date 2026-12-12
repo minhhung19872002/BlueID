@@ -26,7 +26,7 @@ jobs:
         run: echo "version=$(sh scripts/release/package-version.sh "$GITHUB_REF_NAME")" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 10.0.404
+          dotnet-version: 10.0.405
       - uses: actions/setup-node@v4
         with:
           node-version: 22

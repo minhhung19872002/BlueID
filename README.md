@@ -78,7 +78,7 @@ container) and `scripts/dev-connect-service-check.ps1` (elevated, real Windows s
 
 ## Dev environment (Phase 0)
 
-Requirements: Docker, .NET SDK 10.0.404, Node 22, Python 3.
+Requirements: Docker, .NET SDK 10.0.405, Node 22, Python 3.
 
 ```sh
 python scripts/dev-gen-ldap.py                     # OpenLDAP seed (10 000 users, git-ignored)

@@ -7,14 +7,14 @@ RUN npm ci --no-audit --no-fund
 COPY web/ ./
 RUN npx vitest run && npx tsc -b --noEmit && npx vite build --outDir /portal
 
-FROM mcr.microsoft.com/dotnet/sdk:10.0.404 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405 AS build
 WORKDIR /src
 COPY Directory.Build.props Directory.Packages.props BlueID.slnx .editorconfig ./
 COPY src/ src/
 RUN dotnet publish src/BlueID.Web -c Release -o /out/web --nologo \
  && dotnet publish src/BlueID.Api -c Release -o /out/api --nologo
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.15 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16 AS runtime
 # libgssapi-krb5-2: Npgsql probes GSS at start and logs an error without it.
 RUN apt-get update && apt-get install -y --no-install-recommends libgssapi-krb5-2 && rm -rf /var/lib/apt/lists/*
 RUN groupadd -g 10001 blueid && useradd -u 10001 -g blueid -M -s /usr/sbin/nologin blueid

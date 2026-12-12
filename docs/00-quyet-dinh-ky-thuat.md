@@ -40,8 +40,8 @@ khẩu phổ biến/đã lộ, độ dài tối thiểu 12, giới hạn dò (đ
 
 | Thành phần | Phiên bản | Ghi chú |
 |---|---|---|
-| .NET SDK / runtime | 10.0.404 / 10.0 | |
-| ASP.NET Core Identity, EF Core | 10.0.15 | Cùng BlueMail; dòng 11.0 là của .NET 11 |
+| .NET SDK / runtime | 10.0.405 / 10.0 | |
+| ASP.NET Core Identity, EF Core | 10.0.16 | Cùng BlueMail; dòng 11.0 là của .NET 11 |
 | Npgsql.EntityFrameworkCore.PostgreSQL | 10.0.4 | |
 | OpenIddict | 7.9.0 | Bản ổn định mới nhất (NuGet, 2026-11-25) |
 | MediatR | 12.5.0 | Theo đặc tả |
