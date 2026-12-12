@@ -1614,3 +1614,11 @@ Tài khoản điều hành duy nhất của dev (`admin@blue.test`) bắt đổi
 - Vai trò chưa có "loại thành viên được phép" (`allowedMemberTypes`): vai trò nào gán cho ứng dụng cũng vào thẻ; sản phẩm phân biệt thẻ ứng dụng
   bằng `idtyp = app` (hợp đồng 5.3) và tự quyết vai trò người như `Chat.Admin` có nghĩa gì với ứng dụng.
 - Chặn ứng dụng (D74), tổ chức tạm ngưng, đời thẻ theo chính sách tổ chức áp như mọi thẻ ứng dụng.
+
+## D77. Quản trị nền tảng của sản phẩm không là vai trò ứng dụng (trả lời R8 của BlueMail, 2026-12-13)
+
+- BlueMail R8 xin vai trò ứng dụng `Mail.PlatformAdmin` chỉ gán được cho người của tenant nền tảng. Không thêm: vai trò ứng dụng gán được cho
+  nhóm, cho ứng dụng (D76) và qua `/admin/v1` của tenant — muốn giữ điều kiện "chỉ tenant nền tảng" phải thêm luật riêng vào mọi đường gán, dễ sót.
+- Chọn phía chặt: đã có `PLATFORM_ADMIN` trong `bid_admin_roles` (1.22), chỉ gán lúc seed người điều hành của tenant nền tảng, không API, không cổng
+  (`AssignAdminRoleAsync` từ chối). Sản phẩm cần hẹp hơn thì đòi thêm `MAIL_ADMIN` (vai trò quản trị sản phẩm 1.27, chỉ người, toàn tenant)
+  trong cùng thẻ. Không đổi hợp đồng; ghi ở docs/05 mục 13.12.
