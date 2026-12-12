@@ -92,6 +92,23 @@ public sealed class PackageDocsTests
             "IBlueIdAppPasswords", "IBlueIdTenantStatusProvider");
     }
 
+    [Fact]
+    public void Package_versions_follow_the_contract_version_at_the_top_of_docs_05()
+    {
+        // The release workflow takes MAJOR.MINOR of the tag from this line (scripts/release/package-version.sh); a forgotten bump left
+        // the v1.36.0 run without a version (BUG-132).
+        var root = Root();
+        var header = System.Text.RegularExpressions.Regex.Match(File.ReadAllText(Path.Combine(root, "docs", "05-hop-dong-tich-hop.md")),
+            @"^\*\*Phiên bản hợp đồng: (\d+\.\d+)\*\*", System.Text.RegularExpressions.RegexOptions.Multiline);
+        header.Success.Should().BeTrue("docs/05 starts with its contract version");
+        var contract = header.Groups[1].Value + ".";
+        var csproj = XDocument.Load(Path.Combine(root, "src", "BlueID.AspNetCore", "BlueID.AspNetCore.csproj")).Descendants("Version").Single().Value;
+        csproj.Should().StartWith(contract, "the NuGet version follows the contract version of docs/05");
+        var npm = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "clients", "js", "package.json")))
+            .RootElement.GetProperty("version").GetString();
+        npm.Should().StartWith(contract, "the npm version follows the contract version of docs/05");
+    }
+
     private static string Root()
     {
         var dir = AppContext.BaseDirectory;
