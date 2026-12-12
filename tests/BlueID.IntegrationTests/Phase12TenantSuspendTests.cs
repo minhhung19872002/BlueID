@@ -56,7 +56,7 @@ public sealed class Phase12TenantSuspendTests(StackFixture stack)
             await scope.ServiceProvider.GetRequiredService<BlueID.Application.OAuth.ApplicationRegistry>().EnsureClientAsync(tenantId,
                 new BlueID.Application.OAuth.ClientDefinition(appId, "Suspended org app", ApplicationKind.Confidential, [], [],
                     [OpenIddict.Abstractions.OpenIddictConstants.GrantTypes.ClientCredentials], [DirectoryWorld.DirectoryResource], ["directory.read.all"],
-                    ClientSecret: OAuthHelper.Secret), default);
+                    ClientSecret: OAuthHelper.Secret, FirstParty: true), default);
         }
 
         var appToken = await oauth.TokenAsync(new Dictionary<string, string>
