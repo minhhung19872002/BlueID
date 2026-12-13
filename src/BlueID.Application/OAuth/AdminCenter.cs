@@ -32,8 +32,23 @@ public static class AdminCenter
     /// <summary>App role every Blue product resource declares; given to the admin center's own tokens for a tenant (B-06 b).</summary>
     public const string ReadRole = "AdminCenter.Read";
 
+    /// <summary>
+    /// Contract 1.38 (BlueAdmin B-31, docs/00 D79): delegated scope of the admin center's resource that reads the organisation's custom tiles of
+    /// the app launcher. Only Blue products' applications obtain it, by the built-in exchange of their member's token (<see cref="LauncherAllowed"/>).
+    /// </summary>
+    public const string LauncherScope = "launcher.read";
+
     /// <summary>A scope no other application is given (seeding) nor may ask for (tenant applications: <see cref="AdminConsentScopes.ProductOnly"/>).</summary>
-    public static bool Reserved(string scope) => DirectoryScopes.Contains(scope, StringComparer.Ordinal) || ProductScopes.Values.Contains(scope, StringComparer.Ordinal);
+    public static bool Reserved(string scope) => DirectoryScopes.Contains(scope, StringComparer.Ordinal) || ProductScopes.Values.Contains(scope, StringComparer.Ordinal) ||
+        scope == LauncherScope;
+
+    /// <summary>
+    /// Contract 1.38 (B-31): whether <paramref name="app"/> (the exchanging application, already a confidential product application) may trade its
+    /// person's token for <see cref="LauncherScope"/> of <paramref name="target"/> — a first-party application and the admin center's resource.
+    /// No platform rule; guests are refused later, once the person is loaded.
+    /// </summary>
+    public static bool LauncherAllowed(ClientApplication app, string? target, Infrastructure.Configuration.BidSettings settings) =>
+        app.FirstParty && target is not null && settings.AdminCenterResource is { } resource && target == resource;
 
     /// <summary>
     /// Contract 1.31 (BlueAdmin B-26, docs/00 D70): the reserved scopes the admin center's application obtains by Token Exchange for

@@ -550,6 +550,12 @@ public sealed class OidcController(
             allowed.Add(GuestsInviteScope);
         }
 
+        // Contract 1.38 (BlueAdmin B-31, docs/00 D79): every Blue product shows its member the organisation's custom launcher tiles.
+        if (AdminCenter.LauncherAllowed(app, target, HttpContext.RequestServices.GetRequiredService<BlueID.Infrastructure.Configuration.BidSettings>()))
+        {
+            allowed.Add(AdminCenter.LauncherScope);
+        }
+
         if (target is not null)
         {
             allowed.UnionWith(await AdminCenter.ExchangeScopesAsync(db, app, subject.GetClaim(Claims.ClientId) ?? subject.GetPresenters().FirstOrDefault(), target,
@@ -577,6 +583,12 @@ public sealed class OidcController(
         }
 
         var (session, user, _, _) = loaded;
+
+        // Contract 1.38 (B-31): the launcher tiles are the organisation's own; its guests have none.
+        if (user.AccountType == AccountType.Guest && scopes.Contains(AdminCenter.LauncherScope, StringComparer.Ordinal))
+        {
+            return Fail(Errors.InvalidGrant, "Guests have no app launcher of the organisation.");
+        }
 
         // Contract 1.34 (B-29): the calling application blocked by the person's organisation exchanges nothing for them.
         if (await BlockedApps.IsBlockedAsync(db, app.Id, user.TenantId, ct))

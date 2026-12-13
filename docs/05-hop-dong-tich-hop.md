@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.37** · Ngày: 2026-12-13 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.38** · Ngày: 2026-12-13 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -112,7 +112,7 @@ Tài nguyên đăng ký sẵn (bật khi BlueID có biến tương ứng; nhóm 
 | BlueChat | `BID_RESOURCE_CHAT` | `chat.read`, `chat.write`; (1.23) `chat.admin`; (1.26) `channel.read`, `channel.messages.read`\*, `channel.messages.send`, `team.manage`\*, `meetings.readwrite`, `meetings.artifacts.read`\*, `presence.read` | `chat.standard` | `Chat.Admin`, `Chat.ComplianceReader`; (1.23) `AdminCenter.Read`; (1.26) cho ứng dụng (thẻ `idtyp = app`): `Chat.Messages.Read.All`, `Chat.Create.All`, `Channel.Messages.Read.All`, `Team.Read.All`, `Team.Manage.All`, `Meetings.ReadWrite.All`, `Presence.Read.All`, `Chat.Bot` |
 | BlueDrive + BlueSite (1.19) | `BID_RESOURCE_DRIVE` | `drive.read`, `drive.write`, `site.read`, `site.write`, `site.manage`; (1.23) `drive.admin` | `drive.standard`, `site.standard` | `Drive.Admin`, `Site.Admin`; cho ứng dụng của tenant (thẻ `idtyp = app`): `Site.Read.All`, `Site.ReadWrite.All`, `Lists.ReadWrite.All`; (1.23) `AdminCenter.Read` |
 | BlueOffice (1.26) | `BID_RESOURCE_OFFICE` | `office.read` (mở, xem, xuất PDF), `office.write` (soạn, lưu phiên bản, cộng tác, chạy BlueScript), `office.admin` (chỉ BlueAdmin) | `office.standard` | `Office.Admin`, `AdminCenter.Read` (chỉ BlueAdmin) |
-| BlueAdmin (1.22) | `BID_RESOURCE_ADMIN` | `admin.center` | — | — (BlueAdmin dùng thẻ uỷ quyền `{issuer}/directory` và `bid_admin_roles`; BlueID và từng sản phẩm tự kiểm quyền — mục 3.5) |
+| BlueAdmin (1.22) | `BID_RESOURCE_ADMIN` | `admin.center`, `launcher.read` (1.38, chỉ sản phẩm Blue — mục 3.5) | — | — (BlueAdmin dùng thẻ uỷ quyền `{issuer}/directory` và `bid_admin_roles`; BlueID và từng sản phẩm tự kiểm quyền — mục 3.5) |
 
 (1.26) `office.admin` của BlueOffice theo đúng luật dưới đây như `mail.admin`.
 
@@ -217,6 +217,16 @@ Không ứng dụng nào khác lấy được các phạm vi dành riêng này q
 mục 4): script đọc/ghi danh bạ với tư cách người quản trị — ghi chỉ khi người đó có vai trò cho việc ấy (như mọi bên gọi uỷ quyền);
 không bao giờ `directory.read.all`/`directory.readwrite.all` (phạm vi của ứng dụng tự thân). Mỗi lần đổi một nhóm phạm vi cho một việc:
 `/admin/v1` cần `admin.*`, `/directory/v1` cần `directory.*`.
+
+**Ô ứng dụng tuỳ chỉnh trong trình chuyển ứng dụng (1.38, B-31, docs/00 D79).** Tài nguyên BlueAdmin có thêm phạm vi uỷ quyền `launcher.read`:
+BlueAdmin phục vụ ô ứng dụng tuỳ chỉnh của tổ chức (Hồ sơ tổ chức) cho trình chuyển ứng dụng của mọi sản phẩm Blue. Máy chủ của **sản phẩm Blue**
+xin thẻ bằng Token Exchange (mục 9) với ứng dụng bí mật first-party của mình: `subject_token` = thẻ của người dùng cho sản phẩm (từ bất kỳ máy khách
+nào của nó), `resource=<BID_RESOURCE_ADMIN>`, `scope=launcher.read` (hoặc bỏ `scope`) — **không cần luật của nền tảng, không hỏi đồng ý**. Thẻ: `aud` =
+BlueAdmin, `scp = launcher.read`, cùng `sub`, `tid`, `sid`, `amr`, `acct` như thẻ gốc, `act.client_id` = ứng dụng của sản phẩm; tối đa 15 phút, không
+quá thẻ gốc, không refresh token (cần nữa thì đổi lại). Đổi thẻ kiểm như mọi lần đổi: phiên còn sống, ứng dụng không bị tổ chức chặn, truy cập có
+điều kiện. **Khách** (`acct = guest`) không có: `invalid_grant`. Chỉ lối này cấp `launcher.read`: phạm vi khác của BlueAdmin theo lối này →
+`invalid_scope`; luật đổi thẻ của nền tảng và ứng dụng do tổ chức đăng ký không xin được nó (`scope_product_only`); máy khách của BlueAdmin
+không tự xin được nó khi đăng nhập. BlueAdmin chỉ nhận thẻ có `scp` chứa `launcher.read` ở API ô ứng dụng và trả ô của `tid` trong thẻ.
 
 ### 3.2. Đích của thẻ (RFC 8707)
 
@@ -1160,6 +1170,8 @@ Chi tiết (1.5):
 - Gói `BlueID.AspNetCore`: `IBlueIdTokenExchange.ExchangeAsync(userAccessToken, targetResource, scope)`.
 - (1.31) Ngoại lệ dựng sẵn, không cần luật: trung tâm quản trị đổi thẻ do ứng dụng của chính nó cấp lấy `admin.*` / `<sp>.admin`
   (mục 3.5, "Script gọi BlueAdmin"); từ 1.32 thêm `directory.read` / `directory.readwrite` cho `{issuer}/directory`.
+- (1.38) Ngoại lệ dựng sẵn thứ hai: ứng dụng của mọi sản phẩm Blue đổi thẻ của thành viên lấy `launcher.read` của BlueAdmin (mục 3.5,
+  "Ô ứng dụng tuỳ chỉnh"); khách bị từ chối (`invalid_grant`).
 - Luật của nền tảng là thứ quyết định đích và phạm vi của một lần đổi thẻ; ứng dụng sản phẩm không cần (và không có) quyền riêng với
   tài nguyên đích (BUG-128).
 
@@ -1484,6 +1496,12 @@ Yêu cầu R1–R6 của **BlueChat** (`docs/00-quyet-dinh-ky-thuat.md` của Bl
 |---|---|---|
 | R8 BlueChat — tên ứng dụng trong thẻ ứng dụng | ✅ | Mục 5.3 `app_displayname` trong thẻ `idtyp = app` (như Entra); chỉ để hiện, không để quyết (docs/00 D78) |
 
+### 13.14. Yêu cầu xử lý ở 1.38
+
+| Yêu cầu | 1.38 | Ở đâu / lý do |
+|---|---|---|
+| B-31 BlueAdmin — ô ứng dụng tuỳ chỉnh cho mọi người dùng | ✅ | Mục 3.1, 3.5 "Ô ứng dụng tuỳ chỉnh", 9: phạm vi `launcher.read` của tài nguyên BlueAdmin, sản phẩm Blue lấy bằng đổi thẻ dựng sẵn (không luật, không đồng ý) — một thẻ chỉ có một `aud`, nên thẻ đăng nhập của sản phẩm không mang sẵn được; khách bị từ chối (docs/00 D79) |
+
 ## 14. Lịch sử thay đổi hợp đồng
 
 | Phiên bản | Ngày | Thay đổi |
@@ -1507,6 +1525,7 @@ Yêu cầu R1–R6 của **BlueChat** (`docs/00-quyet-dinh-ky-thuat.md` của Bl
 | 1.35 | 2026-12-08 | Thêm (B-30 của BlueAdmin; docs/00 D75; mục 13.11): danh mục ứng dụng — nhà phát hành `GET\|PUT /admin/v1/applications/{id}/listing`, người vận hành duyệt `GET /admin/v1/platform/catalog-reviews`, `POST …/{applicationId}/approve\|reject`, tổ chức xem `GET /admin/v1/applications/catalog`; `POST /admin/v1/applications/external` trả 409 `app_blocked` cho ứng dụng tổ chức đã chặn; mã lỗi mới (mục 12); OpenAPI cập nhật. Phép thử: `Contract135Tests`, `AdminOpenApiTests`. Gói 1.35.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.36 | 2026-12-13 | Thêm (R7 của BlueChat; docs/00 D76; mục 13.12): ứng dụng bí mật của tổ chức dùng Client Credentials với vai trò ứng dụng tổ chức đã gán cho nó (mục 4) — thẻ `idtyp = app`, `roles`, không `scp`; ứng dụng đăng ký trước đó tự có grant khi BlueID khởi động. Trả lời R8 của BlueMail (mục 13.12, không đổi gì). Phép thử: `Contract136Tests`. Gói 1.36.1 (không đổi API; phụ thuộc .NET 10.0.16; thẻ v1.36.0 không đăng được, BUG-132). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.37 | 2026-12-13 | Thêm (R8 của BlueChat; docs/00 D78; mục 13.13): claim `app_displayname` trong thẻ ứng dụng (`idtyp = app`, mục 5.3). Phép thử: `Contract137Tests`. Gói 1.37.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
+| 1.38 | 2026-12-13 | Thêm (B-31 của BlueAdmin; docs/00 D79; mục 13.14): phạm vi `launcher.read` của tài nguyên BlueAdmin, sản phẩm Blue lấy bằng đổi thẻ dựng sẵn cho thành viên (mục 3.5, 9). Phép thử: `Contract138Tests`, `Phase6GuestTests.A_guest_gets_no_launcher_token_of_the_organisation`. Gói 1.38.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.26 | 2026-12-07 | Thêm (yêu cầu R1, R2, R4, R6 của BlueChat, R-OFFICE-01 của BlueOffice; docs/00 D61–D65; mục 13.2): phạm vi và vai trò ứng dụng của BlueChat cho Bot API và API công khai (mục 3.1); mời khách từ sản phẩm — phạm vi `directory.guests.invite`, `POST /directory/v1/guests/invitations`, chính sách `GET|PUT /admin/v1/policies/guest-invitations` (mục 3.3, 4.1); API của ứng dụng tab `api://{clientId}` và sản phẩm được uỷ quyền trước, `GET|PUT /admin/v1/applications/{id}/api`, Token Exchange tới nó (mục 9.1); truy cập bên ngoài và kết nối trực tiếp trong cài đặt liên tenant, `GET /directory/v1/crossTenantAccess/{đối tác}`, `GET /directory/v1/external/users/by-address` (mục 4.6); sự kiện `tenant.cross_tenant_changed`, `app.preauthorization_changed` (mục 7.2); tài nguyên BlueOffice `BID_RESOURCE_OFFICE` (mục 3.1); mã lỗi mới (mục 12); OpenAPI cập nhật. Mặc định giữ nguyên hành vi cũ (chính sách mời khách chưa đặt = chỉ người có quyền mời khách; truy cập bên ngoài chưa đặt = tắt). Phép thử: `Contract126Tests`, `AdminOpenApiTests`. Gói 1.26.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.25 | 2026-12-07 | Thêm (yêu cầu B-19, B-20 của BlueAdmin, docs/00 D59, D60): nhóm đã xoá giữ 30 ngày — `GET /admin/v1/groups/deleted`, `POST …/groups/{id}/restore`, `DELETE …/groups/{id}/permanent`; `group.deleted` thêm `restoreUntil`, `permanent` (gửi lại với `permanent = true` khi xoá hẳn), sự kiện mới `group.restored` (mục 7.2, 8.7); chính sách tự đặt lại mật khẩu `GET|PUT /admin/v1/policies/self-service-reset` (mục 8.7) — mặc định giữ nguyên hành vi cũ; mã lỗi mới (mục 12); OpenAPI cập nhật. Phép thử: `Contract125Tests`, `AdminOpenApiTests`. Gói 1.25.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.24 | 2026-12-07 | Thêm (yêu cầu R10 của BlueMail, docs/00 D57): `POST /admin/v1/users/{id}/convert-to-shared-mailbox` — người thành hộp thư dùng chung, giữ `sub` và địa chỉ, mất mọi cách đăng nhập, vai trò và giấy phép (mục 8.6); sự kiện `user.converted` và lý do `user_converted` của `user.sessions_revoked` (mục 7.2); mã lỗi mới (mục 12); OpenAPI `docs/openapi/admin-v1.json` cập nhật. Phép thử: `Contract124Tests`, `AdminOpenApiTests`. Gói 1.24.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |

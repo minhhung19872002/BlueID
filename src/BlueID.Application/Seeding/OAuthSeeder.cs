@@ -148,7 +148,9 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
             GroupClaims: GroupClaims.Security)),
         // Contract 1.22 (BlueAdmin B-01): the shared admin center. Its own resource only names it (audience of events pushed to it); it
         // works with delegated directory tokens and decides nothing itself — BlueID and each product check the person's roles.
-        ("BID_RESOURCE_ADMIN", id => new ResourceDefinition(id, "BlueAdmin", [new("admin.center", "Use the admin center")], [])),
+        // Contract 1.38 (B-31, D79): launcher.read — Blue products read the organisation's custom launcher tiles for their member (built-in exchange).
+        ("BID_RESOURCE_ADMIN", id => new ResourceDefinition(id, "BlueAdmin",
+            [new("admin.center", "Use the admin center"), new(AdminCenter.LauncherScope, "Show your organisation's custom tiles in the app launcher (Blue products only)")], [])),
     ];
 
     /// <summary>

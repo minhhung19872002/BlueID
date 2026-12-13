@@ -274,3 +274,5 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   assigned them (no scope, no `tenant`; `OidcController` decides, `TabApis.ResourcePermissions` lets it). Older apps get the grant at start.
 - Contract 1.37 (D78, BlueChat R8): app tokens carry `app_displayname` (`TokenClaims.ForApplication`), a label only. A contract bump also bumps the
   `**Phiên bản hợp đồng**` line at the top of docs/05 (release tags read it, BUG-132; `PackageDocsTests` checks it).
+- Contract 1.38 (D79, BlueAdmin B-31): `launcher.read` of the admin center's resource is reserved; only the built-in exchange in `OidcController`
+  (`AdminCenter.LauncherAllowed`, first-party product apps, members only) gives it.

@@ -1630,3 +1630,14 @@ Tài khoản điều hành duy nhất của dev (`admin@blue.test`) bắt đổi
 - Chỉ là nhãn: tên do tổ chức đăng ký tự đặt, có thể giả tên sản phẩm khác. Hợp đồng ghi rõ sản phẩm không nhận diện hay phân quyền theo
   nó (luôn `sub`/`client_id`, `roles`). Thẻ người dùng không thêm (đã có `azp`/`client_id`; tránh thêm dữ liệu do tổ chức đặt vào mọi thẻ).
 
+## D79. Ô ứng dụng tuỳ chỉnh: `launcher.read` qua đổi thẻ dựng sẵn (hợp đồng 1.38, 2026-12-13, BlueAdmin B-31)
+
+- BlueAdmin lưu ô ứng dụng tuỳ chỉnh của tổ chức, trình chuyển ứng dụng nằm ở giao diện từng sản phẩm. Tài nguyên BlueAdmin thêm phạm vi
+  uỷ quyền `launcher.read`; BlueAdmin trả ô của `tid` trong thẻ.
+- Cách lấy: Token Exchange bằng ứng dụng bí mật first-party của sản phẩm, không luật của nền tảng, không đồng ý (như mời khách ở 1.26). Không
+  cho xin thẳng lúc đăng nhập: một thẻ chỉ có một `aud`, sản phẩm đã đăng nhập cho tài nguyên của mình; đổi thẻ dùng được cho mọi máy khách của
+  sản phẩm (web, desktop, di động) qua máy chủ sản phẩm, như thẻ ứng dụng tab (1.26).
+- Phạm vi dành riêng (`AdminCenter.Reserved`): luật đổi thẻ, ứng dụng của tổ chức và máy khách của BlueAdmin đều không xin được — chỉ lối dựng
+  sẵn cấp nó, và lối này không cấp gì khác của BlueAdmin (`admin.center` → `invalid_scope`).
+- Khách bị từ chối (`invalid_grant`): ô là của tổ chức cho người của nó; BlueAdmin nói khách không cần. Chọn từ chối thay vì cấp để thẻ không
+  mở cho khách thứ BlueAdmin không định phục vụ.
