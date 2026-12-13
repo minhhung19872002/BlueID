@@ -1622,3 +1622,11 @@ Tài khoản điều hành duy nhất của dev (`admin@blue.test`) bắt đổi
 - Chọn phía chặt: đã có `PLATFORM_ADMIN` trong `bid_admin_roles` (1.22), chỉ gán lúc seed người điều hành của tenant nền tảng, không API, không cổng
   (`AssignAdminRoleAsync` từ chối). Sản phẩm cần hẹp hơn thì đòi thêm `MAIL_ADMIN` (vai trò quản trị sản phẩm 1.27, chỉ người, toàn tenant)
   trong cùng thẻ. Không đổi hợp đồng; ghi ở docs/05 mục 13.12.
+
+## D78. Tên ứng dụng trong thẻ ứng dụng (hợp đồng 1.37, 2026-12-13, BlueChat R8)
+
+- Thẻ `idtyp = app` thêm `app_displayname` = `Name` của ứng dụng lúc cấp thẻ (đổi tên → thẻ sau mang tên mới; thẻ đã cấp giữ tên cũ tới hết hạn).
+  Sản phẩm không có API đọc tên ứng dụng ngoài `/admin/v1`, nên không có claim thì nhật ký của sản phẩm chỉ hiện `app-…`.
+- Chỉ là nhãn: tên do tổ chức đăng ký tự đặt, có thể giả tên sản phẩm khác. Hợp đồng ghi rõ sản phẩm không nhận diện hay phân quyền theo
+  nó (luôn `sub`/`client_id`, `roles`). Thẻ người dùng không thêm (đã có `azp`/`client_id`; tránh thêm dữ liệu do tổ chức đặt vào mọi thẻ).
+

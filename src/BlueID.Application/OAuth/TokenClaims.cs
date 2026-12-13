@@ -19,6 +19,8 @@ public static class TokenClaims
     public const string AccountKind = "acct";
     public const string HomeTenant = "home_tid";
     public const string IdentityType = "idtyp";
+    /// <summary>Contract 1.37 (BlueChat R8): the registered name of an application acting as itself, a label only (the name is the registering tenant's choice).</summary>
+    public const string AppDisplayName = "app_displayname";
     public const string HourCycle = "hour_cycle";
     public const string Version = "ver";
     public const string Licenses = "lic";
@@ -171,6 +173,7 @@ public static class TokenClaims
         id.SetClaim(Claims.Subject, app.Id.ToString("D"))
             .SetClaim(Tenant, (servedTenant ?? app.TenantId).ToString("D"))
             .SetClaim(IdentityType, "app")
+            .SetClaim(AppDisplayName, app.Name)
             .SetClaim(Version, ContractVersion);
         if (roles is { Count: > 0 })
         {

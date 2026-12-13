@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.36** · Ngày: 2026-12-13 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.37** · Ngày: 2026-12-13 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -484,6 +484,7 @@ Gói `BlueID.AspNetCore` làm sẵn cả 7 bước (mục 11).
 | `home_tid` | khách | khách | string | Tenant gốc của khách mời |
 | `acct` | ✓ | ✓ | `member` \| `guest` | Chỉ thẻ của người dùng (thẻ ứng dụng `idtyp = app` không có) |
 | `idtyp` | — | ✓ | `user` \| `app` | |
+| `app_displayname` | — | (1.37) thẻ `idtyp = app` | string | Tên đã đăng ký của ứng dụng lúc cấp thẻ (R8 của BlueChat), để sản phẩm **hiện** ai đã làm thay đổi. Chỉ là nhãn: tên do tổ chức đăng ký tự đặt, có thể trùng hay đổi — nhận diện và phân quyền luôn theo `sub`/`client_id` và `roles`. Thẻ người dùng không có |
 | `sid` | ✓ | ✓ (thẻ người dùng) | string | Mã phiên đăng nhập BlueID (Back-Channel Logout, sự kiện) |
 | `auth_time` | ✓ | ✓ | number | Lúc xác thực |
 | `amr` | ✓ | ✓ | string[] | RFC 8176: `pwd`, `otp`, `hwk` (khoá phần cứng/passkey), `swk`, `mfa`, `fed` (qua IdP của khách), `user` (UV); (1.18) `support` (phiên hỗ trợ, xem `act`). (1.18, sửa) `amr`, `roles`, `lic`, `groups`, `xms_cc` **luôn** là mảng JSON, kể cả một phần tử — trước đó một giá trị bị ghi thành chuỗi (BUG-056); bên nhận cũ đọc được cả hai nên **NÊN** chấp nhận cả hai tới bản lớn kế |
@@ -1477,6 +1478,12 @@ Yêu cầu R1–R6 của **BlueChat** (`docs/00-quyet-dinh-ky-thuat.md` của Bl
 | R7 BlueChat — thẻ ứng dụng cho bot do tenant tự đăng ký | ✅ | Mục 4 (Client Credentials). Ứng dụng bí mật của tổ chức lấy thẻ ứng dụng với vai trò tổ chức đã gán (ví dụ `Chat.Bot`), không phạm vi, chỉ trong tổ chức của nó (docs/00 D76) |
 | R8 BlueMail — vai trò `Mail.PlatformAdmin` chỉ gán được cho người của tenant nền tảng | Trả lời, không thêm vai trò | Đã có cách đúng điều kiện đó: `PLATFORM_ADMIN` trong `bid_admin_roles` (mục 5.3) **không gán được qua API hay cổng** — chỉ người điều hành nền tảng của tenant nền tảng mang nó, sản phẩm không cần biết mã tenant nền tảng. Muốn hẹp hơn "mọi người điều hành nền tảng": đòi **cả** `PLATFORM_ADMIN` **và** `MAIL_ADMIN` (1.27, quản trị viên toàn cục của tenant nền tảng gán) trong cùng thẻ. Không thêm vai trò ứng dụng đặc quyền mới gán được qua đường vai trò ứng dụng (docs/00 D77) |
 
+### 13.13. Yêu cầu xử lý ở 1.37
+
+| Yêu cầu | 1.37 | Ở đâu / lý do |
+|---|---|---|
+| R8 BlueChat — tên ứng dụng trong thẻ ứng dụng | ✅ | Mục 5.3 `app_displayname` trong thẻ `idtyp = app` (như Entra); chỉ để hiện, không để quyết (docs/00 D78) |
+
 ## 14. Lịch sử thay đổi hợp đồng
 
 | Phiên bản | Ngày | Thay đổi |
@@ -1499,6 +1506,7 @@ Yêu cầu R1–R6 của **BlueChat** (`docs/00-quyet-dinh-ky-thuat.md` của Bl
 | 1.34 | 2026-12-08 | Thêm (B-29 của BlueAdmin; docs/00 D74; mục 13.10): chặn ứng dụng trong tổ chức — `GET\|POST /admin/v1/applications/blocked`, `DELETE …/blocked/{applicationId}`; ứng dụng bị chặn nhận `access_denied` ở authorize, làm mới và mọi grant khác trong tổ chức đó, refresh token bị thu hồi khi chặn; mã lỗi `app_not_blockable` (422), `app_not_blocked` (404), `app_blocked` (409); OpenAPI cập nhật. Phép thử: `Contract134Tests`, `AdminOpenApiTests`. Gói 1.34.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.35 | 2026-12-08 | Thêm (B-30 của BlueAdmin; docs/00 D75; mục 13.11): danh mục ứng dụng — nhà phát hành `GET\|PUT /admin/v1/applications/{id}/listing`, người vận hành duyệt `GET /admin/v1/platform/catalog-reviews`, `POST …/{applicationId}/approve\|reject`, tổ chức xem `GET /admin/v1/applications/catalog`; `POST /admin/v1/applications/external` trả 409 `app_blocked` cho ứng dụng tổ chức đã chặn; mã lỗi mới (mục 12); OpenAPI cập nhật. Phép thử: `Contract135Tests`, `AdminOpenApiTests`. Gói 1.35.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.36 | 2026-12-13 | Thêm (R7 của BlueChat; docs/00 D76; mục 13.12): ứng dụng bí mật của tổ chức dùng Client Credentials với vai trò ứng dụng tổ chức đã gán cho nó (mục 4) — thẻ `idtyp = app`, `roles`, không `scp`; ứng dụng đăng ký trước đó tự có grant khi BlueID khởi động. Trả lời R8 của BlueMail (mục 13.12, không đổi gì). Phép thử: `Contract136Tests`. Gói 1.36.1 (không đổi API; phụ thuộc .NET 10.0.16; thẻ v1.36.0 không đăng được, BUG-132). Không bỏ, không đổi nghĩa gì sẵn có |
+| 1.37 | 2026-12-13 | Thêm (R8 của BlueChat; docs/00 D78; mục 13.13): claim `app_displayname` trong thẻ ứng dụng (`idtyp = app`, mục 5.3). Phép thử: `Contract137Tests`. Gói 1.37.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.26 | 2026-12-07 | Thêm (yêu cầu R1, R2, R4, R6 của BlueChat, R-OFFICE-01 của BlueOffice; docs/00 D61–D65; mục 13.2): phạm vi và vai trò ứng dụng của BlueChat cho Bot API và API công khai (mục 3.1); mời khách từ sản phẩm — phạm vi `directory.guests.invite`, `POST /directory/v1/guests/invitations`, chính sách `GET|PUT /admin/v1/policies/guest-invitations` (mục 3.3, 4.1); API của ứng dụng tab `api://{clientId}` và sản phẩm được uỷ quyền trước, `GET|PUT /admin/v1/applications/{id}/api`, Token Exchange tới nó (mục 9.1); truy cập bên ngoài và kết nối trực tiếp trong cài đặt liên tenant, `GET /directory/v1/crossTenantAccess/{đối tác}`, `GET /directory/v1/external/users/by-address` (mục 4.6); sự kiện `tenant.cross_tenant_changed`, `app.preauthorization_changed` (mục 7.2); tài nguyên BlueOffice `BID_RESOURCE_OFFICE` (mục 3.1); mã lỗi mới (mục 12); OpenAPI cập nhật. Mặc định giữ nguyên hành vi cũ (chính sách mời khách chưa đặt = chỉ người có quyền mời khách; truy cập bên ngoài chưa đặt = tắt). Phép thử: `Contract126Tests`, `AdminOpenApiTests`. Gói 1.26.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.25 | 2026-12-07 | Thêm (yêu cầu B-19, B-20 của BlueAdmin, docs/00 D59, D60): nhóm đã xoá giữ 30 ngày — `GET /admin/v1/groups/deleted`, `POST …/groups/{id}/restore`, `DELETE …/groups/{id}/permanent`; `group.deleted` thêm `restoreUntil`, `permanent` (gửi lại với `permanent = true` khi xoá hẳn), sự kiện mới `group.restored` (mục 7.2, 8.7); chính sách tự đặt lại mật khẩu `GET|PUT /admin/v1/policies/self-service-reset` (mục 8.7) — mặc định giữ nguyên hành vi cũ; mã lỗi mới (mục 12); OpenAPI cập nhật. Phép thử: `Contract125Tests`, `AdminOpenApiTests`. Gói 1.25.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.24 | 2026-12-07 | Thêm (yêu cầu R10 của BlueMail, docs/00 D57): `POST /admin/v1/users/{id}/convert-to-shared-mailbox` — người thành hộp thư dùng chung, giữ `sub` và địa chỉ, mất mọi cách đăng nhập, vai trò và giấy phép (mục 8.6); sự kiện `user.converted` và lý do `user_converted` của `user.sessions_revoked` (mục 7.2); mã lỗi mới (mục 12); OpenAPI `docs/openapi/admin-v1.json` cập nhật. Phép thử: `Contract124Tests`, `AdminOpenApiTests`. Gói 1.24.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |

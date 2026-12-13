@@ -272,3 +272,5 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   new field that other tenants should review must go into `CatalogSnapshot`. Reviews: `PLATFORM_ADMIN` + `PlatformGuard`.
 - Contract 1.36 (D76, BlueChat R7): an organisation's confidential apps use client credentials only for resources whose app roles their own tenant
   assigned them (no scope, no `tenant`; `OidcController` decides, `TabApis.ResourcePermissions` lets it). Older apps get the grant at start.
+- Contract 1.37 (D78, BlueChat R8): app tokens carry `app_displayname` (`TokenClaims.ForApplication`), a label only. A contract bump also bumps the
+  `**Phiên bản hợp đồng**` line at the top of docs/05 (release tags read it, BUG-132; `PackageDocsTests` checks it).
