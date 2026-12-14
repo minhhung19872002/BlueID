@@ -44,7 +44,7 @@ public sealed class Phase12AuditTests(StackFixture stack)
             admin = await db.Users.IgnoreQueryFilters().Where(u => u.UserPrincipalName == "admin@acme.test").Select(u => u.Id).SingleAsync();
             var acme = await db.Tenants.IgnoreQueryFilters().Where(t => t.Slug == "acme").Select(t => t.Id).SingleAsync();
             member = await db.Users.IgnoreQueryFilters()
-                .Where(u => u.TenantId == acme && u.Status == UserStatus.Active && u.DeletedAt == null &&
+                .Where(u => u.TenantId == acme && u.AccountType == AccountType.Member && u.Status == UserStatus.Active && u.DeletedAt == null &&
                             !db.AdminRoleAssignments.IgnoreQueryFilters().Any(a => a.UserId == u.Id && a.DeletedAt == null))
                 .OrderBy(u => u.UserPrincipalName).Select(u => u.Id).FirstAsync();
         }
