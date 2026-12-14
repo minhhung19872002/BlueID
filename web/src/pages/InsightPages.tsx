@@ -33,11 +33,11 @@ export function OverviewPage() {
           ["overview.members", d?.members], ["overview.guests", d?.guests], ["overview.disabled", d?.disabled], ["overview.groups", d?.groups],
           ["overview.sign_ins", d?.signInsLast7Days], ["overview.failed", d?.failedSignInsLast7Days], ["overview.expiring", d?.expiringSecrets],
         ].map(([k, v]) => (
-          <Col key={k as string} xs={12} md={6}>
+          <Col key={k as string} xs={12} lg={6}>
             <Card loading={o.isPending}><Statistic title={t(k as string)} value={(v as number | undefined) ?? 0} /></Card>
           </Col>
         ))}
-        <Col xs={12} md={6}>
+        <Col xs={12} lg={6}>
           <Card loading={o.isPending}>
             <Typography.Text type="secondary">{t("overview.mfa")}</Typography.Text>
             <Progress percent={d?.mfaPercent ?? 0} />

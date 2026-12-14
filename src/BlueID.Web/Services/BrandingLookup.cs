@@ -54,8 +54,9 @@ public sealed class BrandingLookup(BlueIdDbContext db)
         {
             // Served by BlueID itself (CSP img-src 'self'); the card keeps its own background, so text stays readable.
             css.Append($"body{{background:#1f2937 url(/branding/{tenantId:D}/background?v={b.BackgroundVersion}) center/cover no-repeat fixed}}");
-            // Text outside the card (language and legal links) sits on a plate, not on the picture (WCAG 1.4.3).
-            css.Append(".foot{background:rgba(255,255,255,.94);border-radius:8px;padding:6px 14px}");
+            // Text outside the card (language and legal links) sits on a plate, not on the picture (WCAG 1.4.3); the plate takes the
+            // page's own surface colour so it stays readable in the dark scheme too.
+            css.Append(".foot{background:var(--bid-surface);border-radius:8px;padding:6px 14px}");
         }
 
         return css.ToString();

@@ -129,7 +129,7 @@ a { color: var(--bid-primary); }
 
 .foot { margin-block-start: 1.5rem; }
 
-.foot nav { display: flex; gap: 1rem; }
+.foot nav { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
 
 .foot a[aria-current="true"] { font-weight: 600; text-decoration: none; color: var(--bid-text); }
 

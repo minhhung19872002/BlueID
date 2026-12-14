@@ -15,3 +15,11 @@
 .ant-form-inline .ant-form-item-row {
   flex-wrap: wrap;
 }
+/* Tables never widen the page or get cut off by the layout: what does not fit scrolls inside the table's own box (layout sweep,
+   scripts/dev-layout-check.py). */
+.ant-table-wrapper {
+  max-width: 100%;
+}
+.ant-table-content {
+  overflow-x: auto;
+}

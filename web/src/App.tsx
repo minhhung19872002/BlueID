@@ -71,7 +71,7 @@ function Shell({ me }: { me: Me }) {
   ];
   return (
     <Layout style={{ minHeight: "100vh" }}>
-      <Sider breakpoint="md" collapsedWidth={0} collapsible collapsed={collapsed} onCollapse={setCollapsed} theme="light" width={220}>
+      <Sider breakpoint="lg" collapsedWidth={0} collapsible collapsed={collapsed} onCollapse={setCollapsed} theme="light" width={220}>
         <Typography.Title level={4} style={{ margin: 16 }}>
           BlueID
         </Typography.Title>

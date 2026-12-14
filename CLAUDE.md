@@ -276,3 +276,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   `**Phiên bản hợp đồng**` line at the top of docs/05 (release tags read it, BUG-132; `PackageDocsTests` checks it).
 - Contract 1.38 (D79, BlueAdmin B-31): `launcher.read` of the admin center's resource is reserved; only the built-in exchange in `OidcController`
   (`AdminCenter.LauncherAllowed`, first-party product apps, members only) gives it.
+- Language (D80): English unless the person chose (ui_locales, page picker cookie, own setting); never the browser or the tenant default.
+  Layout: `python scripts/dev-layout-check.py [shot-dir] [--only 375x812,...]` (every page, 375/768/1366/1920, light/dark; overflow,
+  clipping, overlap) after any UI change — keep screenshots off C:. `LayoutGuardTests` keeps CSS from forcing boxes wider than 320 px.

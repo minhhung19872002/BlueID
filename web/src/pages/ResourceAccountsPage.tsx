@@ -95,23 +95,26 @@ export function ResourceAccountsPage({ me }: { me: Me }) {
     <Space direction="vertical" size="large" style={{ width: "100%" }}>
       <Typography.Title level={2}>{t("resources.title")}</Typography.Title>
       <Typography.Paragraph type="secondary">{t("resources.intro")}</Typography.Paragraph>
-      <Card
-        title={
-          <Segmented
-            id="resource-kind-filter"
-            value={kind}
-            onChange={(v) => setKind(v as Kind | "ALL")}
-            options={[{ value: "ALL", label: t("resources.all") }, ...kinds.map((k) => ({ value: k, label: t(`resources.kind.${k}`) }))]}
-          />
-        }
-        extra={canWrite && <Button id="resource-new" type="primary" onClick={() => setCreating(true)}>{t("resources.new")}</Button>}
-      >
+      <Card>
+        {/* The filter and the action share one row that wraps on a narrow screen; the filter scrolls in its own box when even one
+            line is too narrow for it (layout sweep, 375 px). */}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "space-between", marginBlockEnd: 16 }}>
+          <div style={{ overflowX: "auto", maxWidth: "100%" }}>
+            <Segmented
+              id="resource-kind-filter"
+              value={kind}
+              onChange={(v) => setKind(v as Kind | "ALL")}
+              options={[{ value: "ALL", label: t("resources.all") }, ...kinds.map((k) => ({ value: k, label: t(`resources.kind.${k}`) }))]}
+            />
+          </div>
+          {canWrite && <Button id="resource-new" type="primary" onClick={() => setCreating(true)}>{t("resources.new")}</Button>}
+        </div>
         <Table<ResourceAccount>
           rowKey="id"
           loading={list.isLoading}
           dataSource={list.data?.items ?? []}
           pagination={false}
-          scroll={{ x: true }}
+          scroll={{ x: "max-content" }}
           columns={[
             { title: t("resources.name"), render: (_, r) => <><div>{r.displayName}</div><Typography.Text type="secondary">{r.userPrincipalName}</Typography.Text></> },
             { title: t("resources.kind_label"), render: (_, r) => r.resource && <Tag>{t(`resources.kind.${r.resource.kind}`)}</Tag> },
