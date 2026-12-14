@@ -58,6 +58,9 @@ Tên đăng nhập lấy từ IdP OIDC theo mặc định: `email` khi IdP báo 
 - **Ứng dụng** (OIDC): đăng ký ứng dụng của tổ chức, bí mật có hạn, đồng ý thay mọi người, rút đồng ý.
   Ứng dụng bí mật (bot, dịch vụ nền) tự lấy thẻ của chính nó (client credentials) khi được gán vai trò ứng dụng của một sản phẩm
   (Vai trò ứng dụng → chọn ứng dụng, ví dụ `Chat.Bot` của BlueChat); gỡ vai trò hoặc chặn ứng dụng là thôi cấp thẻ mới (từ 1.36).
+  **Chứng chỉ** (từ 1.39): ứng dụng bí mật có thể xác thực bằng chứng chỉ thay cho bí mật — mở ứng dụng → Chứng chỉ → dán chứng chỉ (PEM,
+  chỉ phần công khai; tối đa 3 để thay dần). Ứng dụng ký assertion bằng khoá riêng của nó và ghi `kid` là mã hiện bên cạnh chứng chỉ.
+  Báo cáo "Bí mật sắp hết hạn" nhắc trước 30 ngày; hết hạn là ứng dụng không lấy được thẻ.
 - **Ứng dụng doanh nghiệp**: thêm ứng dụng SAML (entity ID, ACS của ứng dụng; gửi cho ứng dụng metadata BlueID), gán người/nhóm
   được dùng, tuỳ chọn đẩy SCIM (BlueID tạo, cập nhật, tắt tài khoản người được gán trong ứng dụng). Ứng dụng OIDC có thể bật
   "chỉ người được gán". Chứng chỉ ký SAML: 3 năm; khi xoay, báo các ứng dụng nạp metadata mới trong 30 ngày.

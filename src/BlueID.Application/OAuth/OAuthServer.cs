@@ -126,6 +126,9 @@ public static class OAuthServer
             // PROMPT 6.5: expired client secrets are refused everywhere.
             o.AddEventHandler<ProcessAuthenticationContext>(b => b.UseScopedHandler<ClientSecretExpiry>()
                 .SetOrder(OpenIddict.Server.OpenIddictServerHandlers.ValidateAuthenticationDemand.Descriptor.Order + 2));
+            // docs/00 D81: a tenant application's certificate must be named by the assertion and still valid.
+            o.AddEventHandler<ProcessAuthenticationContext>(b => b.UseScopedHandler<ClientCertificateCheck>()
+                .SetOrder(OpenIddict.Server.OpenIddictServerHandlers.ValidateAuthenticationDemand.Descriptor.Order + 4));
             // Introspection reports a token inactive once its session no longer holds (BUG-108).
             o.AddEventHandler<ValidateIntrospectionRequestContext>(b => b.UseScopedHandler<IntrospectionSessionCheck>().SetOrder(int.MaxValue - 100_000));
             // docs/05 4: a client assertion once, at every endpoint (BUG-106).

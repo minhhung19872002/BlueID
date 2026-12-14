@@ -139,6 +139,17 @@ public sealed class AdminAppsController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<RegisteredApp>> Rotate(Guid id, [FromBody] SecretBody body, CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(new RotateAppSecret(id, body.SecretDays), ct));
 
+    /// <summary>Contract 1.39 (docs/00 D81): a certificate for private_key_jwt (PEM or base64 DER, public part only).</summary>
+    [HttpPost("applications/{id:guid}/certificates")]
+    [RequirePermission(Permissions.AppsWrite)]
+    public async Task<ApiResponse<TenantAppDto>> AddCertificate(Guid id, [FromBody] AppCertificateBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new AddAppCertificate(id, body.Certificate), ct));
+
+    [HttpDelete("applications/{id:guid}/certificates/{certificateId:guid}")]
+    [RequirePermission(Permissions.AppsWrite)]
+    public async Task<ApiResponse<TenantAppDto>> RemoveCertificate(Guid id, Guid certificateId, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new RemoveAppCertificate(id, certificateId), ct));
+
     [HttpDelete("applications/{id:guid}")]
     [RequirePermission(Permissions.AppsWrite)]
     public async Task<ApiResponse<object?>> Remove(Guid id, CancellationToken ct)
@@ -191,4 +202,6 @@ public sealed class AdminAppsController(ISender mediator) : ControllerBase
         ApiResponses.Ok(await mediator.Send(body, ct));
 
     public sealed record SecretBody(int SecretDays = 365);
+
+    public sealed record AppCertificateBody(string? Certificate);
 }

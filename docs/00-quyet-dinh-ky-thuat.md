@@ -1655,3 +1655,20 @@ Tài khoản điều hành duy nhất của dev (`admin@blue.test`) bắt đổi
 - `defaultLocale` của tenant vẫn lưu và vẫn trả cho sản phẩm (hợp đồng), nhưng chỉ là thông tin; trình hướng dẫn tạo tenant mặc định `en`.
 - Người mẫu (`SampleDataSeeder`) không còn được gán sẵn ngôn ngữ. Dữ liệu đã có (dev, bản thật) giữ nguyên `locale` đã lưu: không xoá lựa
   chọn có thể là của người dùng.
+
+## D81. Chứng chỉ của ứng dụng do tổ chức đăng ký (hợp đồng 1.39, 2026-12-14, rà đặc tả)
+
+- Đặc tả 4 (`credentials`: chứng chỉ/khoá công khai, bí mật đã băm, hạn dùng) và 6.5 (bí mật **và chứng chỉ** có hạn dùng): trước 1.39 ứng
+  dụng của tổ chức chỉ có bí mật; `private_key_jwt` chỉ có cho ứng dụng sản phẩm qua tệp của người vận hành (D36). Rà đặc tả 2026-12-14 thấy
+  thiếu (BUG-139).
+- Bảng `apps.app_certificates` (tenant, ứng dụng, thumbprint SHA-1 hex, chứng chỉ DER base64, `not_after`, xoá mềm); duy nhất
+  `(application_id, thumbprint)` khi chưa xoá; tối đa 3 mỗi ứng dụng (một đang dùng, một đang thay, một dự phòng). Chỉ giữ **phần công**
+  **khai**: dán kèm khoá riêng bị từ chối, không bao giờ lưu.
+- Chỉ ứng dụng **bí mật** không phải first-party; RSA ≥ 2048 hoặc ECDSA P-256/P-384; chưa hết hạn khi thêm.
+- Bộ khoá OpenIddict của ứng dụng (`JsonWebKeySet`) = các chứng chỉ còn trong bảng, mỗi chứng chỉ hai bản cùng khoá: `kid` = x5t
+  (base64url của SHA-1 thumbprint, RFC 7515) và `kid` = thumbprint hex (thư viện dùng chứng chỉ đặt như vậy). SHA-1 ở đây chỉ là **tên**.
+- `ClientCertificateCheck` (mọi endpoint xác thực máy khách): ứng dụng có chứng chỉ thì assertion phải gọi tên một chứng chỉ (`kid` hoặc
+  `x5t#S256`; không gọi tên thì OpenIddict sẽ thử mọi khoá, kể cả khoá đã hết hạn) và chứng chỉ đó còn hạn — nếu không `invalid_client`.
+  Không cần việc nền gỡ khoá hết hạn. Ứng dụng không có chứng chỉ (kể cả ứng dụng sản phẩm) giữ nguyên hành vi.
+- Bí mật vẫn dùng song song (chuyển dần); bỏ hẳn bí mật của một ứng dụng là việc riêng khi có người cần.
+- Báo cáo hết hạn có loại `client_certificate`. Gỡ ứng dụng thì chứng chỉ của nó bị xoá mềm; xoá tenant đã quét mọi bảng có `tenant_id`.

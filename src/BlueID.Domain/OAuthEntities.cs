@@ -277,3 +277,18 @@ public sealed class ExchangeRule : Entity
     /// <summary>jsonb string[]: the scopes of the target resource that may be requested.</summary>
     public string Scopes { get; set; } = "[]";
 }
+
+/// <summary>
+/// A certificate a tenant's confidential application authenticates with (private_key_jwt; PROMPT 4 "credentials … chứng chỉ/khoá công khai, hạn
+/// dùng", 6.5; docs/00 D81). Only its public part is kept; the client assertion must name it (kid or x5t) and is refused after <see cref="NotAfter"/>.
+/// </summary>
+public sealed class AppCertificate : Entity
+{
+    /// <summary>The <see cref="ClientApplication"/> it belongs to.</summary>
+    public Guid ApplicationId { get; set; }
+    /// <summary>SHA-1 thumbprint, upper-case hex (what reports show and what x5t encodes).</summary>
+    public string Thumbprint { get; set; } = "";
+    /// <summary>The certificate, base64 DER.</summary>
+    public string Certificate { get; set; } = "";
+    public DateTimeOffset NotAfter { get; set; }
+}

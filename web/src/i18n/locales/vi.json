@@ -490,7 +490,8 @@
     "kind_saml_signing_certificate": "Chứng chỉ ký SAML của BlueID",
     "kind_idp_signing_certificate": "Chứng chỉ của IdP liên kết",
     "kind_saml_app_signing_certificate": "Chứng chỉ ký của ứng dụng SAML",
-    "kind_saml_app_encryption_certificate": "Chứng chỉ mã hoá của ứng dụng SAML"
+    "kind_saml_app_encryption_certificate": "Chứng chỉ mã hoá của ứng dụng SAML",
+    "kind_client_certificate": "Chứng chỉ của ứng dụng"
   },
   "apps": {
     "title": "Ứng dụng",
@@ -502,6 +503,13 @@
     "kind_public": "Ứng dụng trên thiết bị hoặc trình duyệt (công khai)",
     "secret_until": "Bí mật hiệu lực tới",
     "rotate": "Bí mật mới",
+    "certificates": "Chứng chỉ",
+    "certificates_hint": "Ứng dụng ký assertion của nó (private_key_jwt) bằng khoá riêng của một trong các chứng chỉ này và ghi mã hiện ở đây vào kid. Ở đây chỉ giữ chứng chỉ công khai.",
+    "certificate_kid": "Mã (kid) và chủ thể",
+    "certificate_until": "Hiệu lực đến",
+    "certificate_remove_confirm": "Gỡ chứng chỉ này? Ứng dụng sẽ không xác thực bằng nó được nữa.",
+    "certificate_add": "Thêm chứng chỉ (PEM, chỉ phần công khai)",
+    "certificate_add_button": "Thêm chứng chỉ",
     "admin_consent": "Đồng ý cho mọi người",
     "remove_confirm": "Gỡ ứng dụng này? Mọi người sẽ không đăng nhập được vào nó nữa.",
     "consents": "Sự đồng ý",

@@ -31,6 +31,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<SigningKey> SigningKeys => Set<SigningKey>();
     public DbSet<ApiResource> ApiResources => Set<ApiResource>();
     public DbSet<ClientApplication> ClientApplications => Set<ClientApplication>();
+    public DbSet<AppCertificate> AppCertificates => Set<AppCertificate>();
     public DbSet<Consent> Consents => Set<Consent>();
     public DbSet<ConsentRequest> ConsentRequests => Set<ConsentRequest>();
     public DbSet<BlockedApplication> BlockedApplications => Set<BlockedApplication>();
@@ -461,6 +462,11 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.Kind).UpperEnum().HasMaxLength(16);
             e.Property(x => x.BackchannelLogoutUri).HasMaxLength(2048);
             e.Property(x => x.PreAuthorizedResources).HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb");
+        });
+        Owned<AppCertificate>(b, "apps", "app_certificates", e =>
+        {
+            e.Property(x => x.Thumbprint).HasMaxLength(64);
+            e.HasIndex(x => new { x.ApplicationId, x.Thumbprint }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_app_certificates_app_thumbprint");
         });
         Owned<Consent>(b, "apps", "consents", e =>
         {

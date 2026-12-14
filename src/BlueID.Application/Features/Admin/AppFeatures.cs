@@ -19,7 +19,15 @@ namespace BlueID.Application.Features.Admin;
 // (people's and the administrator's for the whole tenant), and the tenant's own settings.
 
 public sealed record TenantAppDto(Guid Id, string ClientId, string Name, string Kind, bool Enabled, IReadOnlyList<string> RedirectUris, IReadOnlyList<string> Scopes,
-    DateTimeOffset? SecretExpiresAt, DateTimeOffset CreatedAt, bool RequirePar = false, string TokenSigningAlgorithm = "RS256", bool MultiTenant = false);
+    DateTimeOffset? SecretExpiresAt, DateTimeOffset CreatedAt, bool RequirePar = false, string TokenSigningAlgorithm = "RS256", bool MultiTenant = false,
+    IReadOnlyList<AppCertificateDto>? Certificates = null);
+
+/// <summary>Contract 1.39 (docs/00 D81): a certificate the application authenticates with (private_key_jwt); kid = x5t.</summary>
+public sealed record AppCertificateDto(Guid Id, string Thumbprint, string Kid, string Subject, DateTimeOffset NotAfter, bool Expired, DateTimeOffset AddedAt);
+
+public sealed record AddAppCertificate(Guid Id, string? Certificate) : IRequest<TenantAppDto>;
+
+public sealed record RemoveAppCertificate(Guid Id, Guid CertificateId) : IRequest<TenantAppDto>;
 
 /// <summary>Another publisher's application this tenant added (PROMPT 6.5).</summary>
 public sealed record ExternalAppDto(Guid ApplicationId, string ClientId, string Name, string? Publisher, DateTimeOffset AddedAt);
@@ -138,7 +146,8 @@ public sealed class AppHandlers(BlueIdDbContext db, ICurrentUser me, Application
     IDirectoryWriter writer, ConsentTokens consentTokens, AuditWriter audit, TimeProvider clock)
     : IRequestHandler<ListTenantApps, IReadOnlyList<TenantAppDto>>, IRequestHandler<RegisterApp, RegisteredApp>, IRequestHandler<RotateAppSecret, RegisteredApp>,
       IRequestHandler<RemoveApp, Unit>, IRequestHandler<ListTenantConsents, IReadOnlyList<ConsentDto>>, IRequestHandler<RevokeTenantConsent, Unit>,
-      IRequestHandler<GrantAdminConsent, ConsentDto>, IRequestHandler<GetTenantSettings, TenantSettingsDto>, IRequestHandler<UpdateTenantSettings, TenantSettingsDto>
+      IRequestHandler<GrantAdminConsent, ConsentDto>, IRequestHandler<GetTenantSettings, TenantSettingsDto>, IRequestHandler<UpdateTenantSettings, TenantSettingsDto>,
+      IRequestHandler<AddAppCertificate, TenantAppDto>, IRequestHandler<RemoveAppCertificate, TenantAppDto>
 {
     public async Task<IReadOnlyList<TenantAppDto>> Handle(ListTenantApps r, CancellationToken ct)
     {
@@ -212,9 +221,79 @@ public sealed class AppHandlers(BlueIdDbContext db, ICurrentUser me, Application
         return new RegisteredApp(await DtoAsync(tracked, ct), secret);
     }
 
+    public async Task<TenantAppDto> Handle(AddAppCertificate r, CancellationToken ct)
+    {
+        var row = await OwnAppAsync(r.Id, ct);
+        if (row.Kind != ApplicationKind.Confidential || row.FirstParty)
+        {
+            // Public clients hold no credential; product apps' keys come from the operator's file (docs/00 D36).
+            throw AppException.Conflict("app_certificate_not_allowed");
+        }
+
+        var now = clock.GetUtcNow();
+        using var cert = AppCertificates.Read(r.Certificate, now);
+        var der = Convert.ToBase64String(cert.RawData);
+        var live = await db.AppCertificates.IgnoreQueryFilters().Where(c => c.ApplicationId == row.Id && c.DeletedAt == null).ToListAsync(ct);
+        if (live.Any(c => c.Thumbprint == cert.Thumbprint))
+        {
+            throw AppException.Conflict("app_certificate_exists");
+        }
+
+        if (live.Count >= AppCertificates.MaxPerApplication)
+        {
+            throw AppException.Conflict("app_certificate_limit");
+        }
+
+        var added = new AppCertificate
+        {
+            TenantId = me.TenantId, ApplicationId = row.Id, Thumbprint = cert.Thumbprint, Certificate = der,
+            NotAfter = new DateTimeOffset(cert.NotAfter.ToUniversalTime(), TimeSpan.Zero),
+        };
+        db.AppCertificates.Add(added);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException e) when (e.InnerException is Npgsql.PostgresException { SqlState: "23505" })
+        {
+            throw AppException.Conflict("app_certificate_exists");
+        }
+
+        await PublishKeysAsync(row, [.. live.Select(c => c.Certificate), der], ct);
+        await AuditAsync("app.certificate_added", row.Id, new { row.ClientId, thumbprint = cert.Thumbprint, notAfter = added.NotAfter }, ct);
+        return await DtoAsync(row, ct);
+    }
+
+    public async Task<TenantAppDto> Handle(RemoveAppCertificate r, CancellationToken ct)
+    {
+        var row = await OwnAppAsync(r.Id, ct);
+        var cert = await db.AppCertificates.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(c => c.Id == r.CertificateId && c.ApplicationId == row.Id && c.DeletedAt == null, ct)
+            ?? throw AppException.NotFound("app_certificate_not_found");
+        cert.DeletedAt = clock.GetUtcNow();
+        await db.SaveChangesAsync(ct);
+        var rest = await db.AppCertificates.IgnoreQueryFilters().AsNoTracking().Where(c => c.ApplicationId == row.Id && c.DeletedAt == null)
+            .Select(c => c.Certificate).ToListAsync(ct);
+        await PublishKeysAsync(row, rest, ct);
+        await AuditAsync("app.certificate_removed", row.Id, new { row.ClientId, thumbprint = cert.Thumbprint }, ct);
+        return await DtoAsync(row, ct);
+    }
+
+    /// <summary>The application's key set in OpenIddict = its certificates still in the table (the check handler refuses expired ones).</summary>
+    private async Task PublishKeysAsync(ClientApplication row, IReadOnlyList<string> certificates, CancellationToken ct)
+    {
+        var app = await apps.FindByClientIdAsync(row.ClientId, ct) ?? throw AppException.NotFound("application_not_found");
+        var descriptor = new OpenIddictApplicationDescriptor();
+        await apps.PopulateAsync(descriptor, app, ct);
+        descriptor.JsonWebKeySet = AppCertificates.KeySet(certificates);
+        await apps.UpdateAsync(app, descriptor, ct);
+    }
+
     public async Task<Unit> Handle(RemoveApp r, CancellationToken ct)
     {
         var row = await OwnAppAsync(r.Id, ct);
+        await db.AppCertificates.IgnoreQueryFilters().Where(c => c.ApplicationId == row.Id && c.DeletedAt == null)
+            .ExecuteUpdateAsync(u => u.SetProperty(c => c.DeletedAt, clock.GetUtcNow()), ct);
         await registry.RemoveClientAsync(row.ClientId, ct);
         await AuditAsync("app.removed", row.Id, new { row.ClientId, row.Name }, ct);
         return Unit.Value;
@@ -311,8 +390,17 @@ public sealed class AppHandlers(BlueIdDbContext db, ICurrentUser me, Application
                 .Select(p => p[Permissions.Prefixes.Scope.Length..]));
         }
 
+        var now = clock.GetUtcNow();
+        var certificates = new List<AppCertificateDto>();
+        foreach (var c in await db.AppCertificates.IgnoreQueryFilters().AsNoTracking().Where(c => c.ApplicationId == a.Id && c.DeletedAt == null)
+                     .OrderBy(c => c.NotAfter).ThenBy(c => c.Id).ToListAsync(ct))
+        {
+            using var cert = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificate(Convert.FromBase64String(c.Certificate));
+            certificates.Add(new AppCertificateDto(c.Id, c.Thumbprint, AppCertificates.X5t(cert), cert.Subject, c.NotAfter, c.NotAfter <= now, c.CreatedAt));
+        }
+
         return new TenantAppDto(a.Id, a.ClientId, a.Name, EnumConversions.ToUpperName(a.Kind).ToLowerInvariant(), a.Enabled, redirects, scopes, a.SecretExpiresAt, a.CreatedAt,
-            a.RequirePar, a.TokenSigningAlgorithm, a.MultiTenant);
+            a.RequirePar, a.TokenSigningAlgorithm, a.MultiTenant, certificates);
     }
 
     private async Task AuditAsync(string action, Guid id, object value, CancellationToken ct)

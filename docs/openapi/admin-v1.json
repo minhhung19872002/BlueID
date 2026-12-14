@@ -1030,6 +1030,114 @@
         }
       }
     },
+    "/admin/v1/applications/{id}/certificates": {
+      "post": {
+        "tags": [
+          "AdminApps"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminAppsController.AppCertificateBody"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminAppsController.AppCertificateBody"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminAppsController.AppCertificateBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfTenantAppDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfTenantAppDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfTenantAppDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1/applications/{id}/certificates/{certificateId}": {
+      "delete": {
+        "tags": [
+          "AdminApps"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "certificateId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfTenantAppDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfTenantAppDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfTenantAppDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1/applications/{id}": {
       "delete": {
         "tags": [
@@ -7990,6 +8098,16 @@
         },
         "additionalProperties": false
       },
+      "AdminAppsController.AppCertificateBody": {
+        "type": "object",
+        "properties": {
+          "certificate": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "AdminAppsController.DenyBody": {
         "type": "object",
         "properties": {
@@ -10340,6 +10458,28 @@
         },
         "additionalProperties": false
       },
+      "ApiResponseOfTenantAppDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/TenantAppDto"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "ApiResponseOfTenantBranding": {
         "type": "object",
         "properties": {
@@ -10446,6 +10586,36 @@
             "items": {
               "$ref": "#/components/schemas/ApiError"
             }
+          }
+        },
+        "additionalProperties": false
+      },
+      "AppCertificateDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "thumbprint": {
+            "type": "string"
+          },
+          "kid": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "notAfter": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expired": {
+            "type": "boolean"
+          },
+          "addedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "additionalProperties": false
@@ -14055,6 +14225,13 @@
           },
           "multiTenant": {
             "type": "boolean"
+          },
+          "certificates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AppCertificateDto"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false

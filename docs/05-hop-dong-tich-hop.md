@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.38** · Ngày: 2026-12-13 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.39** · Ngày: 2026-12-14 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -275,7 +275,7 @@ Phạm vi OIDC chuẩn: `openid`, `profile`, `email`, `offline_access` (cấp re
 | PAR (RFC 9126) | Tuỳ chọn; ứng dụng có `require_par` thì bắt buộc |
 | `response_mode`: `query`, `form_post` | |
 | `prompt=login`, `max_age` (OIDC Core 3.1.2.1) | (1.23, ghi rõ, B-08) Luôn được tôn trọng: phiên cũ hơn `max_age` giây (kể cả `max_age=0`) hoặc `prompt=login` → người dùng đăng nhập lại (một phiên **mới**); `auth_time` trong ID token là lúc của phiên đó. Một dấu đánh lại do BlueID ký giữ cho việc này không lặp và không bị bỏ qua bằng cách chép URL. Ứng dụng **NÊN** tự kiểm `auth_time` khi cần (thao tác nhạy cảm) |
-| Xác thực máy khách: `private_key_jwt` (RFC 7523, **bắt buộc cho ứng dụng bí mật của sản phẩm Blue**), `client_secret_basic` | `client_secret_post` chỉ cho ứng dụng được đăng ký riêng phương thức này (mặc định tắt, thêm ở 1.1); `client_secret_jwt` không hỗ trợ; `none` cho máy khách công khai (SPA, ứng dụng gốc; máy khách desktop/di động của sản phẩm Blue — 1.19, mục 3.1) |
+| Xác thực máy khách: `private_key_jwt` (RFC 7523, **bắt buộc cho ứng dụng bí mật của sản phẩm Blue**; ứng dụng của tổ chức dùng chứng chỉ đăng ký ở mục 8.7 — 1.39), `client_secret_basic` | `client_secret_post` chỉ cho ứng dụng được đăng ký riêng phương thức này (mặc định tắt, thêm ở 1.1); `client_secret_jwt` không hỗ trợ; `none` cho máy khách công khai (SPA, ứng dụng gốc; máy khách desktop/di động của sản phẩm Blue — 1.19, mục 3.1) |
 | Ứng dụng gốc (RFC 8252): redirect loopback `http://127.0.0.1:{bất kỳ cổng}/path`, scheme riêng `com.example.app:/cb` | Cổng loopback là ngoại lệ duy nhất của "khớp chính xác" (RFC 8252 §7.3). Máy khách công khai **không** dùng client credentials, Token Exchange, `/internal/v1`, `/events/v1/poll` (1.19) |
 
 ### 4.1. Khách mời và nhiều tổ chức (1.5)
@@ -1003,6 +1003,20 @@ hoặc thấy yêu cầu đang chờ, rồi quay về ứng dụng với `access
   ứng dụng của tenant nhận thư khi có yêu cầu **mới**; người gửi nhận thư khi được duyệt / bị từ chối (kèm lý do). Không có sự kiện cho
   sản phẩm. Có nhật ký kiểm toán (`app.consent_requested`, `app.consent_request_approved`, `app.consent_request_denied`).
 
+**Chứng chỉ của ứng dụng (1.39, docs/00 D81).** Ứng dụng loại bí mật do tổ chức đăng ký xác thực bằng chứng chỉ (`private_key_jwt`) thay cho
+hoặc cùng với bí mật:
+
+- `POST applications/{id}/certificates` `{ certificate }` (`apps.write`; PEM hoặc DER base64, **chỉ phần công khai**) → 200 với ứng dụng.
+  Có khoá riêng, không đọc được → 400 `app_certificate_invalid`; RSA < 2048 bit hay đường cong khác P-256/P-384 → 400 `app_certificate_weak`;
+  đã hết hạn → 400 `app_certificate_expired`; đã có → 409 `app_certificate_exists`; quá 3 chứng chỉ → 409 `app_certificate_limit`; ứng
+  dụng công khai hoặc first-party → 409 `app_certificate_not_allowed`.
+- `DELETE applications/{id}/certificates/{certificateId}` (`apps.write`) → 200 với ứng dụng; không có → 404 `app_certificate_not_found`.
+- `GET applications` và mọi câu trả lời về ứng dụng có thêm `certificates: [{ id, thumbprint, kid, subject, notAfter, expired, addedAt }]`
+  (`thumbprint` = SHA-1 hex hoa, `kid` = x5t base64url).
+- Assertion phải **gọi tên** chứng chỉ: tiêu đề `kid` = `kid` ở trên (hoặc thumbprint hex), hoặc `x5t#S256`; không gọi tên, khoá khác, chứng
+  chỉ đã gỡ hay đã hết `notAfter` → `invalid_client` ở mọi endpoint (như bí mật hết hạn). `GET reports/expiring-secrets` có loại
+  `client_certificate`.
+
 **Ứng dụng bị chặn (1.34, B-29, docs/00 D74).** Tổ chức chặn một ứng dụng (của chính tổ chức, hoặc ứng dụng nhiều tổ chức của nhà phát
 hành khác) theo `applicationId`:
 
@@ -1337,6 +1351,9 @@ nút); sản phẩm nhiều nút đăng ký `IBlueIdRevocations` / `IBlueIdEvent
 | `listing_description_invalid`, `listing_url_invalid`, `catalog_review_reason_invalid`, `cursor_invalid` | 400 | (1.35) Trong `errors[].code` |
 | `catalog_review_not_found` | 404 | (1.35) Ứng dụng không có trong danh mục (hoặc đã rút) |
 | `catalog_review_decided` | 409 | (1.35) Mục không còn chờ duyệt |
+| `app_certificate_invalid`, `app_certificate_weak`, `app_certificate_expired` | 400 | (1.39) Chứng chỉ của ứng dụng (mục 8.7); trong `errors[].code` |
+| `app_certificate_exists`, `app_certificate_limit`, `app_certificate_not_allowed` | 409 | (1.39) Đã có / quá 3 / ứng dụng không nhận chứng chỉ |
+| `app_certificate_not_found` | 404 | (1.39) Chứng chỉ không thuộc ứng dụng |
 
 Lỗi OAuth/OIDC dùng đúng mã của RFC 6749/OIDC; SCIM dùng `scimType` của RFC 7644.
 
@@ -1526,6 +1543,7 @@ Yêu cầu R1–R6 của **BlueChat** (`docs/00-quyet-dinh-ky-thuat.md` của Bl
 | 1.36 | 2026-12-13 | Thêm (R7 của BlueChat; docs/00 D76; mục 13.12): ứng dụng bí mật của tổ chức dùng Client Credentials với vai trò ứng dụng tổ chức đã gán cho nó (mục 4) — thẻ `idtyp = app`, `roles`, không `scp`; ứng dụng đăng ký trước đó tự có grant khi BlueID khởi động. Trả lời R8 của BlueMail (mục 13.12, không đổi gì). Phép thử: `Contract136Tests`. Gói 1.36.1 (không đổi API; phụ thuộc .NET 10.0.16; thẻ v1.36.0 không đăng được, BUG-132). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.37 | 2026-12-13 | Thêm (R8 của BlueChat; docs/00 D78; mục 13.13): claim `app_displayname` trong thẻ ứng dụng (`idtyp = app`, mục 5.3). Phép thử: `Contract137Tests`. Gói 1.37.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.38 | 2026-12-13 | Thêm (B-31 của BlueAdmin; docs/00 D79; mục 13.14): phạm vi `launcher.read` của tài nguyên BlueAdmin, sản phẩm Blue lấy bằng đổi thẻ dựng sẵn cho thành viên (mục 3.5, 9). Phép thử: `Contract138Tests`, `Phase6GuestTests.A_guest_gets_no_launcher_token_of_the_organisation`. Gói 1.38.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
+| 1.39 | 2026-12-14 | Thêm (đặc tả 4 và 6.5, rà đặc tả; docs/00 D81, BUG-139): ứng dụng bí mật của tổ chức đăng ký chứng chỉ để xác thực bằng `private_key_jwt` — `POST /admin/v1/applications/{id}/certificates`, `DELETE …/certificates/{certificateId}`, trường `certificates` của ứng dụng; assertion phải gọi tên chứng chỉ (`kid`/`x5t#S256`), hết hạn → `invalid_client`; báo cáo hết hạn thêm loại `client_certificate` (cùng `saml_app_signing_certificate`, `saml_app_encryption_certificate`, BUG-135); mã lỗi mới (mục 12); OpenAPI cập nhật. Ứng dụng không có chứng chỉ giữ nguyên hành vi. Phép thử: `Contract139Tests`, `Phase12ExpiringTests`, `AdminOpenApiTests`. Gói 1.39.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.26 | 2026-12-07 | Thêm (yêu cầu R1, R2, R4, R6 của BlueChat, R-OFFICE-01 của BlueOffice; docs/00 D61–D65; mục 13.2): phạm vi và vai trò ứng dụng của BlueChat cho Bot API và API công khai (mục 3.1); mời khách từ sản phẩm — phạm vi `directory.guests.invite`, `POST /directory/v1/guests/invitations`, chính sách `GET|PUT /admin/v1/policies/guest-invitations` (mục 3.3, 4.1); API của ứng dụng tab `api://{clientId}` và sản phẩm được uỷ quyền trước, `GET|PUT /admin/v1/applications/{id}/api`, Token Exchange tới nó (mục 9.1); truy cập bên ngoài và kết nối trực tiếp trong cài đặt liên tenant, `GET /directory/v1/crossTenantAccess/{đối tác}`, `GET /directory/v1/external/users/by-address` (mục 4.6); sự kiện `tenant.cross_tenant_changed`, `app.preauthorization_changed` (mục 7.2); tài nguyên BlueOffice `BID_RESOURCE_OFFICE` (mục 3.1); mã lỗi mới (mục 12); OpenAPI cập nhật. Mặc định giữ nguyên hành vi cũ (chính sách mời khách chưa đặt = chỉ người có quyền mời khách; truy cập bên ngoài chưa đặt = tắt). Phép thử: `Contract126Tests`, `AdminOpenApiTests`. Gói 1.26.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.25 | 2026-12-07 | Thêm (yêu cầu B-19, B-20 của BlueAdmin, docs/00 D59, D60): nhóm đã xoá giữ 30 ngày — `GET /admin/v1/groups/deleted`, `POST …/groups/{id}/restore`, `DELETE …/groups/{id}/permanent`; `group.deleted` thêm `restoreUntil`, `permanent` (gửi lại với `permanent = true` khi xoá hẳn), sự kiện mới `group.restored` (mục 7.2, 8.7); chính sách tự đặt lại mật khẩu `GET|PUT /admin/v1/policies/self-service-reset` (mục 8.7) — mặc định giữ nguyên hành vi cũ; mã lỗi mới (mục 12); OpenAPI cập nhật. Phép thử: `Contract125Tests`, `AdminOpenApiTests`. Gói 1.25.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.24 | 2026-12-07 | Thêm (yêu cầu R10 của BlueMail, docs/00 D57): `POST /admin/v1/users/{id}/convert-to-shared-mailbox` — người thành hộp thư dùng chung, giữ `sub` và địa chỉ, mất mọi cách đăng nhập, vai trò và giấy phép (mục 8.6); sự kiện `user.converted` và lý do `user_converted` của `user.sessions_revoked` (mục 7.2); mã lỗi mới (mục 12); OpenAPI `docs/openapi/admin-v1.json` cập nhật. Phép thử: `Contract124Tests`, `AdminOpenApiTests`. Gói 1.24.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |

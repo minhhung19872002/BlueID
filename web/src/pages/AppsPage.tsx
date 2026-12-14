@@ -14,6 +14,17 @@ interface TenantApp {
   redirectUris: string[];
   scopes: string[];
   secretExpiresAt: string | null;
+  certificates?: AppCertificate[];
+}
+
+/** Contract 1.39 (docs/00 D81): a certificate the application authenticates with (private_key_jwt). */
+interface AppCertificate {
+  id: string;
+  thumbprint: string;
+  kid: string;
+  subject: string;
+  notAfter: string;
+  expired: boolean;
 }
 
 interface Consent {
@@ -39,6 +50,9 @@ export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
   const external = useQuery({ queryKey: ["apps-external"], queryFn: () => api<{ applicationId: string; clientId: string; name: string; publisher: string | null; addedAt: string }[]>("/admin/v1/applications/external") });
   const [externalId, setExternalId] = useState("");
   const [secret, setSecret] = useState<string | null>(null);
+  const [certAppId, setCertAppId] = useState<string | null>(null);
+  const [certText, setCertText] = useState("");
+  const certApp = (apps.data ?? []).find((a) => a.id === certAppId) ?? null;
   const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: ["apps"] }), qc.invalidateQueries({ queryKey: ["consents"] })]);
   const register = useMutation({
     mutationFn: (d: NonNullable<typeof draft>) => api<{ clientSecret: string | null }>("/admin/v1/applications", {
@@ -54,6 +68,16 @@ export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
     onError,
   });
   const remove = useMutation({ mutationFn: (id: string) => api(`/admin/v1/applications/${id}`, { method: "DELETE" }), onSuccess: refresh, onError });
+  const addCert = useMutation({
+    mutationFn: (v: { id: string; certificate: string }) => api(`/admin/v1/applications/${v.id}/certificates`, { method: "POST", body: { certificate: v.certificate } }),
+    onSuccess: async () => { setCertText(""); await refresh(); },
+    onError,
+  });
+  const removeCert = useMutation({
+    mutationFn: (v: { id: string; certId: string }) => api(`/admin/v1/applications/${v.id}/certificates/${v.certId}`, { method: "DELETE" }),
+    onSuccess: refresh,
+    onError,
+  });
   const revoke = useMutation({ mutationFn: (id: string) => api(`/admin/v1/consents/${id}`, { method: "DELETE" }), onSuccess: refresh, onError });
   const grant = useMutation({
     mutationFn: (a: TenantApp) => api("/admin/v1/consents", { method: "POST", body: { applicationId: a.id, scopes: a.scopes } }),
@@ -86,6 +110,11 @@ export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
               render: (_, a) => canWrite && (
                 <Space wrap>
                   {a.kind === "confidential" && <Button size="small" onClick={() => rotate.mutate(a.id)}>{t("apps.rotate")}</Button>}
+                  {a.kind === "confidential" && (
+                    <Button size="small" onClick={() => { setCertText(""); setCertAppId(a.id); }}>
+                      {t("apps.certificates")}{a.certificates?.length ? ` (${a.certificates.length})` : ""}
+                    </Button>
+                  )}
                   <Button size="small" onClick={() => grant.mutate(a)}>{t("apps.admin_consent")}</Button>
                   <Popconfirm title={t("apps.remove_confirm")} onConfirm={() => remove.mutate(a.id)} okText={t("common.yes")} cancelText={t("common.no")}>
                     <Button size="small" danger>{t("common.remove")}</Button>
@@ -154,6 +183,30 @@ export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
               </Form.Item>
               <Checkbox checked={!!draft.par} onChange={(e) => setDraft({ ...draft, par: e.target.checked })}>{t("apps.require_par")}</Checkbox>
               <Checkbox checked={!!draft.multi} onChange={(e) => setDraft({ ...draft, multi: e.target.checked })}>{t("apps.multi_tenant")}</Checkbox>
+          </Form>
+        )}
+      </Modal>
+      <Modal open={certApp !== null} title={certApp ? `${t("apps.certificates")}: ${certApp.name}` : ""} onCancel={() => setCertAppId(null)} footer={null} width={720}>
+        <Typography.Paragraph type="secondary">{t("apps.certificates_hint")}</Typography.Paragraph>
+        <Table<AppCertificate> rowKey="id" size="small" pagination={false} dataSource={certApp?.certificates ?? []} scroll={{ x: "max-content" }}
+          columns={[
+            { title: t("apps.certificate_kid"), render: (_, c) => <Space direction="vertical" size={0}><Typography.Text code copyable>{c.kid}</Typography.Text><Typography.Text type="secondary">{c.subject}</Typography.Text></Space> },
+            { title: t("apps.certificate_until"), render: (_, c) => <Tag color={c.expired ? "red" : soon(c.notAfter) ? "orange" : "default"}>{formatDateTime(c.notAfter, prefs)}</Tag> },
+            {
+              title: t("common.actions"),
+              render: (_, c) => canWrite && certApp && (
+                <Popconfirm title={t("apps.certificate_remove_confirm")} onConfirm={() => removeCert.mutate({ id: certApp.id, certId: c.id })} okText={t("common.yes")} cancelText={t("common.no")}>
+                  <Button size="small" danger>{t("common.remove")}</Button>
+                </Popconfirm>
+              ),
+            },
+          ]} />
+        {canWrite && certApp && (
+          <Form layout="vertical" style={{ marginBlockStart: 16 }} onFinish={() => addCert.mutate({ id: certApp.id, certificate: certText })}>
+            <Form.Item label={t("apps.certificate_add")} htmlFor="app-cert">
+              <Input.TextArea id="app-cert" rows={5} value={certText} onChange={(e) => setCertText(e.target.value)} placeholder="-----BEGIN CERTIFICATE-----" spellCheck={false} />
+            </Form.Item>
+            <Button type="primary" htmlType="submit" disabled={!certText.trim()} loading={addCert.isPending}>{t("apps.certificate_add_button")}</Button>
           </Form>
         )}
       </Modal>

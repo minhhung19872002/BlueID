@@ -146,6 +146,12 @@ public sealed class InsightHandlers(BlueIdDbContext db, ICurrentUser me, Auth.Po
         var saml = await db.SamlCertificates.IgnoreQueryFilters().AsNoTracking()
             .Where(c => c.TenantId == me.TenantId && c.DeletedAt == null && c.Active && c.NotAfter <= until)
             .Select(c => new ExpiringSecretDto(c.Id, c.Thumbprint, "SAML", c.NotAfter, c.NotAfter <= now, "saml_signing_certificate")).ToListAsync(ct);
+        // Certificates the tenant's applications authenticate with (docs/00 D81): an expired one is refused like an expired secret.
+        var appCertificates = await (from c in db.AppCertificates.IgnoreQueryFilters().AsNoTracking()
+                                     join a in db.ClientApplications.IgnoreQueryFilters().AsNoTracking() on c.ApplicationId equals a.Id
+                                     where c.TenantId == me.TenantId && c.DeletedAt == null && a.DeletedAt == null && c.NotAfter <= until
+                                     select new ExpiringSecretDto(a.Id, c.Thumbprint, a.Name, c.NotAfter, c.NotAfter <= now, "client_certificate")).ToListAsync(ct);
+        secrets.AddRange(appCertificates);
         // Certificates others registered with BlueID (base64 DER): an expired one breaks sign-in or single logout with that party.
         var registered = new List<ExpiringSecretDto>();
         void Add(Guid id, string name, string? der, string kind)

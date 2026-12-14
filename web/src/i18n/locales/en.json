@@ -490,7 +490,8 @@
     "kind_saml_signing_certificate": "BlueID SAML signing certificate",
     "kind_idp_signing_certificate": "Identity provider certificate",
     "kind_saml_app_signing_certificate": "SAML application signing certificate",
-    "kind_saml_app_encryption_certificate": "SAML application encryption certificate"
+    "kind_saml_app_encryption_certificate": "SAML application encryption certificate",
+    "kind_client_certificate": "Application certificate"
   },
   "apps": {
     "title": "Applications",
@@ -502,6 +503,13 @@
     "kind_public": "App on a device or browser (public)",
     "secret_until": "Secret valid until",
     "rotate": "New secret",
+    "certificates": "Certificates",
+    "certificates_hint": "The application signs its client assertions (private_key_jwt) with the private key of one of these certificates and puts the ID shown here in kid. Only the public certificate is kept here.",
+    "certificate_kid": "ID (kid) and subject",
+    "certificate_until": "Valid until",
+    "certificate_remove_confirm": "Remove this certificate? The application can no longer sign in with it.",
+    "certificate_add": "Add a certificate (PEM, public part only)",
+    "certificate_add_button": "Add certificate",
     "admin_consent": "Consent for everyone",
     "remove_confirm": "Remove this application? People can no longer sign in to it.",
     "consents": "Consents",
