@@ -4,7 +4,8 @@
 PROMPT 1/6.1: the server side of WebAuthn is BlueID's own code, so it is checked against a browser BlueID did not write.
 Against the dev stack through Caddy (https://id.blue.test:54443; start `scripts/dev-run.sh web` and `... api`, portal
 built): a test user adds a passkey in the portal, signs out, signs in with the passkey alone (no name, no password),
-then uses it as the second factor after the password; the notice mail arrives in Mailpit; the passkey is removed again
+then uses it as the second factor after the password; the notice mail arrives in Mailpit; a counter that went backwards and an
+assertion made on a look-alike origin are refused (BUG-141); the passkey is removed again
 so the script can be rerun. Screenshots of the security page (1366x768, 375x812) go to the scratch directory given.
 
 Usage: python scripts/dev-webauthn-check.py [screenshot-dir]
@@ -140,6 +141,70 @@ with sync_playwright() as p:
     while time.time() < deadline and not mailpit_has("A sign-in method was added", USER):
         time.sleep(1)
     check("notice mail delivered over SMTP", mailpit_has("A sign-in method was added", USER))
+
+    # 5. PROMPT 10 / lesson 6 (BUG-141): the refusals too, made by Chrome rather than by our own test authenticator.
+    sign_out(page)
+    held = cdp.send("WebAuthn.getCredentials", {"authenticatorId": auth})["credentials"][0]
+
+    def reload_credential(sign_count):
+        cdp.send("WebAuthn.removeCredential", {"authenticatorId": auth, "credentialId": held["credentialId"]})
+        cdp.send("WebAuthn.addCredential", {"authenticatorId": auth, "credential": {
+            "credentialId": held["credentialId"], "isResidentCredential": held["isResidentCredential"], "rpId": held["rpId"],
+            "privateKey": held["privateKey"], "userHandle": held["userHandle"], "signCount": sign_count}})
+
+    def passkey_refused():
+        # Refused: still on the sign-in page, the server's message shown, no session.
+        # (The script's own hidden message has the same words: only a visible one counts.)
+        return "/login" in page.url and page.locator("text=The passkey could not be used. >> visible=true").count() > 0
+
+    # 5a. A counter that went backwards (a cloned authenticator): refused.
+    reload_credential(0)
+    page.goto(BASE + "/login?ui_locales=en")
+    page.click("#login-passkey")
+    page.wait_for_load_state("networkidle")
+    check("counter that went backwards is refused", passkey_refused(), page.url)
+
+    # 5b. A real assertion made on another origin under the same rpId (a look-alike subdomain): refused by origin.
+    reload_credential(held["signCount"] + 100)
+    page.goto(BASE + "/login?ui_locales=en")
+    options = page.evaluate("fetch('/login?handler=PasskeyOptions', {credentials: 'same-origin'}).then(r => r.json())")
+    evil = "https://evil.id.blue.test:54443/"
+    page.route(evil, lambda route: route.fulfill(status=200, content_type="text/html", body="<!doctype html><title>look-alike</title>"))
+    page.goto(evil)
+    forged = page.evaluate(
+        r"""async (o) => {
+            const b = (s) => { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "=";
+                               return Uint8Array.from(atob(s), (c) => c.charCodeAt(0)).buffer; };
+            const u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+            const pk = o.publicKey;
+            pk.challenge = b(pk.challenge);
+            (pk.allowCredentials || []).forEach((c) => { c.id = b(c.id); });
+            const c = await navigator.credentials.get({ publicKey: pk });
+            const r = c.response;
+            return JSON.stringify({ id: c.id, rawId: u(c.rawId), type: c.type, response: { clientDataJSON: u(r.clientDataJSON),
+                authenticatorData: u(r.authenticatorData), signature: u(r.signature), userHandle: r.userHandle ? u(r.userHandle) : null } });
+        }""",
+        options,
+    )
+    page.unroute(evil)
+    page.goto(BASE + "/login?ui_locales=en")
+    page.evaluate(
+        """([state, credential]) => {
+            const form = document.querySelector("#login-passkey").closest("form");
+            form.querySelector("input[name=State]").value = state;
+            form.querySelector("input[name=Credential]").value = credential;
+            form.submit();
+        }""",
+        [options["state"], forged],
+    )
+    page.wait_for_load_state("networkidle")
+    check("assertion made on another origin is refused", passkey_refused(), page.url)
+
+    # Back in with the passkey as second factor (counter well ahead) for the clean-up below.
+    password_sign_in(page, USER, USER_PASSWORD)
+    page.wait_for_url("**/login/mfa**")
+    page.click("#mfa-passkey")
+    page.wait_for_url("**/portal/**", timeout=15000)
 
     # Clean up: remove the passkey (fresh session), so the script can run again.
     for m in api(page, "GET", "/me/v1/security")["body"]["data"]["methods"]:
