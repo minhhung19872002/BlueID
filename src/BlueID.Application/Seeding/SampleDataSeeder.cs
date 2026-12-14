@@ -134,6 +134,87 @@ public sealed class SampleDataSeeder(BlueIdDbContext db, IDirectoryWriter writer
     /// their department's unit — through the writer (events <c>org_unit.created</c>, <c>user.updated</c>). A tenant that has any unit is
     /// left alone (the developer's own tree), so a second run changes nothing.
     /// </summary>
+    /// <summary>The sample passkey's private key and credential id come from this label (docs/12; Development only).</summary>
+    public const string SamplePasskeyLabel = "blueid-sample-passkey-v1";
+
+    public static readonly string SamplePasskeyLocal = "passkey.sample";
+
+    /// <summary>The P-256 key of the sample passkey, derived from <see cref="SamplePasskeyLabel"/> so a browser check can hold it too.</summary>
+    public static System.Security.Cryptography.ECDsa SamplePasskeyKey() => System.Security.Cryptography.ECDsa.Create(new System.Security.Cryptography.ECParameters
+    {
+        Curve = System.Security.Cryptography.ECCurve.NamedCurves.nistP256,
+        D = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(SamplePasskeyLabel + "/key")),
+    });
+
+    public static byte[] SamplePasskeyCredentialId() =>
+        System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(SamplePasskeyLabel + "/credential"))[..16];
+
+    /// <summary>
+    /// PROMPT 9 (BUG-138): what the first sample seed left out — a distribution group and a guest in each sample tenant, and (Development only:
+    /// its key is public) a person who signs in with a passkey and has no password. Each part is added once; runs on existing dev databases too.
+    /// </summary>
+    public async Task SeedSampleExtrasAsync(IReadOnlyList<string> slugs, bool development, CancellationToken ct)
+    {
+        var tenants = await db.Tenants.IgnoreQueryFilters().Where(t => slugs.Contains(t.Slug) && t.DeletedAt == null).ToListAsync(ct);
+        var sampleIds = tenants.Select(t => t.Id).ToList();
+        foreach (var tenant in tenants)
+        {
+            var domain = await db.Domains.IgnoreQueryFilters().Where(d => d.TenantId == tenant.Id && d.IsDefault && d.DeletedAt == null)
+                .Select(d => d.Domain).FirstOrDefaultAsync(ct);
+            if (domain is null)
+            {
+                continue;
+            }
+
+            if (!await db.Groups.IgnoreQueryFilters().AnyAsync(g => g.TenantId == tenant.Id && g.Type == GroupType.Distribution && g.DeletedAt == null, ct))
+            {
+                var list = await writer.CreateGroupAsync(tenant.Id, new NewGroup(tenant.DefaultLocale == "vi" ? "Bản tin" : "Newsletter", GroupType.Distribution,
+                    "Sample distribution list", Mail: "newsletter@" + domain, Visibility: GroupVisibility.Public), Actor.System, ct);
+                foreach (var id in await db.Users.IgnoreQueryFilters()
+                             .Where(u => u.TenantId == tenant.Id && u.DeletedAt == null && u.AccountType == AccountType.Member && u.Status == UserStatus.Active)
+                             .OrderBy(u => u.UserPrincipalName).Select(u => u.Id).Take(5).ToListAsync(ct))
+                {
+                    await writer.AddMemberAsync(tenant.Id, list.Id, id, null, Actor.System, ct);
+                }
+            }
+
+            // A guest from the other sample tenant, already accepted with their home account.
+            if (!await db.Users.IgnoreQueryFilters().AnyAsync(u => u.TenantId == tenant.Id && u.AccountType == AccountType.Guest && u.DeletedAt == null, ct))
+            {
+                var home = await db.Users.IgnoreQueryFilters()
+                    .Where(u => u.TenantId != tenant.Id && sampleIds.Contains(u.TenantId) && u.DeletedAt == null && u.AccountType == AccountType.Member &&
+                                u.Status == UserStatus.Active && u.Source == UserSource.Local && !u.UserPrincipalName.StartsWith("admin@"))
+                    .OrderBy(u => u.UserPrincipalName).FirstOrDefaultAsync(ct);
+                if (home is not null)
+                {
+                    var invited = await writer.InviteGuestAsync(tenant.Id, home.UserPrincipalName, home.DisplayName, DateTimeOffset.UtcNow.AddDays(30), Actor.System, ct);
+                    await writer.AcceptInvitationAsync(tenant.Id, invited.Guest.Id, home.Id, Actor.System, ct);
+                }
+            }
+
+            // The passkey person: in the English sample tenant only, never outside Development.
+            var upn = $"{SamplePasskeyLocal}@{domain}";
+            if (development && tenant.DefaultLocale != "vi" && !await db.Users.IgnoreQueryFilters().AnyAsync(u => u.UserPrincipalName == upn, ct))
+            {
+                var person = await writer.CreateUserAsync(tenant.Id, new NewUser(upn, "Pat Passkey", GivenName: "Pat", FamilyName: "Passkey"), Actor.System, ct);
+                using var key = SamplePasskeyKey();
+                var method = new MfaMethod
+                {
+                    TenantId = tenant.Id,
+                    UserId = person.Id,
+                    Type = MfaMethodType.Webauthn,
+                    Name = "Sample passkey",
+                    CredentialId = SamplePasskeyCredentialId(),
+                    PublicKey = BlueID.Infrastructure.WebAuthn.Cose.FromEcdsa(key),
+                    Transports = "[\"internal\"]",
+                    IsPasskey = true,
+                    AttestationFormat = "none",
+                };
+                await writer.AddMfaMethodAsync(tenant.Id, person.Id, method, [], Actor.System, ct);
+            }
+        }
+    }
+
     public async Task SeedSampleOrgUnitsAsync(IReadOnlyList<string> slugs, CancellationToken ct)
     {
         foreach (var slug in slugs)

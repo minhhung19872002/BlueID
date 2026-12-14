@@ -257,6 +257,7 @@ namespace BlueID.Web
             {
                 await seeder.SeedSampleTenantsAsync(options, CancellationToken.None);
                 await seeder.SeedSampleOrgUnitsAsync(["bluemail", "acme"], CancellationToken.None);
+                await seeder.SeedSampleExtrasAsync(["bluemail", "acme"], sp.GetRequiredService<IHostEnvironment>().IsDevelopment(), CancellationToken.None);
             }
 
             await sp.GetRequiredService<BlueID.Application.Seeding.OAuthSeeder>().SeedAsync(CancellationToken.None);

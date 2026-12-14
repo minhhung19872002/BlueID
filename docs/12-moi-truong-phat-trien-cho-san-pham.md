@@ -191,6 +191,14 @@ Mỗi tenant mẫu có một đơn vị tổ chức và một nhóm bảo mật 
 phòng ban (nhóm: chỉ có ở CSDL seed sau 2026-11-30; CSDL dev cũ giữ dữ liệu cũ — `down -v` để seed lại). **Đơn vị tổ chức** (từ 2026-12-06): tenant mẫu chưa có đơn vị nào được bù ở lần khởi động `dev-run.sh web` kế tiếp, không cần `down -v` — gốc là tên tổ chức, mỗi phòng ban một đơn vị con, người mẫu vào đơn vị phòng ban của mình (sự kiện `org_unit.created`, `user.updated`); tenant đã có đơn vị nào thì giữ nguyên. Những người còn lại của mỗi tenant có tên sinh ngẫu nhiên (cố định giữa các lần seed): xem ở cổng quản trị → Người dùng khi đăng
 nhập `admin@…`, hoặc `GET /admin/v1/users`. Người cuối cùng của mỗi tenant bị **tắt** (để thử trường hợp tài khoản bị khoá).
 
+**Nhóm phân phối, khách, passkey mẫu** (2026-12-14, BUG-138; bù ở lần khởi động `dev-run.sh web` kế tiếp, không cần `down -v`): mỗi tenant mẫu có
+nhóm phân phối `newsletter@<tên miền>` ("Newsletter"/"Bản tin", 5 người đầu theo tên đăng nhập) và một **khách** đã nhận lời mời bằng tài khoản ở
+tenant mẫu kia (`acme.test` mời `aarav.kim@bluemail.test`, `bluemail.test` mời `agnieszka.tupou@acme.test`). **Chỉ ở Development**: `passkey.sample@bluemail.test`
+(Pat Passkey) **không có mật khẩu**, đăng nhập bằng passkey mẫu. Khoá P-256 của passkey: số bí mật `d = SHA-256("blueid-sample-passkey-v1/key")`, mã
+thông tin xác thực = 16 byte đầu của `SHA-256("blueid-sample-passkey-v1/credential")`, user handle = id của người đó (16 byte big-endian) — nạp vào trình
+xác thực ảo của Chrome (CDP `WebAuthn.addCredential`, `rpId` = `id.blue.test`, `isResidentCredential: true`) để thử đăng nhập bằng passkey. Khoá này công khai:
+BlueID không bao giờ tạo người này ngoài Development, kể cả khi `BID_SEED_SAMPLE_DATA=true`.
+
 **Gói và giấy phép mẫu** (hợp đồng 1.19, `BID_SEED_SAMPLE_LICENSES=true` trong `deploy/.env.dev`): hai tenant mẫu có gói **đang hiệu
 lực, 1000 ghế, không hết hạn** cho mọi SKU đã đăng ký (`mail.standard`, `mail.premium`, `chat.standard`, `drive.standard`,
 `site.standard`, (1.26) `office.standard` — chỉ SKU của các `BID_RESOURCE_*` đang bật; thêm `sample.standard` khi ứng dụng mẫu bật), và 11 người dưới đây có

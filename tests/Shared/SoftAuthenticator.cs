@@ -22,9 +22,12 @@ public sealed class SoftAuthenticator : IDisposable
 
     public ECDsa? Ec { get; }
     public RSA? Rsa { get; }
-    public byte[] CredentialId { get; } = RandomNumberGenerator.GetBytes(32);
+    public byte[] CredentialId { get; init; } = RandomNumberGenerator.GetBytes(32);
     public Guid Aaguid { get; init; } = Guid.Parse("01020304-0506-0708-090a-0b0c0d0e0f10");
     public uint Counter { get; set; }
+
+    /// <summary>An authenticator that holds a given key (the sample passkey of the seed).</summary>
+    public SoftAuthenticator(ECDsa key) => Ec = key;
 
     public SoftAuthenticator(bool rsa = false)
     {
