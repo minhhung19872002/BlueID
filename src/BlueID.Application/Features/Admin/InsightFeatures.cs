@@ -146,30 +146,51 @@ public sealed class InsightHandlers(BlueIdDbContext db, ICurrentUser me, Auth.Po
         var saml = await db.SamlCertificates.IgnoreQueryFilters().AsNoTracking()
             .Where(c => c.TenantId == me.TenantId && c.DeletedAt == null && c.Active && c.NotAfter <= until)
             .Select(c => new ExpiringSecretDto(c.Id, c.Thumbprint, "SAML", c.NotAfter, c.NotAfter <= now, "saml_signing_certificate")).ToListAsync(ct);
+        // Certificates others registered with BlueID (base64 DER): an expired one breaks sign-in or single logout with that party.
+        var registered = new List<ExpiringSecretDto>();
+        void Add(Guid id, string name, string? der, string kind)
+        {
+            if (der is null)
+            {
+                return;
+            }
+
+            try
+            {
+                using var cert = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificate(Convert.FromBase64String(der));
+                var end = new DateTimeOffset(cert.NotAfter.ToUniversalTime(), TimeSpan.Zero);
+                if (end <= until)
+                {
+                    registered.Add(new ExpiringSecretDto(id, cert.Thumbprint, name, end, end <= now, kind));
+                }
+            }
+            catch (Exception e) when (e is FormatException or System.Security.Cryptography.CryptographicException)
+            {
+                // A certificate that does not parse is refused when it is saved; nothing to report here.
+            }
+        }
+
         // Customer IdPs' signing certificates: an expired one breaks federated sign-in for the whole domain.
-        var idps = new List<ExpiringSecretDto>();
         foreach (var p in await db.IdentityProviders.IgnoreQueryFilters().AsNoTracking()
                      .Where(x => x.TenantId == me.TenantId && x.DeletedAt == null && x.Enabled && x.Type == IdentityProviderType.Saml).ToListAsync(ct))
         {
             foreach (var der in BlueID.Application.Federation.FederatedSignIn.Saml(p).SigningCertificates)
             {
-                try
-                {
-                    using var cert = System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificate(Convert.FromBase64String(der));
-                    var end = new DateTimeOffset(cert.NotAfter.ToUniversalTime(), TimeSpan.Zero);
-                    if (end <= until)
-                    {
-                        idps.Add(new ExpiringSecretDto(p.Id, cert.Thumbprint, p.Name, end, end <= now, "idp_signing_certificate"));
-                    }
-                }
-                catch (Exception e) when (e is FormatException or System.Security.Cryptography.CryptographicException)
-                {
-                    // A certificate that does not parse is refused when it is saved; nothing to report here.
-                }
+                Add(p.Id, p.Name, der, "idp_signing_certificate");
             }
         }
 
-        return [.. secrets.Concat(saml).Concat(idps).OrderBy(x => x.ExpiresAt).ThenBy(x => x.ApplicationId)];
+        // SAML applications' own certificates (docs/00 D51, BUG-135): signing (their requests stop being accepted) and encryption
+        // (assertions to them can no longer be encrypted).
+        foreach (var app in await db.SamlApplications.IgnoreQueryFilters().AsNoTracking()
+                     .Where(x => x.TenantId == me.TenantId && x.DeletedAt == null && x.Enabled && (x.SigningCertificate != null || x.EncryptionCertificate != null))
+                     .Select(x => new { x.Id, x.Name, x.SigningCertificate, x.EncryptionCertificate }).ToListAsync(ct))
+        {
+            Add(app.Id, app.Name, app.SigningCertificate, "saml_app_signing_certificate");
+            Add(app.Id, app.Name, app.EncryptionCertificate, "saml_app_encryption_certificate");
+        }
+
+        return [.. secrets.Concat(saml).Concat(registered).OrderBy(x => x.ExpiresAt).ThenBy(x => x.ApplicationId)];
     }
 
     public async Task<OverviewDto> Handle(GetOverview r, CancellationToken ct)

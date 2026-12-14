@@ -488,7 +488,9 @@
     "secret_kind": "Loại",
     "kind_client_secret": "Bí mật ứng dụng",
     "kind_saml_signing_certificate": "Chứng chỉ ký SAML của BlueID",
-    "kind_idp_signing_certificate": "Chứng chỉ của IdP liên kết"
+    "kind_idp_signing_certificate": "Chứng chỉ của IdP liên kết",
+    "kind_saml_app_signing_certificate": "Chứng chỉ ký của ứng dụng SAML",
+    "kind_saml_app_encryption_certificate": "Chứng chỉ mã hoá của ứng dụng SAML"
   },
   "apps": {
     "title": "Ứng dụng",
