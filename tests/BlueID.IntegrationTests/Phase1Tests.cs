@@ -264,6 +264,37 @@ public sealed class Phase1Tests(StackFixture stack)
     }
 
     [Fact]
+    public void Every_web_endpoint_states_its_guard_and_only_public_protocol_endpoints_are_anonymous()
+    {
+        // PROMPT 5 (BUG-136): the scan above covered BlueID.Api only. On BlueID.Web, [AllowAnonymous] is for endpoints the protocols make public;
+        // each such controller is named here with the reason, so a new one has to be argued for.
+        var publicByProtocol = new Dictionary<string, string>
+        {
+            ["OidcController"] = "OAuth/OIDC endpoints: authorize and logout decide on the session themselves, token authenticates the client",
+            ["SamlIdpController"] = "SAML IdP: metadata, SSO and SLO bindings; signed messages and the session are checked inside",
+            ["FederationController"] = "SAML ACS / OIDC callback from a customer IdP; state in the protected bid_fed cookie",
+            ["BrandingController"] = "public logo and theme.css of verified domains, read by sign-in pages before anyone signs in",
+            ["SupportController"] = "support link: sends to sign-in without a session, the one-time ticket and the operator's session decide (D41)",
+        };
+        var actions = typeof(BlueID.Web.Controllers.OidcController).Assembly.GetTypes()
+            .Where(t => typeof(ControllerBase).IsAssignableFrom(t) && !t.IsAbstract)
+            .SelectMany(t => t.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly)
+                .Where(m => m.GetCustomAttributes<Microsoft.AspNetCore.Mvc.Routing.HttpMethodAttribute>().Any()).Select(m => (t, m)))
+            .ToList();
+        actions.Should().NotBeEmpty();
+
+        bool Has<T>((Type t, MethodInfo m) x) where T : Attribute => x.m.GetCustomAttribute<T>() is not null || x.t.GetCustomAttribute<T>() is not null;
+        var unguarded = actions.Where(x => !Has<AllowAnonymousAttribute>(x) && !Has<AuthorizeAttribute>(x) && !Has<SelfGuardedAttribute>(x) &&
+                                           !Has<RequireScopeAttribute>(x) && !Has<RequirePermissionAttribute>(x))
+            .Select(x => $"{x.t.Name}.{x.m.Name}").ToList();
+        unguarded.Should().BeEmpty("every endpoint says how it is guarded (lesson 3)");
+
+        var anonymousElsewhere = actions.Where(x => Has<AllowAnonymousAttribute>(x) && !publicByProtocol.ContainsKey(x.t.Name))
+            .Select(x => $"{x.t.Name}.{x.m.Name}").ToList();
+        anonymousElsewhere.Should().BeEmpty("[AllowAnonymous] only on public protocol endpoints (PROMPT 5)");
+    }
+
+    [Fact]
     public void Every_migration_class_has_the_migration_attribute()
     {
         var missing = typeof(BlueIdDbContext).Assembly.GetTypes()
