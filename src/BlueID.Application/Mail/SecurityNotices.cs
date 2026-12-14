@@ -154,9 +154,9 @@ public sealed class SecurityNotices(BlueIdDbContext db, MailQueue queue, TimePro
         }
     }
 
-    /// <summary>Language of a user's mail: their own setting, then the tenant default (PROMPT 0.2).</summary>
+    /// <summary>Language of a user's mail: their own setting, else English (docs/00 D80).</summary>
     public static string LanguageOf(User user, Tenant tenant) =>
-        JsonStringLocalizerFactory.Resolve(CultureInfo.GetCultureInfo(user.Locale ?? tenant.DefaultLocale));
+        JsonStringLocalizerFactory.Resolve(CultureInfo.GetCultureInfo(user.Locale ?? JsonStringLocalizerFactory.Fallback));
 
     /// <summary>A moment as the person reads it: their time zone, their language, their 12/24-hour choice.</summary>
     public static string FormatTime(DateTimeOffset at, User user, Tenant tenant, string language)

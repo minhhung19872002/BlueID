@@ -4,6 +4,7 @@ using System.Text.Json;
 using BlueID.Application.Mail;
 using BlueID.Domain;
 using BlueID.Infrastructure.Configuration;
+using BlueID.Infrastructure.Localization;
 using BlueID.Infrastructure.Persistence;
 using BlueID.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
@@ -333,10 +334,10 @@ public sealed class PlatformNotices(BlueIdDbContext db, MailQueue mail, TimeProv
                             join t in db.Tenants.IgnoreQueryFilters() on u.TenantId equals t.Id
                             where a.RoleCode == Security.AdminRoles.PlatformAdmin && a.DeletedAt == null && u.DeletedAt == null && u.Mail != null &&
                                   t.Type == TenantType.Platform
-                            select new { u.Id, u.TenantId, u.Mail, u.Locale, t.DefaultLocale }).ToListAsync(ct);
+                            select new { u.Id, u.TenantId, u.Mail, u.Locale }).ToListAsync(ct);
         foreach (var a in admins)
         {
-            await mail.EnqueueAsync(a.TenantId, a.Id, "event_delivery_failing", a.Mail!, a.Locale ?? a.DefaultLocale,
+            await mail.EnqueueAsync(a.TenantId, a.Id, "event_delivery_failing", a.Mail!, a.Locale ?? JsonStringLocalizerFactory.Fallback,
                 new Dictionary<string, object?> { ["resource"] = resource.Name, ["identifier"] = resource.Identifier, ["endpoint"] = resource.EventEndpoint }, ct);
         }
     }

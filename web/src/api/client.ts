@@ -1,3 +1,4 @@
+import i18n from "../i18n";
 // Calls BlueID's own APIs with the session cookie (same origin). State-changing calls carry the CSRF header that
 // BlueID.Api requires; 401 sends the browser to the sign-in page and back.
 
@@ -34,7 +35,8 @@ export function signInUrl(): string {
 
 export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
   const method = init.method ?? "GET";
-  const headers: Record<string, string> = { Accept: "application/json" };
+  // The API translates messages by Accept-Language: send the portal's language, not the browser's (docs/00 D80).
+  const headers: Record<string, string> = { Accept: "application/json", "Accept-Language": i18n.language || "en" };
   if (method !== "GET") {
     headers["X-BlueID-CSRF"] = "1";
   }

@@ -77,7 +77,7 @@ export function GroupsPage({ me }: { me: Me }) {
           </Form.Item>
           {membership === "DYNAMIC" && (
             <Form.Item name="dynamicRule" label={t("groups.rule")} extra={t("groups.rule_help")} rules={[{ required: true }]}>
-              <Input.TextArea placeholder='department eq "Kế toán"' />
+              <Input.TextArea placeholder='department eq "Sales"' />
             </Form.Item>
           )}
           <Form.Item name="visibility" label={t("groups.visibility")}>

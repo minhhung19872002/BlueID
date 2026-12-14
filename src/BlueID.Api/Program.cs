@@ -105,7 +105,8 @@ app.UseRequestLocalization(o =>
     o.SupportedCultures = cultures;
     o.SupportedUICultures = cultures;
     o.FallBackToParentCultures = true;
-    // The user's language, then the tenant default (PROMPT 0.2), then Accept-Language.
+    // The signed-in person's own setting, then the caller's Accept-Language (docs/05 7: messages follow it; the portal sends its own
+    // language), else English (docs/00 D80: no tenant default).
     o.RequestCultureProviders.Insert(0, new UserCultureProvider());
 });
 app.UseRouting();

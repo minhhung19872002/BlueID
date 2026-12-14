@@ -1641,3 +1641,17 @@ Tài khoản điều hành duy nhất của dev (`admin@blue.test`) bắt đổi
   sẵn cấp nó, và lối này không cấp gì khác của BlueAdmin (`admin.center` → `invalid_scope`).
 - Khách bị từ chối (`invalid_grant`): ô là của tổ chức cho người của nó; BlueAdmin nói khách không cần. Chọn từ chối thay vì cấp để thẻ không
   mở cho khách thứ BlueAdmin không định phục vụ.
+
+## D80. Tiếng Anh là mặc định; chỉ lựa chọn của chính người dùng mới đổi ngôn ngữ (2026-12-14)
+
+- Yêu cầu của chủ dự án cho mọi app Blue: giao diện, thư hệ thống và thông báo lỗi mặc định là tiếng Anh khi người dùng chưa chọn; tiếng Việt
+  vẫn là một lựa chọn (giữ bản dịch `vi`).
+- Thứ tự mới của trang (thay PROMPT 0.2): `ui_locales` → ngôn ngữ chọn trên trang (cookie) → cài đặt của chính người dùng → tiếng Anh.
+  `Accept-Language` của trình duyệt và ngôn ngữ mặc định của tenant không còn quyết định thay người dùng (`SessionCultureProvider`, Web
+  `Program.cs`). Portal theo cùng quy tắc (`pickLanguage`) và gửi ngôn ngữ của nó trong `Accept-Language` khi gọi API.
+- API giữ `Accept-Language` (docs/05 mục 7: `message` dịch theo nó) vì đó là lựa chọn của bên gọi, không phải đoán; thiếu thì tiếng Anh.
+  Không đổi hợp đồng.
+- Thư: ngôn ngữ của người nhận, không có thì tiếng Anh (cả thư mời khách và mã của khách, trước đây theo tenant).
+- `defaultLocale` của tenant vẫn lưu và vẫn trả cho sản phẩm (hợp đồng), nhưng chỉ là thông tin; trình hướng dẫn tạo tenant mặc định `en`.
+- Người mẫu (`SampleDataSeeder`) không còn được gán sẵn ngôn ngữ. Dữ liệu đã có (dev, bản thật) giữ nguyên `locale` đã lưu: không xoá lựa
+  chọn có thể là của người dùng.

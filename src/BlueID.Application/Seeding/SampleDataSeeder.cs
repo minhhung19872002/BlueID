@@ -283,8 +283,9 @@ public sealed class SampleDataSeeder(BlueIdDbContext db, IDirectoryWriter writer
             // Vietnamese family names come first ("Nguyễn Lan"); IndexOf is -1 for names not in the list (BUG-006).
             var display = locale == "vi" && Array.IndexOf(Family, family) is >= 0 and < 4 ? $"{family} {given}" : $"{given} {family}";
             var dept = departments[i % departments.Length];
+            // No language of their own: sample people have not chosen one, so they read English like anyone new (docs/00 D80).
             var user = await writer.CreateUserAsync(tenant.Id, new NewUser($"{local}@{domain}", display, given, family,
-                JobTitle: i == 0 ? "Administrator" : null, Department: dept, Locale: locale, TimeZone: timeZone, Password: password), Actor.System, ct);
+                JobTitle: i == 0 ? "Administrator" : null, Department: dept, TimeZone: timeZone, Password: password), Actor.System, ct);
             created.Add(user);
         }
 

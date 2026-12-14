@@ -9,8 +9,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace BlueID.Application.Web;
 
 /// <summary>
-/// Language of a signed-in person (PROMPT 0.2: ui_locales → the person's setting → the tenant default → Accept-Language): their own
-/// setting, else their tenant's default; nothing for an anonymous request (the next providers decide). Shared by the API and the pages.
+/// Language of a signed-in person: their own setting only (docs/00 D80: no tenant default, no browser guess — English unless the person
+/// chose); nothing for an anonymous request or a person without a setting. Shared by the API and the pages.
 /// </summary>
 public class SessionCultureProvider : RequestCultureProvider
 {
@@ -24,11 +24,8 @@ public class SessionCultureProvider : RequestCultureProvider
         }
 
         var db = httpContext.RequestServices.GetRequiredService<BlueIdDbContext>();
-        var row = await (from u in db.Users.IgnoreQueryFilters()
-                         join t in db.Tenants.IgnoreQueryFilters() on u.TenantId equals t.Id
-                         where u.Id == uid
-                         select new { u.Locale, t.DefaultLocale }).AsNoTracking().FirstOrDefaultAsync(httpContext.RequestAborted);
-        var pick = row?.Locale ?? row?.DefaultLocale;
+        var pick = await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.Id == uid).Select(u => u.Locale)
+            .FirstOrDefaultAsync(httpContext.RequestAborted);
         return pick is null ? null : new ProviderCultureResult(pick);
     }
 }

@@ -131,7 +131,7 @@ function Shell({ me }: { me: Me }) {
 export function App() {
   const { t } = useTranslation();
   const me = useQuery({ queryKey: ["me"], queryFn: () => api<Me>("/me/v1") });
-  const lang = me.data ? pickLanguage(me.data.user.locale, me.data.tenantDefaultLocale) : i18n.language;
+  const lang = me.data ? pickLanguage(me.data.user.locale) : i18n.language;
   useEffect(() => {
     void i18n.changeLanguage(lang);
     document.documentElement.lang = lang;

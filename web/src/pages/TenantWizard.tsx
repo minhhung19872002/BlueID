@@ -19,7 +19,7 @@ interface Draft {
 }
 
 const empty: Draft = {
-  name: "", slug: "", defaultLocale: "vi", defaultTimeZone: "Asia/Ho_Chi_Minh", dataRegion: "", domain: "", domainVerified: false,
+  name: "", slug: "", defaultLocale: "en", defaultTimeZone: "Asia/Ho_Chi_Minh", dataRegion: "", domain: "", domainVerified: false,
   adminLocal: "admin", adminDisplayName: "", adminContactEmail: "",
 };
 

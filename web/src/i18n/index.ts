@@ -13,21 +13,15 @@ export function isRtl(lang: string): boolean {
   return rtl.has(lang.split("-")[0] ?? lang);
 }
 
-/** The user's setting, then the tenant default, then the browser (PROMPT 0.2). */
-export function pickLanguage(userLocale: string | null, tenantDefault: string | null): Language {
-  for (const candidate of [userLocale, tenantDefault, ...navigator.languages]) {
-    const base = candidate?.split("-")[0];
-    const match = languages.find((l) => l === base);
-    if (match) {
-      return match;
-    }
-  }
-  return "en";
+/** The person's own setting, else English (docs/00 D80): neither the tenant default nor the browser chooses for them. */
+export function pickLanguage(userLocale: string | null): Language {
+  const base = userLocale?.split("-")[0];
+  return languages.find((l) => l === base) ?? "en";
 }
 
 void i18n.use(initReactI18next).init({
   resources: { en: { translation: en }, vi: { translation: vi } },
-  lng: pickLanguage(null, null),
+  lng: pickLanguage(null),
   fallbackLng: "en",
   interpolation: { escapeValue: false },
 });

@@ -5,6 +5,7 @@ using BlueID.Application.Directory;
 using BlueID.Application.Mail;
 using BlueID.Domain;
 using BlueID.Infrastructure.Configuration;
+using BlueID.Infrastructure.Localization;
 using BlueID.Infrastructure.Persistence;
 using BlueID.Infrastructure.Text;
 using Microsoft.EntityFrameworkCore;
@@ -96,7 +97,7 @@ public sealed class Invitations(BlueIdDbContext db, IDirectoryWriter writer, Mai
             inviter = await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.Id == inviterId).Select(u => u.DisplayName).FirstOrDefaultAsync(ct);
         }
 
-        await mail.EnqueueAsync(tenantId, invitation.Guest.Id, "guest_invitation", invitation.Guest.Mail!, tenant.DefaultLocale,
+        await mail.EnqueueAsync(tenantId, invitation.Guest.Id, "guest_invitation", invitation.Guest.Mail!, invitation.Guest.Locale ?? JsonStringLocalizerFactory.Fallback,
             new Dictionary<string, object?>
             {
                 ["organisation"] = tenant.Name,
@@ -160,7 +161,7 @@ public sealed class Invitations(BlueIdDbContext db, IDirectoryWriter writer, Mai
         });
         await db.SaveChangesAsync(ct);
         var tenant = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstAsync(t => t.Id == guest.TenantId, ct);
-        await mail.EnqueueAsync(guest.TenantId, guest.Id, "guest_code", guest.Mail!, tenant.DefaultLocale,
+        await mail.EnqueueAsync(guest.TenantId, guest.Id, "guest_code", guest.Mail!, guest.Locale ?? JsonStringLocalizerFactory.Fallback,
             new Dictionary<string, object?> { ["code"] = code, ["organisation"] = tenant.Name, ["minutes"] = (int)CodeLifetime.TotalMinutes }, ct);
         await tx.CommitAsync(ct);
     }
