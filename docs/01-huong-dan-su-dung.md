@@ -14,6 +14,12 @@ BlueID là tài khoản chung cho BlueMail, BlueChat, BlueDrive và các ứng d
 
 Gặp "Tổ chức của bạn không cho phép lần đăng nhập này" là do chính sách truy cập (vị trí, thiết bị, mức đảm bảo) — hỏi quản trị viên.
 
+## Đổi mật khẩu
+
+Cổng tài khoản → **Bảo mật** → thẻ **Mật khẩu** → **Đổi mật khẩu**: gõ mật khẩu hiện tại, rồi mật khẩu mới hai lần. Mọi nơi khác đang đăng nhập
+(kể cả ứng dụng trên máy khác) bị đăng xuất; trình duyệt đang dùng vẫn đăng nhập. Người dùng hệ thống đăng nhập riêng của tổ chức hoặc mật khẩu AD
+được báo đổi ở hệ thống đó.
+
 ## Quên mật khẩu
 
 Trang đăng nhập → **Quên mật khẩu** → gõ tên đăng nhập → mở thư → gõ mã → đặt mật khẩu mới. Với tổ chức dùng hệ thống đăng nhập

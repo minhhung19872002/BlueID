@@ -127,6 +127,15 @@ export function SecurityPage({ prefs }: { prefs: DisplayPrefs }) {
         />
       )}
       {d?.mfaRequired && d.methods.length === 0 && <Alert type="warning" showIcon message={t("security.required")} />}
+      <Card title={t("security.password")}>
+        <Space wrap style={{ justifyContent: "space-between", width: "100%" }}>
+          <Typography.Text type="secondary">{t("security.password_hint")}</Typography.Text>
+          {/* A server page: it asks for the current password and starts a fresh session after the change (PROMPT 6.7). */}
+          <Button id="security-change-password" href={"/password/change?ReturnUrl=" + encodeURIComponent("/portal/security")}>
+            {t("security.password_change")}
+          </Button>
+        </Space>
+      </Card>
       <Card title={t("security.methods")} loading={info.isPending}>
         <List<Method>
           dataSource={d?.methods ?? []}

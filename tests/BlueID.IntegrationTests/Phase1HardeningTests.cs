@@ -37,8 +37,9 @@ public sealed class Phase1HardeningTests(StackFixture stack)
         await b.PostAsync("/password/change?ui_locales=en", ("NewPassword", "Copper-Harbour-Lantern-77"), ("ConfirmPassword", "Copper-Harbour-Lantern-77"));
         b.Status.Should().Be(HttpStatusCode.Redirect, b.Html);
         b.Session.Should().NotBeNull("the change ends the sign-in");
-        // The ticket went with it.
+        // The ticket went with it: the page is now the signed-in person's own change, which asks for the current password (BUG-134).
         await b.GetAsync("/password/change?ui_locales=en");
-        b.Status.Should().Be(HttpStatusCode.Redirect);
+        b.Status.Should().Be(HttpStatusCode.OK);
+        b.Html.Should().Contain("id=\"CurrentPassword\"");
     }
 }

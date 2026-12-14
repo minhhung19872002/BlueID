@@ -8,19 +8,25 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
 
 namespace BlueID.Web.Pages;
 
 /// <summary>
-/// Required password change after sign-in (seeded or reset accounts). Reached only with a pending ticket from the
-/// sign-in page; the ticket names the user and the security stamp it was issued for.
+/// Password change, two ways in. Required after sign-in (seeded or reset accounts): a pending ticket from the sign-in page names the user
+/// and the security stamp it was issued for. By choice (PROMPT 6.7 "thông tin bảo mật … mật khẩu", BUG-134): a signed-in person types their
+/// current password first; people whose password lives elsewhere (their organisation's IdP, the pass-through agent) or who have none are
+/// told so. Either way every session ends (PROMPT 6.2) and this browser gets a fresh one.
 /// </summary>
 [EnableRateLimiting(WebRateLimits.SignIn)]
 public sealed class ChangePasswordModel(PendingPasswordChange pending, IDirectoryWriter writer, SessionService sessions, BlueIdDbContext db,
-    Microsoft.Extensions.Localization.IStringLocalizer t) : PageModel
+    PasswordService passwords, PasswordResetService resets, Microsoft.Extensions.Localization.IStringLocalizer t) : PageModel
 {
     /// <summary>From the short-lived cookie the sign-in set (BUG-115); never from the URL.</summary>
     private string? Token => Request.Cookies[PendingPasswordChange.CookieName(HttpContext)];
+
+    [BindProperty]
+    public string? CurrentPassword { get; set; }
 
     [BindProperty]
     public string? NewPassword { get; set; }
@@ -28,16 +34,43 @@ public sealed class ChangePasswordModel(PendingPasswordChange pending, IDirector
     [BindProperty]
     public string? ConfirmPassword { get; set; }
 
+    [BindProperty(SupportsGet = true)]
+    public string? ReturnUrl { get; set; }
+
     public string? ErrorText { get; private set; }
 
-    public IActionResult OnGet() => pending.Read(Token) is null ? RedirectToPage("/Login") : Page();
+    /// <summary>The signed-in person changes their password by choice (no pending ticket).</summary>
+    public bool ByChoice { get; private set; }
+
+    /// <summary>By choice, but BlueID holds no password of theirs to change (it lives elsewhere, or they never had one).</summary>
+    public bool NotHere { get; private set; }
+
+    public string Back => SignInFinisher.SafeReturnUrl(new PageContextLike(HttpContext, Url.IsLocalUrl), ReturnUrl ?? "/portal/security");
+
+    public async Task<IActionResult> OnGetAsync(CancellationToken ct)
+    {
+        if (pending.Read(Token) is not null)
+        {
+            return Page();
+        }
+
+        var me = await SignedInAsync(ct);
+        if (me is null)
+        {
+            return RedirectToPage("/Login", new { ReturnUrl = Request.Path + Request.QueryString });
+        }
+
+        ByChoice = true;
+        NotHere = await NotHereAsync(me, ct);
+        return Page();
+    }
 
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
         var ticket = pending.Read(Token);
         if (ticket is null)
         {
-            return RedirectToPage("/Login");
+            return await ByChoiceAsync(ct);
         }
 
         if (string.IsNullOrEmpty(NewPassword) || NewPassword != ConfirmPassword)
@@ -69,4 +102,68 @@ public sealed class ChangePasswordModel(PendingPasswordChange pending, IDirector
         var back = ticket.ReturnUrl is { } r && Url.IsLocalUrl(r) ? r : "/portal/";
         return LocalRedirect(back);
     }
+
+    private async Task<IActionResult> ByChoiceAsync(CancellationToken ct)
+    {
+        var me = await SignedInAsync(ct);
+        if (me is null)
+        {
+            return RedirectToPage("/Login");
+        }
+
+        ByChoice = true;
+        if (SessionCookie.SupportWriteRefused(HttpContext))
+        {
+            ErrorText = t["error.support_session_read_only"].Value;
+            return Page();
+        }
+
+        if (NotHere = await NotHereAsync(me, ct))
+        {
+            return Page();
+        }
+
+        // The current password first: a browser left signed in must not be enough to take the account over.
+        if (string.IsNullOrEmpty(CurrentPassword) || !await passwords.VerifyAsync(me, await passwords.CurrentAsync(me.Id, ct), CurrentPassword, ct))
+        {
+            ErrorText = t["change_password.error_current"].Value;
+            return Page();
+        }
+
+        if (string.IsNullOrEmpty(NewPassword) || NewPassword != ConfirmPassword)
+        {
+            ErrorText = t["change_password.error_mismatch"].Value;
+            return Page();
+        }
+
+        // The new session keeps how this one was proved (password, second factor), like the forced change keeps the sign-in's.
+        var amr = Guid.TryParse(User.FindFirstValue(BidClaims.Session), out var sid) &&
+                  await db.Sessions.IgnoreQueryFilters().AsNoTracking().Where(x => x.Id == sid).Select(x => x.Amr).FirstOrDefaultAsync(ct) is { } json
+            ? System.Text.Json.JsonSerializer.Deserialize<string[]>(json) ?? []
+            : [];
+        try
+        {
+            var actor = new Actor(me.Id, null, HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString());
+            me = await writer.ChangePasswordAsync(me.TenantId, me.Id, NewPassword, false, "self_service", actor, ct);
+        }
+        catch (ValidationFailedException ex)
+        {
+            ErrorText = t.ErrorText(ex);
+            return Page();
+        }
+
+        // Every session ended with the change; this browser continues in a new one (the person just proved the password).
+        var session = await sessions.CreateAsync(me, amr.Length > 0 ? amr : ["pwd"], HttpContext.Connection.RemoteIpAddress?.ToString(),
+            Request.Headers.UserAgent.ToString(), ct);
+        await HttpContext.SignInAsync(SessionCookie.Scheme, SessionCookie.Principal(me, session), new AuthenticationProperties { IsPersistent = true });
+        return LocalRedirect(Back);
+    }
+
+    private async Task<Domain.User?> SignedInAsync(CancellationToken ct) =>
+        Guid.TryParse(User.FindFirstValue(BidClaims.Subject), out var id)
+            ? await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == id && u.DeletedAt == null && u.Status == Domain.UserStatus.Active, ct)
+            : null;
+
+    private async Task<bool> NotHereAsync(Domain.User me, CancellationToken ct) =>
+        me.AccountType != Domain.AccountType.Member || await resets.ManagedElsewhereAsync(me, ct) || await passwords.CurrentAsync(me.Id, ct) is null;
 }

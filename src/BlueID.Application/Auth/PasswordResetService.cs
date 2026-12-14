@@ -44,7 +44,7 @@ public sealed class PasswordResetService(
     /// BUG-093: a person whose password lives elsewhere — a domain sent to the organisation's IdP, or LDAP_SYNC people checked by the
     /// pass-through agent — gets no BlueID password by mail: it would wait, unused, until the IdP or the agent is switched off.
     /// </summary>
-    private async Task<bool> ManagedElsewhereAsync(User user, CancellationToken ct)
+    public async Task<bool> ManagedElsewhereAsync(User user, CancellationToken ct)
     {
         var domain = Identifiers.DomainOf(user.UserPrincipalName);
         var federated = await (from d in db.Domains.IgnoreQueryFilters()

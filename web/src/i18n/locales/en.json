@@ -247,6 +247,9 @@
   },
   "security": {
     "title": "Sign-in and security",
+    "password": "Password",
+    "password_hint": "Changing it signs you out everywhere else.",
+    "password_change": "Change password",
     "methods": "Sign-in methods",
     "none": "Only your password. Add a passkey or an authenticator app to protect your account.",
     "required": "Your organisation requires a second sign-in method. Add one now.",

@@ -247,6 +247,9 @@
   },
   "security": {
     "title": "Đăng nhập và bảo mật",
+    "password": "Mật khẩu",
+    "password_hint": "Đổi mật khẩu sẽ đăng xuất bạn ở mọi nơi khác.",
+    "password_change": "Đổi mật khẩu",
     "methods": "Phương thức đăng nhập",
     "none": "Chỉ có mật khẩu. Hãy thêm khoá truy cập hoặc ứng dụng xác thực để bảo vệ tài khoản.",
     "required": "Tổ chức của bạn yêu cầu phương thức đăng nhập thứ hai. Hãy thêm ngay.",
