@@ -65,7 +65,16 @@ builder.Services.AddSwaggerGen(o =>
     // equal to docs/openapi/admin-v1.json (AdminOpenApiTests) — a change of it is a contract change (docs/05 9a).
     o.SwaggerDoc("all", new Microsoft.OpenApi.OpenApiInfo { Title = "BlueID API (development)", Version = "dev" });
     o.SwaggerDoc("v1", new Microsoft.OpenApi.OpenApiInfo { Title = "BlueID administration API", Version = "1.23" });
-    o.DocInclusionPredicate((doc, api) => doc == "all" || api.RelativePath?.StartsWith("admin/v1/", StringComparison.Ordinal) == true);
+    // Contract 1.39 (PROMPT 5 "OpenAPI đầy đủ", BUG-140): the directory, self-service and internal APIs are published the same way,
+    // at /{area}/v1/openapi.json, kept equal to docs/openapi/{area}-v1.json. SCIM is described by RFC 7643/7644 (/scim/v2/.../Schemas).
+    foreach (var area in PublishedApis.Areas)
+    {
+        o.SwaggerDoc(area, new Microsoft.OpenApi.OpenApiInfo { Title = $"BlueID {area} API", Version = "1.39" });
+    }
+
+    o.DocInclusionPredicate((doc, api) => doc == "all" ||
+        (doc == "v1" ? api.RelativePath?.StartsWith("admin/v1/", StringComparison.Ordinal) == true
+            : PublishedApis.Areas.Contains(doc) && api.RelativePath?.StartsWith(doc + "/v1/", StringComparison.Ordinal) == true));
     o.CustomSchemaIds(SchemaIds.Of);
     o.SupportNonNullableReferenceTypes();
 });
@@ -97,6 +106,8 @@ if (app.Environment.IsDevelopment())
 // Contract 1.23 (B-03): the administration API's description, public like the contract itself.
 app.UseWhen(http => http.Request.Path.Equals("/admin/v1/openapi.json", StringComparison.Ordinal),
     b => b.UseSwagger(o => o.RouteTemplate = "admin/{documentName}/openapi.json"));
+app.UseWhen(http => PublishedApis.Areas.Any(a => http.Request.Path.Equals($"/{a}/v1/openapi.json", StringComparison.Ordinal)),
+    b => b.UseSwagger(o => o.RouteTemplate = "{documentName}/v1/openapi.json"));
 
 app.UseRequestLocalization(o =>
 {
@@ -153,4 +164,10 @@ public partial class Program
 {
     /// <summary>HttpContext.Items key: the client_id of an /internal/v1 caller whose bearer token validated.</summary>
     public const string VerifiedInternalClient = "bid_internal_client";
+}
+
+/// <summary>Contract 1.39: APIs whose OpenAPI description is published and kept in docs/openapi (besides /admin/v1).</summary>
+internal static class PublishedApis
+{
+    public static readonly string[] Areas = ["directory", "me", "internal"];
 }

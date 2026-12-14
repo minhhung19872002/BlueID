@@ -1672,3 +1672,27 @@ Tài khoản điều hành duy nhất của dev (`admin@blue.test`) bắt đổi
   Không cần việc nền gỡ khoá hết hạn. Ứng dụng không có chứng chỉ (kể cả ứng dụng sản phẩm) giữ nguyên hành vi.
 - Bí mật vẫn dùng song song (chuyển dần); bỏ hẳn bí mật của một ứng dụng là việc riêng khi có người cần.
 - Báo cáo hết hạn có loại `client_certificate`. Gỡ ứng dụng thì chứng chỉ của nó bị xoá mềm; xoá tenant đã quét mọi bảng có `tenant_id`.
+
+## D82. Những chỗ khác đặc tả có chủ đích, ghi lại sau đợt rà đặc tả (2026-12-14)
+
+Đợt rà đặc tả từng mục (BUG-134…BUG-140) gặp vài chỗ mã làm khác chữ của đặc tả mà chưa có quyết định nào ghi lại. Quyết định (giữ
+nguyên, ghi rõ lý do):
+
+- **Cột kiểm toán ở bảng nhật ký và hàng đợi** (đặc tả 4 "mọi bảng: … created_by, updated_at, updated_by, deleted_at"): các bảng chỉ ghi
+  thêm (`audit.audit_logs`, `directory.change_log`, `audit.sign_in_logs`, `events.outbox`, `events.deliveries`, `auth.logout_deliveries`,
+  `auth.mail_messages`, `auth.used_tokens`, `auth.lockouts`, `auth.session_clients`, `directory.sequences`, khoá Data Protection) và bảng của
+  OpenIddict (`oauth.*`, khuôn của thư viện) **không** có `created_by/updated_by/deleted_at`: dòng của chúng không bao giờ sửa hay xoá mềm
+  (nhật ký kiểm toán còn nối chuỗi băm `prev_hash`, sửa là lộ); ai làm gì đã nằm trong chính dòng. `keys.signing_keys` và `policy.admin_roles` giữ
+  khuôn hiện có: khoá ký có vòng đời riêng (`status`, `activated_at`, `retire_at`), vai trò quản trị là danh mục cố định của mã (bảng gán vai trò có đủ cột).
+- **`apps.applications.logo_key`, `requested_permissions`; `apps.resources.logout_endpoint`** (đặc tả 4): logo ứng dụng của tổ chức không
+  lưu (trang đồng ý hiện tên và nhà phát hành đã xác minh — logo do bên thứ ba tải lên dễ giả mạo thương hiệu); quyền xin = quyền OpenIddict
+  của ứng dụng (`oauth.applications.permissions`) và phạm vi khi đăng ký, không lặp cột; đăng xuất của sản phẩm đi bằng back-channel logout
+  của **ứng dụng** (`backchannel_logout_uri`, OIDC Back-Channel Logout) và sự kiện `user.sessions_revoked` tới `event_endpoint` của tài
+  nguyên — một địa chỉ đăng xuất theo tài nguyên sẽ trùng hai đường đó.
+- **Cảnh báo hệ chữ trộn** (đặc tả 0.2): áp cho **tên miền của tenant** (`mixed_script_domain`, cần xác nhận). Địa chỉ thư của khách
+  hay người dùng nằm dưới tên miền đã kiểm hoặc là địa chỉ ngoài mà BlueID chỉ gửi thư tới; tên hiển thị trộn hệ chữ đã bị kiểm
+  bằng bộ khung nhầm lẫn (`Confusables`). Cổng không có nút "vẫn thêm" cho tên miền trộn hệ chữ: chỉ API (`confirmMixedScript`) — an
+  toàn hơn cho người không chuyên.
+- **Kiểm truy cập chéo tenant "mọi endpoint"** (đặc tả 10): mỗi phase có phép thử chéo tenant cho nhóm endpoint của nó (người dùng, nhóm,
+  ứng dụng, chính sách, liên kết…), cộng phép thử quét guard (BUG-136). Không gom thành một phép thử duyệt mọi route: tham số và thân
+  khác nhau, một bảng tay sẽ lệch dần.
