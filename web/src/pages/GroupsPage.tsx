@@ -116,7 +116,7 @@ function GroupDrawer({ group, me, onClose }: { group: Group; me: Me; onClose: ()
   });
   const dynamic = group.membership === "DYNAMIC";
   const picker = (onPick: (v: string) => void, withGroups: boolean) => (
-    <Select
+    <Select aria-label={t("groups.add_member")}
       showSearch
       filterOption={false}
       onSearch={setQ}
@@ -185,7 +185,7 @@ function GroupDrawer({ group, me, onClose }: { group: Group; me: Me; onClose: ()
                   </List.Item>
                 )} />
                 {canLicenses && (
-                  <Select style={{ minWidth: 240 }} value={null} placeholder={t("user.assign_license")}
+                  <Select aria-label={t("user.assign_license")} style={{ minWidth: 240 }} value={null} placeholder={t("user.assign_license")}
                     options={(subs.data ?? []).map((s) => ({ value: s.sku, label: `${s.sku} (${s.used}/${s.seats})` }))}
                     onChange={(sku) => sku && call.mutate({ path: "/licenses", method: "POST", body: { sku } })} />
                 )}

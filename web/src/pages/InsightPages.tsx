@@ -4,6 +4,7 @@ import { Button, Card, Col, Descriptions, Input, InputNumber, Progress, Row, Sel
 import { useTranslation } from "react-i18next";
 import { api, type Me } from "../api/client";
 import { formatDateTime, type DisplayPrefs } from "../format";
+import { expandIcon } from "../layout/a11y";
 
 interface Overview {
   name: string;
@@ -40,7 +41,7 @@ export function OverviewPage() {
         <Col xs={12} lg={6}>
           <Card loading={o.isPending}>
             <Typography.Text type="secondary">{t("overview.mfa")}</Typography.Text>
-            <Progress percent={d?.mfaPercent ?? 0} />
+            <Progress aria-label={t("overview.mfa")} percent={d?.mfaPercent ?? 0} />
           </Card>
         </Col>
       </Row>
@@ -49,7 +50,7 @@ export function OverviewPage() {
           columns={[
             { title: t("overview.sku"), dataIndex: "sku" },
             { title: t("overview.used"), render: (_, l) => `${l.used} / ${l.seats}` },
-            { title: "", render: (_, l) => <Progress percent={l.seats === 0 ? 0 : Math.round((100 * l.used) / l.seats)} size="small" /> },
+            { title: "", render: (_, l) => <Progress aria-label={`${t("overview.used")}: ${l.sku}`} percent={l.seats === 0 ? 0 : Math.round((100 * l.used) / l.seats)} size="small" /> },
           ]} />
       </Card>
     </Space>
@@ -94,13 +95,13 @@ export function SignInLogsPage({ prefs }: { prefs: DisplayPrefs }) {
     <Space direction="vertical" size="large" style={{ width: "100%" }}>
       <Typography.Title level={2}>{t("logs.sign_ins")}</Typography.Title>
       <Space wrap>
-        <Select allowClear placeholder={t("logs.result")} style={{ minWidth: 160 }} value={result} onChange={setResult}
+        <Select aria-label={t("logs.result")} allowClear placeholder={t("logs.result")} style={{ minWidth: 160 }} value={result} onChange={setResult}
           options={["SUCCESS", "FAILURE", "BLOCKED", "INTERRUPTED"].map((v) => ({ value: v, label: t(`logs.r_${v.toLowerCase()}`) }))} />
         <Input placeholder={t("logs.client")} value={clientId} onChange={(e) => setClientId(e.target.value)} allowClear style={{ width: 220 }} />
       </Space>
       <Table<SignInRow>
         rowKey="id" dataSource={rows} loading={q.isPending} pagination={false} style={{ overflowX: "auto" }} size="small"
-        expandable={{ expandedRowRender: (r) => <pre style={{ whiteSpace: "pre-wrap", margin: 0 }}>{JSON.stringify({ conditionalAccess: r.conditionalAccess, risk: r.risk, userAgent: r.userAgent }, null, 2)}</pre> }}
+        expandable={{ expandIcon: expandIcon(t), expandedRowRender: (r) => <pre style={{ whiteSpace: "pre-wrap", margin: 0 }}>{JSON.stringify({ conditionalAccess: r.conditionalAccess, risk: r.risk, userAgent: r.userAgent }, null, 2)}</pre> }}
         columns={[
           { title: t("activity.when"), dataIndex: "occurredAt", render: (v: string) => formatDateTime(v, prefs) },
           { title: t("logs.user"), render: (_, r) => <bdi>{r.userPrincipalName ?? "—"}</bdi> },
@@ -148,7 +149,7 @@ export function AuditPage({ prefs }: { prefs: DisplayPrefs }) {
       <Input placeholder={t("logs.action_prefix")} value={action} onChange={(e) => setAction(e.target.value.trim())} allowClear style={{ maxWidth: 320 }} />
       <Table<AuditRow>
         rowKey="id" dataSource={q.data?.pages.flat() ?? []} loading={q.isPending} pagination={false} style={{ overflowX: "auto" }} size="small"
-        expandable={{ expandedRowRender: (r) => <pre style={{ whiteSpace: "pre-wrap", margin: 0 }}>{JSON.stringify({ before: r.oldValue, after: r.newValue }, null, 2)}</pre> }}
+        expandable={{ expandIcon: expandIcon(t), expandedRowRender: (r) => <pre style={{ whiteSpace: "pre-wrap", margin: 0 }}>{JSON.stringify({ before: r.oldValue, after: r.newValue }, null, 2)}</pre> }}
         columns={[
           { title: t("activity.when"), dataIndex: "occurredAt", render: (v: string) => formatDateTime(v, prefs) },
           { title: t("logs.actor"), render: (_, r) => <bdi>{r.actorName ?? "—"}</bdi> },
@@ -193,10 +194,10 @@ export function ReportsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
           { key: "w", label: t("reports.with_mfa"), children: coverage.data?.withMfa },
           { key: "r", label: t("reports.required"), children: coverage.data?.required ? t("common.yes") : t("common.no") },
         ]} />
-        <Progress percent={coverage.data?.percent ?? 0} />
+        <Progress aria-label={t("reports.mfa")} percent={coverage.data?.percent ?? 0} />
         {people(coverage.data?.without, coverage.isPending)}
       </Card>
-      <Card title={t("reports.inactive")} extra={<Space><span>{t("reports.days")}</span><InputNumber min={1} max={3650} value={days} onChange={(v) => setDays(v ?? 90)} /></Space>}>
+      <Card title={t("reports.inactive")} extra={<Space><span>{t("reports.days")}</span><InputNumber aria-label={t("reports.days")} min={1} max={3650} value={days} onChange={(v) => setDays(v ?? 90)} /></Space>}>
         {people(inactive.data, inactive.isPending)}
       </Card>
       <Card title={t("reports.failed")}>

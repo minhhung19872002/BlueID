@@ -26,8 +26,21 @@ import { FederationPage } from "./pages/FederationPage";
 import { ProvisioningPage } from "./pages/ProvisioningPage";
 import { EnterpriseAppsPage } from "./pages/EnterpriseAppsPage";
 import type { DisplayPrefs } from "./format";
+import { useScrollableRegionsFocusable } from "./layout/a11y";
 
 const { Header, Sider, Content } = Layout;
+
+// WCAG 2.1 AA (PROMPT 0.2, BUG-142, scripts/dev-a11y-check.py): antd's defaults fall under 4.5:1 for links (#1677ff), secondary and
+// placeholder text (45 % opacity) and danger/success text. In dark mode the accents turn light and text on solid accents turns dark.
+const LIGHT_TOKENS = {
+  colorPrimary: "#0b57d0", colorLink: "#0b57d0", colorError: "#c5221f", colorSuccess: "#137333", colorWarning: "#b06000",
+  colorTextDescription: "rgba(0, 0, 0, 0.64)", colorTextTertiary: "rgba(0, 0, 0, 0.64)", colorTextPlaceholder: "rgba(0, 0, 0, 0.58)",
+};
+const DARK_TOKENS = {
+  colorPrimary: "#8ab4f8", colorLink: "#8ab4f8", colorError: "#f28b82", colorSuccess: "#81c995", colorWarning: "#fdd663",
+  colorTextLightSolid: "#0b1f44",
+  colorTextDescription: "rgba(255, 255, 255, 0.7)", colorTextTertiary: "rgba(255, 255, 255, 0.7)", colorTextPlaceholder: "rgba(255, 255, 255, 0.6)",
+};
 
 
 function Shell({ me }: { me: Me }) {
@@ -36,6 +49,7 @@ function Shell({ me }: { me: Me }) {
   const [collapsed, setCollapsed] = useState(false);
   // Header colours come from the theme tokens: the default dark header gave dark text on dark (BUG-007).
   const { token } = theme.useToken();
+  useScrollableRegionsFocusable();
   const prefs: DisplayPrefs = {
     locale: i18n.language,
     timeZone: me.user.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -145,7 +159,7 @@ export function App() {
       renderEmpty={() => <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t("common.empty")} />}
       direction={isRtl(lang) ? "rtl" : "ltr"}
       csp={cspNonce ? { nonce: cspNonce } : undefined}
-      theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm, token: { colorPrimary: "#0b57d0", borderRadius: 6 } }}
+      theme={{ algorithm: dark ? theme.darkAlgorithm : theme.defaultAlgorithm, token: { ...(dark ? DARK_TOKENS : LIGHT_TOKENS), borderRadius: 6 } }}
     >
       <AntApp>
         {me.isPending ? (

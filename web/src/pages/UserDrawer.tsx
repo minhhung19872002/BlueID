@@ -109,7 +109,7 @@ export function UserDrawer({ id, me, prefs, onClose }: { id: string; me: Me; pre
               children: (
                 <Form layout="vertical" disabled={!canWrite}>
                   <Form.Item label={t("user.manager")}>
-                    <Select
+                    <Select aria-label={t("user.manager")}
                       showSearch
                       allowClear
                       filterOption={false}
@@ -124,7 +124,7 @@ export function UserDrawer({ id, me, prefs, onClose }: { id: string; me: Me; pre
                     />
                   </Form.Item>
                   <Form.Item label={t("user.org_unit")}>
-                    <Select
+                    <Select aria-label={t("user.org_unit")}
                       allowClear
                       value={u.orgUnitId ?? undefined}
                       options={(units.data ?? []).map((o) => ({ value: o.id, label: o.name }))}
@@ -157,7 +157,7 @@ export function UserDrawer({ id, me, prefs, onClose }: { id: string; me: Me; pre
                     )}
                   />
                   {canLicenses && (
-                    <Select
+                    <Select aria-label={t("user.assign_license")}
                       style={{ minWidth: 240 }}
                       placeholder={t("user.assign_license")}
                       value={null}

@@ -219,7 +219,7 @@ export function EnterpriseAppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs 
                 options={[{ value: "aes256-gcm", label: t("eapps.cipher_gcm") }, { value: "aes256-cbc", label: t("eapps.cipher_cbc") }]} />
             </Form.Item>
             <Form.Item label={t("eapps.name_id")}>
-              <Select<"email" | "persistent"> value={draft.nameIdFormat} onChange={(v) => setDraft({ ...draft, nameIdFormat: v })} style={{ maxWidth: 320 }}
+              <Select<"email" | "persistent"> aria-label={t("eapps.name_id")} value={draft.nameIdFormat} onChange={(v) => setDraft({ ...draft, nameIdFormat: v })} style={{ maxWidth: 320 }}
                 options={[{ value: "email", label: t("eapps.name_id_email") }, { value: "persistent", label: t("eapps.name_id_persistent") }]} />
             </Form.Item>
             <Space direction="vertical">
@@ -297,7 +297,7 @@ function AccessDrawer({ app, canWrite, prefs, onClose, onChanged }: {
     <Drawer open width={560} onClose={onClose} title={app.name}>
       <Typography.Title level={5}>{t("eapps.assignments")}</Typography.Title>
       {canWrite && (
-        <Select showSearch filterOption={false} onSearch={setQ} value={null} style={{ width: "100%", marginBottom: 12 }} placeholder={t("eapps.assign")}
+        <Select aria-label={t("eapps.assign")} showSearch filterOption={false} onSearch={setQ} value={null} style={{ width: "100%", marginBottom: 12 }} placeholder={t("eapps.assign")}
           options={[
             ...(users.data?.items ?? []).map((u) => ({ value: `user:${u.id}`, label: `${u.displayName} (${u.userPrincipalName})` })),
             ...(groups.data?.items ?? []).map((g) => ({ value: `group:${g.id}`, label: `${t("groups.group")}: ${g.displayName}` })),

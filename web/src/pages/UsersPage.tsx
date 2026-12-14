@@ -134,7 +134,9 @@ export function UsersPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
                   dataSource={rows}
                   pagination={false}
                   style={{ overflowX: "auto" }}
-                  rowSelection={canWrite || canSecurity ? { selectedRowKeys: selected, onChange: (k) => setSelected((k as string[]).slice(0, 500)) } : undefined}
+                  rowSelection={canWrite || canSecurity ? { selectedRowKeys: selected, onChange: (k) => setSelected((k as string[]).slice(0, 500)),
+                    // antd passes unknown props on to the <input> (rc-checkbox): the checkbox gets a name (WCAG 4.1.2, BUG-142).
+                    getCheckboxProps: (r) => ({ "aria-label": t("users.select_row", { name: r.displayName }) }) as object } : undefined}
                   columns={[
                     { title: t("user.display_name"), dataIndex: "displayName", render: (v: string, u) => <Button type="link" style={{ padding: 0 }} onClick={() => setOpen(u.id)}>{v}</Button> },
                     { title: t("user.upn"), dataIndex: "userPrincipalName", render: (v: string) => <bdi>{v}</bdi> },

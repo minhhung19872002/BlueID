@@ -23,6 +23,8 @@
     "enterprise_apps": "Ứng dụng doanh nghiệp"
   },
   "common": {
+    "row_expand": "Xem chi tiết",
+    "row_collapse": "Ẩn chi tiết",
     "loading": "Đang tải…",
     "load_failed": "Không tải được trang. Hãy thử lại.",
     "save": "Lưu",
@@ -110,6 +112,7 @@
     "reset_password": "Đặt lại mật khẩu"
   },
   "users": {
+    "select_row": "Chọn {{name}}",
     "title": "Người dùng",
     "search": "Tìm theo tên hoặc tên đăng nhập",
     "count_one": "{{count}} người dùng",

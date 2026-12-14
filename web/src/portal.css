@@ -23,3 +23,45 @@
 .ant-table-content {
   overflow-x: auto;
 }
+/* WCAG 2.4.7 (BUG-142): a visible focus ring wherever the keyboard is. antd shows focus on menu rows and field wrappers only by colour
+   changes that are hard to see; links and buttons inside them get a ring of their own, fields get one on their wrapper. */
+a:focus-visible, button:focus-visible, [role="tab"]:focus-visible, [role="menuitem"]:focus-visible, [tabindex]:focus-visible {
+  outline: 2px solid #0b57d0 !important;
+  outline-offset: 2px;
+}
+.ant-input:focus-visible, .ant-input-affix-wrapper:focus-within, .ant-input-number:focus-within, .ant-picker-focused,
+.ant-select:focus-within .ant-select-selector, .ant-checkbox-wrapper:focus-within .ant-checkbox-inner, .ant-radio-wrapper:focus-within .ant-radio-inner,
+.ant-segmented-item:focus-within, .ant-switch:focus-visible {
+  outline: 2px solid #0b57d0 !important;
+  outline-offset: 1px;
+}
+.ant-input-affix-wrapper .ant-input:focus-visible, .ant-input-number .ant-input-number-input:focus-visible {
+  outline: none;
+}
+@media (prefers-color-scheme: dark) {
+  a:focus-visible, button:focus-visible, [role="tab"]:focus-visible, [role="menuitem"]:focus-visible, [tabindex]:focus-visible,
+  .ant-input:focus-visible, .ant-input-affix-wrapper:focus-within, .ant-input-number:focus-within, .ant-picker-focused,
+  .ant-select:focus-within .ant-select-selector, .ant-checkbox-wrapper:focus-within .ant-checkbox-inner, .ant-radio-wrapper:focus-within .ant-radio-inner,
+  .ant-segmented-item:focus-within, .ant-switch:focus-visible {
+    outline-color: #8ab4f8 !important;
+  }
+}
+/* WCAG 1.4.3 (BUG-142): antd's tag presets (green-7 on green-1 ≈ 3.4:1) and empty-state text (25 % opacity) fall under 4.5:1. */
+.ant-tag.ant-tag-green { color: #135200; }
+.ant-tag.ant-tag-orange { color: #7a3a00; }
+.ant-tag.ant-tag-red { color: #a8071a; }
+.ant-tag.ant-tag-blue { color: #003a8c; }
+.ant-tag.ant-tag-gold { color: #614700; }
+.ant-tag.ant-tag-purple { color: #391085; }
+.ant-tag.ant-tag-cyan { color: #00474f; }
+.ant-tag.ant-tag-volcano { color: #871400; }
+.ant-tag.ant-tag-magenta { color: #780650; }
+.ant-tag.ant-tag-geekblue { color: #061178; }
+.ant-tag.ant-tag-lime { color: #3f6600; }
+.ant-list .ant-list-empty-text, .ant-table .ant-table-placeholder, .ant-table .ant-table-placeholder td, .ant-empty .ant-empty-description { color: rgba(0, 0, 0, 0.64); }
+@media (prefers-color-scheme: dark) {
+  .ant-tag.ant-tag-green, .ant-tag.ant-tag-orange, .ant-tag.ant-tag-red, .ant-tag.ant-tag-blue, .ant-tag.ant-tag-gold, .ant-tag.ant-tag-purple, .ant-tag.ant-tag-cyan, .ant-tag.ant-tag-volcano,
+  .ant-tag.ant-tag-magenta, .ant-tag.ant-tag-geekblue, .ant-tag.ant-tag-lime { color: rgba(255, 255, 255, 0.88); }
+  .ant-list .ant-list-empty-text, .ant-table .ant-table-placeholder, .ant-table .ant-table-placeholder td, .ant-empty .ant-empty-description { color: rgba(255, 255, 255, 0.7); }
+  .ant-menu-item-selected, .ant-menu-item-selected a { color: #e8f0fe !important; }
+}

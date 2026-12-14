@@ -279,3 +279,5 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Language (D80): English unless the person chose (ui_locales, page picker cookie, own setting); never the browser or the tenant default.
   Layout: `python scripts/dev-layout-check.py [shot-dir] [--only 375x812,...]` (every page, 375/768/1366/1920, light/dark; overflow,
   clipping, overlap) after any UI change — keep screenshots off C:. `LayoutGuardTests` keeps CSS from forcing boxes wider than 320 px.
+- Accessibility (BUG-142): `python scripts/dev-a11y-check.py [--only 1366x768] [--pages ...]` (axe-core WCAG 2.1 AA, Tab focus rings, keyboard-only
+  sign-in, RTL) after any portal UI change; colours only through the theme tokens in `App.tsx`, labels on every unlabeled field (`aria-label`).

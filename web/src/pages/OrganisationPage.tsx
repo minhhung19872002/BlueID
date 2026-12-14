@@ -110,7 +110,7 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
         <Tree treeData={tree(null)} defaultExpandAll selectable={false} />
         {can("directory.org_units.write") && (
           <Space wrap style={{ marginBlockStart: 12 }}>
-            <Select allowClear placeholder={t("org.parent")} style={{ minWidth: 200 }} value={unitParent ?? undefined} onChange={(v) => setUnitParent(v ?? null)}
+            <Select aria-label={t("org.parent")} allowClear placeholder={t("org.parent")} style={{ minWidth: 200 }} value={unitParent ?? undefined} onChange={(v) => setUnitParent(v ?? null)}
               options={(units.data ?? []).map((u) => ({ value: u.id, label: u.name }))} />
             <Space.Compact>
               <Input aria-label={t("org.add_unit")} placeholder={t("org.add_unit")} value={unit} onChange={(e) => setUnit(e.target.value)} />
@@ -155,10 +155,10 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
             ]} />
           {can("roles.write") && (
             <Space wrap style={{ marginBlockStart: 12 }}>
-              <Select showSearch filterOption={false} onSearch={setQ} style={{ minWidth: 260 }} placeholder={t("org.pick_person")} value={roleUser ?? undefined}
+              <Select aria-label={t("org.pick_person")} showSearch filterOption={false} onSearch={setQ} style={{ minWidth: 260 }} placeholder={t("org.pick_person")} value={roleUser ?? undefined}
                 onChange={setRoleUser} options={people} />
-              <Select style={{ minWidth: 200 }} value={role} onChange={setRole} options={adminRoles.map((r) => ({ value: r, label: r }))} />
-              <Select allowClear style={{ minWidth: 200 }} placeholder={t("org.scope_tenant")} value={roleUnit ?? undefined} onChange={(v) => setRoleUnit(v ?? null)}
+              <Select aria-label={t("org.role")} style={{ minWidth: 200 }} value={role} onChange={setRole} options={adminRoles.map((r) => ({ value: r, label: r }))} />
+              <Select aria-label={t("org.scope_tenant")} allowClear style={{ minWidth: 200 }} placeholder={t("org.scope_tenant")} value={roleUnit ?? undefined} onChange={(v) => setRoleUnit(v ?? null)}
                 options={(units.data ?? []).map((u) => ({ value: u.id, label: u.name }))} />
               <Button disabled={!roleUser} onClick={() => call.mutate({
                 path: "/admin/v1/admin-role-assignments", method: "POST", key: "admin-roles",
@@ -188,11 +188,11 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
             ]} />
           {can("apps.roles.write") && (
             <Space wrap style={{ marginBlockStart: 12 }}>
-              <Select style={{ minWidth: 200 }} placeholder={t("org.product")} value={appRes ?? undefined} onChange={(v) => { setAppRes(v); setAppRole(null); }}
+              <Select aria-label={t("org.product")} style={{ minWidth: 200 }} placeholder={t("org.product")} value={appRes ?? undefined} onChange={(v) => { setAppRes(v); setAppRole(null); }}
                 options={(resources.data ?? []).filter((r) => r.appRoles.length > 0).map((r) => ({ value: r.id, label: r.name }))} />
-              <Select style={{ minWidth: 200 }} placeholder={t("org.role")} value={appRole ?? undefined} onChange={setAppRole}
+              <Select aria-label={t("org.role")} style={{ minWidth: 200 }} placeholder={t("org.role")} value={appRole ?? undefined} onChange={setAppRole}
                 options={(resources.data?.find((r) => r.id === appRes)?.appRoles ?? []).map((r) => ({ value: r.value, label: `${r.displayName} (${r.value})` }))} />
-              <Select showSearch filterOption={false} onSearch={setQ} style={{ minWidth: 260 }} placeholder={t("org.pick_holder")} value={appHolder ?? undefined} onChange={setAppHolder}
+              <Select aria-label={t("org.pick_holder")} showSearch filterOption={false} onSearch={setQ} style={{ minWidth: 260 }} placeholder={t("org.pick_holder")} value={appHolder ?? undefined} onChange={setAppHolder}
                 options={[...people, ...(groups.data?.items ?? []).map((g) => ({ value: `group:${g.id}`, label: `${t("groups.group")}: ${g.displayName}` }))]} />
               <Button disabled={!appRes || !appRole || !appHolder} onClick={() => {
                 const [kind, id] = appHolder!.split(":");

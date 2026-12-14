@@ -78,6 +78,7 @@ Mọi gói NuGet/npm và image phải có ở đây trước khi dùng (từ Pha
 | @types/react | 18.3.31 | MIT | Chỉ khi build/kiểm thử |
 | @types/react-dom | 18.3.7 | MIT | Chỉ khi build/kiểm thử |
 | @vitejs/plugin-react | 6.3.0 | MIT | Chỉ khi build/kiểm thử |
+| axe-core | 4.14.1 | MPL-2.0 | Chỉ khi kiểm tiếp cận (`scripts/dev-a11y-check.py` nạp vào trình duyệt kiểm); không vào bản build |
 | jsdom | 31.0.1 | MIT | Chỉ khi build/kiểm thử |
 | typescript | 5.9.3 | Apache-2.0 | Chỉ khi build/kiểm thử |
 | vite | 8.3.8 | MIT | Chỉ khi build/kiểm thử |

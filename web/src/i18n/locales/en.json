@@ -23,6 +23,8 @@
     "enterprise_apps": "Enterprise applications"
   },
   "common": {
+    "row_expand": "Show details",
+    "row_collapse": "Hide details",
     "loading": "Loading…",
     "load_failed": "Could not load the page. Try again.",
     "save": "Save",
@@ -110,6 +112,7 @@
     "reset_password": "Reset password"
   },
   "users": {
+    "select_row": "Select {{name}}",
     "title": "Users",
     "search": "Search by name or sign-in name",
     "count_one": "{{count}} user",
