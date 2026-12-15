@@ -263,6 +263,16 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 | 3 | 11a, 11d, 12n, 14b, 18b, 13g | Mức đồng ý, phân loại quyền, mức xác thực tuỳ chỉnh, người dùng rủi ro, vai trò tuỳ chỉnh, đẩy SIEM |
 | 4 | 3b, 3c, 3e, 5b, 5i, 7k, 7l, 9f–9i, 10g, 15e, 15f, 18d–18g, 18j | Hệ con lớn: mỗi cái một quyết định riêng trong docs/00 trước khi làm |
 
+**Trạng thái (tạm dừng 2026-12-15 theo yêu cầu của chủ dự án):**
+
+- Đã xong và đã qua CI trên `main` (hợp đồng 1.40, chưa gắn tag): đợt 1 hết; đợt 2 các dòng 13b (D90), 5h (D91), 4c (D92).
+- Đang dở: dòng 3d (My Groups, D93 dự kiến) ở nhánh `wip/3d-my-groups` — `/me/v1/groups/joinable`, `…/{id}/join|leave`,
+  `…/{id}/members` cho chủ nhóm, phép thử `EntraParityTests.Members_join_and_leave_public_groups_and_owners_manage_their_groups`.
+  Chưa chạy phép thử (Docker tắt khi dừng). Việc còn lại: chạy phép thử, `BID_UPDATE_CONTRACT=1` cho `docs/openapi/me-v1.json`, giao diện
+  cổng tài khoản (vào/rời nhóm, chủ nhóm sửa thành viên), docs/00 D93, docs/05, docs/01, dòng 3d ở bảng trên, rồi gộp vào `main`.
+- Tiếp theo: các dòng đợt 2 còn lại 5j (khoá OATH phần cứng), 12c (nền tảng thiết bị), 1g + 12h (điều khoản sử dụng).
+- Chờ chủ dự án: OK gắn tag `v1.40.0` (gói và hợp đồng 1.40).
+
 Giao diện quản trị thuộc BlueAdmin (BlueID làm API, BlueAdmin làm màn hình). Mã gửi BlueAdmin:
 
 | Mã | Nội dung | Dòng |
