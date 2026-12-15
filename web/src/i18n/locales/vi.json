@@ -616,6 +616,8 @@
     "refresh_days": "Refresh token không dùng trong (ngày, 1–90; tối đa 90 ngày từ lúc đăng nhập)",
     "default_is": "Để trống = mặc định ({{value}})",
     "remember_days": "Nhớ thiết bị trong (ngày, 0 = không)",
+    "nudge_days": "Nhắc người chưa có cách đăng nhập thứ hai (số ngày được hoãn)",
+    "nudge_days_help": "0 = không nhắc. Sau khi đăng nhập bằng mật khẩu, người chưa có passkey hay ứng dụng xác thực được nhắc thêm một cách, và được hoãn chừng ấy ngày.",
     "attestation": "Attestation của passkey",
     "attestation_none": "Mọi trình xác thực (none)",
     "attestation_packed": "Bắt buộc attestation kiểm được (packed)",

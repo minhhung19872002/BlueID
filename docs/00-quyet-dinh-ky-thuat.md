@@ -1811,3 +1811,14 @@ Entra Temporary Access Pass: mã có hạn do quản trị viên cấp, đăng n
   miền liên kết IdP vẫn từ chối; truy cập có điều kiện vẫn quyết định trong `CompleteAsync`. Mã một lần được "tiêu" bằng một UPDATE có điều
   kiện `used_at IS NULL` (hai lần đăng nhập song song chỉ một thắng).
 - Không đổi mật khẩu bắt buộc sau khi vào bằng mã (người đó có thể chưa có mật khẩu); xoá vĩnh viễn và chuyển thành hộp thư dùng chung xoá mã.
+
+## D92. Nhắc đăng ký phương thức (hợp đồng 1.40, 2026-12-15, docs/13 dòng 4c)
+
+Entra registration campaign: sau đăng nhập, nhắc người chưa có Authenticator thiết lập, cho hoãn. Quyết định:
+
+- Một trường của chính sách MFA: `registrationNudgeDays` (0 = tắt, 1–14 = số ngày được hoãn). Không thêm giới hạn số lần hoãn: khi tổ chức muốn
+  bắt buộc thì đã có `required` (đăng ký ngay, không hoãn được).
+- Chỉ sau đăng nhập **bằng mật khẩu** đã xong mọi bước (phiên đã có): thành viên, chưa có phương thức thứ hai, chưa hoãn. Trang `/login/nudge`
+  không đổi gì của lần đăng nhập — "Thiết lập ngay" mở trang Bảo mật của cổng tài khoản (luồng ứng dụng đang đợi bỏ dở, người đó vào lại sau),
+  "Để sau" ghi `users.mfa_nudge_snoozed_until` rồi đi tiếp tới `ReturnUrl`. Không nhắc giữa đăng nhập qua IdP, passkey, mã truy cập tạm.
+- Phiên hỗ trợ không hoãn thay người dùng (`SupportPageFilter.PersonPages`).

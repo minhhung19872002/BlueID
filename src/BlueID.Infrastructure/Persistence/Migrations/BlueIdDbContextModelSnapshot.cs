@@ -2724,6 +2724,10 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("passkey_attestation");
 
+                    b.Property<int>("RegistrationNudgeDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("registration_nudge_days");
+
                     b.Property<int>("RememberDeviceDays")
                         .HasColumnType("integer")
                         .HasColumnName("remember_device_days");
@@ -4861,6 +4865,10 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("ManagerId")
                         .HasColumnType("uuid")
                         .HasColumnName("manager_id");
+
+                    b.Property<DateTimeOffset?>("MfaNudgeSnoozedUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("mfa_nudge_snoozed_until");
 
                     b.Property<string>("MobilePhone")
                         .HasColumnType("text")

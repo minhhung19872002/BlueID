@@ -1,0 +1,12 @@
+@page "/login/nudge"
+@model LoginNudgeModel
+@{
+    ViewData["Title"] = T["nudge.title"].Value;
+}
+<h1 id="page-title">@T["nudge.title"]</h1>
+<p>@T["nudge.intro"]</p>
+<p><a class="button" href="/portal/security" id="nudge-setup">@T["nudge.setup"]</a></p>
+<form method="post">
+    <input type="hidden" asp-for="ReturnUrl">
+    <button type="submit" class="secondary" id="nudge-later">@T["nudge.later", Model.Days]</button>
+</form>

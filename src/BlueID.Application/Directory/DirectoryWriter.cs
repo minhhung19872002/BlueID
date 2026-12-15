@@ -109,6 +109,9 @@ public partial interface IDirectoryWriter
 
     Task<MfaPolicy> SetMfaPolicyAsync(Guid tenantId, MfaPolicy values, Actor actor, CancellationToken ct);
 
+    /// <summary>docs/00 D92: the person puts off registering a second factor until <paramref name="until"/>.</summary>
+    Task SnoozeRegistrationNudgeAsync(Guid tenantId, Guid userId, DateTimeOffset until, CancellationToken ct);
+
     Task<TokenPolicy> SetTokenPolicyAsync(Guid tenantId, int? accessTokenMinutes, int? refreshTokenDays, Actor actor, CancellationToken ct);
 
     /// <summary>
@@ -774,6 +777,10 @@ public sealed partial class DirectoryWriter(
         }, ct);
     }
 
+    public async Task SnoozeRegistrationNudgeAsync(Guid tenantId, Guid userId, DateTimeOffset until, CancellationToken ct) =>
+        await db.Users.IgnoreQueryFilters().Where(u => u.Id == userId && u.TenantId == tenantId)
+            .ExecuteUpdateAsync(u => u.SetProperty(x => x.MfaNudgeSnoozedUntil, until), ct);
+
     public async Task<MfaPolicy> SetMfaPolicyAsync(Guid tenantId, MfaPolicy values, Actor actor, CancellationToken ct)
     {
         if (values.RememberDeviceDays is < 0 or > 90)
@@ -793,10 +800,16 @@ public sealed partial class DirectoryWriter(
             throw new ValidationFailedException([new FieldError("allowedAaguids", "policy_value_invalid")]);
         }
 
+        if (values.RegistrationNudgeDays is < 0 or > 14)
+        {
+            throw new ValidationFailedException([new FieldError("registrationNudgeDays", "policy_value_out_of_range",
+                new Dictionary<string, object?> { ["min"] = 0, ["max"] = 14 })]);
+        }
+
         return await InTransactionAsync(async () =>
         {
             var row = await db.MfaPolicies.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.TenantId == tenantId && p.DeletedAt == null, ct);
-            object? before = row is null ? null : new { row.Required, row.EmailOtpAllowed, row.RememberDeviceDays, Attestation = EnumConversions.ToUpperName(row.PasskeyAttestation), row.AppPasswordsAllowed, row.AllowedAaguids };
+            object? before = row is null ? null : new { row.Required, row.EmailOtpAllowed, row.RememberDeviceDays, Attestation = EnumConversions.ToUpperName(row.PasskeyAttestation), row.AppPasswordsAllowed, row.AllowedAaguids, row.RegistrationNudgeDays };
             if (row is null)
             {
                 row = new MfaPolicy { TenantId = tenantId };
@@ -810,6 +823,7 @@ public sealed partial class DirectoryWriter(
             row.PasskeyAttestation = values.PasskeyAttestation;
             row.AppPasswordsAllowed = values.AppPasswordsAllowed;
             row.AllowedAaguids = [.. values.AllowedAaguids.Distinct().Order()];
+            row.RegistrationNudgeDays = values.RegistrationNudgeDays;
             await SaveUniqueAsync(ct, ("ux_mfa_policies_tenant", "conflict"));
             if (rememberWasOn && values.RememberDeviceDays == 0)
             {
@@ -819,7 +833,7 @@ public sealed partial class DirectoryWriter(
             }
 
             await audit.WriteAsync(Audit(actor, tenantId, "policy.mfa_changed", "mfa_policy", row.Id, before,
-                new { row.Required, row.EmailOtpAllowed, row.RememberDeviceDays, Attestation = EnumConversions.ToUpperName(row.PasskeyAttestation), row.AppPasswordsAllowed, row.AllowedAaguids }), ct);
+                new { row.Required, row.EmailOtpAllowed, row.RememberDeviceDays, Attestation = EnumConversions.ToUpperName(row.PasskeyAttestation), row.AppPasswordsAllowed, row.AllowedAaguids, row.RegistrationNudgeDays }), ct);
             return row;
         }, ct);
     }

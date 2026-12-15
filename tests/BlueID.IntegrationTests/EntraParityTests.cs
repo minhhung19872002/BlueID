@@ -320,4 +320,64 @@ public sealed class EntraParityTests(StackFixture stack)
         (await new DirectoryWorld(stack).DbAsync(db => db.AuditLogs.IgnoreQueryFilters().CountAsync(a => a.EntityId == person.Id.ToString("D") &&
             (a.Action == "user.access_pass_created" || a.Action == "user.access_pass_deleted")))).Should().Be(3);
     }
+
+    [Fact]
+    public async Task A_registration_campaign_asks_people_without_a_second_factor_and_they_may_put_it_off()
+    {
+        // docs/13 row 4c, docs/00 D92 (contract 1.40). A tenant of its own: the policy changes here.
+        var slug = "nudge-" + Guid.NewGuid().ToString("N")[..8];
+        var admin = "owner@" + slug + ".test";
+        BlueID.Domain.User person;
+        await using (var scope = stack.WebScope())
+        {
+            var w = scope.ServiceProvider.GetRequiredService<BlueID.Application.Directory.IDirectoryWriter>();
+            var tenant = await w.CreateTenantAsync("T " + slug, slug, BlueID.Domain.TenantType.Customer, "en", "UTC", BlueID.Application.Directory.Actor.System, default);
+            await w.AddDomainAsync(tenant.Id, slug + ".test", true, true, BlueID.Application.Directory.Actor.System, default);
+            var owner = await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser(admin, "Tenant Owner", Password: StackFixture.UserPassword),
+                BlueID.Application.Directory.Actor.System, default);
+            await w.AssignAdminRoleAsync(tenant.Id, owner.Id, BlueID.Application.Security.AdminRoles.GlobalAdmin, BlueID.Application.Directory.Actor.System, default);
+            person = await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser("member@" + slug + ".test", "Member", Password: StackFixture.UserPassword),
+                BlueID.Application.Directory.Actor.System, default);
+        }
+
+        async Task<string?> SignInAsync()
+        {
+            using var b = new Browser(stack);
+            await b.PasswordAsync(person.UserPrincipalName, StackFixture.UserPassword);
+            b.Session.Should().NotBeNull();
+            return b.Location;
+        }
+
+        (await SignInAsync()).Should().NotContain("/login/nudge", "no campaign yet");
+
+        var cookie = await stack.CookieOfAsync(admin);
+        (await stack.ApiAsync(cookie, HttpMethod.Put, "/admin/v1/policies/mfa", new
+        {
+            required = false, emailOtpAllowed = true, rememberDeviceDays = 14, passkeyAttestation = "none", registrationNudgeDays = 15,
+        })).Status.Should().Be(HttpStatusCode.BadRequest);
+        var set = await stack.ApiAsync(cookie, HttpMethod.Put, "/admin/v1/policies/mfa", new
+        {
+            required = false, emailOtpAllowed = true, rememberDeviceDays = 14, passkeyAttestation = "none", registrationNudgeDays = 3,
+        });
+        set.Status.Should().Be(HttpStatusCode.OK, set.Body.ToString());
+        // An older client that does not know the field keeps it.
+        (await stack.ApiAsync(cookie, HttpMethod.Put, "/admin/v1/policies/mfa", new
+        {
+            required = false, emailOtpAllowed = true, rememberDeviceDays = 14, passkeyAttestation = "none",
+        })).Body.GetProperty("data").GetProperty("registrationNudgeDays").GetInt32().Should().Be(3);
+
+        using (var b = new Browser(stack))
+        {
+            await b.PasswordAsync(person.UserPrincipalName, StackFixture.UserPassword);
+            b.Location.Should().Contain("/login/nudge");
+            await b.FollowAsync();
+            b.Html.Should().Contain("nudge-later").And.Contain("/portal/security");
+            await b.PostAsync("/login/nudge", ("ReturnUrl", "/portal/"));
+            b.Location.Should().Be("/portal/");
+        }
+
+        var until = await new DirectoryWorld(stack).DbAsync(db => db.Users.IgnoreQueryFilters().Where(u => u.Id == person.Id).Select(u => u.MfaNudgeSnoozedUntil).FirstAsync());
+        until.Should().BeCloseTo(DateTimeOffset.UtcNow.AddDays(3), TimeSpan.FromMinutes(5));
+        (await SignInAsync()).Should().NotContain("/login/nudge", "put off for three days");
+    }
 }

@@ -43,6 +43,8 @@ interface MfaPolicy {
   emailOtpAllowed: boolean;
   rememberDeviceDays: number;
   passkeyAttestation: string;
+  /** Contract 1.40 (docs/00 D92): 0 = no registration campaign; 1–14 = days a person may put it off. */
+  registrationNudgeDays?: number;
   appPasswordsAllowed: boolean;
   allowedAaguids: string[];
 }
@@ -182,6 +184,7 @@ export function SettingsPage({ me }: { me: Me }) {
               <Checkbox checked={m.appPasswordsAllowed} onChange={(e) => setM({ ...m, appPasswordsAllowed: e.target.checked })}>{t("settings.app_passwords")}</Checkbox>
             </Space>
             <Form.Item label={t("settings.remember_days")} htmlFor="mfa-remember" style={{ marginTop: 12 }}><InputNumber id="mfa-remember" min={0} max={90} value={m.rememberDeviceDays} onChange={(v) => setM({ ...m, rememberDeviceDays: v ?? 0 })} /></Form.Item>
+            <Form.Item label={t("settings.nudge_days")} htmlFor="mfa-nudge" extra={t("settings.nudge_days_help")}><InputNumber id="mfa-nudge" min={0} max={14} value={m.registrationNudgeDays ?? 0} onChange={(v) => setM({ ...m, registrationNudgeDays: v ?? 0 })} /></Form.Item>
             <Form.Item label={t("settings.attestation")} htmlFor="mfa-attestation">
               <Select id="mfa-attestation" style={{ maxWidth: 320 }} value={m.passkeyAttestation}
                 onChange={(v: string) => setM({ ...m, passkeyAttestation: v, allowedAaguids: v === "packed" ? m.allowedAaguids : [] })}

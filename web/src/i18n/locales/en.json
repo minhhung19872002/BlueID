@@ -616,6 +616,8 @@
     "refresh_days": "Refresh token unused for (days, 1–90; at most 90 days after signing in)",
     "default_is": "Empty = default ({{value}})",
     "remember_days": "Remember a device for (days, 0 = never)",
+    "nudge_days": "Ask people without a second method to add one (days they may put it off)",
+    "nudge_days_help": "0 = do not ask. After a password sign-in, people with no passkey or authenticator app are asked to add one, and may put it off for this many days.",
     "attestation": "Passkey attestation",
     "attestation_none": "Any authenticator (none)",
     "attestation_packed": "Verified attestation required (packed)",

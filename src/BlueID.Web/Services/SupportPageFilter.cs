@@ -20,7 +20,7 @@ public sealed class SupportPageFilter : IAsyncPageFilter
     /// <summary>Pages whose POST acts for the signed-in person (consent, device approval, accepting an invitation, opening a guest session).</summary>
     public static readonly IReadOnlySet<string> PersonPages = new HashSet<string>(StringComparer.Ordinal)
     {
-        "/Device", "/Invite", "/SwitchTenant",
+        "/Device", "/Invite", "/SwitchTenant", "/LoginNudge",
     };
 
     /// <summary>

@@ -116,6 +116,11 @@ public sealed class MfaPolicy : Entity
     /// verifies (docs/00 D31). The AAGUID is trusted only because the attestation statement that carries it was verified.
     /// </summary>
     public List<Guid> AllowedAaguids { get; set; } = [];
+    /// <summary>
+    /// Registration campaign (docs/00 D92, docs/13 row 4c): 0 = off; otherwise people without a second factor are asked to register one after
+    /// a password sign-in and may put it off for this many days (1–14).
+    /// </summary>
+    public int RegistrationNudgeDays { get; set; }
 }
 
 public enum ResetAudience { All, Groups }

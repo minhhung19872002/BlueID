@@ -63,7 +63,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 |---|---|---|---|---|---|
 | 4a | Đổi mật khẩu | Có | `Pages/ChangePassword` | Kết thúc các phiên khác | |
 | 4b | Tự đặt lại mật khẩu (SSPR) | Có | D17, D60 | Liên kết thư + yếu tố thứ hai nếu đã đăng ký; chính sách theo tổ chức | B-20 |
-| 4c | Chiến dịch đăng ký phương thức | Một phần | `Pages/LoginEnrol` | Bắt đăng ký khi chính sách đòi MFA; chưa có lời nhắc hoãn được | |
+| 4c | Chiến dịch đăng ký phương thức | Có | D92 (1.40); `Pages/LoginNudge` | Bắt đăng ký khi chính sách đòi MFA; lời nhắc hoãn được 1–14 ngày | |
 | 4d | Hết hạn mật khẩu | Có | D17 | |  |
 | 4e | Danh sách mật khẩu cấm (chung + riêng) | Có | D17, D87 (1.40) | Danh sách chung 100 000 + tên người + từ cấm riêng của tổ chức (≤ 1000, so sau khi gộp hoa/thường, chữ thay bằng số, dấu) | A-03 |
 | 4f | Khoá thông minh | Có | D12, D17 | Khoá mềm theo tài khoản/IP, thiết bị quen không bị khoá, phát hiện rải mật khẩu | |
@@ -237,7 +237,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 
 ## 13.4. Số liệu và kế hoạch
 
-Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 90**, **Một phần 14**, **Chưa 24**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
+Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 91**, **Một phần 13**, **Chưa 24**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
 
 Các dòng Chưa/Một phần thuộc BlueID được làm theo thứ tự dưới đây; mỗi dòng xong sửa bảng trên (trạng thái + căn cứ) và
 ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồng đi qua docs/05 (MINOR).
@@ -254,7 +254,7 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 | 1 | ~~13d, 13e~~ | ✅ 2026-12-15 (hợp đồng 1.40, D88) |
 | 1 | ~~16b~~ | ✅ 2026-12-15 (hợp đồng 1.40, D89) |
 | 2 | 1g, 12h | Điều khoản sử dụng: phiên bản, chấp nhận, điều kiện cấp quyền |
-| 2 | 4c | Nhắc đăng ký phương thức, hoãn được |
+| 2 | ~~4c~~ | ✅ 2026-12-15 (hợp đồng 1.40, D92) |
 | 2 | ~~5h~~ | ✅ 2026-12-15 (hợp đồng 1.40, D91) |
 | 2 | 5j | Khoá OATH phần cứng (nhập seed) |
 | 2 | 12c | Điều kiện nền tảng thiết bị |

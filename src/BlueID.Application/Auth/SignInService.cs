@@ -26,7 +26,7 @@ public enum SignInNext
 /// </summary>
 public sealed record SignInOutcome(
     SignInStatus Status, User? User, Session? Session, bool MustChangePassword, string? FailureCode,
-    SignInNext Next = SignInNext.Done, bool ExtraChallenge = false);
+    SignInNext Next = SignInNext.Done, bool ExtraChallenge = false, bool RegistrationNudge = false);
 
 /// <param name="DeviceHash">SHA-256 of the browser's device cookie (null when the caller has none).</param>
 /// <param name="RequiredAcr">urn:blueid:acr:mfa or :phr when the application asked for it (acr_values).</param>
@@ -223,7 +223,21 @@ public sealed class SignInService(
         var session = await CompleteAsync(user, ["pwd"], r.Ip, r.UserAgent, r.DeviceHash, false, false, r.ClientId, ct, persistent: r.Persistent);
         return session is null
             ? new SignInOutcome(SignInStatus.Failed, null, null, false, "account_gate")
-            : new SignInOutcome(SignInStatus.Success, user, session, mustChange, null);
+            : new SignInOutcome(SignInStatus.Success, user, session, mustChange, null, RegistrationNudge: await NudgeAsync(user, now, ct));
+    }
+
+    /// <summary>
+    /// docs/00 D92 (registration campaign): a member with no second factor, in a tenant that asks, who has not put it off — after a password
+    /// sign-in that needed nothing more. Never instead of a required step (those go to enrolment).
+    /// </summary>
+    private async Task<bool> NudgeAsync(User user, DateTimeOffset now, CancellationToken ct)
+    {
+        if (user.AccountType != AccountType.Member || user.MfaNudgeSnoozedUntil > now)
+        {
+            return false;
+        }
+
+        return (await policies.MfaAsync(user.TenantId, ct)).RegistrationNudgeDays > 0 && (await mfa.FactorsAsync(user, ct)).Count == 0;
     }
 
     /// <summary>The person's pass when <paramref name="typed"/> is its code and it is live now (started, not expired, not spent).</summary>

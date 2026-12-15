@@ -155,7 +155,10 @@ public sealed class LoginModel(SignInService signIn, WebAuthnService webauthn, P
 
         await HttpContext.SignInAsync(SessionCookie.Scheme, SessionCookie.Principal(user, outcome.Session!),
             new AuthenticationProperties { IsPersistent = outcome.Session!.Persistent, IssuedUtc = DateTimeOffset.UtcNow });
-        return LocalRedirect(SafeReturnUrl());
+        // docs/00 D92: the tenant's registration campaign asks people without a second factor to add one (they may put it off).
+        return outcome.RegistrationNudge
+            ? RedirectToPage("/LoginNudge", new { ReturnUrl = SafeReturnUrl() })
+            : LocalRedirect(SafeReturnUrl());
     }
 
     /// <summary>Options for a passkey sign-in (discoverable credential, user verification required).</summary>

@@ -13403,6 +13403,10 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          "registrationNudgeDays": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false
@@ -14789,6 +14793,11 @@
               "type": "string",
               "format": "uuid"
             },
+            "nullable": true
+          },
+          "registrationNudgeDays": {
+            "type": "integer",
+            "format": "int32",
             "nullable": true
           }
         },

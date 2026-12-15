@@ -125,6 +125,8 @@ public sealed class User : Entity
     /// <summary>Contract 1.30 (B-24): how the person's name is said; only while the tenant's profile-fields policy has it on.</summary>
     public string? NamePronunciation { get; set; }
     public DateTimeOffset? PasswordLastChangedAt { get; set; }
+    /// <summary>docs/00 D92: the person put off registering a second factor until then.</summary>
+    public DateTimeOffset? MfaNudgeSnoozedUntil { get; set; }
     public DateTimeOffset? LastSignInAt { get; set; }
     /// <summary>Changes on password change / revocation: older sessions and cookies stop working.</summary>
     public string SecurityStamp { get; set; } = Guid.NewGuid().ToString("N");
