@@ -28,6 +28,12 @@ export function UserDrawer({ id, me, prefs, onClose }: { id: string; me: Me; pre
   const groups = useQuery({ queryKey: ["user", id, "groups"], queryFn: () => api<Group[]>(`/admin/v1/users/${id}/member-of`) });
   const licenses = useQuery({ queryKey: ["user", id, "licenses"], queryFn: () => api<License[]>(`/admin/v1/users/${id}/licenses`) });
   const units = useQuery({ queryKey: ["org-units"], queryFn: () => api<OrgUnit[]>("/admin/v1/org-units") });
+  // docs/13 rows 2d, 6c (contract 1.40): the browsers the person signed in from; a lost laptop is forgotten here.
+  const devices = useQuery({
+    queryKey: ["user", id, "devices"],
+    queryFn: () => api<{ id: string; lastSeenAt: string; ip: string | null; userAgent: string | null; rememberedUntil: string | null }[]>(`/admin/v1/users/${id}/devices`),
+    enabled: canSecurity,
+  });
   const subs = useQuery({ queryKey: ["subscriptions"], queryFn: () => api<Subscription[]>("/admin/v1/subscriptions"), enabled: canLicenses });
   const [managerSearch, setManagerSearch] = useState("");
   const candidates = useQuery({
@@ -186,6 +192,22 @@ export function UserDrawer({ id, me, prefs, onClose }: { id: string; me: Me; pre
                         <Button onClick={() => { send("/reset-password", "POST", { password, mustChange: true }); setPassword(""); }}>{t("user.reset_password")}</Button>
                       </Space.Compact>
                       <Button onClick={() => send("/revoke-sessions", "POST")}>{t("users.revoke_sessions")}</Button>
+                      <Typography.Title level={5} style={{ marginTop: 8 }}>{t("user.devices")}</Typography.Title>
+                      <List
+                        size="small" dataSource={devices.data ?? []} loading={devices.isPending} locale={{ emptyText: t("user.devices_none") }}
+                        renderItem={(d) => (
+                          <List.Item actions={[
+                            <Popconfirm key="forget" title={t("user.device_forget_confirm")} onConfirm={() => send(`/devices/${d.id}`, "DELETE")} okText={t("common.yes")} cancelText={t("common.no")}>
+                              <Button size="small">{t("user.device_forget")}</Button>
+                            </Popconfirm>,
+                          ]}>
+                            <List.Item.Meta
+                              title={<Typography.Text ellipsis style={{ maxWidth: 360 }}>{d.userAgent ?? "—"}</Typography.Text>}
+                              description={`${formatDateTime(d.lastSeenAt, prefs)} · ${d.ip ?? "—"}${d.rememberedUntil ? " · " + t("user.device_remembered") : ""}`}
+                            />
+                          </List.Item>
+                        )}
+                      />
                     </>
                   )}
                   {canWrite && u.id !== me.user.id && (

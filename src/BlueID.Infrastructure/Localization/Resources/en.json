@@ -382,7 +382,7 @@
   "error.cross_tenant_policy_not_found": "There are no settings for this organisation.",
   "error.guest_directory_limited": "Guests see only their own profile in the directory.",
   "error.consent_not_found": "This consent does not exist or was already withdrawn.",
-  "error.device_not_found": "This device is not in your list.",
+  "error.device_not_found": "The device is not in the list.",
   "error.scopes_required": "Choose at least one permission.",
   "error.scope_unknown": "One of the permissions does not exist.",
   "error.app_kind_invalid": "An application is either confidential (a server) or public (an app on a device or in a browser).",

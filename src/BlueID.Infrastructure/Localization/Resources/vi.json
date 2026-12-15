@@ -382,7 +382,7 @@
   "error.cross_tenant_policy_not_found": "Không có cài đặt cho tổ chức này.",
   "error.guest_directory_limited": "Khách chỉ thấy hồ sơ của chính mình trong danh bạ.",
   "error.consent_not_found": "Sự đồng ý này không tồn tại hoặc đã được rút.",
-  "error.device_not_found": "Thiết bị này không có trong danh sách của bạn.",
+  "error.device_not_found": "Thiết bị không có trong danh sách.",
   "error.scopes_required": "Hãy chọn ít nhất một quyền.",
   "error.scope_unknown": "Có quyền không tồn tại.",
   "error.app_kind_invalid": "Ứng dụng là loại bí mật (máy chủ) hoặc công khai (ứng dụng trên thiết bị hay trong trình duyệt).",

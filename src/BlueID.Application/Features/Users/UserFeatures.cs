@@ -158,3 +158,40 @@ public sealed class RevokeUserSessionsHandler(IDirectoryWriter writer, ICurrentU
         return await writer.RevokeSessionsAsync(me.TenantId, r.Id, null, "admin_action", me.Actor, ct);
     }
 }
+
+/// <summary>The browsers a person signed in from (docs/13 rows 2d, 6c): what the person sees under "Devices", for the helpdesk.</summary>
+public sealed record ListUserDevices(Guid Id) : IRequest<IReadOnlyList<Features.Me.MyDeviceDto>>;
+
+/// <summary>Forget one of a person's devices (lost laptop): it counts as new again and loses "remember this device".</summary>
+public sealed record ForgetUserDevice(Guid Id, Guid DeviceId) : IRequest<Unit>;
+
+public sealed class UserDeviceHandlers(Infrastructure.Persistence.BlueIdDbContext db, ICurrentUser me, AdminReach reach, Infrastructure.Audit.AuditWriter audit,
+    TimeProvider clock) : IRequestHandler<ListUserDevices, IReadOnlyList<Features.Me.MyDeviceDto>>, IRequestHandler<ForgetUserDevice, Unit>
+{
+    public async Task<IReadOnlyList<Features.Me.MyDeviceDto>> Handle(ListUserDevices r, CancellationToken ct)
+    {
+        await reach.UserAsync(Permissions.UsersSecurity, r.Id, ct);
+        return await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(
+            db.KnownDevices.Where(d => d.UserId == r.Id && d.TenantId == me.TenantId && d.DeletedAt == null).OrderByDescending(d => d.LastSeenAt).ThenBy(d => d.Id)
+                .Select(d => new Features.Me.MyDeviceDto(d.Id, d.LastSeenAt, d.Ip, d.UserAgent, d.MfaRememberedUntil)), ct);
+    }
+
+    public async Task<Unit> Handle(ForgetUserDevice r, CancellationToken ct)
+    {
+        await reach.UserAsync(Permissions.UsersSecurity, r.Id, ct);
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var n = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ExecuteUpdateAsync(
+            db.KnownDevices.Where(d => d.Id == r.DeviceId && d.UserId == r.Id && d.TenantId == me.TenantId && d.DeletedAt == null),
+            d => d.SetProperty(x => x.DeletedAt, clock.GetUtcNow()).SetProperty(x => x.MfaRememberedUntil, (DateTimeOffset?)null), ct);
+        if (n == 0)
+        {
+            throw AppException.NotFound("device_not_found");
+        }
+
+        var a = me.Actor;
+        await audit.WriteAsync(new Infrastructure.Audit.AuditEntry("user.device_forgotten", Domain.AuditResult.Success, me.TenantId, a.UserId, a.Name, a.Ip,
+            a.UserAgent, "user", r.Id.ToString("D"), null, new { deviceId = r.DeviceId, byAdministrator = true }), ct);
+        await tx.CommitAsync(ct);
+        return Unit.Value;
+    }
+}

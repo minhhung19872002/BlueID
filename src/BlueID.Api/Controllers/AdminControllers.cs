@@ -91,6 +91,17 @@ public sealed class AdminUsersController(ISender mediator) : ControllerBase
     [RequirePermission(Permissions.UsersSecurity)]
     public async Task<ApiResponse<int>> RevokeSessions(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new RevokeUserSessions(id), ct));
 
+    /// <summary>docs/13 rows 2d, 6c: the browsers the person signed in from (contract 1.40).</summary>
+    [HttpGet("{id:guid}/devices")]
+    [RequirePermission(Permissions.UsersSecurity)]
+    public async Task<ApiResponse<IReadOnlyList<Application.Features.Me.MyDeviceDto>>> Devices(Guid id, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new ListUserDevices(id), ct));
+
+    [HttpDelete("{id:guid}/devices/{deviceId:guid}")]
+    [RequirePermission(Permissions.UsersSecurity)]
+    public async Task<ApiResponse<object?>> ForgetDevice(Guid id, Guid deviceId, CancellationToken ct) =>
+        Done(await mediator.Send(new ForgetUserDevice(id, deviceId), ct));
+
     [HttpPost("{id:guid}/rename")]
     [RequirePermission(Permissions.UsersWrite)]
     public async Task<ApiResponse<DirectoryUserDto>> Rename(Guid id, [FromBody] RenameBody body, CancellationToken ct) =>

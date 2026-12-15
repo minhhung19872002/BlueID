@@ -44,7 +44,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | 2a | Xem/sửa hồ sơ | Có | `AccountPage.tsx` | Ngôn ngữ, múi giờ, đại từ (D69); trường danh bạ do quản trị viên sửa (như Entra) |
 | 2b | Thông tin bảo mật (thêm/xoá/mặc định) | Có | `SecurityPage.tsx`; D17 | Đổi phương thức cần đăng nhập trong 30 phút |
 | 2c | My Sign-ins, "không phải tôi" | Có | `me/v1/sign-ins/{id}/report` (1.40) | Kết thúc phiên khác, ghi nhật ký kiểm toán, dẫn sang đổi mật khẩu |
-| 2d | Thiết bị | Một phần | `me/v1/devices`; D22 | Thiết bị trình duyệt, chỉ "quên"; BitLocker ngoài phạm vi (MDM) |
+| 2d | Thiết bị | Có | `me/v1/devices`; D22 | Thiết bị trình duyệt: người dùng và quản trị viên (1.40) xem, quên; BitLocker ngoài phạm vi (MDM) |
 | 2e | Tổ chức, rời tổ chức | Một phần | `Pages/SwitchTenant`; D21 | Chuyển giữa tổ chức làm khách được; chưa có "rời tổ chức" |
 | 2f | Tải dữ liệu của tôi | Có | `me/v1/export`; D22, D27 | JSON, không có bí mật, có nhật ký |
 | 2g | Mật khẩu ứng dụng | Có | D19 | Tối đa 20, mỗi mật khẩu một tài nguyên |
@@ -88,7 +88,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 |---|---|---|---|---|
 | 6a | Đăng ký/nhập thiết bị | Ngoài phạm vi | Đặc tả 12 (MDM) | Luồng mã thiết bị (D20) là OAuth, không phải danh tính thiết bị |
 | 6b | Truy cập có điều kiện theo thiết bị tuân thủ | Ngoài phạm vi | Đặc tả 12 (MDM) | |
-| 6c | Danh sách thiết bị của người dùng (quản trị) | Một phần | `me/v1/devices` | Người dùng tự xem; quản trị viên chưa xem/thu hồi được |
+| 6c | Danh sách thiết bị của người dùng (quản trị) | Có | `admin/v1/users/{id}/devices` (1.40) | Xem, quên thiết bị; ngăn "Bảo mật" của người dùng ở cổng |
 
 ## 13.3. Quản trị
 
@@ -237,7 +237,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 
 ## 13.4. Số liệu và kế hoạch
 
-Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 78**, **Một phần 22**, **Chưa 28**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
+Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 80**, **Một phần 20**, **Chưa 28**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
 
 Các dòng Chưa/Một phần thuộc BlueID được làm theo thứ tự dưới đây; mỗi dòng xong sửa bảng trên (trạng thái + căn cứ) và
 ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồng đi qua docs/05 (MINOR).
@@ -246,7 +246,7 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 |---|---|---|
 | 1 | ~~1b, 12j~~ | ✅ 2026-12-15 (D84, hợp đồng 1.40) |
 | 1 | ~~2c~~ | ✅ 2026-12-15 (hợp đồng 1.40) |
-| 1 | 2d, 6c | Quản trị viên xem/quên thiết bị đã biết của một người |
+| 1 | ~~2d, 6c~~ | ✅ 2026-12-15 (hợp đồng 1.40) |
 | 1 | 2e | Khách tự rời tổ chức |
 | 1 | 3a | Ứng dụng OIDC được gán trong trình chạy ứng dụng |
 | 1 | 4e | Danh sách mật khẩu cấm riêng của tổ chức |
@@ -267,7 +267,7 @@ Giao diện quản trị thuộc BlueAdmin (BlueID làm API, BlueAdmin làm màn
 
 | Mã | Nội dung | Dòng |
 |---|---|---|
-| A-01 | Màn hình thiết bị đã biết của một người (xem, quên) | 6c |
+| A-01 | Màn hình thiết bị đã biết của một người (xem, quên): `GET/DELETE /admin/v1/users/{id}/devices` (1.40) | 6c |
 | A-02 | Sửa địa chỉ chuyển hướng và bí mật thứ hai của ứng dụng | 9b, 9c |
 | A-03 | Danh sách mật khẩu cấm riêng của tổ chức | 4e |
 | A-04 | Xuất nhật ký đăng nhập/kiểm toán, thời hạn lưu | 13d, 13e |
