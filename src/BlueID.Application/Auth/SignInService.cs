@@ -150,10 +150,12 @@ public sealed class SignInService(
         var current = user is null || locked ? null : await passwords.CurrentAsync(user.Id, ct);
         // Unknown user and locked account still pay for one derivation (VerifyAsync uses the dummy hash when current is null).
         var passwordOk = await passwords.VerifyAsync(user ?? new User(), current, r.Password, ct);
+        // docs/00 D91: a temporary access pass typed in place of the password (also for people whose password lives elsewhere).
+        var pass = user is null || locked || passwordOk ? null : await LiveAccessPassAsync(user, r.Password, now, ct);
         // People synchronised from the customer's directory: the agent checks the password there (PROMPT 6.10, docs/00 D25).
         bool? passThroughOk = null;
         // Once a tenant checks them at its directory, it always does: an offline agent never means "use another password".
-        var passThroughUsed = user is { Source: UserSource.LdapSync } && !locked && await passThrough.ConfiguredAsync(user.TenantId, ct);
+        var passThroughUsed = pass is null && user is { Source: UserSource.LdapSync } && !locked && await passThrough.ConfiguredAsync(user.TenantId, ct);
         if (passThroughUsed)
         {
             _askedAgent = true;
@@ -164,12 +166,20 @@ public sealed class SignInService(
         var failure = user is null ? "unknown_user"
             : locked ? "locked"
             : passThroughUsed && passThroughOk is null ? "pass_through_unavailable"
-            : !passwordOk ? "bad_password"
+            : !passwordOk && pass is null ? "bad_password"
             : AccountGate(user, tenant);
+
         // A domain sent to the organisation's IdP (PROMPT 6.9) no longer signs in with BlueID passwords, even old ones.
         if (failure is null && await FederatedDomainAsync(user!, ct))
         {
             failure = "federated_domain";
+        }
+        // A one-time pass is spent by exactly one sign-in, even under parallel attempts (the database decides).
+        if (failure is null && pass is { OneTime: true } && await db.TemporaryAccessPasses.IgnoreQueryFilters()
+                .Where(p => p.Id == pass.Id && p.UsedAt == null && p.DeletedAt == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.UsedAt, now), ct) == 0)
+        {
+            failure = "bad_password";
         }
         if (failure is not null)
         {
@@ -188,6 +198,15 @@ public sealed class SignInService(
 
         await db.Lockouts.Where(l => l.Key == pairKey || l.Key == accountKey).ExecuteDeleteAsync(ct);
         DetachLockouts(pairRow, accountRow);
+        if (pass is not null)
+        {
+            // docs/00 D91: the pass is the strong proof itself (amr "tap" + "mfa"); conditional access still decides in CompleteAsync.
+            var viaPass = await CompleteAsync(user!, ["tap", "mfa"], r.Ip, r.UserAgent, r.DeviceHash, true, false, r.ClientId, ct, persistent: r.Persistent);
+            return viaPass is null
+                ? new SignInOutcome(SignInStatus.Failed, null, null, false, "account_gate")
+                : new SignInOutcome(SignInStatus.Success, user, viaPass, false, null);
+        }
+
         var passwordPolicy = await policies.PasswordAsync(user!.TenantId, ct);
         // The customer's directory owns a passed-through password: BlueID neither ages nor changes it.
         var mustChange = !passThroughUsed && (current!.MustChange ||
@@ -205,6 +224,19 @@ public sealed class SignInService(
         return session is null
             ? new SignInOutcome(SignInStatus.Failed, null, null, false, "account_gate")
             : new SignInOutcome(SignInStatus.Success, user, session, mustChange, null);
+    }
+
+    /// <summary>The person's pass when <paramref name="typed"/> is its code and it is live now (started, not expired, not spent).</summary>
+    private async Task<TemporaryAccessPass?> LiveAccessPassAsync(User user, string typed, DateTimeOffset now, CancellationToken ct)
+    {
+        if (!Directory.TemporaryAccessPasses.LooksLikeCode(typed))
+        {
+            return null;
+        }
+
+        var pass = await db.TemporaryAccessPasses.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(p => p.UserId == user.Id && p.DeletedAt == null && p.UsedAt == null && p.StartsAt <= now && p.ExpiresAt > now, ct);
+        return pass is not null && Directory.TemporaryAccessPasses.Matches(pass, typed) ? pass : null;
     }
 
     /// <summary>Whether a second factor (or enrolment) is needed after the password.</summary>

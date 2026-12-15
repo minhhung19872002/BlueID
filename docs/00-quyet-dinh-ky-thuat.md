@@ -1795,3 +1795,19 @@ Entra tách nhật ký tương tác, không tương tác (làm mới thẻ) và 
   `INSERT … WHERE NOT EXISTS` (nút khác đã ghi thì cơ sở dữ liệu bỏ qua).
 - Những chỗ hiểu "nơi người đó đăng nhập" chỉ đọc `INTERACTIVE`: danh sách Đăng nhập của tôi, mạng quen (rủi ro), tổng quan 7 ngày. Mặc định
   của `/admin/v1/sign-in-logs` vẫn là tương tác (người gọi cũ không thấy thay đổi); `kind=ALL` xem hết.
+
+## D91. Mã truy cập tạm (hợp đồng 1.40, 2026-12-15, docs/13 dòng 5h)
+
+Entra Temporary Access Pass: mã có hạn do quản trị viên cấp, đăng nhập không cần mật khẩu, tính là nhiều yếu tố. Quyết định:
+
+- Bảng `auth.temporary_access_passes`, **một mã sống mỗi người** (`ux_temporary_access_passes_user`); tạo mới xoá mã cũ trong cùng giao dịch
+  (khoá dòng người dùng). Chỉ giữ SHA-256 của mã: mã 16 ký tự ngẫu nhiên từ bảng 56 ký tự dễ đọc (≈ 93 bit), so bằng `FixedTimeEquals`.
+- Ai cấp: quyền `users.security` (cùng người đặt lại MFA/mật khẩu), trong phạm vi quản trị (`AdminReach`). Không có công tắc chính sách riêng:
+  ai đặt lại MFA được thì đã có quyền mạnh hơn. Chỉ **thành viên** (khách đăng nhập ở nhà, tài khoản tài nguyên không bao giờ).
+- Hiệu lực 10 phút–24 giờ (Entra cho tới 30 ngày; chọn ngắn hơn vì mã là chìa khoá vào thẳng), mặc định 1 giờ, **một lần** mặc định;
+  có thể hẹn bắt đầu trong 30 ngày.
+- Dùng: gõ vào ô mật khẩu. Kiểm sau mật khẩu (mật khẩu đúng thì không đụng tới mã), trước xác thực chuyển tiếp; mã đúng thay cả mật khẩu lẫn
+  bước hai: `amr = ["tap", "mfa"]` (acr `mfa`, không phải `phr`). Sai mã = sai mật khẩu (cùng bộ đếm khoá). Khoá tài khoản, tài khoản tắt,
+  miền liên kết IdP vẫn từ chối; truy cập có điều kiện vẫn quyết định trong `CompleteAsync`. Mã một lần được "tiêu" bằng một UPDATE có điều
+  kiện `used_at IS NULL` (hai lần đăng nhập song song chỉ một thắng).
+- Không đổi mật khẩu bắt buộc sau khi vào bằng mã (người đó có thể chưa có mật khẩu); xoá vĩnh viễn và chuyển thành hộp thư dùng chung xoá mã.

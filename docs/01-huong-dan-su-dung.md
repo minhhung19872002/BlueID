@@ -7,6 +7,8 @@ BlueID là tài khoản chung cho BlueMail, BlueChat, BlueDrive và các ứng d
 1. Mở ứng dụng → **Đăng nhập** → gõ tên đăng nhập (dạng `ten@congty.vn`) → **Tiếp**.
 2. Tuỳ tổ chức:
    - **Mật khẩu BlueID**: gõ mật khẩu.
+   - **Mã truy cập tạm** (quản trị viên đưa cho bạn khi mới vào hay khi mất điện thoại/khoá): gõ mã vào ô mật khẩu, rồi vào
+     **Bảo mật** đăng ký passkey hoặc ứng dụng xác thực ngay.
    - **Tổ chức dùng hệ thống đăng nhập riêng** (Microsoft, Google, Keycloak…): BlueID chuyển bạn tới đó; đăng nhập như thường ngày.
    - **Mật khẩu Windows/AD của công ty** (xác thực chuyển tiếp): gõ đúng mật khẩu bạn dùng ở công ty.
 3. Nếu tổ chức yêu cầu bước hai: mã 6 số từ ứng dụng xác thực, khoá bảo mật/passkey, hoặc mã gửi qua thư.

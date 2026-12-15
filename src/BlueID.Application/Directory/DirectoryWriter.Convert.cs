@@ -95,6 +95,7 @@ public sealed partial class DirectoryWriter
             }
 
             await RevokeAllAppPasswordsAsync(tenantId, userId, ct);
+            await db.TemporaryAccessPasses.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             foreach (var g in appRoles.GroupBy(r => r.ResourceId))
             {
                 await ChangeAsync(tenantId, "user", userId, "roles", new { added = Array.Empty<string>(), removed = g.Select(r => r.Role).Order(StringComparer.Ordinal) }, ct,

@@ -78,7 +78,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | 5e | SMS | Ngoài phạm vi | Đặc tả 6.1, 12 | |
 | 5f | Gọi thoại | Ngoài phạm vi | Đặc tả 12 | |
 | 5g | Mã qua thư | Có | D17 | Gửi tới địa chỉ đã xác minh riêng |
-| 5h | Mã truy cập tạm (TAP) | Chưa | — | |
+| 5h | Mã truy cập tạm (TAP) | Có | D91 (1.40) | 10 phút–24 giờ, một lần hoặc nhiều lần, `amr` `tap`+`mfa`; chỉ thành viên |
 | 5i | Đăng nhập bằng chứng chỉ người dùng | Chưa | — | Chứng chỉ chỉ cho ứng dụng (D81) |
 | 5j | Khoá OATH phần cứng | Chưa | — | |
 | 5k | Mã khôi phục | Có | D17 | 10 mã, dùng một lần |
@@ -142,7 +142,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | 10c | SSO OIDC | Có | Giai đoạn 2; D26 | | |
 | 10d | Bắt buộc gán người dùng | Có | D26 | | |
 | 10e | Cấp phát ra ngoài (SCIM) | Có | D26 | Vô hiệu hoá, không xoá | |
-| 10f | Application Proxy | Ngoài phạm vi | D83 | Proxy ngược vào mạng nội bộ không phải việc của BlueID |
+| 10f | Application Proxy | Ngoài phạm vi | D83 | Proxy ngược vào mạng nội bộ không phải việc của BlueID | |
 | 10g | Tự phục vụ (người dùng xin quyền) | Chưa | — | Phụ thuộc 3c | |
 | 10h | Nhật ký đăng nhập theo ứng dụng | Có | `ListSignInLogs(ClientId)` | | |
 
@@ -209,7 +209,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú |
 |---|---|---|---|---|
 | 16a | Logo, nền, màu, chữ | Có | D22 | Kèm liên kết điều khoản, quyền riêng tư |
-| 16b | Thương hiệu theo ngôn ngữ | Có | D89 (1.40) | Tên và lời nhắn theo ngôn ngữ trang (en, vi); thiếu thì dùng chữ mặc định | A-05 |
+| 16b | Thương hiệu theo ngôn ngữ | Có | D89 (1.40) | Tên và lời nhắn theo ngôn ngữ trang (en, vi); thiếu thì dùng chữ mặc định; BlueAdmin A-05 |
 | 16c | CSS tuỳ chỉnh | Cố ý khác | D22, D83 | CSP và kiểm tương phản; chỉ màu nhấn |
 | 17a | Thêm miền, xác minh TXT | Có | D18 | |
 | 17b | Liên kết theo miền | Có | D24 | |
@@ -237,7 +237,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 
 ## 13.4. Số liệu và kế hoạch
 
-Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 89**, **Một phần 14**, **Chưa 25**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
+Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 90**, **Một phần 14**, **Chưa 24**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
 
 Các dòng Chưa/Một phần thuộc BlueID được làm theo thứ tự dưới đây; mỗi dòng xong sửa bảng trên (trạng thái + căn cứ) và
 ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồng đi qua docs/05 (MINOR).
@@ -255,7 +255,7 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 | 1 | ~~16b~~ | ✅ 2026-12-15 (hợp đồng 1.40, D89) |
 | 2 | 1g, 12h | Điều khoản sử dụng: phiên bản, chấp nhận, điều kiện cấp quyền |
 | 2 | 4c | Nhắc đăng ký phương thức, hoãn được |
-| 2 | 5h | Mã truy cập tạm (TAP) |
+| 2 | ~~5h~~ | ✅ 2026-12-15 (hợp đồng 1.40, D91) |
 | 2 | 5j | Khoá OATH phần cứng (nhập seed) |
 | 2 | 12c | Điều kiện nền tảng thiết bị |
 | 2 | ~~13b~~ | ✅ 2026-12-15 (hợp đồng 1.40, D90) |

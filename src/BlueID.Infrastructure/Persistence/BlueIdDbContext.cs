@@ -64,6 +64,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<UserPhoto> UserPhotos => Set<UserPhoto>();
     public DbSet<EventDelivery> EventDeliveries => Set<EventDelivery>();
     public DbSet<AppPassword> AppPasswords => Set<AppPassword>();
+    public DbSet<TemporaryAccessPass> TemporaryAccessPasses => Set<TemporaryAccessPass>();
     public DbSet<ExchangeRule> ExchangeRules => Set<ExchangeRule>();
     public DbSet<CrossTenantPolicy> CrossTenantPolicies => Set<CrossTenantPolicy>();
     public DbSet<TenantLogo> TenantLogos => Set<TenantLogo>();
@@ -664,6 +665,12 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.Name).HasMaxLength(100);
             e.Property(x => x.LastUsedIp).HasMaxLength(64);
             e.HasIndex(x => new { x.UserId, x.ResourceId });
+        });
+
+        // docs/00 D91: one live temporary access pass per person.
+        Owned<TemporaryAccessPass>(b, "auth", "temporary_access_passes", e =>
+        {
+            e.HasIndex(x => x.UserId).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_temporary_access_passes_user");
         });
 
         b.Entity<UsedToken>(e =>

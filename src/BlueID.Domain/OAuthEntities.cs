@@ -275,6 +275,21 @@ public sealed class AppPassword : Entity
 }
 
 /// <summary>
+/// Temporary access pass (docs/00 D91, docs/13 row 5h): a code an administrator gives a person to sign in once (or until it expires)
+/// without their password and second factor — to register a passkey or authenticator, or after losing them. Counts as multi-factor.
+/// One live pass per person; only its SHA-256 is kept (the code is random, 16 characters, shown once).
+/// </summary>
+public sealed class TemporaryAccessPass : Entity
+{
+    public Guid UserId { get; set; }
+    public byte[] Hash { get; set; } = [];
+    public DateTimeOffset StartsAt { get; set; }
+    public DateTimeOffset ExpiresAt { get; set; }
+    public bool OneTime { get; set; }
+    public DateTimeOffset? UsedAt { get; set; }
+}
+
+/// <summary>
 /// Token Exchange allow-list (RFC 8693, docs/05 9): the product of <see cref="FromResourceId"/> may exchange a user's
 /// token for one of <see cref="ToResourceId"/> with at most these scopes. Configured by platform administrators.
 /// </summary>

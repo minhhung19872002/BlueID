@@ -17,7 +17,9 @@ Cổng quản trị: `https://<BlueID>/portal/` (mục quản trị hiện theo 
 - Người dùng: tạo, sửa, đổi tên đăng nhập (giữ địa chỉ cũ làm bí danh), khoá (ngắt mọi phiên và báo các sản phẩm trong vài giây),
   xoá (khôi phục được 30 ngày, sau đó xoá vĩnh viễn — không còn dòng nào trỏ tới người đó, trừ nhật ký kiểm toán), nhập/xuất CSV,
   đặt lại MFA, giữ pháp lý; ngăn **Bảo mật** liệt kê thiết bị (trình duyệt) người đó đã đăng nhập — **Quên** khi máy bị mất: lần sau tính
-  là thiết bị mới và phải qua bước hai lại.
+  là thiết bị mới và phải qua bước hai lại. **Mã truy cập tạm** (cũng ở ngăn Bảo mật): cho người mới hay người mất điện thoại/khoá
+  đăng nhập một lần (hoặc tới khi hết hạn, 1–24 giờ) không cần mật khẩu và bước hai, rồi tự đăng ký passkey hay ứng dụng xác thực. Mã
+  chỉ hiện một lần; đưa cho người đó qua kênh tin cậy (gặp trực tiếp, điện thoại). Tạo mã mới thì mã cũ thôi dùng được.
 - Nhóm: bảo mật / thư / bảo mật có thư; thành viên trực tiếp hoặc lồng (≤ 5 tầng, không vòng); nhóm động theo luật.
 - Giấy phép, vai trò ứng dụng, vai trò quản trị theo đơn vị tổ chức.
 - **Tài khoản tài nguyên** (trang *Tài khoản tài nguyên*): hộp thư dùng chung, phòng họp (sức chứa, vị trí), thiết bị. Có địa chỉ

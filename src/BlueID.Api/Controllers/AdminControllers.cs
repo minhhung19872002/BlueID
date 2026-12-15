@@ -97,6 +97,21 @@ public sealed class AdminUsersController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<IReadOnlyList<Application.Features.Me.MyDeviceDto>>> Devices(Guid id, CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(new ListUserDevices(id), ct));
 
+    /// <summary>docs/00 D91 (docs/13 row 5h): the person's temporary access pass, without its code (null = none).</summary>
+    [HttpGet("{id:guid}/access-pass")]
+    [RequirePermission(Permissions.UsersSecurity)]
+    public async Task<ApiResponse<AccessPassDto?>> AccessPass(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetAccessPass(id), ct));
+
+    /// <summary>Creates a temporary access pass (replacing the earlier one); the code is in this answer only.</summary>
+    [HttpPost("{id:guid}/access-pass")]
+    [RequirePermission(Permissions.UsersSecurity)]
+    public async Task<ApiResponse<NewAccessPassDto>> CreateAccessPass(Guid id, [FromBody] AccessPassBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new CreateAccessPass(id, body.StartsAt, body.LifetimeMinutes ?? 60, body.OneTime ?? true), ct));
+
+    [HttpDelete("{id:guid}/access-pass")]
+    [RequirePermission(Permissions.UsersSecurity)]
+    public async Task<ApiResponse<object?>> DeleteAccessPass(Guid id, CancellationToken ct) => Done(await mediator.Send(new DeleteAccessPass(id), ct));
+
     [HttpDelete("{id:guid}/devices/{deviceId:guid}")]
     [RequirePermission(Permissions.UsersSecurity)]
     public async Task<ApiResponse<object?>> ForgetDevice(Guid id, Guid deviceId, CancellationToken ct) =>
@@ -717,3 +732,6 @@ public sealed class AdminGuestInvitationPolicyController(ISender mediator) : Con
 
 /// <summary>Body of <c>PATCH /admin/v1/domains/{id}</c> (contract 1.21).</summary>
 public sealed record DomainChange(IReadOnlyList<string>? SupportedServices);
+
+/// <summary>docs/00 D91: when the pass starts (default now), how long it lasts (10..1440 minutes, default 60), one sign-in only (default).</summary>
+public sealed record AccessPassBody(DateTimeOffset? StartsAt, int? LifetimeMinutes, bool? OneTime);

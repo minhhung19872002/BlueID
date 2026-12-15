@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Descriptions, Drawer, Form, Input, List, Popconfirm, Select, Space, Tabs, Tag, Typography } from "antd";
+import { Alert, App, Button, Checkbox, Descriptions, Drawer, Form, Input, List, Popconfirm, Select, Space, Tabs, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type DirectoryUser, type Group, type License, type Me, type OrgUnit, type Page, type Subscription } from "../api/client";
 import { formatDateTime, type DisplayPrefs } from "../format";
@@ -33,6 +33,20 @@ export function UserDrawer({ id, me, prefs, onClose }: { id: string; me: Me; pre
     queryKey: ["user", id, "devices"],
     queryFn: () => api<{ id: string; lastSeenAt: string; ip: string | null; userAgent: string | null; rememberedUntil: string | null }[]>(`/admin/v1/users/${id}/devices`),
     enabled: canSecurity,
+  });
+  // docs/00 D91 (docs/13 row 5h): temporary access pass — the code is in the create answer only.
+  const pass = useQuery({
+    queryKey: ["user", id, "access-pass"],
+    queryFn: () => api<{ createdAt: string; startsAt: string; expiresAt: string; oneTime: boolean; usedAt: string | null; usable: boolean } | null>(`/admin/v1/users/${id}/access-pass`),
+    enabled: canSecurity,
+  });
+  const [passMinutes, setPassMinutes] = useState(60);
+  const [passOneTime, setPassOneTime] = useState(true);
+  const [passCode, setPassCode] = useState<string | null>(null);
+  const createPass = useMutation({
+    mutationFn: () => api<{ code: string }>(`/admin/v1/users/${id}/access-pass`, { method: "POST", body: { lifetimeMinutes: passMinutes, oneTime: passOneTime } }),
+    onSuccess: async (r) => { setPassCode(r.code); await qc.invalidateQueries({ queryKey: ["user", id, "access-pass"] }); },
+    onError: (e: unknown) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed")),
   });
   const subs = useQuery({ queryKey: ["subscriptions"], queryFn: () => api<Subscription[]>("/admin/v1/subscriptions"), enabled: canLicenses });
   const [managerSearch, setManagerSearch] = useState("");
@@ -192,6 +206,32 @@ export function UserDrawer({ id, me, prefs, onClose }: { id: string; me: Me; pre
                         <Button onClick={() => { send("/reset-password", "POST", { password, mustChange: true }); setPassword(""); }}>{t("user.reset_password")}</Button>
                       </Space.Compact>
                       <Button onClick={() => send("/revoke-sessions", "POST")}>{t("users.revoke_sessions")}</Button>
+                      {u.accountType === "MEMBER" && (
+                        <>
+                          <Typography.Title level={5} style={{ marginTop: 8 }}>{t("user.access_pass")}</Typography.Title>
+                          <Typography.Text type="secondary">
+                            {pass.data
+                              ? t(pass.data.usable ? "user.access_pass_live" : "user.access_pass_spent", { until: formatDateTime(pass.data.expiresAt, prefs) })
+                              : t("user.access_pass_none")}
+                          </Typography.Text>
+                          {passCode && (
+                            <Alert type="success" showIcon message={t("user.access_pass_code")}
+                              description={<Typography.Text code copyable style={{ fontSize: 18 }}>{passCode}</Typography.Text>} />
+                          )}
+                          <Space wrap>
+                            <Select aria-label={t("user.access_pass_lifetime")} value={passMinutes} onChange={setPassMinutes} style={{ minWidth: 140 }}
+                              options={[60, 240, 480, 1440].map((m) => ({ value: m, label: t("user.access_pass_hours", { count: m / 60 }) }))} />
+                            <Checkbox checked={passOneTime} onChange={(e) => setPassOneTime(e.target.checked)}>{t("user.access_pass_one_time")}</Checkbox>
+                            <Button onClick={() => createPass.mutate()} loading={createPass.isPending}>{t("user.access_pass_create")}</Button>
+                            {pass.data && (
+                              <Popconfirm title={t("user.access_pass_delete_confirm")} onConfirm={() => { setPassCode(null); send("/access-pass", "DELETE"); }}
+                                okText={t("common.yes")} cancelText={t("common.no")}>
+                                <Button danger>{t("user.access_pass_delete")}</Button>
+                              </Popconfirm>
+                            )}
+                          </Space>
+                        </>
+                      )}
                       <Typography.Title level={5} style={{ marginTop: 8 }}>{t("user.devices")}</Typography.Title>
                       <List
                         size="small" dataSource={devices.data ?? []} loading={devices.isPending} locale={{ emptyText: t("user.devices_none") }}

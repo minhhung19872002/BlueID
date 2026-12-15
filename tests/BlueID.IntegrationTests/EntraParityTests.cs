@@ -270,4 +270,54 @@ public sealed class EntraParityTests(StackFixture stack)
         (await new DirectoryWorld(stack).DbAsync(db => db.SignInLogs.IgnoreQueryFilters().AnyAsync(l => l.ClientId == "t-conf" && l.Kind == BlueID.Domain.SignInKind.Application
             && l.UserId == null))).Should().BeTrue();
     }
+
+    [Fact]
+    public async Task A_temporary_access_pass_signs_the_person_in_once_as_multi_factor()
+    {
+        // docs/13 row 5h, docs/00 D91 (contract 1.40).
+        var person = await PersonAsync("tap");
+        var admin = await stack.CookieOfAsync("admin@bluemail.test");
+        var path = $"/admin/v1/users/{person.Id}/access-pass";
+        (await stack.ApiAsync(admin, HttpMethod.Get, path)).Body.GetProperty("data").ValueKind.Should().Be(System.Text.Json.JsonValueKind.Null);
+        (await stack.ApiAsync(admin, HttpMethod.Post, path, new { lifetimeMinutes = 5 })).Status.Should().Be(HttpStatusCode.BadRequest);
+
+        var first = (await stack.ApiAsync(admin, HttpMethod.Post, path, new { lifetimeMinutes = 60 })).Body.GetProperty("data").GetProperty("code").GetString()!;
+        var created = await stack.ApiAsync(admin, HttpMethod.Post, path, new { lifetimeMinutes = 60, oneTime = true });
+        created.Status.Should().Be(HttpStatusCode.OK, created.Body.ToString());
+        var code = created.Body.GetProperty("data").GetProperty("code").GetString()!;
+        code.Should().HaveLength(16).And.NotBe(first);
+        var shown = (await stack.ApiAsync(admin, HttpMethod.Get, path)).Body.GetProperty("data");
+        shown.GetProperty("usable").GetBoolean().Should().BeTrue();
+        shown.TryGetProperty("code", out _).Should().BeFalse("the code is shown once");
+
+        // The replaced pass no longer works; the new one signs in without the password, as multi-factor.
+        using (var old = new Browser(stack))
+        {
+            await old.PasswordAsync(person.UserPrincipalName, first);
+            old.Session.Should().BeNull();
+        }
+
+        using (var b = new Browser(stack))
+        {
+            await b.PasswordAsync(person.UserPrincipalName, code);
+            b.Session.Should().NotBeNull();
+        }
+
+        var amr = await new DirectoryWorld(stack).DbAsync(db => db.Sessions.IgnoreQueryFilters().Where(x => x.UserId == person.Id).OrderByDescending(x => x.CreatedAt)
+            .Select(x => x.Amr).FirstAsync());
+        amr.Should().Contain("\"tap\"").And.Contain("\"mfa\"");
+
+        // One-time: spent.
+        using (var again = new Browser(stack))
+        {
+            await again.PasswordAsync(person.UserPrincipalName, code);
+            again.Session.Should().BeNull();
+        }
+
+        (await stack.ApiAsync(admin, HttpMethod.Get, path)).Body.GetProperty("data").GetProperty("usable").GetBoolean().Should().BeFalse();
+        (await stack.ApiAsync(admin, HttpMethod.Delete, path)).Status.Should().Be(HttpStatusCode.OK);
+        (await stack.ApiAsync(admin, HttpMethod.Delete, path)).Status.Should().Be(HttpStatusCode.NotFound);
+        (await new DirectoryWorld(stack).DbAsync(db => db.AuditLogs.IgnoreQueryFilters().CountAsync(a => a.EntityId == person.Id.ToString("D") &&
+            (a.Action == "user.access_pass_created" || a.Action == "user.access_pass_deleted")))).Should().Be(3);
+    }
 }

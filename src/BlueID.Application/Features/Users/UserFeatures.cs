@@ -195,3 +195,42 @@ public sealed class UserDeviceHandlers(Infrastructure.Persistence.BlueIdDbContex
         return Unit.Value;
     }
 }
+
+/// <summary>docs/00 D91 (docs/13 row 5h): a person's temporary access pass, without its code.</summary>
+public sealed record AccessPassDto(DateTimeOffset CreatedAt, DateTimeOffset StartsAt, DateTimeOffset ExpiresAt, bool OneTime, DateTimeOffset? UsedAt, bool Usable);
+
+/// <summary>The pass just created: <see cref="Code"/> is shown this once and never again.</summary>
+public sealed record NewAccessPassDto(string Code, DateTimeOffset StartsAt, DateTimeOffset ExpiresAt, bool OneTime);
+
+public sealed record GetAccessPass(Guid Id) : IRequest<AccessPassDto?>;
+
+public sealed record CreateAccessPass(Guid Id, DateTimeOffset? StartsAt = null, int LifetimeMinutes = 60, bool OneTime = true) : IRequest<NewAccessPassDto>;
+
+public sealed record DeleteAccessPass(Guid Id) : IRequest<Unit>;
+
+public sealed class AccessPassHandlers(Infrastructure.Persistence.BlueIdDbContext db, ICurrentUser me, AdminReach reach, BlueID.Application.Directory.IDirectoryWriter writer,
+    TimeProvider clock) : IRequestHandler<GetAccessPass, AccessPassDto?>, IRequestHandler<CreateAccessPass, NewAccessPassDto>, IRequestHandler<DeleteAccessPass, Unit>
+{
+    public async Task<AccessPassDto?> Handle(GetAccessPass r, CancellationToken ct)
+    {
+        await reach.UserAsync(Permissions.UsersSecurity, r.Id, ct);
+        var now = clock.GetUtcNow();
+        var p = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(
+            db.TemporaryAccessPasses.Where(x => x.UserId == r.Id && x.TenantId == me.TenantId), ct);
+        return p is null ? null : new AccessPassDto(p.CreatedAt, p.StartsAt, p.ExpiresAt, p.OneTime, p.UsedAt, p.UsedAt == null && p.ExpiresAt > now);
+    }
+
+    public async Task<NewAccessPassDto> Handle(CreateAccessPass r, CancellationToken ct)
+    {
+        await reach.UserAsync(Permissions.UsersSecurity, r.Id, ct);
+        var (pass, code) = await writer.CreateTemporaryAccessPassAsync(me.TenantId, r.Id, r.StartsAt, r.LifetimeMinutes, r.OneTime, me.Actor, ct);
+        return new NewAccessPassDto(code, pass.StartsAt, pass.ExpiresAt, pass.OneTime);
+    }
+
+    public async Task<Unit> Handle(DeleteAccessPass r, CancellationToken ct)
+    {
+        await reach.UserAsync(Permissions.UsersSecurity, r.Id, ct);
+        await writer.DeleteTemporaryAccessPassAsync(me.TenantId, r.Id, me.Actor, ct);
+        return Unit.Value;
+    }
+}
