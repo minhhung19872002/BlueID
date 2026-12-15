@@ -1696,3 +1696,14 @@ nguyên, ghi rõ lý do):
 - **Kiểm truy cập chéo tenant "mọi endpoint"** (đặc tả 10): mỗi phase có phép thử chéo tenant cho nhóm endpoint của nó (người dùng, nhóm,
   ứng dụng, chính sách, liên kết…), cộng phép thử quét guard (BUG-136). Không gom thành một phép thử duyệt mọi route: tham số và thân
   khác nhau, một bảng tay sẽ lệch dần.
+
+## D83. Phạm vi khi so với Microsoft Entra ID (2026-12-15, docs/13)
+
+Bảng so sánh docs/13 gặp vài tính năng của Entra không có trong đặc tả và không nằm trong danh sách loại trừ (đặc tả 12). Quyết định:
+
+- **Application Proxy** (proxy ngược đưa ứng dụng nội bộ ra ngoài): ngoài phạm vi. Đó là việc của lớp mạng (Caddy/nginx của từng nơi
+  cài đặt); BlueID chỉ cấp danh tính cho ứng dụng qua OIDC/SAML.
+- **CSS tuỳ chỉnh trên trang đăng nhập**: cố ý khác. CSS do tổ chức tải lên có thể che hoặc giả các phần tử của trang (tên miền, nút đồng ý)
+  và phá kiểm tương phản (D22, WCAG BUG-142); thương hiệu giữ ở logo, nền, màu nhấn và chữ.
+- Các hệ con lớn còn "Chưa" ở docs/13 (gói truy cập, rà soát quyền, PIM, quy trình vòng đời, tự đăng ký, thông báo đẩy, chứng chỉ người
+  dùng, thuộc tính tuỳ chỉnh) mỗi cái cần quyết định riêng ở đây trước khi làm; bảng docs/13 mục 13.4 giữ thứ tự.

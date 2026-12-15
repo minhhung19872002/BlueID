@@ -1,0 +1,276 @@
+# 13. So sánh BlueID với Microsoft Entra ID
+
+Ngày lập: 2026-12-15 · Căn cứ: tài liệu công khai của Microsoft Entra ID (learn.microsoft.com/entra), đặc tả
+`PROMPT_BlueID_ClaudeCode.md`, quyết định `docs/00`, hợp đồng `docs/05`, mã nguồn tại commit lập bảng.
+
+Tài liệu Microsoft dùng để đối chiếu (theo nhóm):
+- Tổng quan: https://learn.microsoft.com/entra/fundamentals/whatis
+- Phương thức xác thực, TAP, SSPR: https://learn.microsoft.com/entra/identity/authentication/concept-authentication-methods ,
+  https://learn.microsoft.com/entra/identity/authentication/howto-authentication-temporary-access-pass ,
+  https://learn.microsoft.com/entra/identity/authentication/concept-sspr-howitworks
+- Truy cập có điều kiện: https://learn.microsoft.com/entra/identity/conditional-access/overview
+- Bảo vệ danh tính: https://learn.microsoft.com/entra/id-protection/overview-identity-protection
+- Định danh bên ngoài (B2B): https://learn.microsoft.com/entra/external-id/what-is-b2b
+
+## 13.1. Cách đọc
+
+| Trạng thái | Nghĩa |
+|---|---|
+| **Có** | BlueID có tính năng tương đương (API và giao diện cổng hoặc BlueAdmin) |
+| **Một phần** | Có phần lõi; cột "Ghi chú" nói phần còn thiếu |
+| **Chưa** | Không có; thuộc phạm vi một nhà cung cấp định danh như BlueID |
+| **Cố ý khác** | BlueID chọn cách khác, có quyết định trong `docs/00` |
+| **Ngoài phạm vi** | Đặc tả (mục 12) hoặc `docs/00` loại ra |
+
+Cột "Admin": mã yêu cầu BlueAdmin đã gửi BlueID (`B-nn`, docs/05 mục 13) hoặc mã BlueID gửi sang BlueAdmin (`A-nn`, mục 13.4
+dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
+
+## 13.2. Trải nghiệm người dùng
+
+### Trang đăng nhập
+| # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú |
+|---|---|---|---|---|
+| 1a | Đăng nhập hỏi tên trước | Có | Đặc tả 6.1; `Pages/Login`; D24 | Bước tên → tìm nhà cung cấp theo miền → mật khẩu/passkey |
+| 1b | "Duy trì đăng nhập" | Một phần | `Login.cshtml.cs` luôn `IsPersistent = true` | Không có lựa chọn; "nhớ thiết bị" cho MFA đã có (D17) |
+| 1c | Chọn tài khoản, nhiều tài khoản | Có | D33; `Pages/Accounts` | Tối đa 5 phiên, `prompt=select_account` |
+| 1d | Passkey không cần tên | Có | D17 | Discoverable credential + UV |
+| 1e | Chọn ngôn ngữ | Có | D80 | `ui_locales` → cookie trang → cài đặt riêng → tiếng Anh |
+| 1f | Thương hiệu công ty khi đăng nhập | Có | D22; `BrandingLookup` | Chỉ sau khi biết miền đã xác minh |
+| 1g | Chấp nhận điều khoản sử dụng | Một phần | `TermsUrl` (D22) | Chỉ có đường dẫn; không có bước chấp nhận, không ghi nhận |
+
+### My Account (`/me/v1`, cổng)
+| # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú |
+|---|---|---|---|---|
+| 2a | Xem/sửa hồ sơ | Có | `AccountPage.tsx` | Ngôn ngữ, múi giờ, đại từ (D69); trường danh bạ do quản trị viên sửa (như Entra) |
+| 2b | Thông tin bảo mật (thêm/xoá/mặc định) | Có | `SecurityPage.tsx`; D17 | Đổi phương thức cần đăng nhập trong 30 phút |
+| 2c | My Sign-ins, "không phải tôi" | Một phần | `me/v1/sign-ins` | Chỉ xem; chưa có nút báo "không phải tôi" |
+| 2d | Thiết bị | Một phần | `me/v1/devices`; D22 | Thiết bị trình duyệt, chỉ "quên"; BitLocker ngoài phạm vi (MDM) |
+| 2e | Tổ chức, rời tổ chức | Một phần | `Pages/SwitchTenant`; D21 | Chuyển giữa tổ chức làm khách được; chưa có "rời tổ chức" |
+| 2f | Tải dữ liệu của tôi | Có | `me/v1/export`; D22, D27 | JSON, không có bí mật, có nhật ký |
+| 2g | Mật khẩu ứng dụng | Có | D19 | Tối đa 20, mỗi mật khẩu một tài nguyên |
+
+### My Apps, My Groups, My Access
+| # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú | Admin |
+|---|---|---|---|---|---|
+| 3a | Trình chạy ứng dụng được gán | Một phần | `me/v1/launch`; D26, D79 | Có ứng dụng SAML và ô tuỳ chỉnh; thiếu ứng dụng OIDC được gán | B-31 |
+| 3b | Bộ sưu tập ứng dụng | Chưa | — | — | |
+| 3c | Tự xin quyền dùng ứng dụng | Chưa | — | Chỉ có yêu cầu đồng ý của quản trị (D73) | |
+| 3d | My Groups (tham gia, rời, xin vào; chủ nhóm quản lý) | Một phần | `me/v1/groups`, `groups/owned` | Xem và gia hạn; chưa tham gia/rời/xin vào; chủ nhóm chưa sửa được thành viên | |
+| 3e | My Access (gói truy cập) | Chưa | — | Không có quản lý quyền theo gói | |
+
+### Mật khẩu
+| # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú | Admin |
+|---|---|---|---|---|---|
+| 4a | Đổi mật khẩu | Có | `Pages/ChangePassword` | Kết thúc các phiên khác | |
+| 4b | Tự đặt lại mật khẩu (SSPR) | Có | D17, D60 | Liên kết thư + yếu tố thứ hai nếu đã đăng ký; chính sách theo tổ chức | B-20 |
+| 4c | Chiến dịch đăng ký phương thức | Một phần | `Pages/LoginEnrol` | Bắt đăng ký khi chính sách đòi MFA; chưa có lời nhắc hoãn được | |
+| 4d | Hết hạn mật khẩu | Có | D17 | |  |
+| 4e | Danh sách mật khẩu cấm (chung + riêng) | Một phần | D17 | Danh sách chung 100 000 + tên người; chưa có danh sách riêng của tổ chức | |
+| 4f | Khoá thông minh | Có | D12, D17 | Khoá mềm theo tài khoản/IP, thiết bị quen không bị khoá, phát hiện rải mật khẩu | |
+
+### Phương thức MFA
+| # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú |
+|---|---|---|---|---|
+| 5a | Ứng dụng TOTP | Có | D17; `Totp.cs` | |
+| 5b | Thông báo đẩy, khớp số | Chưa | — | Cần ứng dụng di động của Blue; đặc tả không có |
+| 5c | Passkey FIDO2 (nền tảng, khoá rời) | Có | D17, D31 | Danh sách AAGUID cho phép |
+| 5d | Windows Hello | Có | D17 | Là passkey nền tảng |
+| 5e | SMS | Ngoài phạm vi | Đặc tả 6.1, 12 | |
+| 5f | Gọi thoại | Ngoài phạm vi | Đặc tả 12 | |
+| 5g | Mã qua thư | Có | D17 | Gửi tới địa chỉ đã xác minh riêng |
+| 5h | Mã truy cập tạm (TAP) | Chưa | — | |
+| 5i | Đăng nhập bằng chứng chỉ người dùng | Chưa | — | Chứng chỉ chỉ cho ứng dụng (D81) |
+| 5j | Khoá OATH phần cứng | Chưa | — | |
+| 5k | Mã khôi phục | Có | D17 | 10 mã, dùng một lần |
+
+### Thiết bị
+| # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú |
+|---|---|---|---|---|
+| 6a | Đăng ký/nhập thiết bị | Ngoài phạm vi | Đặc tả 12 (MDM) | Luồng mã thiết bị (D20) là OAuth, không phải danh tính thiết bị |
+| 6b | Truy cập có điều kiện theo thiết bị tuân thủ | Ngoài phạm vi | Đặc tả 12 (MDM) | |
+| 6c | Danh sách thiết bị của người dùng (quản trị) | Một phần | `me/v1/devices` | Người dùng tự xem; quản trị viên chưa xem/thu hồi được |
+
+## 13.3. Quản trị
+
+### Người dùng
+| # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú | Admin |
+|---|---|---|---|---|---|
+| 7a | Tạo/sửa/xoá/khôi phục 30 ngày | Có | D18, D19 | Giữ pháp lý | B-03, B-15 |
+| 7b | Nhập hàng loạt CSV | Có | D18 | Bảng lỗi, sửa tại chỗ | |
+| 7c | Thao tác hàng loạt | Có | `users/bulk`; D18 | Tối đa 500 | |
+| 7d | Tìm kiếm, lọc | Có | docs/05 8.2; `Filter.cs` | | B-11 |
+| 7e | Đặt lại mật khẩu | Có | D56 | Sinh mật khẩu, hiện một lần | B-03 |
+| 7f | Thu hồi phiên | Có | `/admin/v1/users/{id}/revoke-sessions` | | |
+| 7g | Chặn đăng nhập | Có | D11 | Sản phẩm biết trong 5 giây (SET) | |
+| 7h | Người quản lý | Có | `users/{id}/manager` | | |
+| 7i | Đơn vị tổ chức / đơn vị quản trị | Có | D18 | Phạm vi vai trò theo đơn vị (quản lý người dùng) | |
+| 7j | Giấy phép, cấp phép theo nhóm | Có | D18, D68 | Giới hạn chỗ | B-12, B-23 |
+| 7k | Thuộc tính bảo mật tuỳ chỉnh | Chưa | — | | |
+| 7l | Thuộc tính mở rộng / lược đồ tuỳ chỉnh | Chưa | — | Chỉ trường cố định + trường tuỳ chọn theo chính sách (D69) | B-24 |
+
+### Nhóm
+| # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú | Admin |
+|---|---|---|---|---|---|
+| 8a | Nhóm bảo mật / nhóm Microsoft 365 | Một phần | Đặc tả 6.3 | Bảo mật, phân phối, bảo mật có thư; tài nguyên dùng chung là việc của sản phẩm | |
+| 8b | Thành viên động | Có | D18 | | B-14 |
+| 8c | Nhóm lồng nhau | Có | D18 | 5 tầng, chống vòng | |
+| 8d | Chủ nhóm | Có | `groups/{id}/owners` | | |
+| 8e | Chính sách hết hạn | Có | D67 | | B-22 |
+| 8f | Chính sách đặt tên | Có | D67 | | B-22 |
+| 8g | Khôi phục nhóm đã xoá | Có | D59 | | B-19 |
+| 8h | Nhóm gán được vai trò | Cố ý khác | D56 | Vai trò quản trị chỉ gán cho người; vai trò ứng dụng gán cho nhóm được | B-10 |
+
+### Đăng ký ứng dụng
+| # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú |
+|---|---|---|---|---|
+| 9a | Tạo ứng dụng | Có | D22 | Bí mật hoặc công khai, PAR, ES256, nhiều tổ chức |
+| 9b | Địa chỉ chuyển hướng | Một phần | `RegisterApp` | Cố định khi đăng ký; chưa sửa được |
+| 9c | Bí mật ứng dụng | Một phần | D22 | Một bí mật; xoay vòng thay luôn bí mật cũ (chưa có hai bí mật chồng thời gian) |
+| 9d | Chứng chỉ | Có | D81 | Tối đa 3 |
+| 9e | Quyền API uỷ quyền/ứng dụng | Có | D22, D76 | |
+| 9f | Công bố API (phạm vi, vai trò ứng dụng) | Một phần | D62 | Tổ chức chưa tự định nghĩa phạm vi, vai trò |
+| 9g | Manifest | Chưa | — | |
+| 9h | Chủ ứng dụng | Chưa | — | Chỉ quản trị viên (APP_ADMIN) |
+| 9i | Cấu hình thẻ (claim tuỳ chọn) | Chưa | docs/05 5.3 | Claim do hợp đồng cố định |
+| 9j | Thương hiệu, xác minh nhà phát hành | Cố ý khác | D82 | Không có logo ứng dụng; hiện tên nhà phát hành đã xác minh |
+
+### Ứng dụng doanh nghiệp
+| # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú | Admin |
+|---|---|---|---|---|---|
+| 10a | Danh mục ứng dụng | Có | D75 | Người vận hành duyệt | B-30 |
+| 10b | SSO SAML | Có | D26, D51 | Đăng xuất đơn, mã hoá | |
+| 10c | SSO OIDC | Có | Giai đoạn 2; D26 | | |
+| 10d | Bắt buộc gán người dùng | Có | D26 | | |
+| 10e | Cấp phát ra ngoài (SCIM) | Có | D26 | Vô hiệu hoá, không xoá | |
+| 10f | Application Proxy | Ngoài phạm vi | D83 | Proxy ngược vào mạng nội bộ không phải việc của BlueID |
+| 10g | Tự phục vụ (người dùng xin quyền) | Chưa | — | Phụ thuộc 3c | |
+| 10h | Nhật ký đăng nhập theo ứng dụng | Có | `ListSignInLogs(ClientId)` | | |
+
+### Đồng ý
+| # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú | Admin |
+|---|---|---|---|---|---|
+| 11a | Thiết lập đồng ý của người dùng | Một phần | `usersMayConsent` | Bật/tắt; chưa có mức "nhà phát hành đã xác minh, quyền rủi ro thấp" | |
+| 11b | Đồng ý của quản trị | Có | D22 | | |
+| 11c | Quy trình xin đồng ý của quản trị | Có | D73 | | B-28 |
+| 11d | Phân loại quyền | Chưa | — | | |
+| 11e | Thu hồi đồng ý | Có | D22 | Thu hồi thẻ | |
+| 11f | Chặn ứng dụng | Có | D74 | | B-29 |
+
+### Truy cập có điều kiện
+| # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú |
+|---|---|---|---|---|
+| 12a | Điều kiện người/nhóm/vai trò/khách, ứng dụng | Có | D23 | |
+| 12b | Vị trí | Một phần | D23 | Chỉ CIDR; không theo quốc gia (không GeoIP, D32) |
+| 12c | Nền tảng thiết bị | Chưa | — | |
+| 12d | Loại ứng dụng khách | Có | D23 | Trình duyệt, di động/máy tính, giao thức cũ |
+| 12e | Điều kiện rủi ro | Một phần | D23 | Theo số lần sai; rủi ro học máy ngoài phạm vi |
+| 12f | Cấp quyền: MFA | Có | D23 | |
+| 12g | Cấp quyền: thiết bị tuân thủ | Ngoài phạm vi | Đặc tả 12 (MDM) | |
+| 12h | Cấp quyền: điều khoản sử dụng | Chưa | — | Đi cùng 1g |
+| 12i | Phiên: tần suất đăng nhập | Có | D23 | |
+| 12j | Phiên: trình duyệt bền | Một phần | D23 | Cookie phiên luôn bền (đi cùng 1b) |
+| 12k | Chế độ chỉ báo cáo | Có | D23 | |
+| 12l | Công cụ What-if | Có | `AccessFeatures` | |
+| 12m | Vị trí đặt tên | Có | D23 | |
+| 12n | Mức xác thực (authentication strengths) | Một phần | D23 | Mức cố định (MFA, chống lừa đảo); chưa tự định nghĩa |
+
+### Nhật ký
+| # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú | Admin |
+|---|---|---|---|---|---|
+| 13a | Đăng nhập tương tác | Có | `auth.sign_in_logs` | Có kết quả chính sách và rủi ro | B-13 |
+| 13b | Đăng nhập không tương tác / của ứng dụng | Một phần | `OidcController` | Chỉ ghi lần bị từ chối; lần làm mới và client credentials thành công chưa ghi | |
+| 13c | Lọc | Có | `InsightFeatures` | | |
+| 13d | Xuất nhật ký | Chưa | — | Chỉ có xuất cả tổ chức (D40) | |
+| 13e | Thời hạn lưu | Chưa | — | Giữ tới khi xoá người hoặc tổ chức | |
+| 13f | Nhật ký kiểm toán | Có | Chuỗi băm (D82) | Có giá trị trước khi đổi | B-13 |
+| 13g | Đẩy sang SIEM | Chưa | — | | |
+| 13h | Báo cáo sử dụng | Một phần | D22 | Độ phủ MFA, người không hoạt động, đăng nhập sai, bí mật sắp hết hạn | |
+
+### Bảo vệ danh tính
+| # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú |
+|---|---|---|---|---|
+| 14a | Lần đăng nhập rủi ro | Một phần | D17, D23 | Quy tắc cơ bản (IP đáng ngờ, số lần sai) |
+| 14b | Người dùng rủi ro, xử lý | Chưa | — | |
+| 14c | Di chuyển bất khả thi, IP ẩn danh, vị trí lạ | Ngoài phạm vi | Đặc tả 12; D32 | Có thư "mạng mới" (D32) |
+| 14d | Lộ thông tin đăng nhập | Một phần | D17 | Danh sách chặn khi đặt mật khẩu; không có nguồn rò rỉ liên tục (không gọi ra ngoài) |
+| 14e | Chính sách theo rủi ro | Một phần | D23 | |
+
+### Định danh bên ngoài (B2B)
+| # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú |
+|---|---|---|---|---|
+| 15a | Mời khách | Có | D21, D61 | Cả từ sản phẩm |
+| 15b | Nhận lời mời | Có | D21 | Tài khoản BlueID hoặc mã qua thư |
+| 15c | Thiết lập liên tổ chức vào/ra | Có | D21 | |
+| 15d | B2B direct connect | Có | D63 | |
+| 15e | Vòng đời khách, rà soát quyền | Một phần | D21 | Hết hạn 1–730 ngày, rà soát = gia hạn; chưa có chiến dịch rà soát |
+| 15f | Tự đăng ký | Chưa | — | |
+
+### Thương hiệu, miền
+| # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú |
+|---|---|---|---|---|
+| 16a | Logo, nền, màu, chữ | Có | D22 | Kèm liên kết điều khoản, quyền riêng tư |
+| 16b | Thương hiệu theo ngôn ngữ | Chưa | — | |
+| 16c | CSS tuỳ chỉnh | Cố ý khác | D22, D83 | CSP và kiểm tương phản; chỉ màu nhấn |
+| 17a | Thêm miền, xác minh TXT | Có | D18 | |
+| 17b | Liên kết theo miền | Có | D24 | |
+| 17c | Miền chính | Có | docs/05 8.7 | Tên máy đăng nhập riêng theo tổ chức: ngoài phạm vi |
+
+### Khác
+| # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú | Admin |
+|---|---|---|---|---|---|
+| 18a | Vai trò dựng sẵn | Có | D18, D66 | 9 vai trò + vai trò quản trị sản phẩm | B-10 |
+| 18b | Vai trò tuỳ chỉnh | Chưa | — | | |
+| 18c | Vai trò theo đơn vị quản trị | Có | D18 | Quản lý người dùng | |
+| 18d | PIM (vai trò đúng lúc) | Chưa | — | | |
+| 18e | Rà soát quyền truy cập | Chưa | — | Chỉ gia hạn khách | |
+| 18f | Quản lý quyền theo gói | Chưa | — | | |
+| 18g | Quy trình vòng đời | Chưa | — | Có bước chuyển thành hộp thư dùng chung (D57) | |
+| 18h | API kiểu Graph | Có | docs/05 8; D56 | `/directory/v1` (delta), `/admin/v1` (OpenAPI) | B-03 |
+| 18i | SCIM vào | Có | D25, D52 | | |
+| 18j | Cấp phát từ hệ thống nhân sự | Chưa | — | | |
+| 18k | Đồng bộ AD/LDAP tại chỗ | Có | D25, D50 | BlueID Connect | |
+| 18l | Xác thực chuyển tiếp | Có | D25 | | |
+| 18m | Liên kết SAML/OIDC với IdP ngoài | Có | D24, D51 | | |
+| 18n | Chính sách thời hạn thẻ | Có | `TokenLifetimes` | | |
+| 18o | Thiết lập cấp tổ chức | Có | `SettingsPage.tsx` | | B-03, B-25 |
+| 18p | Quản lý nhiều tổ chức | Có | D37–D41 | | B-07 |
+
+## 13.4. Số liệu và kế hoạch
+
+138 dòng: **Có 75**, **Một phần 25**, **Chưa 28**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
+
+Các dòng Chưa/Một phần thuộc BlueID được làm theo thứ tự dưới đây; mỗi dòng xong sửa bảng trên (trạng thái + căn cứ) và
+ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồng đi qua docs/05 (MINOR).
+
+| Đợt | Dòng | Nội dung |
+|---|---|---|
+| 1 | 1b, 12j | "Duy trì đăng nhập": lựa chọn ở trang đăng nhập, cookie phiên không bền khi không chọn |
+| 1 | 2c | Nút "không phải tôi" trên lần đăng nhập: thu hồi phiên, nhật ký, đổi mật khẩu |
+| 1 | 2d, 6c | Quản trị viên xem/quên thiết bị đã biết của một người |
+| 1 | 2e | Khách tự rời tổ chức |
+| 1 | 3a | Ứng dụng OIDC được gán trong trình chạy ứng dụng |
+| 1 | 4e | Danh sách mật khẩu cấm riêng của tổ chức |
+| 1 | 9b, 9c | Sửa địa chỉ chuyển hướng; hai bí mật chồng thời gian khi xoay vòng |
+| 1 | 13d, 13e | Xuất nhật ký CSV; thời hạn lưu nhật ký đăng nhập |
+| 1 | 16b | Chữ thương hiệu theo ngôn ngữ |
+| 2 | 1g, 12h | Điều khoản sử dụng: phiên bản, chấp nhận, điều kiện cấp quyền |
+| 2 | 4c | Nhắc đăng ký phương thức, hoãn được |
+| 2 | 5h | Mã truy cập tạm (TAP) |
+| 2 | 5j | Khoá OATH phần cứng (nhập seed) |
+| 2 | 12c | Điều kiện nền tảng thiết bị |
+| 2 | 13b | Nhật ký đăng nhập không tương tác (làm mới, client credentials) |
+| 2 | 3d | My Groups: tham gia/rời nhóm mở, chủ nhóm sửa thành viên |
+| 3 | 11a, 11d, 12n, 14b, 18b, 13g | Mức đồng ý, phân loại quyền, mức xác thực tuỳ chỉnh, người dùng rủi ro, vai trò tuỳ chỉnh, đẩy SIEM |
+| 4 | 3b, 3c, 3e, 5b, 5i, 7k, 7l, 9f–9i, 10g, 15e, 15f, 18d–18g, 18j | Hệ con lớn: mỗi cái một quyết định riêng trong docs/00 trước khi làm |
+
+Giao diện quản trị thuộc BlueAdmin (BlueID làm API, BlueAdmin làm màn hình). Mã gửi BlueAdmin:
+
+| Mã | Nội dung | Dòng |
+|---|---|---|
+| A-01 | Màn hình thiết bị đã biết của một người (xem, quên) | 6c |
+| A-02 | Sửa địa chỉ chuyển hướng và bí mật thứ hai của ứng dụng | 9b, 9c |
+| A-03 | Danh sách mật khẩu cấm riêng của tổ chức | 4e |
+| A-04 | Xuất nhật ký đăng nhập/kiểm toán, thời hạn lưu | 13d, 13e |
+| A-05 | Chữ thương hiệu theo ngôn ngữ | 16b |
+
+Mã A-nn được thêm khi các đợt sau mở API mới; mỗi mã ghi ở docs/05 mục 13 khi API có trong hợp đồng.

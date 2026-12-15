@@ -101,6 +101,8 @@ Dev credentials are in `deploy/.env.dev` (dev only, test domains only).
 
 Other products (BlueMail, BlueChat, BlueDrive, BlueSite…) running BlueID for their own development: `docs/12-moi-truong-phat-trien-cho-san-pham.md`.
 
+BlueID compared with Microsoft Entra ID, feature by feature, and the plan for the gaps: `docs/13-so-sanh-entra-id.md`.
+
 ## Run BlueID (Phase 1)
 
 ```sh
