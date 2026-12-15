@@ -354,6 +354,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
 
         Owned<PasswordPolicy>(b, "policy", "password_policies", e =>
         {
+            e.Property(x => x.BannedWords).HasDefaultValueSql("'{}'::text[]");
             e.HasIndex(x => x.TenantId, "ux_password_policies_tenant").IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_password_policies_tenant");
         });
         Owned<MfaPolicy>(b, "policy", "mfa_policies", e =>

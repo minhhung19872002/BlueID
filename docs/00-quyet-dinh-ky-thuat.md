@@ -1746,3 +1746,14 @@ dụng. Quyết định:
   (thời gian không đổi). Mọi endpoint xác thực ứng dụng (token, PAR, introspection, revocation, device) đi qua đó. Xuất dữ liệu tenant bỏ cột này (`secret`).
 - Địa chỉ chuyển hướng sửa được (`PUT …/redirect-uris`), cùng luật lúc đăng ký (khớp chính xác, không ký tự đại diện, không fragment), thay
   cả danh sách, ghi nhật ký trước/sau. Ứng dụng sản phẩm Blue không sửa ở đây (D36, tệp của người vận hành).
+
+## D87. Từ cấm riêng của tổ chức trong mật khẩu (hợp đồng 1.40, 2026-12-15, docs/13 dòng 4e)
+
+Entra Password Protection có danh sách cấm riêng (tối đa 1000 từ) so sau khi chuẩn hoá (hoa/thường, thay ký tự). Quyết định:
+
+- `policy.password_policies.banned_words text[]`, tối đa 1000 từ, mỗi từ 4..64 ký tự sau khi gộp. Gộp (`BannedWords.Fold`): NFKC, chữ thường,
+  0→o 1→l 3→e 4→a 5→s 7→t @→a $→s !→i |→l, bỏ mọi ký tự không phải chữ/số. Mật khẩu bị từ chối khi dạng gộp của nó **chứa** dạng gộp của một
+  từ — không tính điểm như Entra: đơn giản, dễ giải thích cho người dùng, và đủ chặn "TênCôngTy2026!".
+- Dấu tiếng Việt giữ nguyên (không bỏ dấu): "Hà Nội" và "hanoi" là hai từ; tổ chức muốn chặn cả hai thì ghi cả hai.
+- Áp ở mọi chỗ đặt mật khẩu (`PasswordRules.Check`: đổi, đặt lại, quản trị viên đặt, tạo người, SCIM). Mật khẩu cũ không bị ép đổi.
+- PUT không có `bannedWords` giữ danh sách (BlueAdmin cũ không xoá mất); nhật ký kiểm toán chỉ ghi số từ, không ghi từ.

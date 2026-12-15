@@ -9,7 +9,8 @@ Cổng quản trị: `https://<BlueID>/portal/` (mục quản trị hiện theo 
    nhập, sản phẩm thư Blue không nhận thư cho nó.
 2. **Tài khoản khẩn cấp** (Truy cập có điều kiện): chọn 1–5 quản trị viên toàn cục đứng ngoài mọi chính sách — bắt buộc trước khi
    bật chính sách có thể chặn. Đăng nhập của họ bị cảnh báo.
-3. **Chính sách mật khẩu và MFA** (Cài đặt): độ dài, bắt MFA, cho "nhớ thiết bị", cho mật khẩu ứng dụng.
+3. **Chính sách mật khẩu và MFA** (Cài đặt): độ dài, **từ cấm** của tổ chức (tên công ty, sản phẩm, địa danh — mỗi dòng một từ), bắt MFA,
+   cho "nhớ thiết bị", cho mật khẩu ứng dụng.
 
 ## Người dùng và nhóm
 

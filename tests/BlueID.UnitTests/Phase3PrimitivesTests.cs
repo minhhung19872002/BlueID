@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using BlueID.Application.Auth;
+using BlueID.Application.Common;
 using BlueID.Application.OAuth;
 using BlueID.Domain;
 using BlueID.Infrastructure.Security;
@@ -291,6 +292,22 @@ public sealed class PasswordRuleTests
         Codes("nguyen-is-my-pass", user: user).Should().Contain("password_contains_name");
         Codes("long enough phrase", new PasswordPolicy { RequireClasses = 3 }).Should().Contain("password_too_few_classes");
         Codes("Long enough phrase 7", new PasswordPolicy { RequireClasses = 3 }).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void The_organisations_banned_words_are_found_through_case_swaps_and_punctuation()
+    {
+        // Contract 1.40, docs/00 D87, docs/13 row 4e.
+        var policy = new PasswordPolicy { BannedWords = ["BlueStar", "Hà Nội"] };
+        Codes("Bluestar2026 rocks", policy).Should().Contain("password_banned_word");
+        Codes("my b1ue-$tar phrase", policy).Should().Contain("password_banned_word", "1→l, $→s, the hyphen is ignored");
+        Codes("trip to hanoi again", policy).Should().BeEmpty("Hà Nội folds to hànội, not hanoi: accents are kept (a different word)");
+        Codes("going to hà nội soon", policy).Should().Contain("password_banned_word");
+        Codes("Bluestar2026 rocks").Should().BeEmpty("no list, no refusal");
+
+        BannedWords.Clean(["  Acme  ", "ACME", "a-c-m-e corp"]).Should().Equal("Acme", "a-c-m-e corp");
+        FluentActions.Invoking(() => BannedWords.Clean(["abc"])).Should().Throw<ValidationFailedException>();
+        FluentActions.Invoking(() => BannedWords.Clean(Enumerable.Range(0, 1001).Select(i => "word" + i))).Should().Throw<ValidationFailedException>();
     }
 }
 

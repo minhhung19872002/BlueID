@@ -578,6 +578,8 @@
     "max_age": "Change every (days, 0 = never)",
     "history": "Cannot reuse the last",
     "blocklist": "Refuse common and leaked passwords",
+    "banned_words": "Banned words",
+    "banned_words_hint": "One per line (4–64 letters, up to 1000): company, product and place names. Passwords containing one are refused, also with capitals, digits for letters or punctuation in between.",
     "mfa_policy": "Two-step sign-in",
     "mfa_required": "Required for everyone",
     "email_otp": "Allow e-mail codes",

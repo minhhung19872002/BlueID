@@ -107,6 +107,11 @@ public sealed class PasswordRules(BlueIdDbContext db, PolicyReader policies, IPa
             errors.Add(new FieldError("password", "password_common"));
         }
 
+        if (BannedWords.Find(password, policy.BannedWords) is not null)
+        {
+            errors.Add(new FieldError("password", "password_banned_word"));
+        }
+
         if (user is not null && ContainsName(password, user))
         {
             errors.Add(new FieldError("password", "password_contains_name"));
@@ -158,4 +163,73 @@ public sealed class PasswordRules(BlueIdDbContext db, PolicyReader policies, IPa
     }
 
     private static Dictionary<string, object?> Args(params (string Key, object? Value)[] values) => values.ToDictionary(v => v.Key, v => v.Value);
+}
+
+/// <summary>
+/// The organisation's banned words (docs/00 D87): matched as a part of the password after both are folded the same way — NFKC, lower case,
+/// the usual character swaps (0→o, 1→l, 3→e, 4→a, 5→s, 7→t, @→a, $→s, !→i) and without spaces or punctuation — so "Bluestar2026!" and
+/// "8lue-$tar" both contain "bluestar" (when "8" is not folded, the second does not; the list is a deterrent, not a dictionary attack model).
+/// </summary>
+public static class BannedWords
+{
+    public const int MaxWords = 1000;
+    public const int MinLength = 4;
+    public const int MaxLength = 64;
+
+    public static string Fold(string value)
+    {
+        var sb = new StringBuilder(value.Length);
+        foreach (var ch in value.Normalize(NormalizationForm.FormKC).ToLowerInvariant())
+        {
+            var c = ch switch
+            {
+                '0' => 'o', '1' => 'l', '3' => 'e', '4' => 'a', '5' => 's', '7' => 't', '@' => 'a', '$' => 's', '!' => 'i', '|' => 'l',
+                _ => ch,
+            };
+            if (char.IsLetterOrDigit(c))
+            {
+                sb.Append(c);
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>The first banned word the password contains, or null.</summary>
+    public static string? Find(string password, IReadOnlyList<string>? words)
+    {
+        if (words is not { Count: > 0 })
+        {
+            return null;
+        }
+
+        var folded = Fold(password);
+        return words.FirstOrDefault(w => Fold(w) is { Length: > 0 } f && folded.Contains(f, StringComparison.Ordinal));
+    }
+
+    /// <summary>Clean and check an administrator's list: trimmed, distinct by folded form, each 4..64 characters once folded.</summary>
+    public static string[] Clean(IEnumerable<string> words)
+    {
+        var list = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var raw in words)
+        {
+            var w = Infrastructure.Text.Identifiers.CleanText(raw ?? "").Trim();
+            var folded = Fold(w);
+            if (folded.Length is < MinLength or > MaxLength)
+            {
+                throw new ValidationFailedException([new FieldError("bannedWords", "banned_word_invalid",
+                    new Dictionary<string, object?> { ["min"] = MinLength, ["max"] = MaxLength })]);
+            }
+
+            if (seen.Add(folded))
+            {
+                list.Add(w);
+            }
+        }
+
+        return list.Count > MaxWords
+            ? throw new ValidationFailedException([new FieldError("bannedWords", "banned_words_too_many", new Dictionary<string, object?> { ["max"] = MaxWords })])
+            : [.. list];
+    }
 }

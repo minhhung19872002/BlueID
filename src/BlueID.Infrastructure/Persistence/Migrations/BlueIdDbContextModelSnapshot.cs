@@ -3075,6 +3075,13 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.PrimitiveCollection<string[]>("BannedWords")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasColumnName("banned_words")
+                        .HasDefaultValueSql("'{}'::text[]");
+
                     b.Property<bool>("BlocklistEnabled")
                         .HasColumnType("boolean")
                         .HasColumnName("blocklist_enabled");

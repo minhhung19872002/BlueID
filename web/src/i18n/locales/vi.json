@@ -578,6 +578,8 @@
     "max_age": "Đổi sau mỗi (ngày, 0 = không)",
     "history": "Không dùng lại số mật khẩu gần nhất",
     "blocklist": "Từ chối mật khẩu phổ biến và đã lộ",
+    "banned_words": "Từ cấm",
+    "banned_words_hint": "Mỗi dòng một từ (4–64 ký tự, tối đa 1000): tên công ty, sản phẩm, địa danh. Mật khẩu chứa một từ trong đó bị từ chối, kể cả khi viết hoa, thay chữ bằng số hay chèn dấu.",
     "mfa_policy": "Đăng nhập hai bước",
     "mfa_required": "Bắt buộc với mọi người",
     "email_otp": "Cho phép mã qua email",

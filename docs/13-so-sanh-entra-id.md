@@ -65,7 +65,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | 4b | Tự đặt lại mật khẩu (SSPR) | Có | D17, D60 | Liên kết thư + yếu tố thứ hai nếu đã đăng ký; chính sách theo tổ chức | B-20 |
 | 4c | Chiến dịch đăng ký phương thức | Một phần | `Pages/LoginEnrol` | Bắt đăng ký khi chính sách đòi MFA; chưa có lời nhắc hoãn được | |
 | 4d | Hết hạn mật khẩu | Có | D17 | |  |
-| 4e | Danh sách mật khẩu cấm (chung + riêng) | Một phần | D17 | Danh sách chung 100 000 + tên người; chưa có danh sách riêng của tổ chức | |
+| 4e | Danh sách mật khẩu cấm (chung + riêng) | Có | D17, D87 (1.40) | Danh sách chung 100 000 + tên người + từ cấm riêng của tổ chức (≤ 1000, so sau khi gộp hoa/thường, chữ thay bằng số, dấu) | A-03 |
 | 4f | Khoá thông minh | Có | D12, D17 | Khoá mềm theo tài khoản/IP, thiết bị quen không bị khoá, phát hiện rải mật khẩu | |
 
 ### Phương thức MFA
@@ -237,7 +237,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 
 ## 13.4. Số liệu và kế hoạch
 
-Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 83**, **Một phần 17**, **Chưa 28**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
+Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 84**, **Một phần 16**, **Chưa 28**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
 
 Các dòng Chưa/Một phần thuộc BlueID được làm theo thứ tự dưới đây; mỗi dòng xong sửa bảng trên (trạng thái + căn cứ) và
 ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồng đi qua docs/05 (MINOR).
@@ -249,7 +249,7 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 | 1 | ~~2d, 6c~~ | ✅ 2026-12-15 (hợp đồng 1.40) |
 | 1 | ~~2e~~ | ✅ 2026-12-15 (hợp đồng 1.40, D85) |
 | 1 | 3a | Ứng dụng OIDC được gán trong trình chạy ứng dụng |
-| 1 | 4e | Danh sách mật khẩu cấm riêng của tổ chức |
+| 1 | ~~4e~~ | ✅ 2026-12-15 (hợp đồng 1.40, D87) |
 | 1 | ~~9b, 9c~~ | ✅ 2026-12-15 (hợp đồng 1.40, D86) |
 | 1 | 13d, 13e | Xuất nhật ký CSV; thời hạn lưu nhật ký đăng nhập |
 | 1 | 16b | Chữ thương hiệu theo ngôn ngữ |
@@ -269,7 +269,7 @@ Giao diện quản trị thuộc BlueAdmin (BlueID làm API, BlueAdmin làm màn
 |---|---|---|
 | A-01 | Màn hình thiết bị đã biết của một người (xem, quên): `GET/DELETE /admin/v1/users/{id}/devices` (1.40) | 6c |
 | A-02 | Sửa địa chỉ chuyển hướng và bí mật thứ hai của ứng dụng: `PUT …/redirect-uris`, `keepPreviousDays`, `DELETE …/secret/previous` (1.40) | 9b, 9c |
-| A-03 | Danh sách mật khẩu cấm riêng của tổ chức | 4e |
+| A-03 | Danh sách mật khẩu cấm riêng của tổ chức: `bannedWords` của `policies/password` (1.40) | 4e |
 | A-04 | Xuất nhật ký đăng nhập/kiểm toán, thời hạn lưu | 13d, 13e |
 | A-05 | Chữ thương hiệu theo ngôn ngữ | 16b |
 | A-06 | Ô "không giữ đăng nhập sau khi đóng trình duyệt" (`session.neverPersistentBrowser`) trong màn hình chính sách truy cập | 12j |

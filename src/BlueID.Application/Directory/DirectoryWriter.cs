@@ -104,7 +104,8 @@ public partial interface IDirectoryWriter
     /// <summary>Replaces the recovery codes of a person who has a second factor.</summary>
     Task ReplaceRecoveryCodesAsync(Guid tenantId, Guid userId, IReadOnlyList<byte[]> recoveryCodeHashes, Actor actor, CancellationToken ct);
 
-    Task<PasswordPolicy> SetPasswordPolicyAsync(Guid tenantId, PasswordPolicy values, Actor actor, CancellationToken ct);
+    /// <param name="bannedWords">Null = keep the current list (contract 1.40, D87).</param>
+    Task<PasswordPolicy> SetPasswordPolicyAsync(Guid tenantId, PasswordPolicy values, Actor actor, CancellationToken ct, IReadOnlyList<string>? bannedWords = null);
 
     Task<MfaPolicy> SetMfaPolicyAsync(Guid tenantId, MfaPolicy values, Actor actor, CancellationToken ct);
 
@@ -725,7 +726,7 @@ public sealed partial class DirectoryWriter(
         }, ct);
     }
 
-    public async Task<PasswordPolicy> SetPasswordPolicyAsync(Guid tenantId, PasswordPolicy values, Actor actor, CancellationToken ct)
+    public async Task<PasswordPolicy> SetPasswordPolicyAsync(Guid tenantId, PasswordPolicy values, Actor actor, CancellationToken ct, IReadOnlyList<string>? bannedWords = null)
     {
         var errors = new List<FieldError>();
         void Range(string field, int? value, int min, int max)
@@ -748,7 +749,7 @@ public sealed partial class DirectoryWriter(
         return await InTransactionAsync(async () =>
         {
             var row = await db.PasswordPolicies.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.TenantId == tenantId && p.DeletedAt == null, ct);
-            object? before = row is null ? null : new { row.MinLength, row.RequireClasses, row.BlocklistEnabled, row.MaxAgeDays, row.History };
+            object? before = row is null ? null : new { row.MinLength, row.RequireClasses, row.BlocklistEnabled, row.MaxAgeDays, row.History, bannedWords = row.BannedWords.Length };
             if (row is null)
             {
                 row = new PasswordPolicy { TenantId = tenantId };
@@ -760,9 +761,15 @@ public sealed partial class DirectoryWriter(
             row.BlocklistEnabled = values.BlocklistEnabled;
             row.MaxAgeDays = values.MaxAgeDays;
             row.History = values.History;
+            if (bannedWords is not null)
+            {
+                row.BannedWords = [.. bannedWords];
+            }
+
             await SaveUniqueAsync(ct, ("ux_password_policies_tenant", "conflict"));
+            // The audit records how many words, not the words: they may name things the organisation keeps private.
             await audit.WriteAsync(Audit(actor, tenantId, "policy.password_changed", "password_policy", row.Id, before,
-                new { row.MinLength, row.RequireClasses, row.BlocklistEnabled, row.MaxAgeDays, row.History }), ct);
+                new { row.MinLength, row.RequireClasses, row.BlocklistEnabled, row.MaxAgeDays, row.History, bannedWords = row.BannedWords.Length }), ct);
             return row;
         }, ct);
     }

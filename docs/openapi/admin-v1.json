@@ -13117,6 +13117,13 @@
           "history": {
             "type": "integer",
             "format": "int32"
+          },
+          "bannedWords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -14246,6 +14253,13 @@
           "history": {
             "type": "integer",
             "format": "int32"
+          },
+          "bannedWords": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false

@@ -90,6 +90,11 @@ public sealed class PasswordPolicy : Entity
     public int? MaxAgeDays { get; set; }
     /// <summary>The last N passwords may not be reused.</summary>
     public int History { get; set; } = DefaultHistory;
+    /// <summary>
+    /// Contract 1.40 (docs/00 D87, docs/13 row 4e): the organisation's own banned words (company, product, place names); a password containing
+    /// one, after <see cref="PasswordPolicy"/> normalisation (case, common character swaps), is refused. At most 1000 words of 4..64 letters.
+    /// </summary>
+    public string[] BannedWords { get; set; } = [];
 }
 
 public enum PasskeyAttestation { None, Packed }

@@ -7,9 +7,9 @@ using MediatR;
 
 namespace BlueID.Application.Features.Policies;
 
-public sealed record PasswordPolicyDto(int MinLength, int RequireClasses, bool BlocklistEnabled, int? MaxAgeDays, int History)
+public sealed record PasswordPolicyDto(int MinLength, int RequireClasses, bool BlocklistEnabled, int? MaxAgeDays, int History, IReadOnlyList<string>? BannedWords = null)
 {
-    public static PasswordPolicyDto From(PasswordPolicy p) => new(p.MinLength, p.RequireClasses, p.BlocklistEnabled, p.MaxAgeDays, p.History);
+    public static PasswordPolicyDto From(PasswordPolicy p) => new(p.MinLength, p.RequireClasses, p.BlocklistEnabled, p.MaxAgeDays, p.History, p.BannedWords);
 }
 
 /// <param name="PasskeyAttestation">none | packed.</param>
@@ -29,7 +29,9 @@ public sealed class GetPasswordPolicyHandler(PolicyReader policies, ICurrentUser
     public async Task<PasswordPolicyDto> Handle(GetPasswordPolicy r, CancellationToken ct) => PasswordPolicyDto.From(await policies.PasswordAsync(me.TenantId, ct));
 }
 
-public sealed record SetPasswordPolicy(int MinLength, int RequireClasses, bool BlocklistEnabled, int? MaxAgeDays, int History) : IRequest<PasswordPolicyDto>;
+/// <summary>BannedWords (contract 1.40, D87): left out = unchanged (older clients), [] = none.</summary>
+public sealed record SetPasswordPolicy(int MinLength, int RequireClasses, bool BlocklistEnabled, int? MaxAgeDays, int History, IReadOnlyList<string>? BannedWords = null)
+    : IRequest<PasswordPolicyDto>;
 
 public sealed class SetPasswordPolicyHandler(IDirectoryWriter writer, ICurrentUser me) : IRequestHandler<SetPasswordPolicy, PasswordPolicyDto>
 {
@@ -37,7 +39,7 @@ public sealed class SetPasswordPolicyHandler(IDirectoryWriter writer, ICurrentUs
         PasswordPolicyDto.From(await writer.SetPasswordPolicyAsync(me.TenantId, new PasswordPolicy
         {
             MinLength = r.MinLength, RequireClasses = r.RequireClasses, BlocklistEnabled = r.BlocklistEnabled, MaxAgeDays = r.MaxAgeDays, History = r.History,
-        }, me.Actor, ct));
+        }, me.Actor, ct, r.BannedWords is null ? null : Auth.BannedWords.Clean(r.BannedWords)));
 }
 
 public sealed record GetMfaPolicy : IRequest<MfaPolicyDto>;

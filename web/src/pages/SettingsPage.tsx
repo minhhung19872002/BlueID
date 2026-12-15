@@ -32,6 +32,8 @@ interface PasswordPolicy {
   blocklistEnabled: boolean;
   maxAgeDays: number | null;
   history: number;
+  /** Contract 1.40 (docs/00 D87): the organisation's own banned words. */
+  bannedWords?: string[];
 }
 
 interface MfaPolicy {
@@ -147,6 +149,10 @@ export function SettingsPage({ me }: { me: Me }) {
             <Form.Item label={t("settings.max_age")} htmlFor="pw-age"><InputNumber id="pw-age" min={0} max={730} value={p.maxAgeDays ?? 0} onChange={(v) => setP({ ...p, maxAgeDays: v ? v : null })} /></Form.Item>
             <Form.Item label={t("settings.history")} htmlFor="pw-history"><InputNumber id="pw-history" min={0} max={24} value={p.history} onChange={(v) => setP({ ...p, history: v ?? 0 })} /></Form.Item>
             <Checkbox checked={p.blocklistEnabled} onChange={(e) => setP({ ...p, blocklistEnabled: e.target.checked })}>{t("settings.blocklist")}</Checkbox>
+            <Form.Item label={t("settings.banned_words")} htmlFor="pw-banned" extra={t("settings.banned_words_hint")} style={{ marginTop: 12 }}>
+              <Input.TextArea id="pw-banned" rows={3} value={(p.bannedWords ?? []).join("\n")}
+                onChange={(e) => setP({ ...p, bannedWords: e.target.value.split("\n").map((w) => w.trim()).filter(Boolean) })} />
+            </Form.Item>
             <div style={{ marginTop: 12 }}><Button onClick={() => call.mutate({ path: "/admin/v1/policies/password", method: "PUT", body: p, key: ["policy", "password"] })}>{t("common.save")}</Button></div>
           </Form>
         </Card>
