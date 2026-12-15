@@ -724,6 +724,46 @@
         }
       }
     },
+    "/me/v1/sign-ins/{id}/report": {
+      "post": {
+        "tags": [
+          "Me"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfReportedSignInDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfReportedSignInDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfReportedSignInDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/me/v1/apps": {
       "get": {
         "tags": [
@@ -1618,6 +1658,28 @@
         },
         "additionalProperties": false
       },
+      "ApiResponseOfReportedSignInDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ReportedSignInDto"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "ApiResponseOfSecurityInfoDto": {
         "type": "object",
         "properties": {
@@ -2284,6 +2346,24 @@
           },
           "credential": {},
           "name": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReportedSignInDto": {
+        "type": "object",
+        "properties": {
+          "signInId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "sessionsEnded": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "passwordChangeUrl": {
             "type": "string",
             "nullable": true
           }

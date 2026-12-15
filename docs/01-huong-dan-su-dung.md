@@ -36,7 +36,7 @@ riêng hoặc mật khẩu AD, hãy đổi mật khẩu ở hệ thống đó.
 | Ứng dụng của tôi | Mở các ứng dụng doanh nghiệp tổ chức đã gán cho bạn (đăng nhập một lần) |
 | Đăng nhập và bảo mật | Đổi mật khẩu; thêm/xoá ứng dụng xác thực, passkey, mã khôi phục; mật khẩu ứng dụng cho chương trình thư cũ |
 | Phiên | Thiết bị đang đăng nhập; đăng xuất từng phiên hoặc tất cả |
-| Hoạt động | Lần đăng nhập gần đây (thành công, thất bại, bị chặn) — thấy lạ thì đổi mật khẩu và báo quản trị viên |
+| Hoạt động | Lần đăng nhập gần đây (thành công, thất bại, bị chặn) — thấy lạ bấm **Không phải tôi**: mọi phiên khác bị đăng xuất, quản trị viên thấy báo cáo trong nhật ký, rồi bạn đổi mật khẩu |
 | Ứng dụng có quyền | Ứng dụng bạn đã cho phép truy cập; rút quyền |
 | Tải dữ liệu của tôi | Tệp JSON mọi dữ liệu BlueID giữ về bạn (không có bí mật) |
 

@@ -413,7 +413,11 @@
     "failure": "Refused",
     "app": "Application",
     "portal": "BlueID",
-    "not_you": "Something you do not recognise? Change your password and sign out the sessions you do not know."
+    "not_you": "Something you do not recognise? Change your password and sign out the sessions you do not know.",
+    "report": "This wasn't me",
+    "actions": "Action",
+    "report_confirm": "Sign out every other session now and change your password?",
+    "reported": "Reported. {{count}} other session(s) ended."
   },
   "myapps": {
     "title": "Applications with access",

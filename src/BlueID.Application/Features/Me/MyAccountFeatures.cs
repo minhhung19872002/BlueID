@@ -148,3 +148,32 @@ public sealed class MyAccountHandlers(BlueIdDbContext db, ICurrentUser me, IDire
         return JsonSerializer.SerializeToElement(export, Web);
     }
 }
+
+/// <summary>What "this wasn't me" did: the person's other sessions ended, and where to change the password (null without a BlueID password).</summary>
+public sealed record ReportedSignInDto(long SignInId, int SessionsEnded, string? PasswordChangeUrl);
+
+/// <summary>
+/// "This wasn't me" on one of the person's own sign-ins (Entra My Sign-ins, docs/13 row 2c): every other session of the person ends at once
+/// (products are told through the usual session events), the report goes into the tenant's audit log for the administrators, and the answer
+/// points to the password change. The sign-in log itself stays as it was (append-only).
+/// </summary>
+public sealed record ReportMySignIn(long Id) : IRequest<ReportedSignInDto>;
+
+public sealed class ReportMySignInHandler(BlueIdDbContext db, ICurrentUser me, IDirectoryWriter writer, AuditWriter audit, Auth.PasswordService passwords)
+    : IRequestHandler<ReportMySignIn, ReportedSignInDto>
+{
+    public async Task<ReportedSignInDto> Handle(ReportMySignIn r, CancellationToken ct)
+    {
+        var row = await db.SignInLogs.AsNoTracking().FirstOrDefaultAsync(l => l.Id == r.Id && l.UserId == me.UserId, ct)
+                  ?? throw AppException.NotFound("sign_in_not_found");
+        var others = await db.Sessions.Where(s => s.UserId == me.UserId && s.Id != me.SessionId && s.RevokedAt == null)
+            .Select(s => s.Id).ToListAsync(ct);
+        var ended = others.Count == 0 ? 0 : await writer.RevokeSessionsAsync(me.TenantId, me.UserId, others, "reported_sign_in", me.Actor, ct);
+        var a = me.Actor;
+        await audit.WriteAsync(new AuditEntry("user.sign_in_reported", AuditResult.Success, me.TenantId, a.UserId, a.Name, a.Ip, a.UserAgent, "user",
+            me.UserId.ToString("D"), null, new { signInId = row.Id, row.OccurredAt, row.Ip, row.UserAgent, row.ClientId, result = row.Result.ToString(), sessionsEnded = ended }),
+            ct);
+        var hasPassword = await passwords.CurrentAsync(me.UserId, ct) is not null;
+        return new ReportedSignInDto(row.Id, ended, hasPassword ? "/password/change?ReturnUrl=%2Fportal%2Fsecurity" : null);
+    }
+}

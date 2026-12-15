@@ -96,6 +96,10 @@ public sealed class MeController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<IReadOnlyList<MySignInDto>>> SignIns([FromQuery] long? before, [FromQuery] int top = 50, CancellationToken ct = default) =>
         ApiResponses.Ok(await mediator.Send(new ListMySignIns(before, top), ct));
 
+    /// <summary>"This wasn't me" (docs/13 row 2c): ends the person's other sessions and records the report for the administrators.</summary>
+    [HttpPost("sign-ins/{id:long}/report")]
+    public async Task<ApiResponse<ReportedSignInDto>> ReportSignIn(long id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ReportMySignIn(id), ct));
+
     [HttpGet("apps")]
     public async Task<ApiResponse<IReadOnlyList<MyAppDto>>> Apps(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListMyApps(), ct));
 

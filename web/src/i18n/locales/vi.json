@@ -413,7 +413,11 @@
     "failure": "Bị từ chối",
     "app": "Ứng dụng",
     "portal": "BlueID",
-    "not_you": "Có gì bạn không nhận ra? Hãy đổi mật khẩu và đăng xuất các phiên lạ."
+    "not_you": "Có gì bạn không nhận ra? Hãy đổi mật khẩu và đăng xuất các phiên lạ.",
+    "report": "Không phải tôi",
+    "actions": "Thao tác",
+    "report_confirm": "Đăng xuất mọi phiên khác ngay và đổi mật khẩu?",
+    "reported": "Đã báo. Đã kết thúc {{count}} phiên khác."
   },
   "myapps": {
     "title": "Ứng dụng có quyền truy cập",

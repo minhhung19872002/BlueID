@@ -71,6 +71,17 @@ export function MyActivityCards({ prefs }: { prefs: DisplayPrefs }) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["me", "apps"] }),
     onError,
   });
+  // docs/13 row 2c: "this wasn't me" ends my other sessions; then the password change.
+  const report = useMutation({
+    mutationFn: (id: number) => api<{ sessionsEnded: number; passwordChangeUrl: string | null }>(`/me/v1/sign-ins/${id}/report`, { method: "POST" }),
+    onSuccess: (r) => {
+      void message.success(t("activity.reported", { count: r.sessionsEnded }));
+      if (r.passwordChangeUrl) {
+        window.location.assign(r.passwordChangeUrl);
+      }
+    },
+    onError,
+  });
   const forget = useMutation({
     mutationFn: (id: string) => api(`/me/v1/devices/${id}`, { method: "DELETE" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["me", "devices"] }),
@@ -93,6 +104,14 @@ export function MyActivityCards({ prefs }: { prefs: DisplayPrefs }) {
             { title: t("activity.app"), render: (_, s) => s.application ?? s.clientId ?? t("activity.portal") },
             { title: t("session.ip"), dataIndex: "ip", render: (v: string | null) => v ?? "—" },
             { title: t("session.device"), dataIndex: "userAgent", render: (v: string | null) => <Typography.Text ellipsis style={{ maxWidth: 260 }}>{v ?? "—"}</Typography.Text> },
+            {
+              title: t("activity.actions"),
+              render: (_, s) => (
+                <Popconfirm title={t("activity.report_confirm")} onConfirm={() => report.mutate(s.id)} okText={t("common.yes")} cancelText={t("common.no")}>
+                  <Button size="small" danger loading={report.isPending && report.variables === s.id}>{t("activity.report")}</Button>
+                </Popconfirm>
+              ),
+            },
           ]}
         />
         <Typography.Paragraph type="secondary" style={{ marginTop: 12 }}>{t("activity.not_you")}</Typography.Paragraph>

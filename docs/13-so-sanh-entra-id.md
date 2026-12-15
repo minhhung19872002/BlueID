@@ -43,7 +43,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 |---|---|---|---|---|
 | 2a | Xem/sửa hồ sơ | Có | `AccountPage.tsx` | Ngôn ngữ, múi giờ, đại từ (D69); trường danh bạ do quản trị viên sửa (như Entra) |
 | 2b | Thông tin bảo mật (thêm/xoá/mặc định) | Có | `SecurityPage.tsx`; D17 | Đổi phương thức cần đăng nhập trong 30 phút |
-| 2c | My Sign-ins, "không phải tôi" | Một phần | `me/v1/sign-ins` | Chỉ xem; chưa có nút báo "không phải tôi" |
+| 2c | My Sign-ins, "không phải tôi" | Có | `me/v1/sign-ins/{id}/report` (1.40) | Kết thúc phiên khác, ghi nhật ký kiểm toán, dẫn sang đổi mật khẩu |
 | 2d | Thiết bị | Một phần | `me/v1/devices`; D22 | Thiết bị trình duyệt, chỉ "quên"; BitLocker ngoài phạm vi (MDM) |
 | 2e | Tổ chức, rời tổ chức | Một phần | `Pages/SwitchTenant`; D21 | Chuyển giữa tổ chức làm khách được; chưa có "rời tổ chức" |
 | 2f | Tải dữ liệu của tôi | Có | `me/v1/export`; D22, D27 | JSON, không có bí mật, có nhật ký |
@@ -237,7 +237,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 
 ## 13.4. Số liệu và kế hoạch
 
-Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 77**, **Một phần 23**, **Chưa 28**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
+Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 78**, **Một phần 22**, **Chưa 28**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
 
 Các dòng Chưa/Một phần thuộc BlueID được làm theo thứ tự dưới đây; mỗi dòng xong sửa bảng trên (trạng thái + căn cứ) và
 ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồng đi qua docs/05 (MINOR).
@@ -245,7 +245,7 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 | Đợt | Dòng | Nội dung |
 |---|---|---|
 | 1 | ~~1b, 12j~~ | ✅ 2026-12-15 (D84, hợp đồng 1.40) |
-| 1 | 2c | Nút "không phải tôi" trên lần đăng nhập: thu hồi phiên, nhật ký, đổi mật khẩu |
+| 1 | ~~2c~~ | ✅ 2026-12-15 (hợp đồng 1.40) |
 | 1 | 2d, 6c | Quản trị viên xem/quên thiết bị đã biết của một người |
 | 1 | 2e | Khách tự rời tổ chức |
 | 1 | 3a | Ứng dụng OIDC được gán trong trình chạy ứng dụng |
