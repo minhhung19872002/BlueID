@@ -5,6 +5,7 @@ using BlueID.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BlueID.Application.Web;
 
@@ -53,7 +54,6 @@ public sealed class AdminBearerMiddleware(RequestDelegate next)
         }
 
         var clientId = p.FindFirstValue("client_id") ?? p.FindFirstValue("azp");
-        var now = DateTimeOffset.UtcNow;
         // Second lock behind the seeding (only BlueAdmin's application is given admin.*): a first-party application, still enabled.
         var firstParty = clientId is not null && await db.ClientApplications.IgnoreQueryFilters()
             .AnyAsync(a => a.ClientId == clientId && a.FirstParty && a.Enabled && a.DeletedAt == null, http.RequestAborted);
@@ -65,14 +65,12 @@ public sealed class AdminBearerMiddleware(RequestDelegate next)
             return;
         }
 
-        // The person is still signed in (the session the token came from), active, a member (guests administer nothing).
-        var session = firstParty && tenantStatus is TenantStatus.Active or TenantStatus.Trial
-            ? await (from s in db.Sessions.IgnoreQueryFilters()
-                     join u in db.Users.IgnoreQueryFilters() on s.UserId equals u.Id
-                     where s.Id == sid && s.UserId == sub && u.TenantId == tid && s.RevokedAt == null && s.DeletedAt == null && s.ExpiresAt > now &&
-                           u.DeletedAt == null && u.Status == UserStatus.Active && u.AccountType != AccountType.Guest
-                     select new { s.SupportGrantId }).FirstOrDefaultAsync(http.RequestAborted)
+        // The person is still signed in (the session the token came from), active, a member (guests administer nothing). Every rule of
+        // the cookie's session check applies (BUG-144: a support session ends with its grant and operator), so it is the same code.
+        var loaded = firstParty && tenantStatus is TenantStatus.Active or TenantStatus.Trial
+            ? await http.RequestServices.GetRequiredService<Auth.SessionService>().LoadValidAsync(sub, sid, http.RequestAborted)
             : null;
+        var session = loaded is not null && loaded.User.TenantId == tid && loaded.User.AccountType != AccountType.Guest ? loaded.Session : null;
         if (session is null)
         {
             await RefuseAsync(http, HttpStatusCode.Unauthorized, "unauthorized", "Bearer error=\"invalid_token\"");

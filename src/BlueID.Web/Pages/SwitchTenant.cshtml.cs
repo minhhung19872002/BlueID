@@ -17,6 +17,7 @@ namespace BlueID.Web.Pages;
 /// decide whether the home MFA counts; when it does not and the organisation requires MFA, a code goes to the invited
 /// address. Back to the home organisation is the home session itself.
 /// </summary>
+[Microsoft.AspNetCore.RateLimiting.EnableRateLimiting(WebRateLimits.SignIn)]
 public sealed class SwitchTenantModel(BlueIdDbContext db, GuestSessions guestSessions, GuestAccess access, Invitations invitations, PolicyReader policies)
     : PageModel
 {

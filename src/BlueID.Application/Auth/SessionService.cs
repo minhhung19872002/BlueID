@@ -21,7 +21,8 @@ public sealed class SessionService(BlueIdDbContext db, OAuth.BackchannelLogoutQu
     public static readonly TimeSpan DefaultLifetime = TimeSpan.FromDays(14);
     private static readonly TimeSpan TouchEvery = TimeSpan.FromMinutes(5);
 
-    public async Task<Session> CreateAsync(User user, IReadOnlyList<string> amr, string? ip, string? userAgent, CancellationToken ct, Guid? parentSessionId = null)
+    public async Task<Session> CreateAsync(User user, IReadOnlyList<string> amr, string? ip, string? userAgent, CancellationToken ct, Guid? parentSessionId = null,
+        bool persistent = true)
     {
         // Contract 1.19: every way in ends here; a resource account gets no session, whichever way asked (last line of defence).
         if (user.AccountType == AccountType.Resource)
@@ -41,6 +42,7 @@ public sealed class SessionService(BlueIdDbContext db, OAuth.BackchannelLogoutQu
             Amr = JsonSerializer.Serialize(amr),
             ExpiresAt = now + DefaultLifetime,
             ParentSessionId = parentSessionId,
+            Persistent = persistent,
         };
         db.Sessions.Add(s);
         await db.SaveChangesAsync(ct);

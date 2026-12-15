@@ -89,7 +89,7 @@ public sealed class AccessHandlers(BlueIdDbContext db, ICurrentUser me, IDirecto
             errors.Add(new FieldError("conditions.locations", "location_not_found"));
         }
 
-        if (!g.Block && !g.RequireMfa && !g.RequirePhishingResistant && s.SignInFrequencyHours is null && !s.DisableRememberDevice)
+        if (!g.Block && !g.RequireMfa && !g.RequirePhishingResistant && s.SignInFrequencyHours is null && !s.DisableRememberDevice && !s.NeverPersistentBrowser)
         {
             errors.Add(new FieldError("grant", "policy_does_nothing"));
         }

@@ -117,6 +117,58 @@ public sealed class Phase8Tests(StackFixture stack)
     }
 
     [Fact]
+    public async Task Stay_signed_in_is_the_persons_choice_unless_a_policy_says_never()
+    {
+        // docs/00 D84 (Entra "Stay signed in?" and the "persistent browser session" control).
+        await ClearPoliciesAsync();
+        var admin = await AdminAsync();
+        (await stack.ApiAsync(admin, HttpMethod.Put, "/admin/v1/access/emergency-accounts", new { userIds = new[] { _rescueId } })).Status.Should().Be(HttpStatusCode.OK);
+        var person = await PersonAsync("kmsi." + Guid.NewGuid().ToString("N")[..6]);
+        var world = new DirectoryWorld(stack);
+
+        async Task<(Browser Browser, bool Persistent)> SignInAsync(string? stay)
+        {
+            var b = new Browser(stack);
+            await b.GetAsync("/login?ui_locales=en");
+            await b.PostAsync("/login?handler=Name&ui_locales=en", ("UserName", person.UserPrincipalName));
+            b.Html.Should().Contain("id=\"login-stay\"");
+            var fields = new List<(string, string?)> { ("UserName", person.UserPrincipalName), ("Password", StackFixture.UserPassword) };
+            if (stay is not null)
+            {
+                fields.Add(("StaySignedIn", stay));
+            }
+
+            fields.Add(("StaySignedIn", "false"));
+            await b.PostAsync("/login?handler=Password&ui_locales=en", [.. fields]);
+            b.Status.Should().Be(HttpStatusCode.Redirect, b.Html);
+            b.Session.Should().NotBeNull();
+            var persistent = b.SessionCookieLine!.Contains("expires=", StringComparison.OrdinalIgnoreCase);
+            var stored = await world.DbAsync(db => db.Sessions.IgnoreQueryFilters().AsNoTracking().Where(x => x.UserId == person.Id)
+                .OrderByDescending(x => x.CreatedAt).Select(x => x.Persistent).FirstAsync());
+            stored.Should().Be(persistent, "the session row and the cookie agree");
+            return (b, persistent);
+        }
+
+        var (kept, keptPersistent) = await SignInAsync("true");
+        keptPersistent.Should().BeTrue("the box is ticked by default and the browser keeps the session");
+        var (shared, sharedPersistent) = await SignInAsync(null);
+        sharedPersistent.Should().BeFalse("a cleared box gives a cookie that ends with the browser");
+        // The box remembers the answer for the rest of this browser session.
+        await shared.GetAsync("/login?ui_locales=en&fresh=true");
+        await shared.PostAsync("/login?handler=Name&ui_locales=en", ("UserName", person.UserPrincipalName));
+        shared.Html.Should().MatchRegex("id=\"login-stay\"\\s+aria-describedby").And.NotMatchRegex("id=\"login-stay\"\\s+checked");
+
+        var saved = await SaveAsync(admin, Policy("Kiosk browsers", "ON", new { all = true, exclude = new { users = new[] { _rescueId } } }, new { all = true }, new { },
+            new { neverPersistentBrowser = true }));
+        saved.Status.Should().Be(HttpStatusCode.OK, saved.Body.ToString());
+        var (_, forced) = await SignInAsync("true");
+        forced.Should().BeFalse("the policy wins over the person's choice");
+        kept.Dispose();
+        shared.Dispose();
+        await ClearPoliciesAsync();
+    }
+
+    [Fact]
     public async Task A_block_policy_stops_its_people_logs_why_and_never_touches_emergency_accounts()
     {
         await ClearPoliciesAsync();

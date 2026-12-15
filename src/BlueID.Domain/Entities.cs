@@ -217,6 +217,8 @@ public sealed class Session : Entity
     public Guid? ParentSessionId { get; set; }
     /// <summary>A platform operator's support session (docs/00 D41): fixed end, no sliding, act claim in tokens.</summary>
     public Guid? SupportGrantId { get; set; }
+    /// <summary>The browser keeps the cookie after it closes ("stay signed in", docs/00 D84); false = a cookie without an end date.</summary>
+    public bool Persistent { get; set; } = true;
 }
 
 /// <summary>
@@ -337,7 +339,7 @@ public sealed class AccessPolicy : Entity
     public string Conditions { get; set; } = "{}";
     /// <summary>jsonb: { block, requireMfa, requirePhishingResistant }.</summary>
     public string Grant { get; set; } = "{}";
-    /// <summary>jsonb: { signInFrequencyHours, disableRememberDevice }.</summary>
+    /// <summary>jsonb: { signInFrequencyHours, disableRememberDevice, neverPersistentBrowser }.</summary>
     public string Session { get; set; } = "{}";
 }
 

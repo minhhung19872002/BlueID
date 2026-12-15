@@ -144,12 +144,10 @@ public sealed class RequireScopeAttribute(params string[] scopes) : Attribute, I
         }
         else
         {
+            // Every rule of the cookie's session check (BUG-144: expiry, support grant and operator, guest access, parent session).
             ok = tenantOk && Guid.TryParse(p.FindFirstValue("sid"), out var sid) &&
-                 await (from s in db.Sessions.IgnoreQueryFilters()
-                        join u in db.Users.IgnoreQueryFilters() on s.UserId equals u.Id
-                        where s.Id == sid && s.UserId == sub && u.TenantId == tid && s.RevokedAt == null && s.DeletedAt == null && u.DeletedAt == null &&
-                              u.Status == UserStatus.Active
-                        select s.Id).AnyAsync(http.RequestAborted);
+                 await http.RequestServices.GetRequiredService<Auth.SessionService>().LoadValidAsync(sub, sid, http.RequestAborted) is { } loaded &&
+                 loaded.User.TenantId == tid;
             caller = new DirectoryCaller(tid, sub, null, granted);
             if (ok && await db.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(u => u.Id == sub && u.AccountType == AccountType.Guest, http.RequestAborted) is { } guest)
             {

@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.39** · Ngày: 2026-12-14 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.40** · Ngày: 2026-12-15 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -330,6 +330,11 @@ kiểm mật khẩu ứng dụng. Sản phẩm không cấu hình gì, chỉ g�
 | Authorize | Lỗi `access_denied` về client (`error_description` nói là do chính sách) | Người dùng được đưa qua trang đăng nhập với mức đảm bảo cần thiết, rồi quay lại; `prompt=none` → `login_required` |
 | Làm mới thẻ, device code | `invalid_grant` | `invalid_grant` (không có tương tác ở đây: ứng dụng cho người dùng đăng nhập lại) |
 | `POST /internal/v1/app-passwords/verify` | `{ "valid": false, "reason": "blocked_by_policy" }` | Như chặn: giao thức cũ không làm được bước hai |
+
+**Duy trì đăng nhập (1.40, docs/00 D84).** Trang mật khẩu có ô "Duy trì đăng nhập" (mặc định chọn). Bỏ chọn, hoặc một chính sách đang bật
+có `session.neverPersistentBrowser: true`, thì cookie đăng nhập của BlueID hết khi đóng trình duyệt; phiên khách mở từ phiên đó theo cùng
+cách. Sản phẩm không thấy gì khác: lần `/connect/authorize` sau khi mở lại trình duyệt đơn giản là cần đăng nhập (`prompt=none` →
+`login_required`).
 
 Thẻ đã cấp vẫn có hiệu lực tới hạn (≤ 15 phút); chính sách mới có tác dụng ở lần làm mới kế tiếp. Lý do mới `blocked_by_policy`
 của API mật khẩu ứng dụng là **thêm** giá trị: sản phẩm phải coi giá trị `reason` lạ như `invalid` (mục 1).
@@ -1521,6 +1526,12 @@ Yêu cầu R1–R6 của **BlueChat** (`docs/00-quyet-dinh-ky-thuat.md` của Bl
 |---|---|---|
 | B-31 BlueAdmin — ô ứng dụng tuỳ chỉnh cho mọi người dùng | ✅ | Mục 3.1, 3.5 "Ô ứng dụng tuỳ chỉnh", 9: phạm vi `launcher.read` của tài nguyên BlueAdmin, sản phẩm Blue lấy bằng đổi thẻ dựng sẵn (không luật, không đồng ý) — một thẻ chỉ có một `aud`, nên thẻ đăng nhập của sản phẩm không mang sẵn được; khách bị từ chối (docs/00 D79) |
 
+### 13.15. Yêu cầu xử lý ở 1.40
+
+| Yêu cầu | 1.40 | Ở đâu / lý do |
+|---|---|---|
+| So sánh Entra ID (docs/13, dòng 1b, 12j) | ✅ | Mục 4.2 "Duy trì đăng nhập": ô chọn ở trang mật khẩu, điều khiển phiên `neverPersistentBrowser` của chính sách truy cập (`/admin/v1/access/policies`, docs/00 D84) |
+
 ## 14. Lịch sử thay đổi hợp đồng
 
 | Phiên bản | Ngày | Thay đổi |
@@ -1546,6 +1557,7 @@ Yêu cầu R1–R6 của **BlueChat** (`docs/00-quyet-dinh-ky-thuat.md` của Bl
 | 1.37 | 2026-12-13 | Thêm (R8 của BlueChat; docs/00 D78; mục 13.13): claim `app_displayname` trong thẻ ứng dụng (`idtyp = app`, mục 5.3). Phép thử: `Contract137Tests`. Gói 1.37.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.38 | 2026-12-13 | Thêm (B-31 của BlueAdmin; docs/00 D79; mục 13.14): phạm vi `launcher.read` của tài nguyên BlueAdmin, sản phẩm Blue lấy bằng đổi thẻ dựng sẵn cho thành viên (mục 3.5, 9). Phép thử: `Contract138Tests`, `Phase6GuestTests.A_guest_gets_no_launcher_token_of_the_organisation`. Gói 1.38.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.39 | 2026-12-14 | Thêm (đặc tả 4 và 6.5, rà đặc tả; docs/00 D81, BUG-139): ứng dụng bí mật của tổ chức đăng ký chứng chỉ để xác thực bằng `private_key_jwt` — `POST /admin/v1/applications/{id}/certificates`, `DELETE …/certificates/{certificateId}`, trường `certificates` của ứng dụng; assertion phải gọi tên chứng chỉ (`kid`/`x5t#S256`), hết hạn → `invalid_client`; báo cáo hết hạn thêm loại `client_certificate` (cùng `saml_app_signing_certificate`, `saml_app_encryption_certificate`, BUG-135); mã lỗi mới (mục 12); OpenAPI cập nhật. Mô tả OpenAPI của `/directory/v1`, `/me/v1`, `/internal/v1` công bố ở `/{api}/v1/openapi.json`, cùng nội dung với `docs/openapi/{api}-v1.json` như `/admin/v1` (đặc tả 5, BUG-140) — từ nay đổi các API đó cũng đổi tệp tương ứng; nội dung các mục 8, 10 không đổi. Ứng dụng không có chứng chỉ giữ nguyên hành vi. Phép thử: `Contract139Tests`, `Phase12ExpiringTests`, `AdminOpenApiTests`. Gói 1.39.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có Ghi rõ vòng đầu của delta (mục 8.5, R11 BlueMail): đối tượng đã xoá mềm không có mặt. |
+| 1.40 | 2026-12-15 | Thêm (so sánh Entra ID docs/13; docs/00 D84; mục 4.2, 13.15): điều khiển phiên `session.neverPersistentBrowser` của chính sách truy cập có điều kiện (`/admin/v1/access/policies`) — cookie đăng nhập hết khi đóng trình duyệt, thắng lựa chọn "Duy trì đăng nhập" của người dùng. Sản phẩm không đổi gì. Phép thử: `Phase8Tests.Stay_signed_in_is_the_persons_choice_unless_a_policy_says_never`, `AdminOpenApiTests`. Gói 1.40.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.26 | 2026-12-07 | Thêm (yêu cầu R1, R2, R4, R6 của BlueChat, R-OFFICE-01 của BlueOffice; docs/00 D61–D65; mục 13.2): phạm vi và vai trò ứng dụng của BlueChat cho Bot API và API công khai (mục 3.1); mời khách từ sản phẩm — phạm vi `directory.guests.invite`, `POST /directory/v1/guests/invitations`, chính sách `GET|PUT /admin/v1/policies/guest-invitations` (mục 3.3, 4.1); API của ứng dụng tab `api://{clientId}` và sản phẩm được uỷ quyền trước, `GET|PUT /admin/v1/applications/{id}/api`, Token Exchange tới nó (mục 9.1); truy cập bên ngoài và kết nối trực tiếp trong cài đặt liên tenant, `GET /directory/v1/crossTenantAccess/{đối tác}`, `GET /directory/v1/external/users/by-address` (mục 4.6); sự kiện `tenant.cross_tenant_changed`, `app.preauthorization_changed` (mục 7.2); tài nguyên BlueOffice `BID_RESOURCE_OFFICE` (mục 3.1); mã lỗi mới (mục 12); OpenAPI cập nhật. Mặc định giữ nguyên hành vi cũ (chính sách mời khách chưa đặt = chỉ người có quyền mời khách; truy cập bên ngoài chưa đặt = tắt). Phép thử: `Contract126Tests`, `AdminOpenApiTests`. Gói 1.26.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.25 | 2026-12-07 | Thêm (yêu cầu B-19, B-20 của BlueAdmin, docs/00 D59, D60): nhóm đã xoá giữ 30 ngày — `GET /admin/v1/groups/deleted`, `POST …/groups/{id}/restore`, `DELETE …/groups/{id}/permanent`; `group.deleted` thêm `restoreUntil`, `permanent` (gửi lại với `permanent = true` khi xoá hẳn), sự kiện mới `group.restored` (mục 7.2, 8.7); chính sách tự đặt lại mật khẩu `GET|PUT /admin/v1/policies/self-service-reset` (mục 8.7) — mặc định giữ nguyên hành vi cũ; mã lỗi mới (mục 12); OpenAPI cập nhật. Phép thử: `Contract125Tests`, `AdminOpenApiTests`. Gói 1.25.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.24 | 2026-12-07 | Thêm (yêu cầu R10 của BlueMail, docs/00 D57): `POST /admin/v1/users/{id}/convert-to-shared-mailbox` — người thành hộp thư dùng chung, giữ `sub` và địa chỉ, mất mọi cách đăng nhập, vai trò và giấy phép (mục 8.6); sự kiện `user.converted` và lý do `user_converted` của `user.sessions_revoked` (mục 7.2); mã lỗi mới (mục 12); OpenAPI `docs/openapi/admin-v1.json` cập nhật. Phép thử: `Contract124Tests`, `AdminOpenApiTests`. Gói 1.24.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |

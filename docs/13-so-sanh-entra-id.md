@@ -31,7 +31,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú |
 |---|---|---|---|---|
 | 1a | Đăng nhập hỏi tên trước | Có | Đặc tả 6.1; `Pages/Login`; D24 | Bước tên → tìm nhà cung cấp theo miền → mật khẩu/passkey |
-| 1b | "Duy trì đăng nhập" | Một phần | `Login.cshtml.cs` luôn `IsPersistent = true` | Không có lựa chọn; "nhớ thiết bị" cho MFA đã có (D17) |
+| 1b | "Duy trì đăng nhập" | Có | D84; `Pages/Login` | Ô chọn ở bước mật khẩu (mặc định chọn); cookie hết khi đóng trình duyệt nếu bỏ chọn |
 | 1c | Chọn tài khoản, nhiều tài khoản | Có | D33; `Pages/Accounts` | Tối đa 5 phiên, `prompt=select_account` |
 | 1d | Passkey không cần tên | Có | D17 | Discoverable credential + UV |
 | 1e | Chọn ngôn ngữ | Có | D80 | `ui_locales` → cookie trang → cài đặt riêng → tiếng Anh |
@@ -168,7 +168,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | 12g | Cấp quyền: thiết bị tuân thủ | Ngoài phạm vi | Đặc tả 12 (MDM) | |
 | 12h | Cấp quyền: điều khoản sử dụng | Chưa | — | Đi cùng 1g |
 | 12i | Phiên: tần suất đăng nhập | Có | D23 | |
-| 12j | Phiên: trình duyệt bền | Một phần | D23 | Cookie phiên luôn bền (đi cùng 1b) |
+| 12j | Phiên: trình duyệt bền | Có | D84 | `neverPersistentBrowser` thắng lựa chọn của người dùng |
 | 12k | Chế độ chỉ báo cáo | Có | D23 | |
 | 12l | Công cụ What-if | Có | `AccessFeatures` | |
 | 12m | Vị trí đặt tên | Có | D23 | |
@@ -237,14 +237,14 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 
 ## 13.4. Số liệu và kế hoạch
 
-138 dòng: **Có 75**, **Một phần 25**, **Chưa 28**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
+Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 77**, **Một phần 23**, **Chưa 28**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
 
 Các dòng Chưa/Một phần thuộc BlueID được làm theo thứ tự dưới đây; mỗi dòng xong sửa bảng trên (trạng thái + căn cứ) và
 ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồng đi qua docs/05 (MINOR).
 
 | Đợt | Dòng | Nội dung |
 |---|---|---|
-| 1 | 1b, 12j | "Duy trì đăng nhập": lựa chọn ở trang đăng nhập, cookie phiên không bền khi không chọn |
+| 1 | ~~1b, 12j~~ | ✅ 2026-12-15 (D84, hợp đồng 1.40) |
 | 1 | 2c | Nút "không phải tôi" trên lần đăng nhập: thu hồi phiên, nhật ký, đổi mật khẩu |
 | 1 | 2d, 6c | Quản trị viên xem/quên thiết bị đã biết của một người |
 | 1 | 2e | Khách tự rời tổ chức |
@@ -272,5 +272,6 @@ Giao diện quản trị thuộc BlueAdmin (BlueID làm API, BlueAdmin làm màn
 | A-03 | Danh sách mật khẩu cấm riêng của tổ chức | 4e |
 | A-04 | Xuất nhật ký đăng nhập/kiểm toán, thời hạn lưu | 13d, 13e |
 | A-05 | Chữ thương hiệu theo ngôn ngữ | 16b |
+| A-06 | Ô "không giữ đăng nhập sau khi đóng trình duyệt" (`session.neverPersistentBrowser`) trong màn hình chính sách truy cập | 12j |
 
 Mã A-nn được thêm khi các đợt sau mở API mới; mỗi mã ghi ở docs/05 mục 13 khi API có trong hợp đồng.

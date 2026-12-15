@@ -50,6 +50,10 @@ else
         <label for="Password">@T["login.password"]</label>
         <input id="Password" name="Password" type="password" autocomplete="current-password" required autofocus
                aria-describedby="@(Model.ErrorKey is null ? null : "login-error")">
+        <label class="check"><input type="checkbox" name="StaySignedIn" value="true" id="login-stay"
+               @(BlueID.Web.StaySignedIn.Chosen(HttpContext) ? "checked" : "") aria-describedby="stay-hint"> @T["login.stay_signed_in"]</label>
+        <input type="hidden" name="StaySignedIn" value="false">
+        <p class="hint" id="stay-hint">@T["login.stay_signed_in_hint"]</p>
         <button type="submit" id="login-submit">@T["login.sign_in"]</button>
     </form>
     <p class="links"><a href="/password/forgot" id="login-forgot">@T["login.forgot"]</a></p>

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using BlueID.Application.Security;
 using BlueID.Domain;
@@ -73,6 +74,118 @@ public sealed class Contract123Tests(StackFixture stack)
     }
 
     private static string Code(JsonElement body) => body.GetProperty("errors")[0].GetProperty("code").GetString()!;
+
+    // ---- Bearer tokens follow every session rule at once (security sweep 2026-12-15) -------------------------------------------------
+
+    [Theory]
+    [InlineData("operator_disabled")]
+    [InlineData("grant_ended")]
+    [InlineData("session_expired")]
+    public async Task Bearer_tokens_stop_at_once_when_their_session_no_longer_holds(string change)
+    {
+        // The admin center's token (/admin/v1) and a delegated directory token (/directory/v1) must apply the same session rules as the
+        // cookie (SessionService): a support session ends with its grant or operator (BUG-069), and an expired session ends its tokens.
+        await world.TenantAsync();
+        var cookie = await stack.CookieOfAsync(DirectoryWorld.Admin);
+        var admin = await AdminCenterTokenAsync(cookie, "openid admin.read", DirectoryResource);
+        admin.Status.Should().Be(HttpStatusCode.OK, admin.Body.ToString());
+        var directory = (await world.UserTokenAsync(cookie, "openid directory.read", DirectoryResource)).AccessToken!;
+        var sid = Guid.Parse(Payload(admin.AccessToken!).GetProperty("sid").GetString()!);
+
+        var (_, opUpn) = await Phase12TenantAdminTests.OperatorAsync(stack);
+        await using (var scope = stack.WebScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
+            var session = await db.Sessions.IgnoreQueryFilters().SingleAsync(s => s.Id == sid);
+            if (change == "session_expired")
+            {
+                await db.Sessions.IgnoreQueryFilters().Where(s => s.Id == sid).ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1)));
+            }
+            else
+            {
+                var op = await db.Users.IgnoreQueryFilters().SingleAsync(u => u.UserPrincipalName == opUpn);
+                var grant = new SupportGrant
+                {
+                    TenantId = session.TenantId, UserId = session.UserId, OperatorId = op.Id, OperatorName = opUpn, Reason = "bearer hardening check",
+                    EndsAt = DateTimeOffset.UtcNow.AddMinutes(10), TicketHash = RandomNumberGenerator.GetBytes(32), TicketExpiresAt = DateTimeOffset.UtcNow,
+                };
+                db.SupportGrants.Add(grant);
+                await db.SaveChangesAsync();
+                await db.Sessions.IgnoreQueryFilters().Where(s => s.Id == sid).ExecuteUpdateAsync(s => s.SetProperty(x => x.SupportGrantId, grant.Id));
+                (await world.CallAsync(admin.AccessToken!, HttpMethod.Get, "/admin/v1/users?top=1")).Status.Should().Be(HttpStatusCode.OK, "the grant holds");
+                (await world.CallAsync(directory, HttpMethod.Get, "/directory/v1/users?top=1")).Status.Should().Be(HttpStatusCode.OK, "the grant holds");
+                if (change == "operator_disabled")
+                {
+                    await scope.ServiceProvider.GetRequiredService<BlueID.Application.Directory.IDirectoryWriter>().SetUserEnabledAsync(op.TenantId, op.Id, false, "left", BlueID.Application.Directory.Actor.System, default);
+                }
+                else
+                {
+                    await db.SupportGrants.IgnoreQueryFilters().Where(g => g.Id == grant.Id).ExecuteUpdateAsync(g => g.SetProperty(x => x.EndsAt, DateTimeOffset.UtcNow.AddMinutes(-1)));
+                }
+            }
+        }
+
+        (await world.CallAsync(admin.AccessToken!, HttpMethod.Get, "/admin/v1/users?top=1")).Status.Should().Be(HttpStatusCode.Unauthorized, change);
+        (await world.CallAsync(directory, HttpMethod.Get, "/directory/v1/users?top=1")).Status.Should().Be(HttpStatusCode.Unauthorized, change);
+    }
+
+    [Fact]
+    public async Task BlueIDs_own_apis_refuse_forged_tokens()
+    {
+        // Security sweep 2026-12-15: the forged-token set of the sample API, now against BlueID's own resource servers. Each forgery starts
+        // from a real token's claims; re-signing those claims with the real key is the control that the harness itself makes valid tokens.
+        await world.TenantAsync();
+        var cookie = await stack.CookieOfAsync(DirectoryWorld.Admin);
+        var adminToken = (await AdminCenterTokenAsync(cookie, "openid admin.read", DirectoryResource)).AccessToken!;
+        var directoryToken = (await world.UserTokenAsync(cookie, "openid directory.read", DirectoryResource)).AccessToken!;
+        var active = stack.Web.Services.GetRequiredService<BlueID.Infrastructure.Security.KeyRing>().Active;
+        using var stranger = RSA.Create(3072);
+        var publicPem = Encoding.UTF8.GetBytes(((RsaSecurityKey)active.Key).Rsa.ExportSubjectPublicKeyInfoPem());
+
+        static string Resign(string real, SecurityKey key, string alg, Action<Dictionary<string, object?>>? change = null, Dictionary<string, object>? header = null)
+        {
+            var claims = JsonSerializer.Deserialize<Dictionary<string, object?>>(Base64UrlEncoder.Decode(real.Split('.')[1]))!;
+            change?.Invoke(claims);
+            var h = new Dictionary<string, object> { ["typ"] = "at+jwt" };
+            foreach (var (k, v) in header ?? [])
+            {
+                h[k] = v;
+            }
+
+            return new JsonWebTokenHandler { SetDefaultTimesOnTokenCreation = false }.CreateToken(JsonSerializer.Serialize(claims), new SigningCredentials(key, alg), h);
+        }
+
+        static string Unsigned(string real) => Base64UrlEncoder.Encode("""{"alg":"none","typ":"at+jwt"}""") + "." + real.Split('.')[1] + ".";
+        var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+
+        foreach (var (real, path) in new[] { (adminToken, "/admin/v1/users?top=1"), (directoryToken, "/directory/v1/users?top=1") })
+        {
+            (await world.CallAsync(Resign(real, active.Key, SecurityAlgorithms.RsaSha256), HttpMethod.Get, path)).Status.Should().Be(HttpStatusCode.OK, "control: " + path);
+            var forgeries = new Dictionary<string, string>
+            {
+                ["stranger key with the active kid"] = Resign(real, new RsaSecurityKey(stranger) { KeyId = active.Kid }, SecurityAlgorithms.RsaSha256),
+                ["stranger key named by jku/x5u/jwk"] = Resign(real, new RsaSecurityKey(stranger) { KeyId = "attacker" }, SecurityAlgorithms.RsaSha256, header: new()
+                {
+                    ["jku"] = "https://evil.test/jwks", ["x5u"] = "https://evil.test/cert", ["jwk"] = JsonSerializer.Deserialize<JsonElement>(
+                        JsonSerializer.Serialize(JsonWebKeyConverter.ConvertFromRSASecurityKey(new RsaSecurityKey(stranger.ExportParameters(false))))),
+                }),
+                ["alg none"] = Unsigned(real),
+                ["HS256 keyed with the public key"] = Resign(real, new SymmetricSecurityKey(publicPem) { KeyId = active.Kid }, SecurityAlgorithms.HmacSha256),
+                ["expired"] = Resign(real, active.Key, SecurityAlgorithms.RsaSha256, c => { c["exp"] = now - 300; c["iat"] = now - 1200; c["nbf"] = now - 1200; }),
+                ["not yet valid"] = Resign(real, active.Key, SecurityAlgorithms.RsaSha256, c => { c["nbf"] = now + 600; c["exp"] = now + 1200; }),
+                ["another issuer"] = Resign(real, active.Key, SecurityAlgorithms.RsaSha256, c => c["iss"] = "https://evil.test/"),
+                ["another audience"] = Resign(real, active.Key, SecurityAlgorithms.RsaSha256, c => c["aud"] = Drive),
+                ["an id token presented as access token"] = Resign(real, active.Key, SecurityAlgorithms.RsaSha256, header: new() { ["typ"] = "JWT" }),
+                ["another tenant"] = Resign(real, active.Key, SecurityAlgorithms.RsaSha256, c => c["tid"] = Guid.NewGuid().ToString("D")),
+                ["another session"] = Resign(real, active.Key, SecurityAlgorithms.RsaSha256, c => c["sid"] = Guid.NewGuid().ToString("D")),
+            };
+            foreach (var (name, token) in forgeries)
+            {
+                var r = await world.CallAsync(token, HttpMethod.Get, path);
+                r.Status.Should().BeOneOf([HttpStatusCode.Unauthorized, HttpStatusCode.Forbidden], $"{name} at {path}");
+            }
+        }
+    }
 
     // ---- B-02: /admin/v1 with a bearer token -------------------------------------------------------------------------------------
 

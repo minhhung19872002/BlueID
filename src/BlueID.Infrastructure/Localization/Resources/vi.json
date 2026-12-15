@@ -102,6 +102,8 @@
   "login.or": "hoặc",
   "login.passkey": "Đăng nhập bằng khoá truy cập (passkey)",
   "login.error_passkey": "Không dùng được khoá truy cập. Hãy thử lại, hoặc đăng nhập bằng mật khẩu.",
+  "login.stay_signed_in": "Duy trì đăng nhập",
+  "login.stay_signed_in_hint": "Bỏ chọn trên máy dùng chung hoặc máy công cộng: đóng trình duyệt là đăng xuất.",
   "login.forgot": "Quên mật khẩu?",
   "reset.done": "Mật khẩu đã được đổi. Hãy đăng nhập bằng mật khẩu mới.",
   "reset.title": "Chọn mật khẩu mới",

@@ -7969,6 +7969,9 @@
           "satisfied": {
             "type": "boolean",
             "readOnly": true
+          },
+          "neverPersistentBrowser": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -13111,6 +13114,9 @@
             "nullable": true
           },
           "disableRememberDevice": {
+            "type": "boolean"
+          },
+          "neverPersistentBrowser": {
             "type": "boolean"
           }
         },

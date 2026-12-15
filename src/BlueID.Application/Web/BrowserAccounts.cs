@@ -78,7 +78,7 @@ public static class BrowserAccounts
         var current = await http.AuthenticateAsync(SessionCookie.Scheme);
         if (current.Succeeded && Guid.TryParse(current.Principal!.FindFirstValue(BidClaims.Session), out var oldSid) &&
             Guid.TryParse(current.Principal.FindFirstValue(BidClaims.Subject), out var oldUid) && oldUid != newUid && oldSid != newSid &&
-            !await RelatedAsync(http, oldSid, newSid))
+            !await RelatedAsync(http, oldSid, newSid) && await PersistentAsync(http, oldSid))
         {
             entries.RemoveAll(e => e.UserId == oldUid);
             entries.Insert(0, new Entry(oldUid, oldSid, current.Principal.FindFirstValue(BidClaims.Stamp) ?? ""));
@@ -86,6 +86,14 @@ public static class BrowserAccounts
 
         Write(http, entries);
     }
+
+    /// <summary>
+    /// docs/00 D84: a session the person chose not to keep after the browser closes is never listed — this cookie outlives the browser,
+    /// and the picker would bring the session back without asking for anything.
+    /// </summary>
+    private static Task<bool> PersistentAsync(HttpContext http, Guid sessionId) =>
+        http.RequestServices.GetRequiredService<BlueIdDbContext>().Sessions.IgnoreQueryFilters()
+            .AnyAsync(s => s.Id == sessionId && s.Persistent, http.RequestAborted);
 
     /// <summary>A guest session and the home session it hangs on (or two guest sessions of one home session).</summary>
     private static async Task<bool> RelatedAsync(HttpContext http, Guid a, Guid b)

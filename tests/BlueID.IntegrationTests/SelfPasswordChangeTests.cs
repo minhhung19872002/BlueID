@@ -1,4 +1,6 @@
 using System.Net;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BlueID.IntegrationTests;
 
@@ -45,6 +47,34 @@ public sealed class SelfPasswordChangeTests(StackFixture stack)
         using var again = new Browser(stack);
         await again.PasswordAsync(user.UserPrincipalName, "Copper-Harbour-Lantern-77");
         again.Session.Should().NotBeNull("the new password signs in");
+    }
+
+    [Fact]
+    public async Task Wrong_current_passwords_on_the_change_page_are_counted_like_sign_in_guesses()
+    {
+        // BUG-143: a browser left signed in must not be a way to grind the password: the guesses count as at /login and lock it.
+        var user = await Phase3Tenant.NewUserAsync(stack, "self.guess");
+        using var b = new Browser(stack);
+        await b.PasswordAsync(user.UserPrincipalName, StackFixture.UserPassword);
+        for (var i = 0; i < BlueID.Application.Auth.SignInService.FreeFailures + 1; i++)
+        {
+            await b.GetAsync("/password/change?ui_locales=en");
+            await b.PostAsync("/password/change?ui_locales=en", ("CurrentPassword", "Wrong-Guess-Number-" + i), ("NewPassword", "Copper-Harbour-Lantern-78"),
+                ("ConfirmPassword", "Copper-Harbour-Lantern-78"));
+            b.Status.Should().Be(HttpStatusCode.OK);
+        }
+
+        // Locked: even the right current password is refused for now, and so is the sign-in page from this browser's address.
+        await b.GetAsync("/password/change?ui_locales=en");
+        await b.PostAsync("/password/change?ui_locales=en", ("CurrentPassword", StackFixture.UserPassword), ("NewPassword", "Copper-Harbour-Lantern-78"),
+            ("ConfirmPassword", "Copper-Harbour-Lantern-78"));
+        b.Status.Should().Be(HttpStatusCode.OK, "the change is refused while the guesses lock the account");
+        b.Html.Should().Contain("id=\"cp-error\"");
+
+        await using var scope = stack.WebScope();
+        var db = scope.ServiceProvider.GetRequiredService<BlueID.Infrastructure.Persistence.BlueIdDbContext>();
+        (await db.SignInLogs.IgnoreQueryFilters().CountAsync(l => l.UserId == user.Id && l.FailureCode == "bad_current_password"))
+            .Should().BeGreaterThanOrEqualTo(BlueID.Application.Auth.SignInService.FreeFailures, "each guess is in the sign-in log");
     }
 
     [Fact]

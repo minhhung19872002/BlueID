@@ -30,9 +30,10 @@ public sealed record SignInOutcome(
 
 /// <param name="DeviceHash">SHA-256 of the browser's device cookie (null when the caller has none).</param>
 /// <param name="RequiredAcr">urn:blueid:acr:mfa or :phr when the application asked for it (acr_values).</param>
+/// <param name="Persistent">"Stay signed in" (docs/00 D84): false = the browser drops the session when it closes.</param>
 public sealed record SignInRequest(
     string UserName, string Password, string? Ip, string? UserAgent, string? ClientId = null, string? Resource = null,
-    byte[]? DeviceHash = null, string? RequiredAcr = null);
+    byte[]? DeviceHash = null, string? RequiredAcr = null, bool Persistent = true);
 
 /// <summary>
 /// Password sign-in and the end of every sign-in (password, second factor, passkey). Every password path costs one
@@ -85,6 +86,43 @@ public sealed class SignInService(
         }
 
         return outcome;
+    }
+
+    /// <summary>
+    /// The current password asked again by a signed-in page (password change, BUG-143): the same guessing counters as the sign-in page,
+    /// so a browser left signed in cannot be used to grind the password. False when wrong or while the account is locked.
+    /// </summary>
+    public async Task<bool> VerifyCurrentPasswordAsync(User user, string? password, string? ip, string? userAgent, byte[]? deviceHash, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var knownDevice = deviceHash is { } dh &&
+                          await db.KnownDevices.IgnoreQueryFilters().AnyAsync(d => d.UserId == user.Id && d.DeviceHash == dh && d.DeletedAt == null, ct);
+        var pairKey = $"u:{user.Id:N}|ip:{GuessingKeyOf(ip)}";
+        var accountKey = $"u:{user.Id:N}";
+        var pairRow = await db.Lockouts.FirstOrDefaultAsync(l => l.Key == pairKey, ct);
+        var accountRow = await db.Lockouts.FirstOrDefaultAsync(l => l.Key == accountKey, ct);
+        var locked = (pairRow?.Until is { } until && until > now) || (!knownDevice && accountRow?.Until is { } au && au > now);
+        var current = locked ? null : await passwords.CurrentAsync(user.Id, ct);
+        var ok = await passwords.VerifyAsync(user, current, password ?? "", ct) && !locked;
+        if (ok)
+        {
+            await db.Lockouts.Where(l => l.Key == pairKey).ExecuteDeleteAsync(ct);
+            return true;
+        }
+
+        if (!locked)
+        {
+            await RecordFailureAsync(pairKey, user.TenantId, FreeFailures, ct);
+            if (!knownDevice)
+            {
+                await RecordFailureAsync(accountKey, user.TenantId, FreeAccountFailures, ct);
+            }
+        }
+
+        var tenant = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(t => t.Id == user.TenantId, ct);
+        await LogAsync(user.UserPrincipalName, null, null, ip, userAgent, user, tenant, Domain.SignInResult.Failure,
+            locked ? "locked" : "bad_current_password", false, ct);
+        return false;
     }
 
     private async Task<SignInOutcome> SignInCoreAsync(SignInRequest r, CancellationToken ct)
@@ -163,7 +201,7 @@ public sealed class SignInService(
             return new SignInOutcome(SignInStatus.Success, user, null, mustChange, null, next, extra);
         }
 
-        var session = await CompleteAsync(user, ["pwd"], r.Ip, r.UserAgent, r.DeviceHash, false, false, r.ClientId, ct);
+        var session = await CompleteAsync(user, ["pwd"], r.Ip, r.UserAgent, r.DeviceHash, false, false, r.ClientId, ct, persistent: r.Persistent);
         return session is null
             ? new SignInOutcome(SignInStatus.Failed, null, null, false, "account_gate")
             : new SignInOutcome(SignInStatus.Success, user, session, mustChange, null);
@@ -292,7 +330,7 @@ public sealed class SignInService(
     /// </summary>
     public async Task<Session?> CompleteAsync(
         User user, IReadOnlyList<string> amr, string? ip, string? userAgent, byte[]? deviceHash, bool mfaUsed, bool rememberDevice, string? clientId,
-        CancellationToken ct, Guid? parentSessionId = null)
+        CancellationToken ct, Guid? parentSessionId = null, bool persistent = true)
     {
         var now = clock.GetUtcNow();
         var fresh = await db.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(u => u.Id == user.Id, ct);
@@ -325,7 +363,13 @@ public sealed class SignInService(
         var firstSignIn = fresh.LastSignInAt is null;
         await db.Users.IgnoreQueryFilters().Where(u => u.Id == user.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.LastSignInAt, now), ct);
         user.LastSignInAt = now;
-        var session = await sessions.CreateAsync(fresh, amr, ip, userAgent, ct, parentSessionId);
+        // docs/00 D84: the person's "stay signed in" choice, unless an enforced policy says never; a guest session follows its home session.
+        if (parentSessionId is { } home)
+        {
+            persistent = await db.Sessions.IgnoreQueryFilters().Where(s => s.Id == home).Select(s => s.Persistent).FirstOrDefaultAsync(ct);
+        }
+
+        var session = await sessions.CreateAsync(fresh, amr, ip, userAgent, ct, parentSessionId, persistent && !decision.NeverPersistentBrowser);
         var deviceNotified = false;
         if (deviceHash is not null)
         {

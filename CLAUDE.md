@@ -281,3 +281,7 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   clipping, overlap) after any UI change — keep screenshots off C:. `LayoutGuardTests` keeps CSS from forcing boxes wider than 320 px.
 - Accessibility (BUG-142): `python scripts/dev-a11y-check.py [--only 1366x768] [--pages ...]` (axe-core WCAG 2.1 AA, Tab focus rings, keyboard-only
   sign-in, RTL) after any portal UI change; colours only through the theme tokens in `App.tsx`, labels on every unlabeled field (`aria-label`).
+- Contract 1.40 (D84, docs/13 Entra comparison): "stay signed in" = `auth.sessions.persistent`; every `SignInAsync` of the session cookie uses
+  `IsPersistent = session.Persistent` (never `true`), the choice travels in `StaySignedIn` (cookie `bid_kmsi`), CA `neverPersistentBrowser` wins.
+- Bearer paths (`AdminBearer`, `DirectoryAuth`, any new one) check the session only through `SessionService.LoadValidAsync` (BUG-144); a page that
+  asks for the current password uses `SignInService.VerifyCurrentPasswordAsync` (lockout counters, BUG-143). Security sweep: `SecuritySweepTests`, docs/10.

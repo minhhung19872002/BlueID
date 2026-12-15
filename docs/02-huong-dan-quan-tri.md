@@ -71,7 +71,8 @@ Tên đăng nhập lấy từ IdP OIDC theo mặc định: `email` khi IdP báo 
 ## Truy cập có điều kiện
 
 Chính sách = ai (người, nhóm, vai trò, khách) + ứng dụng + vị trí mạng + loại máy khách + rủi ro → chặn / bắt MFA / bắt chống lừa đảo,
-tần suất đăng nhập lại. Bắt đầu bằng **chỉ báo cáo**, xem nhật ký đăng nhập ("sẽ chặn"), dùng **Thử (what-if)**, rồi mới bật.
+tần suất đăng nhập lại, không nhớ thiết bị, **không giữ đăng nhập sau khi đóng trình duyệt** (máy dùng chung, ki-ốt; thắng ô "Duy trì
+đăng nhập" của người dùng). Bắt đầu bằng **chỉ báo cáo**, xem nhật ký đăng nhập ("sẽ chặn"), dùng **Thử (what-if)**, rồi mới bật.
 BlueID từ chối lưu chính sách sẽ khoá chính bạn.
 
 ## Khách và liên tenant

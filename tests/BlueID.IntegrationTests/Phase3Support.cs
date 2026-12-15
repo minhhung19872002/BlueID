@@ -25,6 +25,8 @@ public sealed class Browser(StackFixture stack) : IDisposable
     public string? Location { get; private set; }
     /// <summary>The session cookie as a Cookie header value, once one was set.</summary>
     public string? Session { get; private set; }
+    /// <summary>The whole Set-Cookie line of the last session cookie (attributes included).</summary>
+    public string? SessionCookieLine { get; private set; }
 
     public async Task GetAsync(string url) => await Read(await _c.GetAsync(url));
 
@@ -69,6 +71,7 @@ public sealed class Browser(StackFixture stack) : IDisposable
             cookies.Select(v => v.Split(';')[0]).FirstOrDefault(v => v.StartsWith("bid_session=", StringComparison.Ordinal)) is { } s)
         {
             Session = s.EndsWith('=') ? null : s;
+            SessionCookieLine = cookies.First(v => v.StartsWith("bid_session=", StringComparison.Ordinal));
         }
     }
 

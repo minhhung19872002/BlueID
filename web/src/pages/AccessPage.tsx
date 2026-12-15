@@ -18,7 +18,7 @@ interface Policy {
   state: string;
   conditions: Conditions;
   grant: { block: boolean; requireMfa: boolean; requirePhishingResistant: boolean };
-  session: { signInFrequencyHours?: number | null; disableRememberDevice: boolean };
+  session: { signInFrequencyHours?: number | null; disableRememberDevice: boolean; neverPersistentBrowser?: boolean };
 }
 interface Location { id: string; name: string; ipRanges: string[]; trusted: boolean }
 interface Setup { policies: Policy[]; locations: Location[]; emergencyAccounts: string[] }
@@ -28,7 +28,7 @@ const emptyPolicy = (): Policy => ({
   id: "", name: "", state: "REPORT_ONLY",
   conditions: { users: { all: true, exclude: { groups: [] } }, applications: { all: true }, locations: null, clientTypes: [], signInRisk: [] },
   grant: { block: false, requireMfa: true, requirePhishingResistant: false },
-  session: { signInFrequencyHours: null, disableRememberDevice: false },
+  session: { signInFrequencyHours: null, disableRememberDevice: false, neverPersistentBrowser: false },
 });
 
 /** PROMPT 6.6: conditional access — policies, named locations, emergency accounts, and "what if". */
@@ -67,7 +67,7 @@ export function AccessPage({ me }: { me: Me }) {
   const stateTag = (s: string) => <Tag color={s === "ON" ? "green" : s === "REPORT_ONLY" ? "blue" : "default"}>{t(`access.state_${s.toLowerCase()}`)}</Tag>;
   const effect = (p: Policy) => [
     p.grant.block && t("access.block"), p.grant.requireMfa && t("access.require_mfa"), p.grant.requirePhishingResistant && t("access.require_phr"),
-    p.session.signInFrequencyHours && t("access.frequency_n", { hours: p.session.signInFrequencyHours }), p.session.disableRememberDevice && t("access.no_remember"),
+    p.session.signInFrequencyHours && t("access.frequency_n", { hours: p.session.signInFrequencyHours }), p.session.disableRememberDevice && t("access.no_remember"), p.session.neverPersistentBrowser && t("access.never_persistent"),
   ].filter(Boolean).join(" · ");
 
   const save = (p: Policy) => call.mutate({
@@ -208,6 +208,7 @@ export function AccessPage({ me }: { me: Me }) {
               <InputNumber id="p-freq" min={1} max={8760} value={draft.session.signInFrequencyHours ?? null} onChange={(v) => setDraft({ ...draft, session: { ...draft.session, signInFrequencyHours: v ?? null } })} />
             </Form.Item>
             <Checkbox checked={draft.session.disableRememberDevice} onChange={(e) => setDraft({ ...draft, session: { ...draft.session, disableRememberDevice: e.target.checked } })}>{t("access.no_remember")}</Checkbox>
+            <Checkbox checked={!!draft.session.neverPersistentBrowser} onChange={(e) => setDraft({ ...draft, session: { ...draft.session, neverPersistentBrowser: e.target.checked } })}>{t("access.never_persistent")}</Checkbox>
           </Form>
         )}
       </Modal>

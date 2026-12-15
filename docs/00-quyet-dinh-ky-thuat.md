@@ -1707,3 +1707,19 @@ Bảng so sánh docs/13 gặp vài tính năng của Entra không có trong đ�
   và phá kiểm tương phản (D22, WCAG BUG-142); thương hiệu giữ ở logo, nền, màu nhấn và chữ.
 - Các hệ con lớn còn "Chưa" ở docs/13 (gói truy cập, rà soát quyền, PIM, quy trình vòng đời, tự đăng ký, thông báo đẩy, chứng chỉ người
   dùng, thuộc tính tuỳ chỉnh) mỗi cái cần quyết định riêng ở đây trước khi làm; bảng docs/13 mục 13.4 giữ thứ tự.
+
+## D84. "Duy trì đăng nhập" (hợp đồng 1.40, 2026-12-15, docs/13 dòng 1b, 12j)
+
+Trước đây cookie đăng nhập luôn bền (D11): đóng trình duyệt vẫn còn đăng nhập. Entra hỏi "Stay signed in?" và có điều khiển phiên
+"persistent browser session". Quyết định:
+
+- Ô **"Duy trì đăng nhập"** ở bước mật khẩu, **mặc định chọn** (giữ nguyên hành vi cũ cho mọi sản phẩm và phép thử end-to-end của họ).
+  Không hỏi thêm một trang như Entra: thêm một bước sau mỗi lần đăng nhập làm vỡ các luồng tự động của sản phẩm mà không tăng an toàn.
+  Đăng nhập bằng passkey ở trang đầu và qua IdP của tổ chức giữ mặc định (bền) — máy dùng chung thì quản trị viên đặt chính sách.
+- Câu trả lời đi qua các bước sau (MFA, đăng ký phương thức, đổi mật khẩu bắt buộc) bằng cookie phiên trình duyệt `bid_kmsi=0`, chỉ có
+  khi người dùng bỏ chọn; cookie này chỉ làm phiên ngắn hơn, không cho thêm gì.
+- `auth.sessions.persistent` ghi lựa chọn (phiên có sẵn = bền). Mọi chỗ đặt cookie đăng nhập (đổi tài khoản, đổi mật khẩu, phiên khách,
+  quay về phiên nhà) theo cột này; phiên khách theo phiên nhà.
+- Chính sách truy cập có điều khiển phiên `neverPersistentBrowser`: khi một chính sách đang bật áp dụng, phiên không bền dù người dùng chọn gì.
+- Bộ chọn tài khoản (D33) không giữ phiên không bền: cookie danh sách tài khoản sống lâu hơn trình duyệt, giữ lại thì mở lại trình duyệt
+  sẽ vào lại phiên mà không hỏi gì.

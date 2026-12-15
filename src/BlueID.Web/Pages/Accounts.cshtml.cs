@@ -55,7 +55,7 @@ public sealed class AccountsModel(BlueIdDbContext db) : PageModel
         var user = await db.Users.IgnoreQueryFilters().AsNoTracking().FirstAsync(u => u.Id == entry.UserId, ct);
         var session = await db.Sessions.IgnoreQueryFilters().AsNoTracking().FirstAsync(s => s.Id == entry.SessionId, ct);
         await HttpContext.SignInAsync(SessionCookie.Scheme, SessionCookie.Principal(user, session),
-            new AuthenticationProperties { IsPersistent = true, IssuedUtc = DateTimeOffset.UtcNow });
+            new AuthenticationProperties { IsPersistent = session.Persistent, IssuedUtc = DateTimeOffset.UtcNow });
         return LocalRedirect(Back);
     }
 

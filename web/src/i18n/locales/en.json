@@ -645,6 +645,7 @@
     "frequency": "Sign in again every (hours)",
     "frequency_n": "sign in every {{hours}} h",
     "no_remember": "Do not remember devices",
+    "never_persistent": "Never keep the browser signed in after it closes",
     "what_if": "What if",
     "evaluate": "Evaluate",
     "would_block": "Would be blocked",

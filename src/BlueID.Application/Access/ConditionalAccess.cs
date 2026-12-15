@@ -90,6 +90,8 @@ public sealed record PolicySession
 {
     public int? SignInFrequencyHours { get; init; }
     public bool DisableRememberDevice { get; init; }
+    /// <summary>Entra "persistent browser session: never" (docs/00 D84): the session cookie ends when the browser closes.</summary>
+    public bool NeverPersistentBrowser { get; init; }
 }
 
 /// <summary>What is known about a sign-in or token request.</summary>
@@ -108,6 +110,9 @@ public sealed record AccessDecision(
 
     /// <summary>Whether the enforced policies are satisfied by the methods of the session.</summary>
     public bool Satisfied => !Block && RequiredAcr is null && !ReauthenticationRequired;
+
+    /// <summary>An enforced policy says the browser must not keep the session after it closes (docs/00 D84).</summary>
+    public bool NeverPersistentBrowser { get; init; }
 }
 
 public sealed class ConditionalAccess(BlueIdDbContext db, GroupGraph graph, TimeProvider clock)
@@ -155,7 +160,7 @@ public sealed class ConditionalAccess(BlueIdDbContext db, GroupGraph graph, Time
         var now = clock.GetUtcNow();
 
         var results = new List<PolicyResult>();
-        bool block = false, disableRemember = false, reauth = false;
+        bool block = false, disableRemember = false, reauth = false, neverPersistent = false;
         string? acr = null;
         TimeSpan? frequency = null;
         foreach (var p in policies)
@@ -191,10 +196,14 @@ public sealed class ConditionalAccess(BlueIdDbContext db, GroupGraph graph, Time
             acr = needsPhr ? "phr" : acr ?? (needsMfa ? "mfa" : null);
             reauth |= tooOld;
             disableRemember |= session.DisableRememberDevice;
+            neverPersistent |= session.NeverPersistentBrowser;
             frequency = hours is { } hh && (frequency is null || hh < frequency) ? hh : frequency;
         }
 
-        return new AccessDecision(block, block ? null : acr, frequency, disableRemember, reauth && !block, risk, results, false);
+        return new AccessDecision(block, block ? null : acr, frequency, disableRemember, reauth && !block, risk, results, false)
+        {
+            NeverPersistentBrowser = neverPersistent,
+        };
     }
 
     /// <summary>

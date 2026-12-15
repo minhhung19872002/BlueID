@@ -20,7 +20,7 @@ namespace BlueID.Web.Pages;
 /// </summary>
 [EnableRateLimiting(WebRateLimits.SignIn)]
 public sealed class ChangePasswordModel(PendingPasswordChange pending, IDirectoryWriter writer, SessionService sessions, BlueIdDbContext db,
-    PasswordService passwords, PasswordResetService resets, Microsoft.Extensions.Localization.IStringLocalizer t) : PageModel
+    PasswordService passwords, PasswordResetService resets, SignInService signIn, Microsoft.Extensions.Localization.IStringLocalizer t) : PageModel
 {
     /// <summary>From the short-lived cookie the sign-in set (BUG-115); never from the URL.</summary>
     private string? Token => Request.Cookies[PendingPasswordChange.CookieName(HttpContext)];
@@ -97,8 +97,9 @@ public sealed class ChangePasswordModel(PendingPasswordChange pending, IDirector
         }
 
         PendingPasswordChange.Forget(HttpContext);
-        var session = await sessions.CreateAsync(user, ticket.Amr ?? ["pwd"], HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString(), ct);
-        await HttpContext.SignInAsync(SessionCookie.Scheme, SessionCookie.Principal(user, session), new AuthenticationProperties { IsPersistent = true });
+        var session = await sessions.CreateAsync(user, ticket.Amr ?? ["pwd"], HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString(), ct,
+            persistent: StaySignedIn.Chosen(HttpContext));
+        await HttpContext.SignInAsync(SessionCookie.Scheme, SessionCookie.Principal(user, session), new AuthenticationProperties { IsPersistent = session.Persistent });
         var back = ticket.ReturnUrl is { } r && Url.IsLocalUrl(r) ? r : "/portal/";
         return LocalRedirect(back);
     }
@@ -124,7 +125,9 @@ public sealed class ChangePasswordModel(PendingPasswordChange pending, IDirector
         }
 
         // The current password first: a browser left signed in must not be enough to take the account over.
-        if (string.IsNullOrEmpty(CurrentPassword) || !await passwords.VerifyAsync(me, await passwords.CurrentAsync(me.Id, ct), CurrentPassword, ct))
+        // BUG-143: counted like the sign-in page (and refused while the account is locked), so a session cannot grind the password.
+        if (string.IsNullOrEmpty(CurrentPassword) || !await signIn.VerifyCurrentPasswordAsync(me, CurrentPassword, HttpContext.Connection.RemoteIpAddress?.ToString(),
+                Request.Headers.UserAgent.ToString(), DeviceCookie.Ensure(HttpContext), ct))
         {
             ErrorText = t["change_password.error_current"].Value;
             return Page();
@@ -137,10 +140,10 @@ public sealed class ChangePasswordModel(PendingPasswordChange pending, IDirector
         }
 
         // The new session keeps how this one was proved (password, second factor), like the forced change keeps the sign-in's.
-        var amr = Guid.TryParse(User.FindFirstValue(BidClaims.Session), out var sid) &&
-                  await db.Sessions.IgnoreQueryFilters().AsNoTracking().Where(x => x.Id == sid).Select(x => x.Amr).FirstOrDefaultAsync(ct) is { } json
-            ? System.Text.Json.JsonSerializer.Deserialize<string[]>(json) ?? []
-            : [];
+        var current = Guid.TryParse(User.FindFirstValue(BidClaims.Session), out var sid)
+            ? await db.Sessions.IgnoreQueryFilters().AsNoTracking().Where(x => x.Id == sid).Select(x => new { x.Amr, x.Persistent }).FirstOrDefaultAsync(ct)
+            : null;
+        var amr = current is not null ? System.Text.Json.JsonSerializer.Deserialize<string[]>(current.Amr) ?? [] : [];
         try
         {
             var actor = new Actor(me.Id, null, HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString());
@@ -154,8 +157,8 @@ public sealed class ChangePasswordModel(PendingPasswordChange pending, IDirector
 
         // Every session ended with the change; this browser continues in a new one (the person just proved the password).
         var session = await sessions.CreateAsync(me, amr.Length > 0 ? amr : ["pwd"], HttpContext.Connection.RemoteIpAddress?.ToString(),
-            Request.Headers.UserAgent.ToString(), ct);
-        await HttpContext.SignInAsync(SessionCookie.Scheme, SessionCookie.Principal(me, session), new AuthenticationProperties { IsPersistent = true });
+            Request.Headers.UserAgent.ToString(), ct, persistent: current?.Persistent ?? true);
+        await HttpContext.SignInAsync(SessionCookie.Scheme, SessionCookie.Principal(me, session), new AuthenticationProperties { IsPersistent = session.Persistent });
         return LocalRedirect(Back);
     }
 

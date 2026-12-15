@@ -17,6 +17,7 @@ namespace BlueID.Web.Pages;
 /// which application asks for what, and allows or refuses. Always asked, also for Blue products: a code typed from an
 /// e-mail or a chat message is the classic remote phishing of this flow (RFC 8628 5.4).
 /// </summary>
+[Microsoft.AspNetCore.RateLimiting.EnableRateLimiting(WebRateLimits.SignIn)]
 public sealed class DeviceModel(BlueIdDbContext db, OAuthTargets targets, DirectoryClaims directoryClaims, BackchannelLogoutQueue backchannel,
     IOpenIddictScopeManager scopeManager, Application.Access.ConditionalAccess access, Application.Auth.SignInService signIn, TimeProvider clock) : PageModel
 {

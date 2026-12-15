@@ -43,6 +43,41 @@ public static class DeviceCookie
 }
 
 /// <summary>
+/// "Stay signed in" (docs/00 D84) between the password page and the end of the sign-in (second factor, enrolment, forced password
+/// change): a browser-session cookie that exists only when the person said no. Nothing is granted by it; it can only make the
+/// session cookie shorter-lived.
+/// </summary>
+public static class StaySignedIn
+{
+    public static string Name(bool plainHttp) => plainHttp ? "bid_kmsi" : "__Host-bid_kmsi";
+
+    private static (string Name, bool Secure) Cookie(HttpContext http)
+    {
+        var env = http.RequestServices.GetRequiredService<IWebHostEnvironment>();
+        var plain = env.IsDevelopment() || env.IsEnvironment("Testing");
+        return (Name(plain), !plain || http.Request.IsHttps);
+    }
+
+    /// <summary>Records the answer of the password page.</summary>
+    public static void Remember(HttpContext http, bool stay)
+    {
+        var (name, secure) = Cookie(http);
+        var options = new CookieOptions { HttpOnly = true, Secure = secure, SameSite = SameSiteMode.Lax, Path = "/", IsEssential = true };
+        if (stay)
+        {
+            http.Response.Cookies.Delete(name, options);
+        }
+        else
+        {
+            http.Response.Cookies.Append(name, "0", options);
+        }
+    }
+
+    /// <summary>False when the person asked not to stay signed in on this browser.</summary>
+    public static bool Chosen(HttpContext http) => http.Request.Cookies[Cookie(http).Name] != "0";
+}
+
+/// <summary>
 /// The state between a correct first step (password) and a finished sign-in: who, what has been proven so far (amr),
 /// what is still owed, where to go afterwards. Signed and encrypted (Data Protection), 10 minutes, bound to the
 /// security stamp: a password change or account lock in the meantime voids it.
@@ -94,7 +129,7 @@ public sealed class SignInFinisher(SignInService signIn, PendingPasswordChange p
     {
         var http = page.Http;
         var session = await signIn.CompleteAsync(user, amr, http.Connection.RemoteIpAddress?.ToString(), http.Request.Headers.UserAgent.ToString(),
-            DeviceCookie.Ensure(http), amr.Contains("mfa"), remember, clientId, ct);
+            DeviceCookie.Ensure(http), amr.Contains("mfa"), remember, clientId, ct, persistent: StaySignedIn.Chosen(http));
         if (session is null)
         {
             return new RedirectResult(signIn.LastRefusal == "blocked_by_policy" ? "/login?blocked=1" : "/login?failed=1");
@@ -113,7 +148,7 @@ public sealed class SignInFinisher(SignInService signIn, PendingPasswordChange p
         }
 
         await http.SignInAsync(SessionCookie.Scheme, SessionCookie.Principal(user, session),
-            new AuthenticationProperties { IsPersistent = true, IssuedUtc = DateTimeOffset.UtcNow });
+            new AuthenticationProperties { IsPersistent = session.Persistent, IssuedUtc = DateTimeOffset.UtcNow });
         return new LocalRedirectResult(back);
     }
 

@@ -62,7 +62,7 @@ public sealed class GuestSessions(BlueIdDbContext db, SignInService signIn)
         if (session is not null)
         {
             await http.SignInAsync(SessionCookie.Scheme, SessionCookie.Principal(guest, session),
-                new AuthenticationProperties { IsPersistent = true, IssuedUtc = DateTimeOffset.UtcNow });
+                new AuthenticationProperties { IsPersistent = session.Persistent, IssuedUtc = DateTimeOffset.UtcNow });
         }
 
         return session;
@@ -71,5 +71,5 @@ public sealed class GuestSessions(BlueIdDbContext db, SignInService signIn)
     /// <summary>Back to the home session a guest session came from (it is still the same browser sign-in).</summary>
     public Task ResumeAsync(HttpContext http, CurrentSessions current) =>
         http.SignInAsync(SessionCookie.Scheme, SessionCookie.Principal(current.BaseUser, current.BaseSession),
-            new AuthenticationProperties { IsPersistent = true, IssuedUtc = DateTimeOffset.UtcNow });
+            new AuthenticationProperties { IsPersistent = current.BaseSession.Persistent, IssuedUtc = DateTimeOffset.UtcNow });
 }

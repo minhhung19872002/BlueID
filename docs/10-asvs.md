@@ -177,6 +177,30 @@ Ranh giới tin cậy: (1) trình duyệt ↔ Caddy (Internet); (2) sản phẩm
 | T | Tác tử Connect đọc thiếu → tắt hàng loạt | Ngưỡng tắt mỗi lượt, đọc rỗng không tắt, mã LDAP khác Success là lỗi | BUG-110 |
 | D | Làm cạn giới hạn API nội bộ của sản phẩm bằng token giả | Giới hạn theo ứng dụng đã xác thực, còn lại theo địa chỉ | BUG-098 |
 | R | Một sản phẩm gỡ lệnh giữ pháp lý của sản phẩm khác | Lệnh giữ theo sản phẩm, mốc chung là muộn nhất | BUG-099 |
+| S | Đoán mật khẩu bằng một phiên bị bỏ quên (trang đổi mật khẩu) | Cùng bộ đếm khoá với trang đăng nhập | BUG-143 |
+| E | Thẻ bearer của phiên hỗ trợ/phiên hết hạn vẫn dùng ở `/admin/v1`, `/directory/v1` | Một chỗ kiểm phiên (`SessionService.LoadValidAsync`) cho cookie và bearer | BUG-144 |
+
+## Đợt kiểm bảo mật 2026-12-15 (chỉ dev/test)
+
+Rà từng kiểu tấn công, kiểu nào chỉ "mã có vẻ đúng" thì thêm phép thử. Kết quả: hai lỗi thật (BUG-143, BUG-144, mỗi lỗi có phép thử đỏ trước khi
+sửa), phần còn lại mã đã đúng và nay có phép thử canh:
+
+| Nhóm | Kiểu tấn công | Phép thử |
+|---|---|---|
+| Thẻ | Khoá lạ cùng `kid`, `jku`/`x5u`/`jwk` trỏ khoá kẻ tấn công, `alg=none`, HS256 khoá bằng khoá công khai, hết hạn, chưa tới `nbf`, sai `iss`/`aud`, thẻ id dùng làm thẻ truy cập, đổi `tid`/`sid` — ở chính API của BlueID (`/admin/v1`, `/directory/v1`) | `Contract123Tests.BlueIDs_own_apis_refuse_forged_tokens` |
+| Thẻ | Phiên hết hạn, phiếu hỗ trợ hết, người vận hành bị khoá | `Contract123Tests.Bearer_tokens_stop_at_once_when_their_session_no_longer_holds` |
+| Thẻ | Dùng lại refresh token, người dùng bị khoá/xoá, tenant khác | Có từ trước: `Phase2NegativeTests`, `Phase2SessionTests`, `Phase1Tests`, `Phase4Tests` |
+| Giao thức | Mã không có `code_verifier`, client khác, `redirect_uri` khác | `SecuritySweepTests.A_code_is_redeemed_only_with_its_verifier_by_its_client_at_its_redirect` |
+| Giao thức | Chuyển hướng mở sau đăng nhập (`https://`, `//`, `/\`, `\\`, `https:`, `javascript:`, vòng `/login`), xuống dòng trong địa chỉ về | `SecuritySweepTests.Return_urls_that_leave_BlueID_end_at_the_portal`, `A_line_break_in_a_return_url_never_becomes_a_header` |
+| Giao thức | CSRF: POST trang không có mã chống giả mạo, trang tắt kiểm | `SecuritySweepTests.A_page_post_without_its_anti_forgery_token_is_refused`, `No_page_or_controller_turns_the_anti_forgery_check_off` |
+| Giao thức | Nhúng khung (trang lỗi, 404, authorize sai, trang API) | `SecuritySweepTests.Pages_and_errors_of_the_sign_in_host_cannot_be_framed`, `Errors_of_the_api_host_cannot_be_framed_either` |
+| Giao thức | Cố định phiên | `SecuritySweepTests.Every_sign_in_gives_a_new_session_and_cookie_even_in_a_browser_that_had_one` |
+| Đoán | Mọi trang nhận mật khẩu hoặc mã (gồm mã thiết bị, lời mời, đổi tổ chức — nay thêm giới hạn) qua bộ giới hạn đăng nhập | `SecuritySweepTests.Every_page_that_takes_a_password_or_a_code_is_rate_limited` |
+| Đầu vào | JSON lồng 5 000 tầng, 300 tầng object, chuỗi 2 MB, JSON hỏng, NUL/ký tự điều khiển, nửa cặp surrogate, sai kiểu, XML có DTD/thực thể ngoài | `SecuritySweepTests.Hostile_bodies_never_cause_server_errors` |
+
+Chấp nhận, ghi lại: `GET /switch?tenant=` đổi phiên đang dùng sang phiên khách của **chính người đó** (hoặc gửi mã tới địa chỉ được mời của chính
+họ) khi được mở từ trang khác — sản phẩm dùng đúng liên kết này để chuyển tổ chức (docs/05), không mở thêm quyền nào; đổi sang POST sẽ vỡ
+liên kết của sản phẩm.
 
 ## Còn lại (theo dõi)
 

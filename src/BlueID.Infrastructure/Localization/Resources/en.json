@@ -102,6 +102,8 @@
   "login.or": "or",
   "login.passkey": "Sign in with a passkey",
   "login.error_passkey": "The passkey could not be used. Try again, or sign in with your password.",
+  "login.stay_signed_in": "Stay signed in",
+  "login.stay_signed_in_hint": "Clear this on a shared or public computer: you will be signed out when the browser closes.",
   "login.forgot": "Forgot your password?",
   "reset.done": "Your password has been changed. Sign in with the new password.",
   "reset.title": "Choose a new password",

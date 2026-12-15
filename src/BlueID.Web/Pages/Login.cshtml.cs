@@ -36,6 +36,10 @@ public sealed class LoginModel(SignInService signIn, WebAuthnService webauthn, P
     [BindProperty]
     public string? Password { get; set; }
 
+    /// <summary>"Stay signed in" on the password step (docs/00 D84); the form sends false when the box is cleared.</summary>
+    [BindProperty]
+    public bool StaySignedIn { get; set; } = true;
+
     [BindProperty(SupportsGet = true)]
     public string? ReturnUrl { get; set; }
 
@@ -120,9 +124,10 @@ public sealed class LoginModel(SignInService signIn, WebAuthnService webauthn, P
             return Page();
         }
 
+        BlueID.Web.StaySignedIn.Remember(HttpContext, StaySignedIn);
         var outcome = await signIn.PasswordSignInAsync(new SignInRequest(UserName, Password,
             HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString(),
-            DeviceHash: DeviceCookie.Ensure(HttpContext), RequiredAcr: RequiredAcr), ct);
+            DeviceHash: DeviceCookie.Ensure(HttpContext), RequiredAcr: RequiredAcr, Persistent: StaySignedIn), ct);
         Password = null;
         if (outcome.Status != SignInStatus.Success)
         {
@@ -149,7 +154,7 @@ public sealed class LoginModel(SignInService signIn, WebAuthnService webauthn, P
         }
 
         await HttpContext.SignInAsync(SessionCookie.Scheme, SessionCookie.Principal(user, outcome.Session!),
-            new AuthenticationProperties { IsPersistent = true, IssuedUtc = DateTimeOffset.UtcNow });
+            new AuthenticationProperties { IsPersistent = outcome.Session!.Persistent, IssuedUtc = DateTimeOffset.UtcNow });
         return LocalRedirect(SafeReturnUrl());
     }
 

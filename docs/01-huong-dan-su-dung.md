@@ -11,6 +11,8 @@ BlueID là tài khoản chung cho BlueMail, BlueChat, BlueDrive và các ứng d
    - **Mật khẩu Windows/AD của công ty** (xác thực chuyển tiếp): gõ đúng mật khẩu bạn dùng ở công ty.
 3. Nếu tổ chức yêu cầu bước hai: mã 6 số từ ứng dụng xác thực, khoá bảo mật/passkey, hoặc mã gửi qua thư.
 4. **Passkey** (vân tay, khuôn mặt, PIN máy): bấm **Đăng nhập bằng passkey** ở trang đầu, không cần gõ gì.
+5. **Duy trì đăng nhập** (ở trang mật khẩu, mặc định chọn): trên máy dùng chung hoặc máy công cộng hãy bỏ chọn — đóng trình duyệt là
+   đăng xuất. Tổ chức có thể đặt chính sách luôn đăng xuất khi đóng trình duyệt.
 
 Gặp "Tổ chức của bạn không cho phép lần đăng nhập này" là do chính sách truy cập (vị trí, thiết bị, mức đảm bảo) — hỏi quản trị viên.
 

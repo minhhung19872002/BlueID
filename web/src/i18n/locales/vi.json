@@ -645,6 +645,7 @@
     "frequency": "Đăng nhập lại sau mỗi (giờ)",
     "frequency_n": "đăng nhập lại mỗi {{hours}} giờ",
     "no_remember": "Không nhớ thiết bị",
+    "never_persistent": "Không giữ đăng nhập sau khi đóng trình duyệt",
     "what_if": "Điều gì sẽ xảy ra",
     "evaluate": "Đánh giá",
     "would_block": "Sẽ bị chặn",

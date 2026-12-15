@@ -11,6 +11,7 @@ namespace BlueID.Web.Pages;
 /// Redeeming a guest invitation (PROMPT 6.4): an address that belongs to a BlueID account is redeemed by signing in with
 /// that account (then working there through /switch); any other address proves itself with a code sent to it.
 /// </summary>
+[Microsoft.AspNetCore.RateLimiting.EnableRateLimiting(WebRateLimits.SignIn)]
 public sealed class InviteModel(Invitations invitations, GuestSessions guestSessions, GuestAccess access, IDirectoryWriter writer, PolicyReader policies)
     : PageModel
 {
