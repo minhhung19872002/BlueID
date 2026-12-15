@@ -1791,5 +1791,7 @@ Entra tách nhật ký tương tác, không tương tác (làm mới thẻ) và 
   cũng mang `NON_INTERACTIVE`.
 - Thành công gộp mỗi giờ theo (tổ chức, loại, người, ứng dụng, tài nguyên, địa chỉ): ứng dụng làm mới vài phút một lần không làm phình bảng
   (lựa chọn an toàn hơn so với ghi tất cả: vẫn thấy ai, ứng dụng nào, từ đâu, trong giờ nào). Thất bại và bị chặn luôn ghi từng lần.
+  Làm mới nằm trong ngân sách SQL của P12-08 (docs/06): mỗi nút nhớ trong bộ nhớ dòng nó đã ghi trong giờ (không tốn lệnh nào); lần đầu là một
+  `INSERT … WHERE NOT EXISTS` (nút khác đã ghi thì cơ sở dữ liệu bỏ qua).
 - Những chỗ hiểu "nơi người đó đăng nhập" chỉ đọc `INTERACTIVE`: danh sách Đăng nhập của tôi, mạng quen (rủi ro), tổng quan 7 ngày. Mặc định
   của `/admin/v1/sign-in-logs` vẫn là tương tác (người gọi cũ không thấy thay đổi); `kind=ALL` xem hết.

@@ -294,17 +294,42 @@ public sealed class SignInService(
     public async Task LogTokenIssuedAsync(User? user, Guid tenantId, string clientId, string? resource, string? ip, string? userAgent, Domain.SignInKind kind,
         CancellationToken ct)
     {
-        var since = clock.GetUtcNow().AddHours(-1);
+        // A refresh is on the hot path (P12-08 budget): a row this node already wrote within the hour costs no SQL at all; otherwise one
+        // INSERT that the database skips when another node wrote the same row within the hour.
+        var now = clock.GetUtcNow();
         var userId = user?.Id;
-        if (await db.SignInLogs.IgnoreQueryFilters().AnyAsync(l => l.TenantId == tenantId && l.Kind == kind && l.Result == Domain.SignInResult.Success &&
-                l.UserId == userId && l.ClientId == clientId && l.Resource == resource && l.Ip == ip && l.OccurredAt > since, ct))
+        var key = string.Join('|', tenantId, kind, userId, clientId, resource, ip);
+        if (RecentTokenLogs.TryGetValue(key, out var at) && now - at < TimeSpan.FromHours(1))
         {
             return;
         }
 
-        var tenant = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(t => t.Id == tenantId, ct);
-        await LogAsync(user?.UserPrincipalName ?? clientId, clientId, resource, ip, userAgent, user, tenant, Domain.SignInResult.Success, null, false, ct, null, kind);
+        if (RecentTokenLogs.Count > 50_000)
+        {
+            foreach (var old in RecentTokenLogs.Where(e => now - e.Value >= TimeSpan.FromHours(1)).Select(e => e.Key).ToList())
+            {
+                RecentTokenLogs.TryRemove(old, out _);
+            }
+        }
+
+        RecentTokenLogs[key] = now;
+        var since = now.AddHours(-1);
+        var kindName = Infrastructure.Persistence.EnumConversions.ToUpperName(kind);
+        var hash = Identifiers.HashForLog(user?.UserPrincipalName ?? clientId);
+        var agent = userAgent is { Length: > 512 } ua ? ua[..512] : userAgent;
+        const string empty = "{}";
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO auth.sign_in_logs (tenant_id, user_id, upn_attempted_hash, client_id, resource, ip, user_agent, result, mfa_used,
+                conditional_access, risk, occurred_at, kind)
+            SELECT {tenantId}, {userId}, {hash}, {clientId}, {resource}, {ip}, {agent}, 'SUCCESS', false, {empty}::jsonb, {empty}::jsonb, {now}, {kindName}
+            WHERE NOT EXISTS (SELECT 1 FROM auth.sign_in_logs WHERE tenant_id = {tenantId} AND kind = {kindName} AND result = 'SUCCESS'
+                AND user_id IS NOT DISTINCT FROM {userId} AND client_id = {clientId} AND resource IS NOT DISTINCT FROM {resource}
+                AND ip IS NOT DISTINCT FROM {ip} AND occurred_at > {since})
+            """, ct);
     }
+
+    /// <summary>Token sign-ins this node logged within the hour (docs/00 D90): (tenant, kind, user, client, resource, ip) → when.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, DateTimeOffset> RecentTokenLogs = new(StringComparer.Ordinal);
 
     /// <summary>Contract 1.34 (B-29): a sign-in or token refused because the organisation blocked the application (reason <c>app_blocked</c>).</summary>
     public async Task LogAppBlockedAsync(User user, string? clientId, string? resource, string? ip, string? userAgent, CancellationToken ct,
