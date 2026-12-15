@@ -12,9 +12,21 @@ namespace BlueID.Application.Directory;
 /// background picture, and links to its terms of use and privacy notice. The versions change with every new picture (cache-busting).
 /// </summary>
 public sealed record TenantBranding(string? DisplayName, string? AccentColor, string? SignInMessage, int LogoVersion = 0, bool HasLogo = false,
-    string? TermsUrl = null, string? PrivacyUrl = null, int BackgroundVersion = 0, bool HasBackground = false)
+    string? TermsUrl = null, string? PrivacyUrl = null, int BackgroundVersion = 0, bool HasBackground = false,
+    IReadOnlyDictionary<string, BrandingText>? Localized = null)
 {
     public static readonly TenantBranding None = new(null, null, null);
+
+    /// <summary>Contract 1.40 (docs/00 D89): the name and message for a page language, falling back to the default texts field by field.</summary>
+    public BrandingText TextFor(string? language)
+    {
+        var own = language is not null && Localized is not null && Localized.TryGetValue(language, out var t) ? t : null;
+        return new BrandingText(own?.DisplayName ?? DisplayName, own?.SignInMessage ?? SignInMessage);
+    }
+
+    /// <summary>Equality by value, including the per-language texts (records compare dictionaries by reference).</summary>
+    public bool IsNone => DisplayName is null && AccentColor is null && SignInMessage is null && !HasLogo && TermsUrl is null && PrivacyUrl is null && !HasBackground &&
+                          Localized is not { Count: > 0 };
 
     public static TenantBranding Parse(string json)
     {
@@ -43,10 +55,14 @@ public sealed record TenantBranding(string? DisplayName, string? AccentColor, st
     }
 }
 
+/// <summary>A tenant's sign-in page texts in one language (contract 1.40, docs/00 D89); null = the default text.</summary>
+public sealed record BrandingText(string? DisplayName, string? SignInMessage);
+
 public partial interface IDirectoryWriter
 {
+    /// <param name="localized">Per page language (BlueID's languages only); null = keep the current ones, empty = none.</param>
     Task<TenantBranding> SetBrandingAsync(Guid tenantId, string? displayName, string? accentColor, string? signInMessage, Actor actor, CancellationToken ct,
-        string? termsUrl = null, string? privacyUrl = null);
+        string? termsUrl = null, string? privacyUrl = null, IReadOnlyDictionary<string, BrandingText>? localized = null);
 
     /// <summary>The sign-in pages' background: PNG or JPEG, 320–4096 px a side, at most 1 MB; null removes it.</summary>
     Task<TenantBranding> SetBackgroundAsync(Guid tenantId, byte[]? image, Actor actor, CancellationToken ct);
@@ -62,7 +78,7 @@ public sealed partial class DirectoryWriter
     public const int BackgroundMaxBytes = 1024 * 1024;
 
     public async Task<TenantBranding> SetBrandingAsync(Guid tenantId, string? displayName, string? accentColor, string? signInMessage, Actor actor, CancellationToken ct,
-        string? termsUrl = null, string? privacyUrl = null)
+        string? termsUrl = null, string? privacyUrl = null, IReadOnlyDictionary<string, BrandingText>? localized = null)
     {
         var tenant = await db.Tenants.IgnoreQueryFilters().FirstOrDefaultAsync(t => t.Id == tenantId && t.DeletedAt == null, ct) ?? throw AppException.NotFound("tenant_not_found");
         var errors = new List<FieldError>();
@@ -109,6 +125,37 @@ public sealed partial class DirectoryWriter
 
         var terms = Link(termsUrl, "termsUrl");
         var privacy = Link(privacyUrl, "privacyUrl");
+        Dictionary<string, BrandingText>? texts = null;
+        if (localized is not null)
+        {
+            texts = new Dictionary<string, BrandingText>(StringComparer.Ordinal);
+            foreach (var (language, text) in localized)
+            {
+                if (!Infrastructure.Localization.JsonStringLocalizerFactory.Languages.Contains(language, StringComparer.Ordinal))
+                {
+                    errors.Add(new FieldError("localized", "branding_language_invalid"));
+                    continue;
+                }
+
+                var n = Blank(text?.DisplayName) ? null : Identifiers.CleanText(text!.DisplayName!);
+                var m = Blank(text?.SignInMessage) ? null : Identifiers.CleanText(text!.SignInMessage!);
+                if (n is { Length: > 100 })
+                {
+                    errors.Add(new FieldError("localized." + language + ".displayName", "branding_name_invalid"));
+                }
+
+                if (m is { Length: > 500 })
+                {
+                    errors.Add(new FieldError("localized." + language + ".signInMessage", "branding_message_invalid"));
+                }
+
+                if (n is not null || m is not null)
+                {
+                    texts[language] = new BrandingText(n, m);
+                }
+            }
+        }
+
         if (errors.Count > 0)
         {
             throw new ValidationFailedException(errors);
@@ -118,7 +165,11 @@ public sealed partial class DirectoryWriter
         {
             await LockBrandingAsync(tenant, ct);
             var before = TenantBranding.Parse(tenant.Branding);
-            var after = before with { DisplayName = name, AccentColor = colour, SignInMessage = message, TermsUrl = terms, PrivacyUrl = privacy };
+            var after = before with
+            {
+                DisplayName = name, AccentColor = colour, SignInMessage = message, TermsUrl = terms, PrivacyUrl = privacy,
+                Localized = texts is null ? before.Localized : texts.Count == 0 ? null : texts,
+            };
             tenant.Branding = JsonSerializer.Serialize(after, TenantBranding.JsonOptions);
             await db.SaveChangesAsync(ct);
             await audit.WriteAsync(Audit(actor, tenantId, "tenant.branding_changed", "tenant", tenantId, before, after), ct);

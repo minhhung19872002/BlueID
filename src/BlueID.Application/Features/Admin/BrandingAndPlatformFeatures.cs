@@ -14,7 +14,9 @@ namespace BlueID.Application.Features.Admin;
 
 public sealed record GetBranding : IRequest<TenantBranding>;
 
-public sealed record SetBranding(string? DisplayName, string? AccentColor, string? SignInMessage, string? TermsUrl = null, string? PrivacyUrl = null)
+/// <summary>Localized (contract 1.40, docs/00 D89): texts per page language; left out = unchanged, {} = none.</summary>
+public sealed record SetBranding(string? DisplayName, string? AccentColor, string? SignInMessage, string? TermsUrl = null, string? PrivacyUrl = null,
+    IReadOnlyDictionary<string, BrandingText>? Localized = null)
     : IRequest<TenantBranding>;
 
 /// <summary>ImageBase64 (PNG or JPEG) null removes the background.</summary>
@@ -48,7 +50,7 @@ public sealed class BrandingHandlers(BlueIdDbContext db, ICurrentUser me, IDirec
         TenantBranding.Parse(await db.Tenants.AsNoTracking().Where(t => t.Id == me.TenantId).Select(t => t.Branding).FirstAsync(ct));
 
     public Task<TenantBranding> Handle(SetBranding r, CancellationToken ct) =>
-        writer.SetBrandingAsync(me.TenantId, r.DisplayName, r.AccentColor, r.SignInMessage, me.Actor, ct, r.TermsUrl, r.PrivacyUrl);
+        writer.SetBrandingAsync(me.TenantId, r.DisplayName, r.AccentColor, r.SignInMessage, me.Actor, ct, r.TermsUrl, r.PrivacyUrl, r.Localized);
 
     public Task<TenantBranding> Handle(SetBackground r, CancellationToken ct)
     {

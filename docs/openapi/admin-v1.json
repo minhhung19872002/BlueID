@@ -11445,6 +11445,20 @@
         },
         "additionalProperties": false
       },
+      "BrandingText": {
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "nullable": true
+          },
+          "signInMessage": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "BulkResult": {
         "type": "object",
         "properties": {
@@ -14370,6 +14384,13 @@
           "privacyUrl": {
             "type": "string",
             "nullable": true
+          },
+          "localized": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/BrandingText"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -14896,6 +14917,17 @@
           },
           "hasBackground": {
             "type": "boolean"
+          },
+          "localized": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/BrandingText"
+            },
+            "nullable": true
+          },
+          "isNone": {
+            "type": "boolean",
+            "readOnly": true
           }
         },
         "additionalProperties": false

@@ -6,9 +6,15 @@ using Microsoft.EntityFrameworkCore;
 namespace BlueID.Web.Services;
 
 /// <summary>What the sign-in pages show for a tenant (PROMPT 6.8 branding).</summary>
-public sealed record BrandView(Guid TenantId, string Name, TenantBranding Branding)
+public sealed record BrandView(Guid TenantId, string TenantName, TenantBranding Branding)
 {
     public const string ViewDataKey = "Brand";
+
+    /// <summary>The name and message in the page's language (docs/00 D89), else the default texts, else the tenant's name.</summary>
+    public BrandingText Text => Branding.TextFor(System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName) is var t
+        ? t with { DisplayName = t.DisplayName ?? TenantName } : new BrandingText(TenantName, null);
+
+    public string Name => Text.DisplayName!;
 }
 
 /// <summary>
@@ -34,7 +40,7 @@ public sealed class BrandingLookup(BlueIdDbContext db)
         }
 
         var b = TenantBranding.Parse(row.Branding);
-        return b == TenantBranding.None ? null : new BrandView(row.Id, b.DisplayName ?? row.Name, b);
+        return b.IsNone ? null : new BrandView(row.Id, row.Name, b);
     }
 
     /// <summary>

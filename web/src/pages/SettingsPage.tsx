@@ -24,6 +24,8 @@ interface Branding {
   privacyUrl: string | null;
   backgroundVersion: number;
   hasBackground: boolean;
+  /** Contract 1.40 (docs/00 D89): name and message per page language; missing = the default texts. */
+  localized?: Record<string, { displayName: string | null; signInMessage: string | null }> | null;
 }
 
 interface PasswordPolicy {
@@ -52,6 +54,9 @@ interface TokenPolicy {
   defaultAccessTokenMinutes: number;
   defaultRefreshTokenDays: number;
 }
+
+/** Page languages with their own branding texts (BlueID's languages, docs/00 D80). */
+const BRAND_LANGUAGES = ["en", "vi"] as const;
 
 /** PROMPT 6.8: tenant settings, branding, password and MFA policies (they take effect at the next sign-in: lesson 5). */
 export function SettingsPage({ me }: { me: Me }) {
@@ -123,6 +128,17 @@ export function SettingsPage({ me }: { me: Me }) {
             <Form.Item label={t("settings.brand_name")} htmlFor="brand-name-input"><Input id="brand-name-input" value={b.displayName ?? ""} onChange={(e) => setB({ ...b, displayName: e.target.value })} maxLength={100} /></Form.Item>
             <Form.Item label={t("settings.accent")} htmlFor="brand-accent" extra={t("settings.accent_hint")}><Input id="brand-accent" value={b.accentColor ?? ""} placeholder="#0b57d0" onChange={(e) => setB({ ...b, accentColor: e.target.value })} maxLength={7} style={{ maxWidth: 160 }} /></Form.Item>
             <Form.Item label={t("settings.message")} htmlFor="brand-message-input"><Input.TextArea id="brand-message-input" rows={2} value={b.signInMessage ?? ""} onChange={(e) => setB({ ...b, signInMessage: e.target.value })} maxLength={500} /></Form.Item>
+            {BRAND_LANGUAGES.map((lang) => {
+              const own = b.localized?.[lang] ?? { displayName: null, signInMessage: null };
+              const put = (v: Partial<typeof own>) => setB({ ...b, localized: { ...(b.localized ?? {}), [lang]: { ...own, ...v } } });
+              return (
+                <Space key={lang} direction="vertical" style={{ width: "100%" }}>
+                  <Typography.Text strong>{t("settings.brand_in_language", { language: t(`settings.language_${lang}`) })}</Typography.Text>
+                  <Form.Item label={t("settings.brand_name")} htmlFor={`brand-name-${lang}`}><Input id={`brand-name-${lang}`} value={own.displayName ?? ""} onChange={(e) => put({ displayName: e.target.value })} maxLength={100} /></Form.Item>
+                  <Form.Item label={t("settings.message")} htmlFor={`brand-message-${lang}`}><Input.TextArea id={`brand-message-${lang}`} rows={2} value={own.signInMessage ?? ""} onChange={(e) => put({ signInMessage: e.target.value })} maxLength={500} /></Form.Item>
+                </Space>
+              );
+            })}
             <Form.Item label={t("settings.terms_url")} htmlFor="brand-terms" extra={t("settings.link_help")}>
               <Input id="brand-terms" type="url" maxLength={2048} value={b.termsUrl ?? ""} onChange={(e) => setB({ ...b, termsUrl: e.target.value || null })} placeholder="https://" />
             </Form.Item>
@@ -130,7 +146,7 @@ export function SettingsPage({ me }: { me: Me }) {
               <Input id="brand-privacy" type="url" maxLength={2048} value={b.privacyUrl ?? ""} onChange={(e) => setB({ ...b, privacyUrl: e.target.value || null })} placeholder="https://" />
             </Form.Item>
             <Space wrap>
-              <Button onClick={() => call.mutate({ path: "/admin/v1/branding", method: "PUT", body: { displayName: b.displayName, accentColor: b.accentColor, signInMessage: b.signInMessage, termsUrl: b.termsUrl, privacyUrl: b.privacyUrl }, key: ["branding"] })}>{t("common.save")}</Button>
+              <Button onClick={() => call.mutate({ path: "/admin/v1/branding", method: "PUT", body: { displayName: b.displayName, accentColor: b.accentColor, signInMessage: b.signInMessage, termsUrl: b.termsUrl, privacyUrl: b.privacyUrl, localized: b.localized ?? {} }, key: ["branding"] })}>{t("common.save")}</Button>
               <Upload accept="image/png" showUploadList={false} beforeUpload={upload}><Button>{t("settings.logo")}</Button></Upload>
               {b.hasLogo && <Button danger onClick={() => call.mutate({ path: "/admin/v1/branding/logo", method: "DELETE", key: ["branding"] })}>{t("settings.logo_remove")}</Button>}
               <Upload accept="image/png,image/jpeg" showUploadList={false} beforeUpload={uploadBackground}><Button>{t("settings.background")}</Button></Upload>

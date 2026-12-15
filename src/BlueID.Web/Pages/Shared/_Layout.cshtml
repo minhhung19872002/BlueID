@@ -43,7 +43,7 @@
             }
             <span class="brand-name" id="brand-name"><bdi>@(brand?.Name ?? "BlueID")</bdi></span>
         </header>
-        @if (brand?.Branding.SignInMessage is { } note)
+        @if (brand?.Text.SignInMessage is { } note)
         {
             <p class="hint" id="brand-message">@note</p>
         }

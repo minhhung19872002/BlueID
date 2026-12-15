@@ -1770,3 +1770,13 @@ Entra cho tải nhật ký CSV/JSON và giữ nhật ký 7–30 ngày theo gói 
   nền) xoá mỗi giờ, từng lô 5 000 dòng.
 - Nhật ký kiểm toán không có thời hạn lưu: là chuỗi băm toàn hệ thống (D10); xoá giữa chuỗi làm hỏng việc kiểm chứng. Nó chỉ mất khi tổ chức
   bị xoá vĩnh viễn (D40).
+
+## D89. Chữ thương hiệu theo ngôn ngữ (hợp đồng 1.40, 2026-12-15, docs/13 dòng 16b)
+
+Entra cho mỗi ngôn ngữ một bộ thương hiệu. Quyết định: chỉ **chữ** (tên hiển thị, lời nhắn) theo ngôn ngữ; logo, màu, ảnh nền, liên kết
+điều khoản dùng chung (ít khi khác theo ngôn ngữ, và mỗi bản ảnh thêm là thêm dữ liệu phải kiểm).
+
+- `Tenant.Branding.localized`: khoá là ngôn ngữ BlueID có (`JsonStringLocalizerFactory.Languages`), giá trị `{ displayName, signInMessage }`,
+  cùng giới hạn như chữ mặc định (100, 500 ký tự). Trang đăng nhập chọn theo ngôn ngữ trang (D80: người dùng chọn, không theo trình duyệt),
+  thiếu trường nào thì dùng chữ mặc định của trường đó, không có tên thì dùng tên tổ chức.
+- PUT không có `localized` giữ nguyên (BlueAdmin cũ không xoá mất); `{}` xoá hết.

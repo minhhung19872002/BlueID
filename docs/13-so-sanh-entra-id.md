@@ -209,7 +209,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú |
 |---|---|---|---|---|
 | 16a | Logo, nền, màu, chữ | Có | D22 | Kèm liên kết điều khoản, quyền riêng tư |
-| 16b | Thương hiệu theo ngôn ngữ | Chưa | — | |
+| 16b | Thương hiệu theo ngôn ngữ | Có | D89 (1.40) | Tên và lời nhắn theo ngôn ngữ trang (en, vi); thiếu thì dùng chữ mặc định | A-05 |
 | 16c | CSS tuỳ chỉnh | Cố ý khác | D22, D83 | CSP và kiểm tương phản; chỉ màu nhấn |
 | 17a | Thêm miền, xác minh TXT | Có | D18 | |
 | 17b | Liên kết theo miền | Có | D24 | |
@@ -237,7 +237,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 
 ## 13.4. Số liệu và kế hoạch
 
-Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 87**, **Một phần 15**, **Chưa 26**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
+Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 88**, **Một phần 15**, **Chưa 25**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
 
 Các dòng Chưa/Một phần thuộc BlueID được làm theo thứ tự dưới đây; mỗi dòng xong sửa bảng trên (trạng thái + căn cứ) và
 ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồng đi qua docs/05 (MINOR).
@@ -252,7 +252,7 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 | 1 | ~~4e~~ | ✅ 2026-12-15 (hợp đồng 1.40, D87) |
 | 1 | ~~9b, 9c~~ | ✅ 2026-12-15 (hợp đồng 1.40, D86) |
 | 1 | ~~13d, 13e~~ | ✅ 2026-12-15 (hợp đồng 1.40, D88) |
-| 1 | 16b | Chữ thương hiệu theo ngôn ngữ |
+| 1 | ~~16b~~ | ✅ 2026-12-15 (hợp đồng 1.40, D89) |
 | 2 | 1g, 12h | Điều khoản sử dụng: phiên bản, chấp nhận, điều kiện cấp quyền |
 | 2 | 4c | Nhắc đăng ký phương thức, hoãn được |
 | 2 | 5h | Mã truy cập tạm (TAP) |
@@ -271,7 +271,7 @@ Giao diện quản trị thuộc BlueAdmin (BlueID làm API, BlueAdmin làm màn
 | A-02 | Sửa địa chỉ chuyển hướng và bí mật thứ hai của ứng dụng: `PUT …/redirect-uris`, `keepPreviousDays`, `DELETE …/secret/previous` (1.40) | 9b, 9c |
 | A-03 | Danh sách mật khẩu cấm riêng của tổ chức: `bannedWords` của `policies/password` (1.40) | 4e |
 | A-04 | Xuất nhật ký đăng nhập/kiểm toán, thời hạn lưu: `…/export.csv`, `sign-in-logs/retention` (1.40) | 13d, 13e |
-| A-05 | Chữ thương hiệu theo ngôn ngữ | 16b |
+| A-05 | Chữ thương hiệu theo ngôn ngữ: `localized` của `branding` (1.40) | 16b |
 | A-06 | Ô "không giữ đăng nhập sau khi đóng trình duyệt" (`session.neverPersistentBrowser`) trong màn hình chính sách truy cập | 12j |
 
 Mã A-nn được thêm khi các đợt sau mở API mới; mỗi mã ghi ở docs/05 mục 13 khi API có trong hợp đồng.

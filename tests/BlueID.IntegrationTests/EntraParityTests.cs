@@ -188,4 +188,49 @@ public sealed class EntraParityTests(StackFixture stack)
             "the owner's own recent sign-in stays");
         (await stack.ApiAsync(cookie, HttpMethod.Put, "/admin/v1/sign-in-logs/retention", new { days = (int?)null })).Status.Should().Be(HttpStatusCode.OK);
     }
+
+    [Fact]
+    public async Task Sign_in_pages_show_the_organisations_texts_in_the_chosen_language()
+    {
+        // docs/13 row 16b, docs/00 D89 (contract 1.40).
+        var slug = "brand-" + Guid.NewGuid().ToString("N")[..8];
+        var admin = "owner@" + slug + ".test";
+        await using (var scope = stack.WebScope())
+        {
+            var w = scope.ServiceProvider.GetRequiredService<BlueID.Application.Directory.IDirectoryWriter>();
+            var tenant = await w.CreateTenantAsync("T " + slug, slug, BlueID.Domain.TenantType.Customer, "en", "UTC", BlueID.Application.Directory.Actor.System, default);
+            await w.AddDomainAsync(tenant.Id, slug + ".test", true, true, BlueID.Application.Directory.Actor.System, default);
+            var owner = await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser(admin, "Tenant Owner", Password: StackFixture.UserPassword),
+                BlueID.Application.Directory.Actor.System, default);
+            await w.AssignAdminRoleAsync(tenant.Id, owner.Id, BlueID.Application.Security.AdminRoles.GlobalAdmin, BlueID.Application.Directory.Actor.System, default);
+        }
+
+        var cookie = await stack.CookieOfAsync(admin);
+        (await stack.ApiAsync(cookie, HttpMethod.Put, "/admin/v1/branding", new { displayName = "Harbour Ltd", localized = new { fr = new { displayName = "Port SARL" } } }))
+            .Body.GetProperty("errors")[0].GetProperty("code").GetString().Should().Be("branding_language_invalid");
+        var (saved, body) = await stack.ApiAsync(cookie, HttpMethod.Put, "/admin/v1/branding", new
+        {
+            displayName = "Harbour Ltd", signInMessage = "Use your work account.",
+            localized = new { vi = new { displayName = "Công ty Bến Cảng", signInMessage = "Dùng tài khoản công việc." } },
+        });
+        saved.Should().Be(HttpStatusCode.OK, body.ToString());
+
+        async Task<string> PageAsync(string language)
+        {
+            using var browser = new Browser(stack);
+            await browser.GetAsync($"/login?ui_locales={language}");
+            await browser.PostAsync($"/login?handler=Name&ui_locales={language}", ("UserName", admin));
+            return browser.Html;
+        }
+
+        (await PageAsync("vi")).Should().Contain("Công ty Bến Cảng").And.Contain("Dùng tài khoản công việc.").And.NotContain("Harbour Ltd");
+        (await PageAsync("en")).Should().Contain("Harbour Ltd").And.Contain("Use your work account.").And.NotContain("Bến Cảng");
+
+        // A client that sends no "localized" (BlueAdmin before 1.40) keeps the texts; {} removes them.
+        (await stack.ApiAsync(cookie, HttpMethod.Put, "/admin/v1/branding", new { displayName = "Harbour Ltd", signInMessage = "Use your work account." })).Status
+            .Should().Be(HttpStatusCode.OK);
+        (await PageAsync("vi")).Should().Contain("Công ty Bến Cảng");
+        (await stack.ApiAsync(cookie, HttpMethod.Put, "/admin/v1/branding", new { displayName = "Harbour Ltd", localized = new { } })).Status.Should().Be(HttpStatusCode.OK);
+        (await PageAsync("vi")).Should().Contain("Harbour Ltd");
+    }
 }
