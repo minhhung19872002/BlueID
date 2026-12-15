@@ -380,4 +380,61 @@ public sealed class EntraParityTests(StackFixture stack)
         until.Should().BeCloseTo(DateTimeOffset.UtcNow.AddDays(3), TimeSpan.FromMinutes(5));
         (await SignInAsync()).Should().NotContain("/login/nudge", "put off for three days");
     }
+
+    [Fact]
+    public async Task Members_join_and_leave_public_groups_and_owners_manage_their_groups()
+    {
+        // docs/13 row 3d, docs/00 D93 (contract 1.40). A tenant of its own.
+        var slug = "mygrp-" + Guid.NewGuid().ToString("N")[..8];
+        var ownerName = "owner@" + slug + ".test";
+        BlueID.Domain.User member, other;
+        BlueID.Domain.Group open, closed, privileged, dynamic;
+        await using (var scope = stack.WebScope())
+        {
+            var w = scope.ServiceProvider.GetRequiredService<BlueID.Application.Directory.IDirectoryWriter>();
+            var sys = BlueID.Application.Directory.Actor.System;
+            var tenant = await w.CreateTenantAsync("T " + slug, slug, BlueID.Domain.TenantType.Customer, "en", "UTC", sys, default);
+            await w.AddDomainAsync(tenant.Id, slug + ".test", true, true, sys, default);
+            var groupOwner = await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser(ownerName, "Group Owner", Password: StackFixture.UserPassword), sys, default);
+            member = await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser("member@" + slug + ".test", "Member", Password: StackFixture.UserPassword), sys, default);
+            other = await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser("other@" + slug + ".test", "Other", Password: StackFixture.UserPassword), sys, default);
+            open = await w.CreateGroupAsync(tenant.Id, new BlueID.Application.Directory.NewGroup("Open club", Visibility: BlueID.Domain.GroupVisibility.Public), sys, default);
+            closed = await w.CreateGroupAsync(tenant.Id, new BlueID.Application.Directory.NewGroup("Closed club"), sys, default);
+            privileged = await w.CreateGroupAsync(tenant.Id, new BlueID.Application.Directory.NewGroup("Role holders", Visibility: BlueID.Domain.GroupVisibility.Public), sys, default);
+            dynamic = await w.CreateGroupAsync(tenant.Id, new BlueID.Application.Directory.NewGroup("Everyone", Membership: BlueID.Domain.GroupMembership.Dynamic,
+                DynamicRule: "accountType eq \"MEMBER\"", Visibility: BlueID.Domain.GroupVisibility.Public), sys, default);
+            await w.AddOwnerAsync(tenant.Id, closed.Id, groupOwner.Id, sys, default);
+            await w.AddOwnerAsync(tenant.Id, privileged.Id, groupOwner.Id, sys, default);
+            var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
+            var resource = await db.ApiResources.IgnoreQueryFilters().Select(x => x.Id).FirstAsync();
+            db.AppRoleAssignments.Add(new BlueID.Domain.AppRoleAssignment { TenantId = tenant.Id, ResourceId = resource, Role = "Reader", GroupId = privileged.Id });
+            await db.SaveChangesAsync();
+        }
+
+        var me = await stack.CookieOfAsync(member.UserPrincipalName);
+        var joinable = (await stack.ApiAsync(me, HttpMethod.Get, "/me/v1/groups/joinable")).Body.GetProperty("data").EnumerateArray()
+            .Select(x => x.GetProperty("id").GetGuid()).ToList();
+        joinable.Should().Equal(open.Id);
+        (await stack.ApiAsync(me, HttpMethod.Post, $"/me/v1/groups/{open.Id}/join")).Status.Should().Be(HttpStatusCode.OK);
+        (await stack.ApiAsync(me, HttpMethod.Post, $"/me/v1/groups/{closed.Id}/join")).Body.GetProperty("error").GetProperty("code").GetString().Should().Be("group_not_joinable");
+        (await stack.ApiAsync(me, HttpMethod.Post, $"/me/v1/groups/{privileged.Id}/join")).Body.GetProperty("error").GetProperty("code").GetString().Should().Be("group_privileged");
+        (await stack.ApiAsync(me, HttpMethod.Post, $"/me/v1/groups/{dynamic.Id}/join")).Status.Should().Be(HttpStatusCode.UnprocessableEntity);
+        (await stack.ApiAsync(me, HttpMethod.Get, "/me/v1/groups/joinable")).Body.GetProperty("data").GetArrayLength().Should().Be(0);
+        (await stack.ApiAsync(me, HttpMethod.Post, $"/me/v1/groups/{open.Id}/leave")).Status.Should().Be(HttpStatusCode.OK);
+        (await stack.ApiAsync(me, HttpMethod.Post, $"/me/v1/groups/{open.Id}/leave")).Status.Should().Be(HttpStatusCode.NotFound);
+
+        // Owners manage the people of their own groups only, and never of a group that hands out roles.
+        (await stack.ApiAsync(me, HttpMethod.Get, $"/me/v1/groups/{closed.Id}/members")).Status.Should().Be(HttpStatusCode.NotFound);
+        var owner = await stack.CookieOfAsync(ownerName);
+        (await stack.ApiAsync(owner, HttpMethod.Post, $"/me/v1/groups/{closed.Id}/members", new { userId = member.Id })).Status.Should().Be(HttpStatusCode.OK);
+        (await stack.ApiAsync(owner, HttpMethod.Post, $"/me/v1/groups/{closed.Id}/members", new { userId = other.Id })).Status.Should().Be(HttpStatusCode.OK);
+        (await stack.ApiAsync(owner, HttpMethod.Get, $"/me/v1/groups/{closed.Id}/members")).Body.GetProperty("data").EnumerateArray()
+            .Select(x => x.GetProperty("userId").GetGuid()).Should().BeEquivalentTo([member.Id, other.Id]);
+        (await stack.ApiAsync(owner, HttpMethod.Delete, $"/me/v1/groups/{closed.Id}/members/{other.Id}")).Status.Should().Be(HttpStatusCode.OK);
+        (await stack.ApiAsync(owner, HttpMethod.Post, $"/me/v1/groups/{privileged.Id}/members", new { userId = member.Id })).Status
+            .Should().Be(HttpStatusCode.UnprocessableEntity);
+        (await stack.ApiAsync(owner, HttpMethod.Post, $"/me/v1/groups/{open.Id}/members", new { userId = member.Id })).Status.Should().Be(HttpStatusCode.NotFound);
+        (await new DirectoryWorld(stack).DbAsync(db => db.GroupMembers.IgnoreQueryFilters().Where(m => m.GroupId == closed.Id && m.DeletedAt == null)
+            .Select(m => m.MemberUserId).ToListAsync())).Should().Equal(member.Id);
+    }
 }

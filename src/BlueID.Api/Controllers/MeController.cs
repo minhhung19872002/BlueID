@@ -138,6 +138,44 @@ public sealed class MeController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<Application.Directory.GroupExpirationDto>> RenewGroup(Guid id, CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(new Application.Features.Policies.RenewMyGroup(id), ct));
 
+    /// <summary>docs/00 D93 (docs/13 row 3d): public groups the member may join (contract 1.40).</summary>
+    [HttpGet("groups/joinable")]
+    public async Task<ApiResponse<IReadOnlyList<JoinableGroupDto>>> JoinableGroups([FromQuery] string? search, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new ListJoinableGroups(search), ct));
+
+    [HttpPost("groups/{id:guid}/join")]
+    public async Task<ApiResponse<object?>> JoinGroup(Guid id, CancellationToken ct)
+    {
+        await mediator.Send(new JoinGroup(id), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
+    [HttpPost("groups/{id:guid}/leave")]
+    public async Task<ApiResponse<object?>> LeaveGroup(Guid id, CancellationToken ct)
+    {
+        await mediator.Send(new LeaveGroup(id), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
+    /// <summary>The people of a group I own; owners add and remove people (not groups) of their own groups.</summary>
+    [HttpGet("groups/{id:guid}/members")]
+    public async Task<ApiResponse<IReadOnlyList<OwnedGroupMemberDto>>> OwnedGroupMembers(Guid id, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new ListOwnedGroupMembers(id), ct));
+
+    [HttpPost("groups/{id:guid}/members")]
+    public async Task<ApiResponse<object?>> AddOwnedGroupMember(Guid id, [FromBody] OwnedGroupMemberBody body, CancellationToken ct)
+    {
+        await mediator.Send(new AddOwnedGroupMember(id, body.UserId), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
+    [HttpDelete("groups/{id:guid}/members/{userId:guid}")]
+    public async Task<ApiResponse<object?>> RemoveOwnedGroupMember(Guid id, Guid userId, CancellationToken ct)
+    {
+        await mediator.Send(new RemoveOwnedGroupMember(id, userId), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
     [HttpGet("devices")]
     public async Task<ApiResponse<IReadOnlyList<MyDeviceDto>>> Devices(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListMyDevices(), ct));
 
@@ -178,3 +216,6 @@ public sealed class MeController(ISender mediator) : ControllerBase
 
     public sealed record CodeBody(string Code);
 }
+
+/// <summary>Body of <c>POST /me/v1/groups/{id}/members</c> (contract 1.40).</summary>
+public sealed record OwnedGroupMemberBody(Guid UserId);
