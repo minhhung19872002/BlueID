@@ -1757,3 +1757,16 @@ Entra Password Protection có danh sách cấm riêng (tối đa 1000 từ) so s
 - Dấu tiếng Việt giữ nguyên (không bỏ dấu): "Hà Nội" và "hanoi" là hai từ; tổ chức muốn chặn cả hai thì ghi cả hai.
 - Áp ở mọi chỗ đặt mật khẩu (`PasswordRules.Check`: đổi, đặt lại, quản trị viên đặt, tạo người, SCIM). Mật khẩu cũ không bị ép đổi.
 - PUT không có `bannedWords` giữ danh sách (BlueAdmin cũ không xoá mất); nhật ký kiểm toán chỉ ghi số từ, không ghi từ.
+
+## D88. Xuất nhật ký và thời hạn lưu nhật ký đăng nhập (hợp đồng 1.40, 2026-12-15, docs/13 dòng 13d, 13e)
+
+Entra cho tải nhật ký CSV/JSON và giữ nhật ký 7–30 ngày theo gói (lâu hơn thì đẩy sang nơi khác). Quyết định:
+
+- `GET /admin/v1/sign-in-logs/export.csv`, `GET /admin/v1/audit-logs/export.csv`: cùng bộ lọc với danh sách, mới nhất trước, tối đa 100 000
+  dòng (đủ cho một tháng của tổ chức vài nghìn người; nhiều hơn thì lọc theo khoảng thời gian). CSV qua `Csv.Write` (BOM, chống chèn công thức).
+  Mỗi lần xuất ghi `logs.exported` vào nhật ký kiểm toán: bản sao rời khỏi kiểm soát truy cập của BlueID.
+- Thời hạn lưu chỉ cho **nhật ký đăng nhập** (`tenants.sign_in_log_retention_days`, 30..3650, null = giữ tới khi xoá người/tổ chức — mặc định
+  như trước). Dưới 30 ngày không cho: phát hiện đoán mật khẩu và báo cáo đăng nhập thất bại cần vài tuần. `SignInLogRetention` (nút có việc
+  nền) xoá mỗi giờ, từng lô 5 000 dòng.
+- Nhật ký kiểm toán không có thời hạn lưu: là chuỗi băm toàn hệ thống (D10); xoá giữa chuỗi làm hỏng việc kiểm chứng. Nó chỉ mất khi tổ chức
+  bị xoá vĩnh viễn (D40).

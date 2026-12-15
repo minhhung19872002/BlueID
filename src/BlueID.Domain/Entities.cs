@@ -29,6 +29,8 @@ public sealed class Tenant : Entity
     public string DefaultLocale { get; set; } = "en";
     public string DefaultTimeZone { get; set; } = "UTC";
     public string DataRegion { get; set; } = "default";
+    /// <summary>Contract 1.40 (docs/00 D88): sign-in logs older than this many days are removed; null = kept until erasure.</summary>
+    public int? SignInLogRetentionDays { get; set; }
     /// <summary>
     /// People may consent themselves to applications that are not first-party (PROMPT 6.5). Off: only an administrator's consent for the
     /// whole tenant lets such an application in.

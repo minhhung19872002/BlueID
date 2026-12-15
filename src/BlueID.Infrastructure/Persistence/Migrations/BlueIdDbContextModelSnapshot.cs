@@ -4313,6 +4313,10 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("settings");
 
+                    b.Property<int?>("SignInLogRetentionDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("sign_in_log_retention_days");
+
                     b.Property<string>("Slug")
                         .IsRequired()
                         .HasMaxLength(63)

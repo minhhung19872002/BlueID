@@ -129,7 +129,7 @@ function Shell({ me }: { me: Me }) {
               {canPolicies && <Route path="/admin/federation" element={<FederationPage me={me} prefs={prefs} />} />}
               {canPolicies && <Route path="/admin/provisioning" element={<ProvisioningPage me={me} prefs={prefs} />} />}
               {canApps && <Route path="/admin/enterprise-apps" element={<EnterpriseAppsPage me={me} prefs={prefs} />} />}
-              {canLogs && <Route path="/admin/sign-ins" element={<SignInLogsPage prefs={prefs} />} />}
+              {canLogs && <Route path="/admin/sign-ins" element={<SignInLogsPage me={me} prefs={prefs} />} />}
               {canAudit && <Route path="/admin/audit" element={<AuditPage prefs={prefs} />} />}
               {canLogs && <Route path="/admin/reports" element={<ReportsPage me={me} prefs={prefs} />} />}
               {canUsers && <Route path="/admin/settings" element={<SettingsPage me={me} />} />}

@@ -180,8 +180,8 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | 13a | Đăng nhập tương tác | Có | `auth.sign_in_logs` | Có kết quả chính sách và rủi ro | B-13 |
 | 13b | Đăng nhập không tương tác / của ứng dụng | Một phần | `OidcController` | Chỉ ghi lần bị từ chối; lần làm mới và client credentials thành công chưa ghi | |
 | 13c | Lọc | Có | `InsightFeatures` | | |
-| 13d | Xuất nhật ký | Chưa | — | Chỉ có xuất cả tổ chức (D40) | |
-| 13e | Thời hạn lưu | Chưa | — | Giữ tới khi xoá người hoặc tổ chức | |
+| 13d | Xuất nhật ký | Có | D88 (1.40) | CSV nhật ký đăng nhập và kiểm toán theo bộ lọc; xuất cả tổ chức (D40) | A-04 |
+| 13e | Thời hạn lưu | Có | D88 (1.40) | Nhật ký đăng nhập 30–3650 ngày hoặc mãi mãi (mặc định); nhật ký kiểm toán luôn giữ (chuỗi băm) | A-04 |
 | 13f | Nhật ký kiểm toán | Có | Chuỗi băm (D82) | Có giá trị trước khi đổi | B-13 |
 | 13g | Đẩy sang SIEM | Chưa | — | | |
 | 13h | Báo cáo sử dụng | Một phần | D22 | Độ phủ MFA, người không hoạt động, đăng nhập sai, bí mật sắp hết hạn | |
@@ -237,7 +237,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 
 ## 13.4. Số liệu và kế hoạch
 
-Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 85**, **Một phần 15**, **Chưa 28**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
+Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 87**, **Một phần 15**, **Chưa 26**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
 
 Các dòng Chưa/Một phần thuộc BlueID được làm theo thứ tự dưới đây; mỗi dòng xong sửa bảng trên (trạng thái + căn cứ) và
 ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồng đi qua docs/05 (MINOR).
@@ -251,7 +251,7 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 | 1 | ~~3a~~ | ✅ 2026-12-15 (hợp đồng 1.40) |
 | 1 | ~~4e~~ | ✅ 2026-12-15 (hợp đồng 1.40, D87) |
 | 1 | ~~9b, 9c~~ | ✅ 2026-12-15 (hợp đồng 1.40, D86) |
-| 1 | 13d, 13e | Xuất nhật ký CSV; thời hạn lưu nhật ký đăng nhập |
+| 1 | ~~13d, 13e~~ | ✅ 2026-12-15 (hợp đồng 1.40, D88) |
 | 1 | 16b | Chữ thương hiệu theo ngôn ngữ |
 | 2 | 1g, 12h | Điều khoản sử dụng: phiên bản, chấp nhận, điều kiện cấp quyền |
 | 2 | 4c | Nhắc đăng ký phương thức, hoãn được |
@@ -270,7 +270,7 @@ Giao diện quản trị thuộc BlueAdmin (BlueID làm API, BlueAdmin làm màn
 | A-01 | Màn hình thiết bị đã biết của một người (xem, quên): `GET/DELETE /admin/v1/users/{id}/devices` (1.40) | 6c |
 | A-02 | Sửa địa chỉ chuyển hướng và bí mật thứ hai của ứng dụng: `PUT …/redirect-uris`, `keepPreviousDays`, `DELETE …/secret/previous` (1.40) | 9b, 9c |
 | A-03 | Danh sách mật khẩu cấm riêng của tổ chức: `bannedWords` của `policies/password` (1.40) | 4e |
-| A-04 | Xuất nhật ký đăng nhập/kiểm toán, thời hạn lưu | 13d, 13e |
+| A-04 | Xuất nhật ký đăng nhập/kiểm toán, thời hạn lưu: `…/export.csv`, `sign-in-logs/retention` (1.40) | 13d, 13e |
 | A-05 | Chữ thương hiệu theo ngôn ngữ | 16b |
 | A-06 | Ô "không giữ đăng nhập sau khi đóng trình duyệt" (`session.neverPersistentBrowser`) trong màn hình chính sách truy cập | 12j |
 

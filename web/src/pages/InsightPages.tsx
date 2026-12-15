@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Button, Card, Col, Descriptions, Input, InputNumber, Progress, Row, Select, Space, Statistic, Table, Tag, Typography } from "antd";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { App, Button, Card, Col, Descriptions, Input, InputNumber, Progress, Row, Select, Space, Statistic, Table, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
-import { api, type Me } from "../api/client";
+import { api, ApiFailure, download, type Me } from "../api/client";
 import { formatDateTime, type DisplayPrefs } from "../format";
 import { expandIcon } from "../layout/a11y";
 
@@ -74,10 +74,26 @@ interface SignInRow {
 }
 
 /** PROMPT 6.8: sign-in logs, filtered, with details. Pages by id (newest first). */
-export function SignInLogsPage({ prefs }: { prefs: DisplayPrefs }) {
+export function SignInLogsPage({ me, prefs }: { me?: Me; prefs: DisplayPrefs }) {
   const { t } = useTranslation();
+  const { message } = App.useApp();
+  const qc = useQueryClient();
+  const onError = (e: unknown) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed"));
   const [result, setResult] = useState<string | undefined>();
   const [clientId, setClientId] = useState("");
+  // Contract 1.40 (docs/00 D88): how long the organisation keeps sign-in logs; CSV export of the filtered list.
+  const retention = useQuery({ queryKey: ["sign-in-logs", "retention"], queryFn: () => api<{ days: number | null }>("/admin/v1/sign-in-logs/retention") });
+  const saveRetention = useMutation({
+    mutationFn: (days: number | null) => api("/admin/v1/sign-in-logs/retention", { method: "PUT", body: { days } }),
+    onSuccess: () => { void message.success(t("common.saved")); return qc.invalidateQueries({ queryKey: ["sign-in-logs", "retention"] }); },
+    onError,
+  });
+  const exportCsv = () => {
+    const p = new URLSearchParams();
+    if (result) p.set("result", result);
+    if (clientId) p.set("clientId", clientId);
+    void download(`/admin/v1/sign-in-logs/export.csv?${p}`, "sign-in-logs.csv").catch(onError);
+  };
   const q = useInfiniteQuery({
     queryKey: ["sign-in-logs", result, clientId],
     initialPageParam: null as number | null,
@@ -98,6 +114,13 @@ export function SignInLogsPage({ prefs }: { prefs: DisplayPrefs }) {
         <Select aria-label={t("logs.result")} allowClear placeholder={t("logs.result")} style={{ minWidth: 160 }} value={result} onChange={setResult}
           options={["SUCCESS", "FAILURE", "BLOCKED", "INTERRUPTED"].map((v) => ({ value: v, label: t(`logs.r_${v.toLowerCase()}`) }))} />
         <Input placeholder={t("logs.client")} value={clientId} onChange={(e) => setClientId(e.target.value)} allowClear style={{ width: 220 }} />
+        <Button onClick={exportCsv}>{t("logs.export_csv")}</Button>
+        {retention.data && (
+          <Select aria-label={t("logs.retention")} style={{ minWidth: 220 }} value={retention.data.days ?? 0}
+            disabled={!me?.permissions.includes("policies.write")} loading={saveRetention.isPending}
+            onChange={(v: number) => saveRetention.mutate(v === 0 ? null : v)}
+            options={[0, 30, 90, 180, 365, 730].map((d) => ({ value: d, label: d === 0 ? t("logs.retention_forever") : t("logs.retention_days", { count: d }) }))} />
+        )}
       </Space>
       <Table<SignInRow>
         rowKey="id" dataSource={rows} loading={q.isPending} pagination={false} style={{ overflowX: "auto" }} size="small"
@@ -131,6 +154,7 @@ interface AuditRow {
 /** PROMPT 6.8: audit log (hash-chained), filtered by action prefix. */
 export function AuditPage({ prefs }: { prefs: DisplayPrefs }) {
   const { t } = useTranslation();
+  const { message } = App.useApp();
   const [action, setAction] = useState("");
   const q = useInfiniteQuery({
     queryKey: ["audit-logs", action],
@@ -146,7 +170,11 @@ export function AuditPage({ prefs }: { prefs: DisplayPrefs }) {
   return (
     <Space direction="vertical" size="large" style={{ width: "100%" }}>
       <Typography.Title level={2}>{t("logs.audit")}</Typography.Title>
-      <Input placeholder={t("logs.action_prefix")} value={action} onChange={(e) => setAction(e.target.value.trim())} allowClear style={{ maxWidth: 320 }} />
+      <Space wrap>
+        <Input placeholder={t("logs.action_prefix")} value={action} onChange={(e) => setAction(e.target.value.trim())} allowClear style={{ maxWidth: 320 }} />
+        <Button onClick={() => void download(`/admin/v1/audit-logs/export.csv${action ? `?action=${encodeURIComponent(action)}` : ""}`, "audit-logs.csv")
+          .catch((e: unknown) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed")))}>{t("logs.export_csv")}</Button>
+      </Space>
       <Table<AuditRow>
         rowKey="id" dataSource={q.data?.pages.flat() ?? []} loading={q.isPending} pagination={false} style={{ overflowX: "auto" }} size="small"
         expandable={{ expandIcon: expandIcon(t), expandedRowRender: (r) => <pre style={{ whiteSpace: "pre-wrap", margin: 0 }}>{JSON.stringify({ before: r.oldValue, after: r.newValue }, null, 2)}</pre> }}

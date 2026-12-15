@@ -490,6 +490,10 @@
     "actor": "Người làm",
     "action": "Thao tác",
     "action_prefix": "Thao tác (tiền tố, VD user.)",
+    "export_csv": "Xuất CSV",
+    "retention": "Giữ nhật ký đăng nhập",
+    "retention_forever": "Giữ nhật ký đăng nhập: mãi mãi",
+    "retention_days": "Giữ nhật ký đăng nhập: {{count}} ngày",
     "object": "Đối tượng"
   },
   "reports": {

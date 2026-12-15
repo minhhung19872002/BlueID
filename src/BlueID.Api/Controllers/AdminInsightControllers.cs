@@ -22,6 +22,31 @@ public sealed class AdminInsightController(ISender mediator) : ControllerBase
         CancellationToken ct = default) =>
         ApiResponses.Ok(await mediator.Send(new ListSignInLogs(userId, result, clientId, failureCode, from, to, before, top), ct));
 
+    /// <summary>Contract 1.40 (docs/00 D88): the same filters as the list, as CSV (at most 100 000 rows, newest first).</summary>
+    [HttpGet("sign-in-logs/export.csv")]
+    [RequirePermission(Permissions.SignInLogsRead)]
+    public async Task<IActionResult> ExportSignInLogs([FromQuery] Guid? userId, [FromQuery] string? result, [FromQuery] string? clientId,
+        [FromQuery] string? failureCode, [FromQuery] DateTimeOffset? from, [FromQuery] DateTimeOffset? to, CancellationToken ct) =>
+        File(System.Text.Encoding.UTF8.GetBytes(await mediator.Send(new ExportSignInLogs(userId, result, clientId, failureCode, from, to), ct)),
+            "text/csv; charset=utf-8", "sign-in-logs.csv");
+
+    [HttpGet("sign-in-logs/retention")]
+    [RequirePermission(Permissions.SignInLogsRead)]
+    public async Task<ApiResponse<SignInLogRetentionDto>> Retention(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetSignInLogRetention(), ct));
+
+    /// <summary>Days 30..3650, or null to keep sign-in logs until erasure.</summary>
+    [HttpPut("sign-in-logs/retention")]
+    [RequirePermission(Permissions.PoliciesWrite)]
+    public async Task<ApiResponse<SignInLogRetentionDto>> SetRetention([FromBody] SetSignInLogRetention body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(body, ct));
+
+    [HttpGet("audit-logs/export.csv")]
+    [RequirePermission(Permissions.AuditRead)]
+    public async Task<IActionResult> ExportAuditLogs([FromQuery] string? action, [FromQuery] Guid? actorId, [FromQuery] string? entityId,
+        [FromQuery] DateTimeOffset? from, [FromQuery] DateTimeOffset? to, CancellationToken ct) =>
+        File(System.Text.Encoding.UTF8.GetBytes(await mediator.Send(new ExportAuditLogs(action, actorId, entityId, from, to), ct)),
+            "text/csv; charset=utf-8", "audit-logs.csv");
+
     [HttpGet("audit-logs")]
     [RequirePermission(Permissions.AuditRead)]
     public async Task<ApiResponse<IReadOnlyList<AuditDto>>> AuditLogs([FromQuery] string? action, [FromQuery] Guid? actorId, [FromQuery] string? entityId,

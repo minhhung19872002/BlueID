@@ -490,6 +490,10 @@
     "actor": "By",
     "action": "Action",
     "action_prefix": "Action (prefix, e.g. user.)",
+    "export_csv": "Export CSV",
+    "retention": "Keep sign-in logs",
+    "retention_forever": "Keep sign-in logs: always",
+    "retention_days": "Keep sign-in logs: {{count}} days",
     "object": "Object"
   },
   "reports": {

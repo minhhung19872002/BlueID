@@ -122,4 +122,70 @@ public sealed class EntraParityTests(StackFixture stack)
         (await stack.ApiAsync(cookie, HttpMethod.Post, $"/admin/v1/users/{person.Id}/reset-password", new { password = "Blue-L4ntern-fish-2026", mustChange = false }))
             .Status.Should().Be(HttpStatusCode.OK);
     }
+
+    [Fact]
+    public async Task Logs_export_as_csv_and_old_sign_ins_go_after_the_organisations_retention()
+    {
+        // docs/13 rows 13d, 13e, docs/00 D88 (contract 1.40). A tenant of its own: retention changes here.
+        var slug = "logs-" + Guid.NewGuid().ToString("N")[..8];
+        var admin = "owner@" + slug + ".test";
+        Guid tenantId;
+        await using (var scope = stack.WebScope())
+        {
+            var w = scope.ServiceProvider.GetRequiredService<BlueID.Application.Directory.IDirectoryWriter>();
+            var tenant = await w.CreateTenantAsync("T " + slug, slug, BlueID.Domain.TenantType.Customer, "en", "UTC", BlueID.Application.Directory.Actor.System, default);
+            tenantId = tenant.Id;
+            await w.AddDomainAsync(tenant.Id, slug + ".test", true, true, BlueID.Application.Directory.Actor.System, default);
+            var owner = await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser(admin, "Tenant Owner", Password: StackFixture.UserPassword),
+                BlueID.Application.Directory.Actor.System, default);
+            await w.AssignAdminRoleAsync(tenant.Id, owner.Id, BlueID.Application.Security.AdminRoles.GlobalAdmin, BlueID.Application.Directory.Actor.System, default);
+        }
+
+        var cookie = await stack.CookieOfAsync(admin);
+        await using (var scope = stack.WebScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
+            db.SignInLogs.Add(new BlueID.Domain.SignInLog
+            {
+                TenantId = tenantId, Result = BlueID.Domain.SignInResult.Failure, FailureCode = "bad_password", Ip = "203.0.113.9",
+                UserAgent = "=HYPERLINK(\"http://evil.test\")", OccurredAt = DateTimeOffset.UtcNow.AddDays(-100),
+            });
+            await db.SaveChangesAsync();
+        }
+
+        using var api = stack.Api.CreateClient();
+        HttpRequestMessage Get(string path)
+        {
+            var req = new HttpRequestMessage(HttpMethod.Get, path);
+            req.Headers.Add("Cookie", cookie);
+            req.Headers.Add("X-BlueID-CSRF", "1");
+            return req;
+        }
+
+        var csv = await api.SendAsync(Get("/admin/v1/sign-in-logs/export.csv"));
+        csv.StatusCode.Should().Be(HttpStatusCode.OK);
+        csv.Content.Headers.ContentType!.MediaType.Should().Be("text/csv");
+        var text = await csv.Content.ReadAsStringAsync();
+        text.TrimStart('\uFEFF').Should().StartWith("id,occurredAt,userId,userPrincipalName,result");
+        text.Should().Contain("bad_password").And.Contain("'=HYPERLINK", "a cell that starts like a formula is defused");
+        (await (await api.SendAsync(Get("/admin/v1/sign-in-logs/export.csv?result=SUCCESS"))).Content.ReadAsStringAsync()).Should().NotContain("bad_password");
+        var audit = await (await api.SendAsync(Get("/admin/v1/audit-logs/export.csv?action=logs."))).Content.ReadAsStringAsync();
+        audit.Should().Contain("logs.exported", "taking a copy of the logs is itself recorded");
+
+        (await stack.ApiAsync(cookie, HttpMethod.Get, "/admin/v1/sign-in-logs/retention")).Body.GetProperty("data").GetProperty("days").ValueKind
+            .Should().Be(System.Text.Json.JsonValueKind.Null);
+        (await stack.ApiAsync(cookie, HttpMethod.Put, "/admin/v1/sign-in-logs/retention", new { days = 7 })).Status.Should().Be(HttpStatusCode.BadRequest);
+        var retention = stack.Web.Services.GetRequiredService<BlueID.Application.Features.Admin.SignInLogRetention>();
+        await retention.RunOnceAsync(default);
+        (await new DirectoryWorld(stack).DbAsync(db => db.SignInLogs.IgnoreQueryFilters().CountAsync(l => l.TenantId == tenantId && l.FailureCode == "bad_password")))
+            .Should().Be(1, "nothing is removed while the organisation keeps its logs");
+
+        (await stack.ApiAsync(cookie, HttpMethod.Put, "/admin/v1/sign-in-logs/retention", new { days = 90 })).Status.Should().Be(HttpStatusCode.OK);
+        await retention.RunOnceAsync(default);
+        (await new DirectoryWorld(stack).DbAsync(db => db.SignInLogs.IgnoreQueryFilters().CountAsync(l => l.TenantId == tenantId && l.FailureCode == "bad_password")))
+            .Should().Be(0);
+        (await new DirectoryWorld(stack).DbAsync(db => db.SignInLogs.IgnoreQueryFilters().CountAsync(l => l.TenantId == tenantId))).Should().BeGreaterThan(0,
+            "the owner's own recent sign-in stays");
+        (await stack.ApiAsync(cookie, HttpMethod.Put, "/admin/v1/sign-in-logs/retention", new { days = (int?)null })).Status.Should().Be(HttpStatusCode.OK);
+    }
 }
