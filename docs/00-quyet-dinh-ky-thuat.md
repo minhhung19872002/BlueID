@@ -1723,3 +1723,13 @@ Trước đây cookie đăng nhập luôn bền (D11): đóng trình duyệt v�
 - Chính sách truy cập có điều khiển phiên `neverPersistentBrowser`: khi một chính sách đang bật áp dụng, phiên không bền dù người dùng chọn gì.
 - Bộ chọn tài khoản (D33) không giữ phiên không bền: cookie danh sách tài khoản sống lâu hơn trình duyệt, giữ lại thì mở lại trình duyệt
   sẽ vào lại phiên mà không hỏi gì.
+
+## D85. Khách tự rời tổ chức (hợp đồng 1.40, 2026-12-15, docs/13 dòng 2e)
+
+Entra cho người dùng B2B rời tổ chức mời mình ở My Account → Organizations (mặc định cho phép, tổ chức mời tắt được). Quyết định:
+
+- Luôn cho rời, không có công tắc chặn: người làm khách phải luôn rút được dữ liệu của mình khỏi tổ chức khác; tổ chức mời vẫn mời lại được.
+- Rời = xoá mềm tài khoản khách như quản trị viên xoá (`DeleteUserAsync`): phiên ở tổ chức đó kết thúc, sản phẩm nhận `user.deleted`, tổ chức
+  đó khôi phục được trong 30 ngày rồi xoá vĩnh viễn như thường. Nhật ký kiểm toán của tổ chức đó có thêm `user.left_organization`.
+- Không rời được tổ chức nhà (409 `organization_is_home`); khách vào bằng mã qua thư (không có tài khoản nhà) rời được chính tổ chức đó.
+- Rời từ phiên nhà hay từ chính phiên khách đều được; ở phiên khách thì phiên đó kết thúc và cổng quay về trang đầu.

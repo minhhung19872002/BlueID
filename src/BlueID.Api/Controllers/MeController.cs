@@ -100,6 +100,15 @@ public sealed class MeController(ISender mediator) : ControllerBase
     [HttpPost("sign-ins/{id:long}/report")]
     public async Task<ApiResponse<ReportedSignInDto>> ReportSignIn(long id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ReportMySignIn(id), ct));
 
+    /// <summary>docs/13 row 2e: the home organisation and the ones that invited the person as a guest.</summary>
+    [HttpGet("organizations")]
+    public async Task<ApiResponse<IReadOnlyList<MyOrganizationDto>>> Organizations(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListMyOrganizations(), ct));
+
+    /// <summary>Leave an organisation the person is a guest of (docs/00 D85).</summary>
+    [HttpPost("organizations/{tenantId:guid}/leave")]
+    public async Task<ApiResponse<LeftOrganizationDto>> LeaveOrganization(Guid tenantId, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new LeaveMyOrganization(tenantId), ct));
+
     [HttpGet("apps")]
     public async Task<ApiResponse<IReadOnlyList<MyAppDto>>> Apps(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListMyApps(), ct));
 

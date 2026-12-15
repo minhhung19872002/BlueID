@@ -424,6 +424,15 @@
     "report_confirm": "Đăng xuất mọi phiên khác ngay và đổi mật khẩu?",
     "reported": "Đã báo. Đã kết thúc {{count}} phiên khác."
   },
+  "orgs": {
+    "title": "Tổ chức",
+    "home": "Tổ chức của bạn",
+    "guest": "Là khách từ {{at}}",
+    "current": "Đang đăng nhập ở đây",
+    "leave": "Rời",
+    "leave_confirm": "Rời {{name}}? Tài khoản khách của bạn ở đó bị xoá; tổ chức đó khôi phục được trong 30 ngày.",
+    "left": "Bạn đã rời tổ chức."
+  },
   "myapps": {
     "title": "Ứng dụng có quyền truy cập",
     "none": "Chưa ứng dụng nào xin bạn đồng ý",

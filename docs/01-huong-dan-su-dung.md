@@ -43,7 +43,8 @@ riêng hoặc mật khẩu AD, hãy đổi mật khẩu ở hệ thống đó.
 ## Khách của tổ chức khác
 
 Được mời làm khách: mở thư mời → **Chấp nhận** → đăng nhập bằng tài khoản ở tổ chức của bạn (hoặc mã qua thư). Đổi giữa các
-tổ chức: menu tài khoản → **Đổi tổ chức**.
+tổ chức: menu tài khoản → **Đổi tổ chức**. Thẻ **Tổ chức** ở trang tài khoản liệt kê tổ chức của bạn và các tổ chức bạn làm khách;
+**Rời** xoá tài khoản khách ở tổ chức đó (phiên ở đó kết thúc; tổ chức đó khôi phục được trong 30 ngày). Không rời được tổ chức của chính mình.
 
 ## Thiết bị không có bàn phím (TV, máy in…)
 

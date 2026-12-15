@@ -177,3 +177,71 @@ public sealed class ReportMySignInHandler(BlueIdDbContext db, ICurrentUser me, I
         return new ReportedSignInDto(row.Id, ended, hasPassword ? "/password/change?ReturnUrl=%2Fportal%2Fsecurity" : null);
     }
 }
+
+/// <summary>An organisation the person belongs to (docs/13 row 2e, Entra "Organizations"): the home one, or one that invited them as a guest.</summary>
+public sealed record MyOrganizationDto(Guid TenantId, string Name, string Relationship, bool Current, DateTimeOffset? Since);
+
+public sealed record ListMyOrganizations : IRequest<IReadOnlyList<MyOrganizationDto>>;
+
+/// <summary>What leaving did; <c>SignedOut</c> = the current session was the guest session that just ended.</summary>
+public sealed record LeftOrganizationDto(Guid TenantId, bool SignedOut);
+
+/// <summary>
+/// Leave an organisation the person is a guest of (docs/00 D85): the guest account there is deleted as an administrator would (sessions end,
+/// products hear <c>user.deleted</c>, restorable for 30 days by that organisation); the home organisation cannot be left.
+/// </summary>
+public sealed record LeaveMyOrganization(Guid TenantId) : IRequest<LeftOrganizationDto>;
+
+public sealed class MyOrganizationHandlers(BlueIdDbContext db, ICurrentUser me, IDirectoryWriter writer, AuditWriter audit)
+    : IRequestHandler<ListMyOrganizations, IReadOnlyList<MyOrganizationDto>>, IRequestHandler<LeaveMyOrganization, LeftOrganizationDto>
+{
+    /// <summary>The person behind the session: the home account of a linked guest, else the signed-in account itself.</summary>
+    private async Task<User> BaseAsync(CancellationToken ct)
+    {
+        var user = await db.Users.IgnoreQueryFilters().AsNoTracking().FirstAsync(u => u.Id == me.UserId, ct);
+        return user.HomeUserId is { } home
+            ? await db.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(u => u.Id == home && u.DeletedAt == null, ct) ?? user
+            : user;
+    }
+
+    /// <summary>Guest accounts of the person: linked to the home account, or (an email-code guest) the account itself.</summary>
+    private IQueryable<User> GuestAccounts(User person) =>
+        db.Users.IgnoreQueryFilters().Where(u => u.AccountType == AccountType.Guest && u.DeletedAt == null && u.InvitationState == BlueID.Application.Guests.GuestStates.Accepted
+                                                 && (u.HomeUserId == person.Id || u.Id == person.Id));
+
+    public async Task<IReadOnlyList<MyOrganizationDto>> Handle(ListMyOrganizations r, CancellationToken ct)
+    {
+        var person = await BaseAsync(ct);
+        var rows = await (from u in GuestAccounts(person)
+                          join t in db.Tenants.IgnoreQueryFilters() on u.TenantId equals t.Id
+                          where t.DeletedAt == null
+                          orderby t.Name
+                          select new { t.Id, t.Name, u.CreatedAt }).AsNoTracking().ToListAsync(ct);
+        var list = new List<MyOrganizationDto>();
+        if (person.AccountType != AccountType.Guest)
+        {
+            var home = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstAsync(t => t.Id == person.TenantId, ct);
+            list.Add(new MyOrganizationDto(home.Id, home.Name, "home", home.Id == me.TenantId, person.CreatedAt));
+        }
+
+        list.AddRange(rows.Select(x => new MyOrganizationDto(x.Id, x.Name, "guest", x.Id == me.TenantId, x.CreatedAt)));
+        return list;
+    }
+
+    public async Task<LeftOrganizationDto> Handle(LeaveMyOrganization r, CancellationToken ct)
+    {
+        var person = await BaseAsync(ct);
+        if (person.AccountType != AccountType.Guest && person.TenantId == r.TenantId)
+        {
+            throw AppException.Conflict("organization_is_home");
+        }
+
+        var guest = await GuestAccounts(person).Where(u => u.TenantId == r.TenantId).AsNoTracking().FirstOrDefaultAsync(ct)
+                    ?? throw AppException.NotFound("organization_not_found");
+        await writer.DeleteUserAsync(guest.TenantId, guest.Id, me.Actor, ct);
+        var a = me.Actor;
+        await audit.WriteAsync(new AuditEntry("user.left_organization", AuditResult.Success, guest.TenantId, a.UserId, a.Name, a.Ip, a.UserAgent, "user",
+            guest.Id.ToString("D"), null, new { homeUserId = guest.HomeUserId, homeTenantId = guest.HomeTenantId }), ct);
+        return new LeftOrganizationDto(guest.TenantId, guest.TenantId == me.TenantId);
+    }
+}

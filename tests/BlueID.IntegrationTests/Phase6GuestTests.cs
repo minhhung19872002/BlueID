@@ -208,6 +208,45 @@ public sealed partial class Phase6GuestTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_guest_sees_their_organisations_and_leaves_one()
+    {
+        // docs/13 row 2e (Entra My Account "Organizations"), docs/00 D85.
+        var (res, home) = await TenantsAsync();
+        var visitor = await HomeUserAsync("leaves.org");
+        var (status, body) = await InviteAsync(visitor.UserPrincipalName);
+        status.Should().Be(HttpStatusCode.Created, body.ToString());
+        var guestId = Guid.Parse(body.GetProperty("data").GetProperty("id").GetString()!);
+        var token = await InvitationTokenAsync(visitor.UserPrincipalName);
+        using var browser = new Browser(stack);
+        await browser.PasswordAsync(visitor.UserPrincipalName, StackFixture.UserPassword);
+        await browser.GetAsync("/invite?token=" + token + "&ui_locales=en");
+        await browser.PostAsync("/invite?handler=Accept&ui_locales=en", ("token", token));
+        await browser.FollowAsync();
+        var guestSession = await DbAsync(db => db.Sessions.IgnoreQueryFilters().AsNoTracking().Where(s => s.UserId == guestId).OrderBy(s => s.CreatedAt).LastAsync());
+
+        var cookie = await stack.CookieOfAsync(visitor.UserPrincipalName);
+        var (_, list) = await stack.ApiAsync(cookie, HttpMethod.Get, "/me/v1/organizations");
+        var orgs = list.GetProperty("data").EnumerateArray().Select(o => (Id: o.GetProperty("tenantId").GetGuid(), Rel: o.GetProperty("relationship").GetString())).ToList();
+        orgs.Should().BeEquivalentTo([(home, "home"), (res, "guest")]);
+
+        var refused = await stack.ApiAsync(cookie, HttpMethod.Post, $"/me/v1/organizations/{home}/leave");
+        refused.Status.Should().Be(HttpStatusCode.Conflict);
+        refused.Body.GetProperty("errors")[0].GetProperty("code").GetString().Should().Be("organization_is_home");
+        (await stack.ApiAsync(cookie, HttpMethod.Post, $"/me/v1/organizations/{Guid.NewGuid()}/leave")).Status.Should().Be(HttpStatusCode.NotFound);
+
+        var (left, leftBody) = await stack.ApiAsync(cookie, HttpMethod.Post, $"/me/v1/organizations/{res}/leave");
+        left.Should().Be(HttpStatusCode.OK, leftBody.ToString());
+        leftBody.GetProperty("data").GetProperty("signedOut").GetBoolean().Should().BeFalse("the home session asked");
+        (await SessionValidAsync(guestSession.Id)).Should().BeFalse("the guest session in that organisation ends");
+        (await DbAsync(db => db.Users.IgnoreQueryFilters().AsNoTracking().FirstAsync(u => u.Id == guestId))).DeletedAt.Should().NotBeNull();
+        (await DbAsync(db => db.Outbox.AnyAsync(o => o.SubjectId == guestId && o.EventType == "user.deleted"))).Should().BeTrue("the organisation's products hear it");
+        (await DbAsync(db => db.AuditLogs.IgnoreQueryFilters().AnyAsync(l => l.TenantId == res && l.Action == "user.left_organization" && l.EntityId == guestId.ToString("D"))))
+            .Should().BeTrue();
+        (await stack.ApiAsync(cookie, HttpMethod.Get, "/me/v1/organizations")).Body.GetProperty("data").GetArrayLength().Should().Be(1);
+        (await stack.ApiAsync(cookie, HttpMethod.Post, $"/me/v1/organizations/{res}/leave")).Status.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task People_without_an_account_join_and_sign_in_with_an_email_code()
     {
         var (res, _) = await TenantsAsync();

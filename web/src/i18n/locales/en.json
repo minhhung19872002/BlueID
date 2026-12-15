@@ -424,6 +424,15 @@
     "report_confirm": "Sign out every other session now and change your password?",
     "reported": "Reported. {{count}} other session(s) ended."
   },
+  "orgs": {
+    "title": "Organisations",
+    "home": "Your organisation",
+    "guest": "Guest since {{at}}",
+    "current": "Signed in here",
+    "leave": "Leave",
+    "leave_confirm": "Leave {{name}}? Your guest account there is deleted; the organisation can bring it back within 30 days.",
+    "left": "You left the organisation."
+  },
   "myapps": {
     "title": "Applications with access",
     "none": "No application asked for your consent",

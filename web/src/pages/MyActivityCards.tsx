@@ -39,6 +39,15 @@ interface OwnedGroup {
   expiresAt: string | null;
 }
 
+/** docs/13 row 2e: my home organisation and the ones that invited me as a guest. */
+interface Organization {
+  tenantId: string;
+  name: string;
+  relationship: "home" | "guest";
+  current: boolean;
+  since: string | null;
+}
+
 interface Device {
   id: string;
   lastSeenAt: string;
@@ -58,6 +67,19 @@ export function MyActivityCards({ prefs }: { prefs: DisplayPrefs }) {
   const groups = useQuery({ queryKey: ["me", "groups"], queryFn: () => api<MyGroup[]>("/me/v1/groups") });
   const owned = useQuery({ queryKey: ["me", "groups", "owned"], queryFn: () => api<OwnedGroup[]>("/me/v1/groups/owned") });
   const devices = useQuery({ queryKey: ["me", "devices"], queryFn: () => api<Device[]>("/me/v1/devices") });
+  const orgs = useQuery({ queryKey: ["me", "organizations"], queryFn: () => api<Organization[]>("/me/v1/organizations") });
+  const leave = useMutation({
+    mutationFn: (id: string) => api<{ signedOut: boolean }>(`/me/v1/organizations/${id}/leave`, { method: "POST" }),
+    onSuccess: (r) => {
+      void message.success(t("orgs.left"));
+      if (r.signedOut) {
+        window.location.assign("/portal/");
+        return;
+      }
+      return qc.invalidateQueries({ queryKey: ["me", "organizations"] });
+    },
+    onError,
+  });
   const renew = useMutation({
     mutationFn: (id: string) => api(`/me/v1/groups/${id}/renew`, { method: "POST" }),
     onSuccess: () => {
@@ -115,6 +137,23 @@ export function MyActivityCards({ prefs }: { prefs: DisplayPrefs }) {
           ]}
         />
         <Typography.Paragraph type="secondary" style={{ marginTop: 12 }}>{t("activity.not_you")}</Typography.Paragraph>
+      </Card>
+      <Card title={t("orgs.title")}>
+        <List
+          dataSource={orgs.data ?? []} loading={orgs.isPending}
+          renderItem={(o) => (
+            <List.Item actions={o.relationship === "guest" ? [
+              <Popconfirm key="leave" title={t("orgs.leave_confirm", { name: o.name })} onConfirm={() => leave.mutate(o.tenantId)} okText={t("common.yes")} cancelText={t("common.no")}>
+                <Button danger size="small">{t("orgs.leave")}</Button>
+              </Popconfirm>,
+            ] : []}>
+              <List.Item.Meta
+                title={<Space wrap><bdi>{o.name}</bdi>{o.current && <Tag color="blue">{t("orgs.current")}</Tag>}</Space>}
+                description={o.relationship === "home" ? t("orgs.home") : t("orgs.guest", { at: o.since ? formatDateTime(o.since, prefs) : "—" })}
+              />
+            </List.Item>
+          )}
+        />
       </Card>
       <Card title={t("myapps.title")}>
         <List

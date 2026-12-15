@@ -44,6 +44,8 @@
   "error.cursor_invalid": "The page link is not valid. Start from the first page.",
   "error.user_not_found": "The user does not exist.",
   "error.sign_in_not_found": "The sign-in does not exist or is not yours.",
+  "error.organization_is_home": "You cannot leave your own organisation.",
+  "error.organization_not_found": "You are not a guest of this organisation.",
   "error.session_not_found": "The session does not exist or has already ended.",
   "error.upn_invalid": "Enter the sign-in name as an address, for example name@company.com.",
   "error.upn_taken": "This sign-in name is already used.",

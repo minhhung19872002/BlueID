@@ -44,6 +44,8 @@
   "error.cursor_invalid": "Liên kết trang không hợp lệ. Hãy bắt đầu lại từ trang đầu.",
   "error.user_not_found": "Người dùng không tồn tại.",
   "error.sign_in_not_found": "Lần đăng nhập không tồn tại hoặc không phải của bạn.",
+  "error.organization_is_home": "Bạn không thể rời tổ chức của chính mình.",
+  "error.organization_not_found": "Bạn không phải khách của tổ chức này.",
   "error.session_not_found": "Phiên không tồn tại hoặc đã kết thúc.",
   "error.upn_invalid": "Nhập tên đăng nhập dạng địa chỉ, ví dụ ten@congty.vn.",
   "error.upn_taken": "Tên đăng nhập này đã được dùng.",
