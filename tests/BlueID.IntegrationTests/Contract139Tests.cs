@@ -200,6 +200,43 @@ public sealed class Contract139Tests(StackFixture stack)
     }
 
     [Fact]
+    public async Task An_organisations_oidc_application_with_a_home_page_is_in_the_launcher_of_the_people_allowed()
+    {
+        // Contract 1.40, docs/13 row 3a.
+        var admin = await TenantAsync();
+        var cookie = await stack.CookieOfAsync(admin);
+        var (_, body) = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/applications",
+            new { name = "Expense portal", kind = "public", redirectUris = new[] { OAuthHelper.Redirect }, scopes = new[] { "openid" } });
+        var appId = body.GetProperty("data").GetProperty("app").GetProperty("id").GetGuid();
+        async Task<List<string?>> LaunchAsync(string who) =>
+            (await stack.ApiAsync(await stack.CookieOfAsync(who), HttpMethod.Get, "/me/v1/launch")).Body.GetProperty("data").EnumerateArray()
+            .Where(x => x.GetProperty("kind").GetString() == "oidc").Select(x => x.GetProperty("launchUrl").GetString()).ToList();
+
+        (await LaunchAsync(admin)).Should().BeEmpty("no home page, not in the launcher");
+        foreach (var bad in new[] { "javascript:alert(1)", "http://expenses.example/", "https://user@expenses.example/", "https://expenses.example/#x" })
+        {
+            (await stack.ApiAsync(cookie, HttpMethod.Put, $"/admin/v1/applications/{appId}/home-page", new { homePageUrl = bad })).Status
+                .Should().Be(HttpStatusCode.BadRequest, bad);
+        }
+
+        var (set, app) = await stack.ApiAsync(cookie, HttpMethod.Put, $"/admin/v1/applications/{appId}/home-page", new { homePageUrl = "https://expenses.example/start" });
+        set.Should().Be(HttpStatusCode.OK, app.ToString());
+        app.GetProperty("data").GetProperty("homePageUrl").GetString().Should().Be("https://expenses.example/start");
+        (await LaunchAsync(admin)).Should().Equal("https://expenses.example/start");
+
+        // Assignment required and the administrator not assigned: gone from their launcher.
+        (await stack.ApiAsync(cookie, HttpMethod.Put, $"/admin/v1/enterprise-apps/oidc/{appId}/assignment-required", new { required = true })).Status
+            .Should().Be(HttpStatusCode.OK);
+        (await LaunchAsync(admin)).Should().BeEmpty();
+        var adminId = (await stack.ApiAsync(cookie, HttpMethod.Get, "/me/v1")).Body.GetProperty("data").GetProperty("user").GetProperty("id").GetGuid();
+        (await stack.ApiAsync(cookie, HttpMethod.Post, $"/admin/v1/enterprise-apps/{appId}/assignments", new { userId = adminId })).Status.Should().Be(HttpStatusCode.OK);
+        (await LaunchAsync(admin)).Should().Equal("https://expenses.example/start");
+
+        (await stack.ApiAsync(cookie, HttpMethod.Put, $"/admin/v1/applications/{appId}/home-page", new { homePageUrl = (string?)null })).Status.Should().Be(HttpStatusCode.OK);
+        (await LaunchAsync(admin)).Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task A_public_application_takes_no_certificate()
     {
         var admin = await TenantAsync();

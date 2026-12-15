@@ -21,7 +21,7 @@ namespace BlueID.Application.Features.Admin;
 public sealed record TenantAppDto(Guid Id, string ClientId, string Name, string Kind, bool Enabled, IReadOnlyList<string> RedirectUris, IReadOnlyList<string> Scopes,
     DateTimeOffset? SecretExpiresAt, DateTimeOffset CreatedAt, bool RequirePar = false, string TokenSigningAlgorithm = "RS256", bool MultiTenant = false,
     IReadOnlyList<AppCertificateDto>? Certificates = null, DateTimeOffset? PreviousSecretExpiresAt = null,
-    IReadOnlyList<string>? PostLogoutRedirectUris = null);
+    IReadOnlyList<string>? PostLogoutRedirectUris = null, string? HomePageUrl = null);
 
 /// <summary>Contract 1.39 (docs/00 D81): a certificate the application authenticates with (private_key_jwt); kid = x5t.</summary>
 public sealed record AppCertificateDto(Guid Id, string Thumbprint, string Kid, string Subject, DateTimeOffset NotAfter, bool Expired, DateTimeOffset AddedAt);
@@ -83,6 +83,9 @@ public sealed record RotateAppSecret(Guid Id, int SecretDays = 365, int KeepPrev
 public sealed record EndPreviousAppSecret(Guid Id) : IRequest<TenantAppDto>;
 
 /// <summary>Contract 1.40 (docs/13 row 9b): change where the application's sign-ins and sign-outs may return; exact URIs, as at registration.</summary>
+/// <summary>Contract 1.40 (docs/13 row 3a): the address the app launcher opens (https); null = not in the launcher.</summary>
+public sealed record SetAppHomePage(Guid Id, string? HomePageUrl) : IRequest<TenantAppDto>;
+
 public sealed record SetAppRedirectUris(Guid Id, IReadOnlyList<string>? RedirectUris, IReadOnlyList<string>? PostLogoutRedirectUris) : IRequest<TenantAppDto>;
 
 public sealed record RemoveApp(Guid Id) : IRequest<Unit>;
@@ -156,8 +159,28 @@ public sealed class AppHandlers(BlueIdDbContext db, ICurrentUser me, Application
       IRequestHandler<RemoveApp, Unit>, IRequestHandler<ListTenantConsents, IReadOnlyList<ConsentDto>>, IRequestHandler<RevokeTenantConsent, Unit>,
       IRequestHandler<GrantAdminConsent, ConsentDto>, IRequestHandler<GetTenantSettings, TenantSettingsDto>, IRequestHandler<UpdateTenantSettings, TenantSettingsDto>,
       IRequestHandler<AddAppCertificate, TenantAppDto>, IRequestHandler<RemoveAppCertificate, TenantAppDto>, IRequestHandler<EndPreviousAppSecret, TenantAppDto>,
-      IRequestHandler<SetAppRedirectUris, TenantAppDto>
+      IRequestHandler<SetAppRedirectUris, TenantAppDto>, IRequestHandler<SetAppHomePage, TenantAppDto>
 {
+    public async Task<TenantAppDto> Handle(SetAppHomePage r, CancellationToken ct)
+    {
+        var row = await OwnAppAsync(r.Id, ct);
+        var url = string.IsNullOrWhiteSpace(r.HomePageUrl) ? null : r.HomePageUrl.Trim();
+        if (url is not null && (url.Length > 2000 || !Uri.TryCreate(url, UriKind.Absolute, out var u) || !string.IsNullOrEmpty(u.Fragment) || !string.IsNullOrEmpty(u.UserInfo) ||
+                                !(u.Scheme == Uri.UriSchemeHttps || (u.Scheme == Uri.UriSchemeHttp && u.IsLoopback))))
+        {
+            throw new ValidationFailedException([new FieldError("homePageUrl", "home_page_url_invalid")]);
+        }
+
+        var tracked = await db.ClientApplications.IgnoreQueryFilters().FirstAsync(a => a.Id == row.Id, ct);
+        var before = tracked.HomePageUrl;
+        tracked.HomePageUrl = url;
+        await db.SaveChangesAsync(ct);
+        var a = me.Actor;
+        await audit.WriteAsync(new AuditEntry("app.home_page_changed", AuditResult.Success, me.TenantId, a.UserId, a.Name, a.Ip, a.UserAgent, "application",
+            row.Id.ToString("D"), new { homePageUrl = before }, new { homePageUrl = url }), ct);
+        return await DtoAsync(tracked, ct);
+    }
+
     public async Task<IReadOnlyList<TenantAppDto>> Handle(ListTenantApps r, CancellationToken ct)
     {
         var rows = await db.ClientApplications.IgnoreQueryFilters().AsNoTracking()
@@ -480,7 +503,7 @@ public sealed class AppHandlers(BlueIdDbContext db, ICurrentUser me, Application
 
         return new TenantAppDto(a.Id, a.ClientId, a.Name, EnumConversions.ToUpperName(a.Kind).ToLowerInvariant(), a.Enabled, redirects, scopes, a.SecretExpiresAt, a.CreatedAt,
             a.RequirePar, a.TokenSigningAlgorithm, a.MultiTenant, certificates,
-            a.PreviousSecretHash is not null && a.PreviousSecretExpiresAt > now ? a.PreviousSecretExpiresAt : null, logouts);
+            a.PreviousSecretHash is not null && a.PreviousSecretExpiresAt > now ? a.PreviousSecretExpiresAt : null, logouts, a.HomePageUrl);
     }
 
     private async Task AuditAsync(string action, Guid id, object value, CancellationToken ct)

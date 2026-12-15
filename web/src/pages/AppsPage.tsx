@@ -18,6 +18,8 @@ interface TenantApp {
   /** Contract 1.40 (docs/00 D86): the replaced secret still works until then. */
   previousSecretExpiresAt?: string | null;
   postLogoutRedirectUris?: string[];
+  /** Contract 1.40 (docs/13 row 3a): opened from the people's app launcher. */
+  homePageUrl?: string | null;
 }
 
 /** Contract 1.39 (docs/00 D81): a certificate the application authenticates with (private_key_jwt). */
@@ -72,12 +74,15 @@ export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
     onError,
   });
   const endPrevious = useMutation({ mutationFn: (id: string) => api(`/admin/v1/applications/${id}/secret/previous`, { method: "DELETE" }), onSuccess: refresh, onError });
-  const [redirectEdit, setRedirectEdit] = useState<{ id: string; redirect: string; logout: string } | null>(null);
+  const [redirectEdit, setRedirectEdit] = useState<{ id: string; redirect: string; logout: string; home: string } | null>(null);
   const saveRedirects = useMutation({
-    mutationFn: (v: NonNullable<typeof redirectEdit>) => api(`/admin/v1/applications/${v.id}/redirect-uris`, {
-      method: "PUT",
-      body: { redirectUris: v.redirect.split(/\s+/).filter(Boolean), postLogoutRedirectUris: v.logout.split(/\s+/).filter(Boolean) },
-    }),
+    mutationFn: async (v: NonNullable<typeof redirectEdit>) => {
+      await api(`/admin/v1/applications/${v.id}/redirect-uris`, {
+        method: "PUT",
+        body: { redirectUris: v.redirect.split(/\s+/).filter(Boolean), postLogoutRedirectUris: v.logout.split(/\s+/).filter(Boolean) },
+      });
+      return api(`/admin/v1/applications/${v.id}/home-page`, { method: "PUT", body: { homePageUrl: v.home.trim() || null } });
+    },
     onSuccess: async () => { setRedirectEdit(null); void message.success(t("common.saved")); await refresh(); },
     onError,
   });
@@ -145,7 +150,7 @@ export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
                       <Button size="small">{t("apps.rotate")}</Button>
                     </Popconfirm>
                   )}
-                  <Button size="small" onClick={() => setRedirectEdit({ id: a.id, redirect: a.redirectUris.join("\n"), logout: (a.postLogoutRedirectUris ?? []).join("\n") })}>
+                  <Button size="small" onClick={() => setRedirectEdit({ id: a.id, redirect: a.redirectUris.join("\n"), logout: (a.postLogoutRedirectUris ?? []).join("\n"), home: a.homePageUrl ?? "" })}>
                     {t("apps.redirects_edit")}
                   </Button>
                   {a.kind === "confidential" && (
@@ -257,6 +262,9 @@ export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
             </Form.Item>
             <Form.Item label={t("apps.logout_redirects")} htmlFor="app-logout-edit">
               <Input.TextArea id="app-logout-edit" rows={2} value={redirectEdit.logout} onChange={(e) => setRedirectEdit({ ...redirectEdit, logout: e.target.value })} />
+            </Form.Item>
+            <Form.Item label={t("apps.home_page")} htmlFor="app-home-edit" extra={t("apps.home_page_hint")}>
+              <Input id="app-home-edit" value={redirectEdit.home} onChange={(e) => setRedirectEdit({ ...redirectEdit, home: e.target.value })} />
             </Form.Item>
           </Form>
         )}

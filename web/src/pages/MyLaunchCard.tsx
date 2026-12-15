@@ -7,9 +7,11 @@ interface Launchable {
   id: string;
   name: string;
   launchUrl: string;
+  /** Contract 1.40: "saml" (IdP-initiated) or "oidc" (the application's home page, docs/13 row 3a). */
+  kind?: string;
 }
 
-/** Applications the person can open with BlueID (SAML, IdP-initiated), PROMPT 6.11. Hidden when there are none. */
+/** Applications the person can open with BlueID (SAML IdP-initiated, OIDC home pages), PROMPT 6.11. Hidden when there are none. */
 export function MyLaunchCard() {
   const { t } = useTranslation();
   const apps = useQuery({ queryKey: ["me", "launch"], queryFn: () => api<Launchable[]>("/me/v1/launch") });

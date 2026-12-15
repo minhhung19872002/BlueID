@@ -102,6 +102,8 @@ public sealed class ClientApplication : Entity
     /// </summary>
     public string? PreviousSecretHash { get; set; }
     public DateTimeOffset? PreviousSecretExpiresAt { get; set; }
+    /// <summary>Contract 1.40 (docs/13 row 3a): where the portal's app launcher opens the application; null = not in the launcher.</summary>
+    public string? HomePageUrl { get; set; }
     /// <summary>
     /// Contract 1.26 (BlueChat R2, docs/00 D62): the application exposes an API, <c>api://{ClientId}</c>, for which Blue products obtain a
     /// person's token by Token Exchange (tabs inside a product).

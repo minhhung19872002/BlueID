@@ -937,6 +937,10 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("first_party");
 
+                    b.Property<string>("HomePageUrl")
+                        .HasColumnType("text")
+                        .HasColumnName("home_page_url");
+
                     b.Property<string>("Kind")
                         .IsRequired()
                         .HasMaxLength(16)

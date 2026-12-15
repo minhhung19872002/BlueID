@@ -2239,6 +2239,9 @@
           },
           "launchUrl": {
             "type": "string"
+          },
+          "kind": {
+            "type": "string"
           }
         },
         "additionalProperties": false

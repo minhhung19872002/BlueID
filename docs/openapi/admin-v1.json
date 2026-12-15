@@ -1070,6 +1070,65 @@
         }
       }
     },
+    "/admin/v1/applications/{id}/home-page": {
+      "put": {
+        "tags": [
+          "AdminApps"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminAppsController.HomePageBody"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminAppsController.HomePageBody"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminAppsController.HomePageBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfTenantAppDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfTenantAppDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfTenantAppDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1/applications/{id}/redirect-uris": {
       "put": {
         "tags": [
@@ -8309,6 +8368,16 @@
         },
         "additionalProperties": false
       },
+      "AdminAppsController.HomePageBody": {
+        "type": "object",
+        "properties": {
+          "homePageUrl": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "AdminAppsController.ListingBody": {
         "type": "object",
         "properties": {
@@ -14528,6 +14597,10 @@
             "items": {
               "type": "string"
             },
+            "nullable": true
+          },
+          "homePageUrl": {
+            "type": "string",
             "nullable": true
           }
         },

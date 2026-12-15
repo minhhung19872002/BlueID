@@ -49,6 +49,7 @@
   "error.keep_previous_days_invalid": "Keep the old secret for 0 to 30 days.",
   "error.previous_secret_not_found": "There is no previous secret still working.",
   "error.app_redirects_not_allowed": "The addresses of a Blue product's application are set by the operator.",
+  "error.home_page_url_invalid": "The home page must be an https address.",
   "error.session_not_found": "The session does not exist or has already ended.",
   "error.upn_invalid": "Enter the sign-in name as an address, for example name@company.com.",
   "error.upn_taken": "This sign-in name is already used.",

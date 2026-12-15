@@ -287,8 +287,11 @@ public sealed class EnterpriseAppHandlers(BlueIdDbContext db, ICurrentUser me, I
         string.IsNullOrEmpty(u.Fragment);
 }
 
-/// <summary>An application the signed-in person can open from the portal (IdP-initiated SAML).</summary>
-public sealed record LaunchableAppDto(Guid Id, string Name, string LaunchUrl);
+/// <summary>
+/// An application the signed-in person can open from the portal: IdP-initiated SAML, or (contract 1.40, docs/13 row 3a) an OIDC application of
+/// the organisation with a home page — the application then signs the person in the usual way. Kind: "saml" | "oidc".
+/// </summary>
+public sealed record LaunchableAppDto(Guid Id, string Name, string LaunchUrl, string Kind = "saml");
 
 public sealed record ListLaunchableApps : IRequest<IReadOnlyList<LaunchableAppDto>>;
 
@@ -308,6 +311,17 @@ public sealed class LaunchableAppsHandler(BlueIdDbContext db, ICurrentUser me, A
             }
         }
 
-        return list;
+        // OIDC applications of the organisation with a home page; product apps have their own launcher (D79), blocked ones are left out.
+        var oidc = await db.ClientApplications.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => a.TenantId == me.TenantId && a.DeletedAt == null && a.Enabled && !a.FirstParty && a.HomePageUrl != null).ToListAsync(ct);
+        foreach (var a in oidc)
+        {
+            if (await access.AllowedAsync(a.Id, a.AssignmentRequired, me.UserId, ct) && !await OAuth.BlockedApps.IsBlockedAsync(db, a.Id, me.TenantId, ct))
+            {
+                list.Add(new LaunchableAppDto(a.Id, a.Name, a.HomePageUrl!, "oidc"));
+            }
+        }
+
+        return [.. list.OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(x => x.Id)];
     }
 }

@@ -531,6 +531,8 @@
     "redirects_edit": "Addresses",
     "redirects_hint": "One exact address per line; no wildcards.",
     "logout_redirects": "Sign-out return addresses",
+    "home_page": "Home page",
+    "home_page_hint": "https address; when set, the application appears in the app launcher of the people allowed to use it.",
     "certificates": "Certificates",
     "certificates_hint": "The application signs its client assertions (private_key_jwt) with the private key of one of these certificates and puts the ID shown here in kid. Only the public certificate is kept here.",
     "certificate_kid": "ID (kid) and subject",

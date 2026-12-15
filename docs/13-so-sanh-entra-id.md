@@ -52,7 +52,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 ### My Apps, My Groups, My Access
 | # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú | Admin |
 |---|---|---|---|---|---|
-| 3a | Trình chạy ứng dụng được gán | Một phần | `me/v1/launch`; D26, D79 | Có ứng dụng SAML và ô tuỳ chỉnh; thiếu ứng dụng OIDC được gán | B-31 |
+| 3a | Trình chạy ứng dụng được gán | Có | `me/v1/launch` (1.40); D26, D79 | Ứng dụng SAML, ứng dụng OIDC của tổ chức có trang chủ (theo gán), ô tuỳ chỉnh | B-31 |
 | 3b | Bộ sưu tập ứng dụng | Chưa | — | — | |
 | 3c | Tự xin quyền dùng ứng dụng | Chưa | — | Chỉ có yêu cầu đồng ý của quản trị (D73) | |
 | 3d | My Groups (tham gia, rời, xin vào; chủ nhóm quản lý) | Một phần | `me/v1/groups`, `groups/owned` | Xem và gia hạn; chưa tham gia/rời/xin vào; chủ nhóm chưa sửa được thành viên | |
@@ -237,7 +237,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 
 ## 13.4. Số liệu và kế hoạch
 
-Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 84**, **Một phần 16**, **Chưa 28**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
+Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 85**, **Một phần 15**, **Chưa 28**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
 
 Các dòng Chưa/Một phần thuộc BlueID được làm theo thứ tự dưới đây; mỗi dòng xong sửa bảng trên (trạng thái + căn cứ) và
 ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồng đi qua docs/05 (MINOR).
@@ -248,7 +248,7 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 | 1 | ~~2c~~ | ✅ 2026-12-15 (hợp đồng 1.40) |
 | 1 | ~~2d, 6c~~ | ✅ 2026-12-15 (hợp đồng 1.40) |
 | 1 | ~~2e~~ | ✅ 2026-12-15 (hợp đồng 1.40, D85) |
-| 1 | 3a | Ứng dụng OIDC được gán trong trình chạy ứng dụng |
+| 1 | ~~3a~~ | ✅ 2026-12-15 (hợp đồng 1.40) |
 | 1 | ~~4e~~ | ✅ 2026-12-15 (hợp đồng 1.40, D87) |
 | 1 | ~~9b, 9c~~ | ✅ 2026-12-15 (hợp đồng 1.40, D86) |
 | 1 | 13d, 13e | Xuất nhật ký CSV; thời hạn lưu nhật ký đăng nhập |

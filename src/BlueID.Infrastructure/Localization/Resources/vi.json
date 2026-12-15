@@ -49,6 +49,7 @@
   "error.keep_previous_days_invalid": "Giữ bí mật cũ từ 0 đến 30 ngày.",
   "error.previous_secret_not_found": "Không còn bí mật cũ nào đang dùng được.",
   "error.app_redirects_not_allowed": "Địa chỉ của ứng dụng sản phẩm Blue do người vận hành đặt.",
+  "error.home_page_url_invalid": "Trang chủ phải là địa chỉ https.",
   "error.session_not_found": "Phiên không tồn tại hoặc đã kết thúc.",
   "error.upn_invalid": "Nhập tên đăng nhập dạng địa chỉ, ví dụ ten@congty.vn.",
   "error.upn_taken": "Tên đăng nhập này đã được dùng.",
