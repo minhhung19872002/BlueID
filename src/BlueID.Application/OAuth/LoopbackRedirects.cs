@@ -16,9 +16,33 @@ public sealed class BlueIdApplicationManager<TApplication>(
     IOpenIddictApplicationCache<TApplication> cache,
     ILogger<OpenIddictApplicationManager<TApplication>> logger,
     IOptionsMonitor<OpenIddictCoreOptions> options,
-    IOpenIddictApplicationStore<TApplication> store) : OpenIddictApplicationManager<TApplication>(cache, logger, options, store)
+    IOpenIddictApplicationStore<TApplication> store,
+    IServiceProvider services) : OpenIddictApplicationManager<TApplication>(cache, logger, options, store)
     where TApplication : class
 {
+    /// <summary>
+    /// The current secret, or (docs/00 D86) the one the last rotation replaced while its overlap lasts. The current secret's end date is
+    /// checked by <c>ClientSecretExpiry</c>; the previous one never outlives the current one.
+    /// </summary>
+    public override async ValueTask<bool> ValidateClientSecretAsync(TApplication application, string secret, CancellationToken cancellationToken = default)
+    {
+        if (await base.ValidateClientSecretAsync(application, secret, cancellationToken))
+        {
+            return true;
+        }
+
+        if (string.IsNullOrEmpty(secret) || !await HasClientTypeAsync(application, OpenIddictConstants.ClientTypes.Confidential, cancellationToken))
+        {
+            return false;
+        }
+
+        var lookup = services.GetService(typeof(ClientLookup)) as ClientLookup;
+        var clock = services.GetService(typeof(TimeProvider)) as TimeProvider ?? TimeProvider.System;
+        var row = lookup is null ? null : await lookup.ByClientIdAsync(await GetClientIdAsync(application, cancellationToken), cancellationToken);
+        return row is { PreviousSecretHash: { Length: > 0 } previous, PreviousSecretExpiresAt: { } until } && until > clock.GetUtcNow()
+               && await ValidateClientSecretAsync(secret, previous, cancellationToken);
+    }
+
     public override async ValueTask<bool> ValidateRedirectUriAsync(TApplication application, string uri, CancellationToken cancellationToken = default)
     {
         if (await base.ValidateRedirectUriAsync(application, uri, cancellationToken))

@@ -56,7 +56,8 @@ Tên đăng nhập lấy từ IdP OIDC theo mặc định: `email` khi IdP báo 
 
 ## Ứng dụng
 
-- **Ứng dụng** (OIDC): đăng ký ứng dụng của tổ chức, bí mật có hạn, đồng ý thay mọi người, rút đồng ý.
+- **Ứng dụng** (OIDC): đăng ký ứng dụng của tổ chức, bí mật có hạn, đồng ý thay mọi người, rút đồng ý. **Bí mật mới** giữ bí mật cũ
+  thêm 7 ngày để kịp triển khai lại ứng dụng (**Dừng bí mật cũ** khi xong); **Địa chỉ** sửa địa chỉ chuyển hướng và quay về sau đăng xuất.
   Ứng dụng bí mật (bot, dịch vụ nền) tự lấy thẻ của chính nó (client credentials) khi được gán vai trò ứng dụng của một sản phẩm
   (Vai trò ứng dụng → chọn ứng dụng, ví dụ `Chat.Bot` của BlueChat); gỡ vai trò hoặc chặn ứng dụng là thôi cấp thẻ mới (từ 1.36).
   **Chứng chỉ** (từ 1.39): ứng dụng bí mật có thể xác thực bằng chứng chỉ thay cho bí mật — mở ứng dụng → Chứng chỉ → dán chứng chỉ (PEM,

@@ -97,6 +97,12 @@ public sealed class ClientApplication : Entity
     /// <summary>When the client secret stops working (PROMPT 6.5); reports warn 30 days before. Null = no secret / no expiry.</summary>
     public DateTimeOffset? SecretExpiresAt { get; set; }
     /// <summary>
+    /// Contract 1.40 (docs/00 D86, docs/13 row 9c): the secret replaced by the last rotation, kept working until
+    /// <see cref="PreviousSecretExpiresAt"/> so the application can be redeployed without an outage. OpenIddict's own hash format.
+    /// </summary>
+    public string? PreviousSecretHash { get; set; }
+    public DateTimeOffset? PreviousSecretExpiresAt { get; set; }
+    /// <summary>
     /// Contract 1.26 (BlueChat R2, docs/00 D62): the application exposes an API, <c>api://{ClientId}</c>, for which Blue products obtain a
     /// person's token by Token Exchange (tabs inside a product).
     /// </summary>

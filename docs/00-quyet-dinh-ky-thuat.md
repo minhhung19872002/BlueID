@@ -1733,3 +1733,16 @@ Entra cho người dùng B2B rời tổ chức mời mình ở My Account → Or
   đó khôi phục được trong 30 ngày rồi xoá vĩnh viễn như thường. Nhật ký kiểm toán của tổ chức đó có thêm `user.left_organization`.
 - Không rời được tổ chức nhà (409 `organization_is_home`); khách vào bằng mã qua thư (không có tài khoản nhà) rời được chính tổ chức đó.
 - Rời từ phiên nhà hay từ chính phiên khách đều được; ở phiên khách thì phiên đó kết thúc và cổng quay về trang đầu.
+
+## D86. Hai bí mật chồng thời gian, sửa địa chỉ chuyển hướng (hợp đồng 1.40, 2026-12-15, docs/13 dòng 9b, 9c)
+
+Entra cho một ứng dụng nhiều bí mật, mỗi cái hạn riêng, để thay bí mật không gián đoạn. OpenIddict giữ một bí mật (dạng băm) cho mỗi ứng
+dụng. Quyết định:
+
+- Không làm danh sách bí mật tuỳ ý: chỉ **bí mật hiện tại + bí mật cũ** vừa bị thay. Xoay vòng nhận `keepPreviousDays` 0..30 (API mặc định
+  0 = như trước; cổng dùng 7). Bản băm OpenIddict của bí mật cũ chuyển sang `apps.applications.previous_secret_hash` (không bao giờ giữ bí mật
+  gốc), hết hạn ở ngày sớm nhất trong: bây giờ + số ngày, hạn cũ của nó, hạn của bí mật mới. Xoay tiếp thì bí mật cũ hơn mất luôn.
+- Kiểm ở `BlueIdApplicationManager.ValidateClientSecretAsync`: bí mật hiện tại trước, sau đó bí mật cũ còn hạn, bằng hàm so băm của OpenIddict
+  (thời gian không đổi). Mọi endpoint xác thực ứng dụng (token, PAR, introspection, revocation, device) đi qua đó. Xuất dữ liệu tenant bỏ cột này (`secret`).
+- Địa chỉ chuyển hướng sửa được (`PUT …/redirect-uris`), cùng luật lúc đăng ký (khớp chính xác, không ký tự đại diện, không fragment), thay
+  cả danh sách, ghi nhật ký trước/sau. Ứng dụng sản phẩm Blue không sửa ở đây (D36, tệp của người vận hành).

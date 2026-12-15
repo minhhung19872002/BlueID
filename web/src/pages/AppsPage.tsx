@@ -15,6 +15,9 @@ interface TenantApp {
   scopes: string[];
   secretExpiresAt: string | null;
   certificates?: AppCertificate[];
+  /** Contract 1.40 (docs/00 D86): the replaced secret still works until then. */
+  previousSecretExpiresAt?: string | null;
+  postLogoutRedirectUris?: string[];
 }
 
 /** Contract 1.39 (docs/00 D81): a certificate the application authenticates with (private_key_jwt). */
@@ -63,8 +66,19 @@ export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
     onError,
   });
   const rotate = useMutation({
-    mutationFn: (id: string) => api<{ clientSecret: string | null }>(`/admin/v1/applications/${id}/secret`, { method: "POST", body: { secretDays: 365 } }),
+    // The old secret keeps working 7 days (docs/00 D86) so the application can be redeployed without an outage.
+    mutationFn: (id: string) => api<{ clientSecret: string | null }>(`/admin/v1/applications/${id}/secret`, { method: "POST", body: { secretDays: 365, keepPreviousDays: 7 } }),
     onSuccess: async (r) => { setSecret(r.clientSecret); await refresh(); },
+    onError,
+  });
+  const endPrevious = useMutation({ mutationFn: (id: string) => api(`/admin/v1/applications/${id}/secret/previous`, { method: "DELETE" }), onSuccess: refresh, onError });
+  const [redirectEdit, setRedirectEdit] = useState<{ id: string; redirect: string; logout: string } | null>(null);
+  const saveRedirects = useMutation({
+    mutationFn: (v: NonNullable<typeof redirectEdit>) => api(`/admin/v1/applications/${v.id}/redirect-uris`, {
+      method: "PUT",
+      body: { redirectUris: v.redirect.split(/\s+/).filter(Boolean), postLogoutRedirectUris: v.logout.split(/\s+/).filter(Boolean) },
+    }),
+    onSuccess: async () => { setRedirectEdit(null); void message.success(t("common.saved")); await refresh(); },
     onError,
   });
   const remove = useMutation({ mutationFn: (id: string) => api(`/admin/v1/applications/${id}`, { method: "DELETE" }), onSuccess: refresh, onError });
@@ -104,12 +118,36 @@ export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
           columns={[
             { title: t("apps.name"), render: (_, a) => <Space direction="vertical" size={0}><bdi>{a.name}</bdi><Typography.Text code copyable>{a.clientId}</Typography.Text></Space> },
             { title: t("apps.kind"), dataIndex: "kind", render: (v: string) => <Tag>{t(`apps.kind_${v}`)}</Tag> },
-            { title: t("apps.secret_until"), dataIndex: "secretExpiresAt", render: (v: string | null) => (v ? <Tag color={soon(v) ? "orange" : "default"}>{formatDateTime(v, prefs)}</Tag> : "—") },
+            {
+              title: t("apps.secret_until"),
+              render: (_, a) => (
+                <Space direction="vertical" size={4}>
+                  {a.secretExpiresAt ? <Tag color={soon(a.secretExpiresAt) ? "orange" : "default"}>{formatDateTime(a.secretExpiresAt, prefs)}</Tag> : "—"}
+                  {a.previousSecretExpiresAt && (
+                    <Space wrap size={4}>
+                      <Typography.Text type="secondary">{t("apps.previous_until", { at: formatDateTime(a.previousSecretExpiresAt, prefs) })}</Typography.Text>
+                      {canWrite && (
+                        <Popconfirm title={t("apps.previous_end_confirm")} onConfirm={() => endPrevious.mutate(a.id)} okText={t("common.yes")} cancelText={t("common.no")}>
+                          <Button size="small">{t("apps.previous_end")}</Button>
+                        </Popconfirm>
+                      )}
+                    </Space>
+                  )}
+                </Space>
+              ),
+            },
             {
               title: t("common.actions"),
               render: (_, a) => canWrite && (
                 <Space wrap>
-                  {a.kind === "confidential" && <Button size="small" onClick={() => rotate.mutate(a.id)}>{t("apps.rotate")}</Button>}
+                  {a.kind === "confidential" && (
+                    <Popconfirm title={t("apps.rotate_confirm")} onConfirm={() => rotate.mutate(a.id)} okText={t("common.yes")} cancelText={t("common.no")}>
+                      <Button size="small">{t("apps.rotate")}</Button>
+                    </Popconfirm>
+                  )}
+                  <Button size="small" onClick={() => setRedirectEdit({ id: a.id, redirect: a.redirectUris.join("\n"), logout: (a.postLogoutRedirectUris ?? []).join("\n") })}>
+                    {t("apps.redirects_edit")}
+                  </Button>
                   {a.kind === "confidential" && (
                     <Button size="small" onClick={() => { setCertText(""); setCertAppId(a.id); }}>
                       {t("apps.certificates")}{a.certificates?.length ? ` (${a.certificates.length})` : ""}
@@ -207,6 +245,19 @@ export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
               <Input.TextArea id="app-cert" rows={5} value={certText} onChange={(e) => setCertText(e.target.value)} placeholder="-----BEGIN CERTIFICATE-----" spellCheck={false} />
             </Form.Item>
             <Button type="primary" htmlType="submit" disabled={!certText.trim()} loading={addCert.isPending}>{t("apps.certificate_add_button")}</Button>
+          </Form>
+        )}
+      </Modal>
+      <Modal open={redirectEdit !== null} title={t("apps.redirects_edit")} onCancel={() => setRedirectEdit(null)} okText={t("common.save")}
+        onOk={() => redirectEdit && saveRedirects.mutate(redirectEdit)} confirmLoading={saveRedirects.isPending}>
+        {redirectEdit && (
+          <Form layout="vertical">
+            <Form.Item label={t("apps.redirects")} htmlFor="app-redirects-edit" extra={t("apps.redirects_hint")}>
+              <Input.TextArea id="app-redirects-edit" rows={3} value={redirectEdit.redirect} onChange={(e) => setRedirectEdit({ ...redirectEdit, redirect: e.target.value })} />
+            </Form.Item>
+            <Form.Item label={t("apps.logout_redirects")} htmlFor="app-logout-edit">
+              <Input.TextArea id="app-logout-edit" rows={2} value={redirectEdit.logout} onChange={(e) => setRedirectEdit({ ...redirectEdit, logout: e.target.value })} />
+            </Form.Item>
           </Form>
         )}
       </Modal>

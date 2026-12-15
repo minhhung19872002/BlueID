@@ -20,7 +20,8 @@ namespace BlueID.Application.Features.Admin;
 
 public sealed record TenantAppDto(Guid Id, string ClientId, string Name, string Kind, bool Enabled, IReadOnlyList<string> RedirectUris, IReadOnlyList<string> Scopes,
     DateTimeOffset? SecretExpiresAt, DateTimeOffset CreatedAt, bool RequirePar = false, string TokenSigningAlgorithm = "RS256", bool MultiTenant = false,
-    IReadOnlyList<AppCertificateDto>? Certificates = null);
+    IReadOnlyList<AppCertificateDto>? Certificates = null, DateTimeOffset? PreviousSecretExpiresAt = null,
+    IReadOnlyList<string>? PostLogoutRedirectUris = null);
 
 /// <summary>Contract 1.39 (docs/00 D81): a certificate the application authenticates with (private_key_jwt); kid = x5t.</summary>
 public sealed record AppCertificateDto(Guid Id, string Thumbprint, string Kid, string Subject, DateTimeOffset NotAfter, bool Expired, DateTimeOffset AddedAt);
@@ -75,7 +76,14 @@ public sealed record RegisterApp(string Name, string Kind, IReadOnlyList<string>
 /// <summary>The secret is shown once.</summary>
 public sealed record RegisteredApp(TenantAppDto App, string? ClientSecret);
 
-public sealed record RotateAppSecret(Guid Id, int SecretDays = 365) : IRequest<RegisteredApp>;
+/// <summary>KeepPreviousDays (contract 1.40, docs/00 D86): 0..30 days the replaced secret keeps working; 0 = it stops at once.</summary>
+public sealed record RotateAppSecret(Guid Id, int SecretDays = 365, int KeepPreviousDays = 0) : IRequest<RegisteredApp>;
+
+/// <summary>End the replaced secret's overlap now (the application was redeployed with the new one).</summary>
+public sealed record EndPreviousAppSecret(Guid Id) : IRequest<TenantAppDto>;
+
+/// <summary>Contract 1.40 (docs/13 row 9b): change where the application's sign-ins and sign-outs may return; exact URIs, as at registration.</summary>
+public sealed record SetAppRedirectUris(Guid Id, IReadOnlyList<string>? RedirectUris, IReadOnlyList<string>? PostLogoutRedirectUris) : IRequest<TenantAppDto>;
 
 public sealed record RemoveApp(Guid Id) : IRequest<Unit>;
 
@@ -147,7 +155,8 @@ public sealed class AppHandlers(BlueIdDbContext db, ICurrentUser me, Application
     : IRequestHandler<ListTenantApps, IReadOnlyList<TenantAppDto>>, IRequestHandler<RegisterApp, RegisteredApp>, IRequestHandler<RotateAppSecret, RegisteredApp>,
       IRequestHandler<RemoveApp, Unit>, IRequestHandler<ListTenantConsents, IReadOnlyList<ConsentDto>>, IRequestHandler<RevokeTenantConsent, Unit>,
       IRequestHandler<GrantAdminConsent, ConsentDto>, IRequestHandler<GetTenantSettings, TenantSettingsDto>, IRequestHandler<UpdateTenantSettings, TenantSettingsDto>,
-      IRequestHandler<AddAppCertificate, TenantAppDto>, IRequestHandler<RemoveAppCertificate, TenantAppDto>
+      IRequestHandler<AddAppCertificate, TenantAppDto>, IRequestHandler<RemoveAppCertificate, TenantAppDto>, IRequestHandler<EndPreviousAppSecret, TenantAppDto>,
+      IRequestHandler<SetAppRedirectUris, TenantAppDto>
 {
     public async Task<IReadOnlyList<TenantAppDto>> Handle(ListTenantApps r, CancellationToken ct)
     {
@@ -208,17 +217,85 @@ public sealed class AppHandlers(BlueIdDbContext db, ICurrentUser me, Application
             throw AppException.Conflict("app_has_no_secret");
         }
 
+        if (r.KeepPreviousDays is < 0 or > 30)
+        {
+            throw new ValidationFailedException([new FieldError("keepPreviousDays", "keep_previous_days_invalid")]);
+        }
+
+        var now = clock.GetUtcNow();
+        var expires = now.AddDays(SecretDays(r.SecretDays));
         var secret = Base64Url.Encode(RandomNumberGenerator.GetBytes(32));
         var app = await apps.FindByClientIdAsync(row.ClientId, ct) ?? throw AppException.NotFound("application_not_found");
         var descriptor = new OpenIddictApplicationDescriptor();
         await apps.PopulateAsync(descriptor, app, ct);
+        // The stored value is OpenIddict's hash of the current secret: it becomes the previous one (D86), never the secret itself.
+        var replaced = descriptor.ClientSecret;
         descriptor.ClientSecret = secret;
         await apps.UpdateAsync(app, descriptor, ct);
         var tracked = await db.ClientApplications.IgnoreQueryFilters().FirstAsync(a => a.Id == row.Id, ct);
-        tracked.SecretExpiresAt = clock.GetUtcNow().AddDays(SecretDays(r.SecretDays));
+        var keepUntil = new[] { now.AddDays(r.KeepPreviousDays), tracked.SecretExpiresAt ?? DateTimeOffset.MaxValue, expires }.Min();
+        var keep = r.KeepPreviousDays > 0 && !string.IsNullOrEmpty(replaced) && keepUntil > now;
+        tracked.PreviousSecretHash = keep ? replaced : null;
+        tracked.PreviousSecretExpiresAt = keep ? keepUntil : null;
+        tracked.SecretExpiresAt = expires;
         await db.SaveChangesAsync(ct);
-        await AuditAsync("app.secret_rotated", row.Id, new { row.ClientId, tracked.SecretExpiresAt }, ct);
+        await AuditAsync("app.secret_rotated", row.Id, new { row.ClientId, tracked.SecretExpiresAt, tracked.PreviousSecretExpiresAt }, ct);
         return new RegisteredApp(await DtoAsync(tracked, ct), secret);
+    }
+
+    public async Task<TenantAppDto> Handle(EndPreviousAppSecret r, CancellationToken ct)
+    {
+        var row = await OwnAppAsync(r.Id, ct);
+        var tracked = await db.ClientApplications.IgnoreQueryFilters().FirstAsync(a => a.Id == row.Id, ct);
+        if (tracked.PreviousSecretHash is null)
+        {
+            throw AppException.NotFound("previous_secret_not_found");
+        }
+
+        tracked.PreviousSecretHash = null;
+        tracked.PreviousSecretExpiresAt = null;
+        await db.SaveChangesAsync(ct);
+        await AuditAsync("app.previous_secret_ended", row.Id, new { row.ClientId }, ct);
+        return await DtoAsync(tracked, ct);
+    }
+
+    public async Task<TenantAppDto> Handle(SetAppRedirectUris r, CancellationToken ct)
+    {
+        var row = await OwnAppAsync(r.Id, ct);
+        if (row.FirstParty)
+        {
+            // Product applications' addresses come from the operator's file (docs/00 D36).
+            throw AppException.Conflict("app_redirects_not_allowed");
+        }
+
+        var redirects = r.RedirectUris ?? [];
+        var logouts = r.PostLogoutRedirectUris ?? [];
+        if (redirects.Count is 0 or > 20 || logouts.Count > 20 || !redirects.Concat(logouts).All(ApplicationRegistry.IsValidRedirectUri))
+        {
+            throw new ValidationFailedException([new FieldError("redirectUris", "redirect_uri_invalid")]);
+        }
+
+        var app = await apps.FindByClientIdAsync(row.ClientId, ct) ?? throw AppException.NotFound("application_not_found");
+        var descriptor = new OpenIddictApplicationDescriptor();
+        await apps.PopulateAsync(descriptor, app, ct);
+        var before = new { redirectUris = descriptor.RedirectUris.Select(u => u.ToString()).ToList(), postLogoutRedirectUris = descriptor.PostLogoutRedirectUris.Select(u => u.ToString()).ToList() };
+        descriptor.RedirectUris.Clear();
+        descriptor.PostLogoutRedirectUris.Clear();
+        foreach (var u in redirects.Distinct(StringComparer.Ordinal))
+        {
+            descriptor.RedirectUris.Add(new Uri(u));
+        }
+
+        foreach (var u in logouts.Distinct(StringComparer.Ordinal))
+        {
+            descriptor.PostLogoutRedirectUris.Add(new Uri(u));
+        }
+
+        await apps.UpdateAsync(app, descriptor, ct);
+        var a = me.Actor;
+        await audit.WriteAsync(new AuditEntry("app.redirects_changed", AuditResult.Success, me.TenantId, a.UserId, a.Name, a.Ip, a.UserAgent, "application",
+            row.Id.ToString("D"), before, new { redirectUris = redirects, postLogoutRedirectUris = logouts }), ct);
+        return await DtoAsync(row, ct);
     }
 
     public async Task<TenantAppDto> Handle(AddAppCertificate r, CancellationToken ct)
@@ -382,10 +459,12 @@ public sealed class AppHandlers(BlueIdDbContext db, ICurrentUser me, Application
     private async Task<TenantAppDto> DtoAsync(ClientApplication a, CancellationToken ct)
     {
         var redirects = new List<string>();
+        var logouts = new List<string>();
         var scopes = new List<string>();
         if (await apps.FindByClientIdAsync(a.ClientId, ct) is { } app)
         {
             redirects.AddRange((await apps.GetRedirectUrisAsync(app, ct)).Select(u => u.ToString()));
+            logouts.AddRange((await apps.GetPostLogoutRedirectUrisAsync(app, ct)).Select(u => u.ToString()));
             scopes.AddRange((await apps.GetPermissionsAsync(app, ct)).Where(p => p.StartsWith(Permissions.Prefixes.Scope, StringComparison.Ordinal))
                 .Select(p => p[Permissions.Prefixes.Scope.Length..]));
         }
@@ -400,7 +479,8 @@ public sealed class AppHandlers(BlueIdDbContext db, ICurrentUser me, Application
         }
 
         return new TenantAppDto(a.Id, a.ClientId, a.Name, EnumConversions.ToUpperName(a.Kind).ToLowerInvariant(), a.Enabled, redirects, scopes, a.SecretExpiresAt, a.CreatedAt,
-            a.RequirePar, a.TokenSigningAlgorithm, a.MultiTenant, certificates);
+            a.RequirePar, a.TokenSigningAlgorithm, a.MultiTenant, certificates,
+            a.PreviousSecretHash is not null && a.PreviousSecretExpiresAt > now ? a.PreviousSecretExpiresAt : null, logouts);
     }
 
     private async Task AuditAsync(string action, Guid id, object value, CancellationToken ct)

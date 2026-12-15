@@ -129,6 +129,77 @@ public sealed class Contract139Tests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_rotated_secret_overlaps_the_old_one_and_redirect_uris_can_change()
+    {
+        // Contract 1.40, docs/00 D86, docs/13 rows 9b, 9c.
+        var admin = await TenantAsync();
+        var cookie = await stack.CookieOfAsync(admin);
+        var (_, body) = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/applications",
+            new { name = "Rotating app", kind = "confidential", redirectUris = new[] { OAuthHelper.Redirect }, scopes = new[] { "openid" } });
+        var appId = body.GetProperty("data").GetProperty("app").GetProperty("id").GetGuid();
+        var clientId = body.GetProperty("data").GetProperty("app").GetProperty("clientId").GetString()!;
+        var first = body.GetProperty("data").GetProperty("clientSecret").GetString()!;
+        var oauth = new OAuthHelper(stack);
+        // Authenticated = unauthorized_client (no application role assigned yet); a wrong secret = invalid_client.
+        Task<TokenResult> TokenAsync(string secret) => oauth.TokenAsync(new Dictionary<string, string>
+        {
+            ["grant_type"] = GrantTypes.ClientCredentials, ["resource"] = StackFixture.SampleApi,
+        }, (clientId, secret));
+        (await TokenAsync(first)).Error.Should().Be(Errors.UnauthorizedClient);
+
+        // Out-of-range overlap refused.
+        (await stack.ApiAsync(cookie, HttpMethod.Post, $"/admin/v1/applications/{appId}/secret", new { secretDays = 90, keepPreviousDays = 31 })).Status
+            .Should().Be(HttpStatusCode.BadRequest);
+
+        var (rotated, r1) = await stack.ApiAsync(cookie, HttpMethod.Post, $"/admin/v1/applications/{appId}/secret", new { secretDays = 90, keepPreviousDays = 7 });
+        rotated.Should().Be(HttpStatusCode.OK, r1.ToString());
+        var second = r1.GetProperty("data").GetProperty("clientSecret").GetString()!;
+        r1.GetProperty("data").GetProperty("app").GetProperty("previousSecretExpiresAt").GetDateTimeOffset().Should().BeCloseTo(DateTimeOffset.UtcNow.AddDays(7), TimeSpan.FromMinutes(5));
+        (await TokenAsync(second)).Error.Should().Be(Errors.UnauthorizedClient);
+        (await TokenAsync(first)).Error.Should().Be(Errors.UnauthorizedClient, "the old secret keeps working during the overlap");
+        (await TokenAsync("not-" + first)).Error.Should().Be(Errors.InvalidClient);
+
+        // The overlap ends at its date.
+        await using (var scope = stack.WebScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<BlueIdDbContext>().ClientApplications.IgnoreQueryFilters().Where(a => a.Id == appId)
+                .ExecuteUpdateAsync(u => u.SetProperty(a => a.PreviousSecretExpiresAt, DateTimeOffset.UtcNow.AddMinutes(-1)));
+        }
+
+        (await TokenAsync(first)).Error.Should().Be(Errors.InvalidClient);
+
+        // A rotation without overlap ends the old secret at once; ending the overlap by hand works too.
+        var (_, r2) = await stack.ApiAsync(cookie, HttpMethod.Post, $"/admin/v1/applications/{appId}/secret", new { secretDays = 90, keepPreviousDays = 3 });
+        var third = r2.GetProperty("data").GetProperty("clientSecret").GetString()!;
+        (await TokenAsync(second)).Error.Should().Be(Errors.UnauthorizedClient);
+        (await stack.ApiAsync(cookie, HttpMethod.Delete, $"/admin/v1/applications/{appId}/secret/previous")).Status.Should().Be(HttpStatusCode.OK);
+        (await TokenAsync(second)).Error.Should().Be(Errors.InvalidClient);
+        (await stack.ApiAsync(cookie, HttpMethod.Delete, $"/admin/v1/applications/{appId}/secret/previous")).Status.Should().Be(HttpStatusCode.NotFound);
+        var (_, r3) = await stack.ApiAsync(cookie, HttpMethod.Post, $"/admin/v1/applications/{appId}/secret", new { secretDays = 90 });
+        (await TokenAsync(third)).Error.Should().Be(Errors.InvalidClient);
+        (await TokenAsync(r3.GetProperty("data").GetProperty("clientSecret").GetString()!)).Error.Should().Be(Errors.UnauthorizedClient);
+
+        // Redirect URIs (9b): exact URIs only, replaced as a whole; sign-out addresses too.
+        const string moved = "https://app.c139.example/signin-oidc";
+        (await stack.ApiAsync(cookie, HttpMethod.Put, $"/admin/v1/applications/{appId}/redirect-uris", new { redirectUris = new[] { "https://*.example/cb" } })).Status
+            .Should().Be(HttpStatusCode.BadRequest);
+        (await stack.ApiAsync(cookie, HttpMethod.Put, $"/admin/v1/applications/{appId}/redirect-uris", new { redirectUris = Array.Empty<string>() })).Status
+            .Should().Be(HttpStatusCode.BadRequest);
+        var (changed, app) = await stack.ApiAsync(cookie, HttpMethod.Put, $"/admin/v1/applications/{appId}/redirect-uris",
+            new { redirectUris = new[] { moved }, postLogoutRedirectUris = new[] { "https://app.c139.example/" } });
+        changed.Should().Be(HttpStatusCode.OK, app.ToString());
+        app.GetProperty("data").GetProperty("redirectUris").EnumerateArray().Select(x => x.GetString()).Should().Equal(moved);
+        app.GetProperty("data").GetProperty("postLogoutRedirectUris").EnumerateArray().Select(x => x.GetString()).Should().Equal("https://app.c139.example/");
+        using var http = stack.Web.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var old = await http.GetAsync($"/connect/authorize?client_id={clientId}&response_type=code&scope=openid&redirect_uri={Uri.EscapeDataString(OAuthHelper.Redirect)}" +
+                                      "&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&state=s");
+        old.Headers.Location!.ToString().Should().StartWith("/oauth-error", "the old address is not registered any more and is never redirected to");
+        var now = await http.GetAsync($"/connect/authorize?client_id={clientId}&response_type=code&scope=openid&redirect_uri={Uri.EscapeDataString(moved)}" +
+                                      "&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256&state=s");
+        now.Headers.Location!.ToString().Should().NotStartWith("/oauth-error");
+    }
+
+    [Fact]
     public async Task A_public_application_takes_no_certificate()
     {
         var admin = await TenantAsync();

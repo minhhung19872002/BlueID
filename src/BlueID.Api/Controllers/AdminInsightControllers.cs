@@ -137,7 +137,18 @@ public sealed class AdminAppsController(ISender mediator) : ControllerBase
     [HttpPost("applications/{id:guid}/secret")]
     [RequirePermission(Permissions.AppsWrite)]
     public async Task<ApiResponse<RegisteredApp>> Rotate(Guid id, [FromBody] SecretBody body, CancellationToken ct) =>
-        ApiResponses.Ok(await mediator.Send(new RotateAppSecret(id, body.SecretDays), ct));
+        ApiResponses.Ok(await mediator.Send(new RotateAppSecret(id, body.SecretDays, body.KeepPreviousDays), ct));
+
+    /// <summary>Contract 1.40 (docs/00 D86): end the replaced secret's overlap now.</summary>
+    [HttpDelete("applications/{id:guid}/secret/previous")]
+    [RequirePermission(Permissions.AppsWrite)]
+    public async Task<ApiResponse<TenantAppDto>> EndPreviousSecret(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new EndPreviousAppSecret(id), ct));
+
+    /// <summary>Contract 1.40 (docs/13 row 9b): the application's redirect and post-logout redirect URIs.</summary>
+    [HttpPut("applications/{id:guid}/redirect-uris")]
+    [RequirePermission(Permissions.AppsWrite)]
+    public async Task<ApiResponse<TenantAppDto>> SetRedirects(Guid id, [FromBody] RedirectsBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new SetAppRedirectUris(id, body.RedirectUris, body.PostLogoutRedirectUris), ct));
 
     /// <summary>Contract 1.39 (docs/00 D81): a certificate for private_key_jwt (PEM or base64 DER, public part only).</summary>
     [HttpPost("applications/{id:guid}/certificates")]
@@ -201,7 +212,9 @@ public sealed class AdminAppsController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<TenantSettingsDto>> UpdateTenant([FromBody] UpdateTenantSettings body, CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(body, ct));
 
-    public sealed record SecretBody(int SecretDays = 365);
+    public sealed record SecretBody(int SecretDays = 365, int KeepPreviousDays = 0);
+
+    public sealed record RedirectsBody(IReadOnlyList<string>? RedirectUris, IReadOnlyList<string>? PostLogoutRedirectUris);
 
     public sealed record AppCertificateBody(string? Certificate);
 }

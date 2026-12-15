@@ -960,6 +960,14 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnName("pre_authorized_resources")
                         .HasDefaultValueSql("'[]'::jsonb");
 
+                    b.Property<DateTimeOffset?>("PreviousSecretExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("previous_secret_expires_at");
+
+                    b.Property<string>("PreviousSecretHash")
+                        .HasColumnType("text")
+                        .HasColumnName("previous_secret_hash");
+
                     b.Property<string>("Publisher")
                         .HasColumnType("text")
                         .HasColumnName("publisher");

@@ -124,8 +124,8 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú |
 |---|---|---|---|---|
 | 9a | Tạo ứng dụng | Có | D22 | Bí mật hoặc công khai, PAR, ES256, nhiều tổ chức |
-| 9b | Địa chỉ chuyển hướng | Một phần | `RegisterApp` | Cố định khi đăng ký; chưa sửa được |
-| 9c | Bí mật ứng dụng | Một phần | D22 | Một bí mật; xoay vòng thay luôn bí mật cũ (chưa có hai bí mật chồng thời gian) |
+| 9b | Địa chỉ chuyển hướng | Có | `PUT admin/v1/applications/{id}/redirect-uris` (1.40) | Sửa địa chỉ chuyển hướng và địa chỉ sau đăng xuất; vẫn khớp chính xác |
+| 9c | Bí mật ứng dụng | Có | D22, D86 (1.40) | Xoay vòng giữ bí mật cũ tối đa 30 ngày (hai bí mật chồng thời gian), dừng sớm được |
 | 9d | Chứng chỉ | Có | D81 | Tối đa 3 |
 | 9e | Quyền API uỷ quyền/ứng dụng | Có | D22, D76 | |
 | 9f | Công bố API (phạm vi, vai trò ứng dụng) | Một phần | D62 | Tổ chức chưa tự định nghĩa phạm vi, vai trò |
@@ -237,7 +237,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 
 ## 13.4. Số liệu và kế hoạch
 
-Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 81**, **Một phần 19**, **Chưa 28**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
+Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 83**, **Một phần 17**, **Chưa 28**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
 
 Các dòng Chưa/Một phần thuộc BlueID được làm theo thứ tự dưới đây; mỗi dòng xong sửa bảng trên (trạng thái + căn cứ) và
 ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồng đi qua docs/05 (MINOR).
@@ -250,7 +250,7 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 | 1 | ~~2e~~ | ✅ 2026-12-15 (hợp đồng 1.40, D85) |
 | 1 | 3a | Ứng dụng OIDC được gán trong trình chạy ứng dụng |
 | 1 | 4e | Danh sách mật khẩu cấm riêng của tổ chức |
-| 1 | 9b, 9c | Sửa địa chỉ chuyển hướng; hai bí mật chồng thời gian khi xoay vòng |
+| 1 | ~~9b, 9c~~ | ✅ 2026-12-15 (hợp đồng 1.40, D86) |
 | 1 | 13d, 13e | Xuất nhật ký CSV; thời hạn lưu nhật ký đăng nhập |
 | 1 | 16b | Chữ thương hiệu theo ngôn ngữ |
 | 2 | 1g, 12h | Điều khoản sử dụng: phiên bản, chấp nhận, điều kiện cấp quyền |
@@ -268,7 +268,7 @@ Giao diện quản trị thuộc BlueAdmin (BlueID làm API, BlueAdmin làm màn
 | Mã | Nội dung | Dòng |
 |---|---|---|
 | A-01 | Màn hình thiết bị đã biết của một người (xem, quên): `GET/DELETE /admin/v1/users/{id}/devices` (1.40) | 6c |
-| A-02 | Sửa địa chỉ chuyển hướng và bí mật thứ hai của ứng dụng | 9b, 9c |
+| A-02 | Sửa địa chỉ chuyển hướng và bí mật thứ hai của ứng dụng: `PUT …/redirect-uris`, `keepPreviousDays`, `DELETE …/secret/previous` (1.40) | 9b, 9c |
 | A-03 | Danh sách mật khẩu cấm riêng của tổ chức | 4e |
 | A-04 | Xuất nhật ký đăng nhập/kiểm toán, thời hạn lưu | 13d, 13e |
 | A-05 | Chữ thương hiệu theo ngôn ngữ | 16b |

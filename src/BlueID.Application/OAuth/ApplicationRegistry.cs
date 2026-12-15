@@ -231,6 +231,10 @@ public sealed class ApplicationRegistry(
         }
     }
 
+    /// <summary>Exact registered URIs only; no wildcards, no fragments (RFC 6749 3.1.2).</summary>
+    public static bool IsValidRedirectUri(string u) =>
+        Uri.TryCreate(u, UriKind.Absolute, out var parsed) && string.IsNullOrEmpty(parsed.Fragment) && !u.Contains('*', StringComparison.Ordinal);
+
     public async Task<ClientApplication> EnsureClientAsync(Guid ownerTenantId, ClientDefinition d, CancellationToken ct)
     {
         if (d.ConformanceTestClient && !ConformanceMode)
@@ -238,13 +242,9 @@ public sealed class ApplicationRegistry(
             throw AppException.Forbidden("conformance_mode_off");
         }
 
-        foreach (var u in d.RedirectUris.Concat(d.PostLogoutRedirectUris))
+        if (!d.RedirectUris.Concat(d.PostLogoutRedirectUris).All(IsValidRedirectUri))
         {
-            // Exact registered URIs only; no wildcards, no fragments (RFC 6749 3.1.2).
-            if (!Uri.TryCreate(u, UriKind.Absolute, out var parsed) || !string.IsNullOrEmpty(parsed.Fragment) || u.Contains('*', StringComparison.Ordinal))
-            {
-                throw new ValidationFailedException([new FieldError("redirectUris", "redirect_uri_invalid")]);
-            }
+            throw new ValidationFailedException([new FieldError("redirectUris", "redirect_uri_invalid")]);
         }
 
         var row = await db.ClientApplications.IgnoreQueryFilters().FirstOrDefaultAsync(a => a.ClientId == d.ClientId && a.DeletedAt == null, ct);
