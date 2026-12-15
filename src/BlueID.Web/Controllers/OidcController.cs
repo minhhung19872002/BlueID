@@ -341,7 +341,7 @@ public sealed class OidcController(
                     if (!decision.Satisfied)
                     {
                         await signIn.LogPolicyBlockAsync(user, app.ClientId, resource, HttpContext.Connection.RemoteIpAddress?.ToString(),
-                            Request.Headers.UserAgent.ToString(), decision, ct);
+                            Request.Headers.UserAgent.ToString(), decision, ct, request.IsRefreshTokenGrantType() ? SignInKind.NonInteractive : SignInKind.Interactive);
                         return Fail(Errors.InvalidGrant, "A conditional access policy of the organisation requires signing in again.");
                     }
                 }
@@ -355,7 +355,8 @@ public sealed class OidcController(
                 // Contract 1.34 (B-29): blocked since the code or the tokens were issued: no new tokens (read with the session, P12-08).
                 if (loaded.AppBlocked)
                 {
-                    await signIn.LogAppBlockedAsync(user, app.ClientId, resource, HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString(), ct);
+                    await signIn.LogAppBlockedAsync(user, app.ClientId, resource, HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString(), ct,
+                        request.IsRefreshTokenGrantType() ? SignInKind.NonInteractive : SignInKind.Interactive);
                     return Fail(Errors.AccessDenied, BlockedApps.Description);
                 }
 
@@ -385,6 +386,13 @@ public sealed class OidcController(
                 // From what the session and the resource reads already brought (P12-08): the same rule as TokenLifetimes.ForAsync.
                 var life = TokenLifetimes.From(tenantAccess, tenantRefresh, facts.LifetimeOverrides, publicClient: app.Kind == ApplicationKind.Public);
                 principal.SetAccessTokenLifetime(life.Access).SetRefreshTokenLifetime(life.Refresh);
+                if (request.IsRefreshTokenGrantType())
+                {
+                    // docs/00 D90 (docs/13 row 13b): refreshes are sign-ins without the person; the code redemption was logged at authorize.
+                    await signIn.LogTokenIssuedAsync(user, user.TenantId, app.ClientId, resource, HttpContext.Connection.RemoteIpAddress?.ToString(),
+                        Request.Headers.UserAgent.ToString(), SignInKind.NonInteractive, ct);
+                }
+
                 issued = true;
                 return SignIn(principal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
             }
@@ -485,6 +493,9 @@ public sealed class OidcController(
                 tenantAppRoles ?? (served is null ? await directoryClaims.RolesForApplicationAsync(app, resource, ct) : servedRoles),
                 served);
             appPrincipal.SetAccessTokenLifetime((await lifetimes.ForAsync(served ?? app.TenantId, resource, ct)).Access);
+            // docs/00 D90: an application acting as itself shows in the sign-in logs of the organisation it acts in.
+            await signIn.LogTokenIssuedAsync(null, served ?? app.TenantId, app.ClientId, resource, HttpContext.Connection.RemoteIpAddress?.ToString(),
+                Request.Headers.UserAgent.ToString(), SignInKind.Application, ct);
             return SignIn(appPrincipal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
         }
 

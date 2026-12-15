@@ -166,7 +166,7 @@ public sealed class EntraParityTests(StackFixture stack)
         csv.StatusCode.Should().Be(HttpStatusCode.OK);
         csv.Content.Headers.ContentType!.MediaType.Should().Be("text/csv");
         var text = await csv.Content.ReadAsStringAsync();
-        text.TrimStart('\uFEFF').Should().StartWith("id,occurredAt,userId,userPrincipalName,result");
+        text.TrimStart('\uFEFF').Should().StartWith("id,occurredAt,kind,userId,userPrincipalName,result");
         text.Should().Contain("bad_password").And.Contain("'=HYPERLINK", "a cell that starts like a formula is defused");
         (await (await api.SendAsync(Get("/admin/v1/sign-in-logs/export.csv?result=SUCCESS"))).Content.ReadAsStringAsync()).Should().NotContain("bad_password");
         var audit = await (await api.SendAsync(Get("/admin/v1/audit-logs/export.csv?action=logs."))).Content.ReadAsStringAsync();
@@ -232,5 +232,42 @@ public sealed class EntraParityTests(StackFixture stack)
         (await PageAsync("vi")).Should().Contain("Công ty Bến Cảng");
         (await stack.ApiAsync(cookie, HttpMethod.Put, "/admin/v1/branding", new { displayName = "Harbour Ltd", localized = new { } })).Status.Should().Be(HttpStatusCode.OK);
         (await PageAsync("vi")).Should().Contain("Harbour Ltd");
+    }
+
+    [Fact]
+    public async Task Refreshes_and_applications_acting_as_themselves_are_logged_apart_from_interactive_sign_ins()
+    {
+        // docs/13 row 13b, docs/00 D90 (contract 1.40).
+        var person = await PersonAsync("refresher");
+        var oauth = new OAuthHelper(stack);
+        await oauth.EnsureClientsAsync();
+        var cookie = await stack.CookieOfAsync(person.UserPrincipalName);
+        var tokens = await oauth.SignInAndGetTokensAsync(cookie);
+        var first = await oauth.RefreshAsync(tokens.RefreshToken!);
+        first.AccessToken.Should().NotBeNull(first.Body.ToString());
+        var second = await oauth.RefreshAsync(first.RefreshToken!);
+        second.AccessToken.Should().NotBeNull();
+
+        var rows = await new DirectoryWorld(stack).DbAsync(db => db.SignInLogs.IgnoreQueryFilters().AsNoTracking().Where(l => l.UserId == person.Id).ToListAsync());
+        rows.Where(l => l.Kind == BlueID.Domain.SignInKind.NonInteractive).Should().ContainSingle("two refreshes within the hour are one row")
+            .Which.ClientId.Should().Be("t-spa");
+        rows.Should().Contain(l => l.Kind == BlueID.Domain.SignInKind.Interactive);
+
+        // The person's own list and the administrators' default list stay interactive; the filter shows the rest.
+        (await stack.ApiAsync(cookie, HttpMethod.Get, "/me/v1/sign-ins?top=50")).Body.GetProperty("data").GetArrayLength()
+            .Should().Be(rows.Count(l => l.Kind == BlueID.Domain.SignInKind.Interactive), "My Sign-ins shows only where the person signed in");
+        var admin = await stack.CookieOfAsync("admin@bluemail.test");
+        var list = (await stack.ApiAsync(admin, HttpMethod.Get, $"/admin/v1/sign-in-logs?userId={person.Id}")).Body.GetProperty("data").EnumerateArray().ToList();
+        list.Should().OnlyContain(x => x.GetProperty("kind").GetString() == "INTERACTIVE");
+        var refreshes = (await stack.ApiAsync(admin, HttpMethod.Get, $"/admin/v1/sign-in-logs?userId={person.Id}&kind=non_interactive")).Body.GetProperty("data")
+            .EnumerateArray().ToList();
+        refreshes.Should().ContainSingle().Which.GetProperty("kind").GetString().Should().Be("NON_INTERACTIVE");
+        (await stack.ApiAsync(admin, HttpMethod.Get, "/admin/v1/sign-in-logs?kind=sideways")).Status.Should().Be(HttpStatusCode.BadRequest);
+
+        // An application acting as itself (client credentials) is an APPLICATION row of its organisation.
+        var conf = await oauth.TokenAsync(new Dictionary<string, string> { ["grant_type"] = "client_credentials", ["resource"] = OAuthHelper.Api }, ("t-conf", OAuthHelper.Secret));
+        conf.AccessToken.Should().NotBeNull(conf.Body.ToString());
+        (await new DirectoryWorld(stack).DbAsync(db => db.SignInLogs.IgnoreQueryFilters().AnyAsync(l => l.ClientId == "t-conf" && l.Kind == BlueID.Domain.SignInKind.Application
+            && l.UserId == null))).Should().BeTrue();
     }
 }

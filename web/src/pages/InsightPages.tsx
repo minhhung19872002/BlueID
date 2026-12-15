@@ -81,6 +81,8 @@ export function SignInLogsPage({ me, prefs }: { me?: Me; prefs: DisplayPrefs }) 
   const onError = (e: unknown) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed"));
   const [result, setResult] = useState<string | undefined>();
   const [clientId, setClientId] = useState("");
+  // Contract 1.40 (docs/00 D90): interactive (default), refreshes without the person, applications acting as themselves.
+  const [kind, setKind] = useState("INTERACTIVE");
   // Contract 1.40 (docs/00 D88): how long the organisation keeps sign-in logs; CSV export of the filtered list.
   const retention = useQuery({ queryKey: ["sign-in-logs", "retention"], queryFn: () => api<{ days: number | null }>("/admin/v1/sign-in-logs/retention") });
   const saveRetention = useMutation({
@@ -92,15 +94,17 @@ export function SignInLogsPage({ me, prefs }: { me?: Me; prefs: DisplayPrefs }) 
     const p = new URLSearchParams();
     if (result) p.set("result", result);
     if (clientId) p.set("clientId", clientId);
+    p.set("kind", kind);
     void download(`/admin/v1/sign-in-logs/export.csv?${p}`, "sign-in-logs.csv").catch(onError);
   };
   const q = useInfiniteQuery({
-    queryKey: ["sign-in-logs", result, clientId],
+    queryKey: ["sign-in-logs", result, clientId, kind],
     initialPageParam: null as number | null,
     queryFn: ({ pageParam }) => {
       const p = new URLSearchParams({ top: "50" });
       if (result) p.set("result", result);
       if (clientId) p.set("clientId", clientId);
+      p.set("kind", kind);
       if (pageParam) p.set("before", String(pageParam));
       return api<SignInRow[]>(`/admin/v1/sign-in-logs?${p}`);
     },
@@ -114,6 +118,8 @@ export function SignInLogsPage({ me, prefs }: { me?: Me; prefs: DisplayPrefs }) 
         <Select aria-label={t("logs.result")} allowClear placeholder={t("logs.result")} style={{ minWidth: 160 }} value={result} onChange={setResult}
           options={["SUCCESS", "FAILURE", "BLOCKED", "INTERRUPTED"].map((v) => ({ value: v, label: t(`logs.r_${v.toLowerCase()}`) }))} />
         <Input placeholder={t("logs.client")} value={clientId} onChange={(e) => setClientId(e.target.value)} allowClear style={{ width: 220 }} />
+        <Select aria-label={t("logs.kind")} style={{ minWidth: 200 }} value={kind} onChange={setKind}
+          options={["INTERACTIVE", "NON_INTERACTIVE", "APPLICATION", "ALL"].map((v) => ({ value: v, label: t(`logs.kind_${v.toLowerCase()}`) }))} />
         <Button onClick={exportCsv}>{t("logs.export_csv")}</Button>
         {retention.data && (
           <Select aria-label={t("logs.retention")} style={{ minWidth: 220 }} value={retention.data.days ?? 0}

@@ -178,7 +178,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú | Admin |
 |---|---|---|---|---|---|
 | 13a | Đăng nhập tương tác | Có | `auth.sign_in_logs` | Có kết quả chính sách và rủi ro | B-13 |
-| 13b | Đăng nhập không tương tác / của ứng dụng | Một phần | `OidcController` | Chỉ ghi lần bị từ chối; lần làm mới và client credentials thành công chưa ghi | |
+| 13b | Đăng nhập không tương tác / của ứng dụng | Có | D90 (1.40) | Làm mới thẻ và client credentials ghi `kind`; thành công gộp mỗi giờ | B-13 |
 | 13c | Lọc | Có | `InsightFeatures` | | |
 | 13d | Xuất nhật ký | Có | D88 (1.40) | CSV nhật ký đăng nhập và kiểm toán theo bộ lọc; xuất cả tổ chức (D40) | A-04 |
 | 13e | Thời hạn lưu | Có | D88 (1.40) | Nhật ký đăng nhập 30–3650 ngày hoặc mãi mãi (mặc định); nhật ký kiểm toán luôn giữ (chuỗi băm) | A-04 |
@@ -237,7 +237,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 
 ## 13.4. Số liệu và kế hoạch
 
-Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 88**, **Một phần 15**, **Chưa 25**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
+Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 89**, **Một phần 14**, **Chưa 25**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
 
 Các dòng Chưa/Một phần thuộc BlueID được làm theo thứ tự dưới đây; mỗi dòng xong sửa bảng trên (trạng thái + căn cứ) và
 ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồng đi qua docs/05 (MINOR).
@@ -258,7 +258,7 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 | 2 | 5h | Mã truy cập tạm (TAP) |
 | 2 | 5j | Khoá OATH phần cứng (nhập seed) |
 | 2 | 12c | Điều kiện nền tảng thiết bị |
-| 2 | 13b | Nhật ký đăng nhập không tương tác (làm mới, client credentials) |
+| 2 | ~~13b~~ | ✅ 2026-12-15 (hợp đồng 1.40, D90) |
 | 2 | 3d | My Groups: tham gia/rời nhóm mở, chủ nhóm sửa thành viên |
 | 3 | 11a, 11d, 12n, 14b, 18b, 13g | Mức đồng ý, phân loại quyền, mức xác thực tuỳ chỉnh, người dùng rủi ro, vai trò tuỳ chỉnh, đẩy SIEM |
 | 4 | 3b, 3c, 3e, 5b, 5i, 7k, 7l, 9f–9i, 10g, 15e, 15f, 18d–18g, 18j | Hệ con lớn: mỗi cái một quyết định riêng trong docs/00 trước khi làm |

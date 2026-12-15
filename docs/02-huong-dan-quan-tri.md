@@ -88,7 +88,9 @@ của mình đi làm khách.
 
 Nhật ký đăng nhập (kết quả, lý do, chính sách), nhật ký kiểm toán (chuỗi băm, không sửa được), báo cáo (người không MFA, không hoạt
 động, giấy phép). **Xuất CSV** theo bộ lọc đang chọn (tối đa 100 000 dòng; việc xuất cũng được ghi vào nhật ký kiểm toán). **Giữ nhật ký
-đăng nhập**: mặc định mãi mãi; chọn 30–730 ngày thì bản cũ hơn bị xoá mỗi giờ. Nhật ký kiểm toán luôn được giữ.
+đăng nhập**: mặc định mãi mãi; chọn 30–730 ngày thì bản cũ hơn bị xoá mỗi giờ. Nhật ký kiểm toán luôn được giữ. Ô **Loại** chọn giữa đăng
+nhập tương tác (mặc định), lần ứng dụng làm mới thẻ không có người (mỗi người, ứng dụng, địa chỉ: một dòng mỗi giờ) và ứng dụng tự đăng
+nhập bằng bí mật của nó.
 
 ## Quản trị nền tảng
 

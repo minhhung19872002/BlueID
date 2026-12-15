@@ -13,10 +13,24 @@ namespace BlueID.Application.Features.Admin;
 
 public sealed record AdminSignInDto(long Id, DateTimeOffset OccurredAt, Guid? UserId, string? UserPrincipalName, string? DisplayName, string Result,
     string? FailureCode, string? ClientId, string? Application, string? Resource, string? Ip, string? UserAgent, string? Country, bool MfaUsed,
-    JsonElement ConditionalAccess, JsonElement Risk);
+    JsonElement ConditionalAccess, JsonElement Risk, string Kind = "INTERACTIVE");
 
+/// <summary>Kind (contract 1.40, docs/00 D90): INTERACTIVE (default, as before), NON_INTERACTIVE, APPLICATION or ALL.</summary>
 public sealed record ListSignInLogs(Guid? UserId = null, string? Result = null, string? ClientId = null, string? FailureCode = null,
-    DateTimeOffset? From = null, DateTimeOffset? To = null, long? Before = null, int Top = 50) : IRequest<IReadOnlyList<AdminSignInDto>>;
+    DateTimeOffset? From = null, DateTimeOffset? To = null, long? Before = null, int Top = 50, string? Kind = null) : IRequest<IReadOnlyList<AdminSignInDto>>;
+
+public static class SignInKinds
+{
+    /// <summary>The kinds a filter value names; null/empty = interactive only (what the list showed before 1.40).</summary>
+    public static SignInKind[] Parse(string? value) => value?.Trim().ToUpperInvariant() switch
+    {
+        null or "" or "INTERACTIVE" => [SignInKind.Interactive],
+        "NON_INTERACTIVE" => [SignInKind.NonInteractive],
+        "APPLICATION" => [SignInKind.Application],
+        "ALL" => [SignInKind.Interactive, SignInKind.NonInteractive, SignInKind.Application],
+        _ => throw new ValidationFailedException([new FieldError("kind", "filter_invalid")]),
+    };
+}
 
 public sealed record AuditDto(long Id, DateTimeOffset OccurredAt, Guid? ActorId, string? ActorName, string? Ip, string Action, string Result, string? Entity,
     string? EntityId, JsonElement? OldValue, JsonElement? NewValue);
@@ -67,7 +81,8 @@ public sealed class InsightHandlers(BlueIdDbContext db, ICurrentUser me, Auth.Po
         SignInResult? result = r.Result is null ? null
             : Enum.TryParse<SignInResult>(r.Result, true, out var parsed) ? parsed
             : throw new ValidationFailedException([new FieldError("result", "filter_invalid")]);
-        var q = db.SignInLogs.AsNoTracking().Where(l => l.TenantId == me.TenantId);
+        var kinds = SignInKinds.Parse(r.Kind);
+        var q = db.SignInLogs.AsNoTracking().Where(l => l.TenantId == me.TenantId && kinds.Contains(l.Kind));
         if (r.UserId is { } uid) q = q.Where(l => l.UserId == uid);
         if (result is { } res) q = q.Where(l => l.Result == res);
         if (r.ClientId is { Length: > 0 } cid) q = q.Where(l => l.ClientId == cid);
@@ -84,7 +99,8 @@ public sealed class InsightHandlers(BlueIdDbContext db, ICurrentUser me, Auth.Po
                           select new { l, Upn = u == null ? null : u.UserPrincipalName, Name = u == null ? null : u.DisplayName, App = a == null ? null : a.Name })
             .Take(Math.Clamp(r.Top, 1, 500)).ToListAsync(ct);
         return rows.Select(x => new AdminSignInDto(x.l.Id, x.l.OccurredAt, x.l.UserId, x.Upn, x.Name, EnumConversions.ToUpperName(x.l.Result), x.l.FailureCode,
-            x.l.ClientId, x.App, x.l.Resource, x.l.Ip, x.l.UserAgent, x.l.Country, x.l.MfaUsed, Json(x.l.ConditionalAccess), Json(x.l.Risk))).ToList();
+            x.l.ClientId, x.App, x.l.Resource, x.l.Ip, x.l.UserAgent, x.l.Country, x.l.MfaUsed, Json(x.l.ConditionalAccess), Json(x.l.Risk),
+            EnumConversions.ToUpperName(x.l.Kind))).ToList();
     }
 
     public async Task<IReadOnlyList<AuditDto>> Handle(ListAuditLogs r, CancellationToken ct)
@@ -205,7 +221,7 @@ public sealed class InsightHandlers(BlueIdDbContext db, ICurrentUser me, Auth.Po
         var tenant = await db.Tenants.AsNoTracking().FirstAsync(x => x.Id == t, ct);
         var users = db.Users.AsNoTracking().Where(u => u.TenantId == t);
         var since = clock.GetUtcNow().AddDays(-7);
-        var logs = db.SignInLogs.AsNoTracking().Where(l => l.TenantId == t && l.OccurredAt >= since);
+        var logs = db.SignInLogs.AsNoTracking().Where(l => l.TenantId == t && l.OccurredAt >= since && l.Kind == SignInKind.Interactive);
         var subs = await db.Subscriptions.AsNoTracking().Where(s => s.TenantId == t && s.Status == SubscriptionStatus.Active).ToListAsync(ct);
         var seats = new List<SeatUseDto>();
         foreach (var s in subs.OrderBy(s => s.ProductSku, StringComparer.Ordinal))

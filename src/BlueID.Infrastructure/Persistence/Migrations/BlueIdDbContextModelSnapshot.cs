@@ -3944,6 +3944,14 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("ip");
 
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("kind")
+                        .HasDefaultValueSql("'INTERACTIVE'");
+
                     b.Property<bool>("MfaUsed")
                         .HasColumnType("boolean")
                         .HasColumnName("mfa_used");

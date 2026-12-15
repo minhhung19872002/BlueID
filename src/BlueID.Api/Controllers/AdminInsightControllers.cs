@@ -19,15 +19,15 @@ public sealed class AdminInsightController(ISender mediator) : ControllerBase
     [RequirePermission(Permissions.SignInLogsRead)]
     public async Task<ApiResponse<IReadOnlyList<AdminSignInDto>>> SignInLogs([FromQuery] Guid? userId, [FromQuery] string? result, [FromQuery] string? clientId,
         [FromQuery] string? failureCode, [FromQuery] DateTimeOffset? from, [FromQuery] DateTimeOffset? to, [FromQuery] long? before, [FromQuery] int top = 50,
-        CancellationToken ct = default) =>
-        ApiResponses.Ok(await mediator.Send(new ListSignInLogs(userId, result, clientId, failureCode, from, to, before, top), ct));
+        [FromQuery] string? kind = null, CancellationToken ct = default) =>
+        ApiResponses.Ok(await mediator.Send(new ListSignInLogs(userId, result, clientId, failureCode, from, to, before, top, kind), ct));
 
     /// <summary>Contract 1.40 (docs/00 D88): the same filters as the list, as CSV (at most 100 000 rows, newest first).</summary>
     [HttpGet("sign-in-logs/export.csv")]
     [RequirePermission(Permissions.SignInLogsRead)]
     public async Task<IActionResult> ExportSignInLogs([FromQuery] Guid? userId, [FromQuery] string? result, [FromQuery] string? clientId,
-        [FromQuery] string? failureCode, [FromQuery] DateTimeOffset? from, [FromQuery] DateTimeOffset? to, CancellationToken ct) =>
-        File(System.Text.Encoding.UTF8.GetBytes(await mediator.Send(new ExportSignInLogs(userId, result, clientId, failureCode, from, to), ct)),
+        [FromQuery] string? failureCode, [FromQuery] DateTimeOffset? from, [FromQuery] DateTimeOffset? to, [FromQuery] string? kind, CancellationToken ct) =>
+        File(System.Text.Encoding.UTF8.GetBytes(await mediator.Send(new ExportSignInLogs(userId, result, clientId, failureCode, from, to, kind), ct)),
             "text/csv; charset=utf-8", "sign-in-logs.csv");
 
     [HttpGet("sign-in-logs/retention")]

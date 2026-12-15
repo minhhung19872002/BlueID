@@ -16,7 +16,7 @@ namespace BlueID.Application.Features.Admin;
 
 /// <summary>The sign-in logs matching the list's filters as CSV, newest first, at most <see cref="LogExports.MaxRows"/> rows.</summary>
 public sealed record ExportSignInLogs(Guid? UserId = null, string? Result = null, string? ClientId = null, string? FailureCode = null,
-    DateTimeOffset? From = null, DateTimeOffset? To = null) : IRequest<string>;
+    DateTimeOffset? From = null, DateTimeOffset? To = null, string? Kind = null) : IRequest<string>;
 
 /// <summary>The audit log matching the list's filters as CSV (values as JSON text), newest first, at most <see cref="LogExports.MaxRows"/> rows.</summary>
 public sealed record ExportAuditLogs(string? Action = null, Guid? ActorId = null, string? EntityId = null, DateTimeOffset? From = null, DateTimeOffset? To = null)
@@ -41,7 +41,8 @@ public sealed class LogHandlers(BlueIdDbContext db, ICurrentUser me, AuditWriter
       IRequestHandler<SetSignInLogRetention, SignInLogRetentionDto>
 {
     private static readonly string[] SignInHeader =
-        ["id", "occurredAt", "userId", "userPrincipalName", "result", "failureCode", "clientId", "application", "resource", "ip", "country", "userAgent", "mfaUsed", "conditionalAccess"];
+        ["id", "occurredAt", "kind", "userId", "userPrincipalName", "result", "failureCode", "clientId", "application", "resource", "ip", "country", "userAgent", "mfaUsed",
+         "conditionalAccess"];
 
     private static readonly string[] AuditHeader = ["id", "occurredAt", "actorId", "actorName", "ip", "action", "result", "entity", "entityId", "oldValue", "newValue"];
 
@@ -50,7 +51,8 @@ public sealed class LogHandlers(BlueIdDbContext db, ICurrentUser me, AuditWriter
         SignInResult? result = r.Result is null ? null
             : Enum.TryParse<SignInResult>(r.Result, true, out var parsed) ? parsed
             : throw new ValidationFailedException([new FieldError("result", "filter_invalid")]);
-        var q = db.SignInLogs.AsNoTracking().Where(l => l.TenantId == me.TenantId);
+        var kinds = SignInKinds.Parse(r.Kind);
+        var q = db.SignInLogs.AsNoTracking().Where(l => l.TenantId == me.TenantId && kinds.Contains(l.Kind));
         if (r.UserId is { } uid) q = q.Where(l => l.UserId == uid);
         if (result is { } res) q = q.Where(l => l.Result == res);
         if (r.ClientId is { Length: > 0 } cid) q = q.Where(l => l.ClientId == cid);
@@ -70,7 +72,7 @@ public sealed class LogHandlers(BlueIdDbContext db, ICurrentUser me, AuditWriter
         };
         lines.AddRange(rows.Select(x => (IReadOnlyList<string?>)
         [
-            x.l.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), x.l.OccurredAt.ToString("O"), x.l.UserId?.ToString("D"), x.Upn,
+            x.l.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), x.l.OccurredAt.ToString("O"), EnumConversions.ToUpperName(x.l.Kind), x.l.UserId?.ToString("D"), x.Upn,
             EnumConversions.ToUpperName(x.l.Result), x.l.FailureCode, x.l.ClientId, x.App, x.l.Resource, x.l.Ip, x.l.Country, x.l.UserAgent,
             x.l.MfaUsed ? "true" : "false", x.l.ConditionalAccess,
         ]));

@@ -51,7 +51,7 @@ public sealed class MyAccountHandlers(BlueIdDbContext db, ICurrentUser me, IDire
         var rows = await (from l in db.SignInLogs.AsNoTracking()
                           join a in db.ClientApplications.IgnoreQueryFilters() on l.ClientId equals a.ClientId into apps
                           from a in apps.DefaultIfEmpty()
-                          where l.UserId == me.UserId && (r.Before == null || l.Id < r.Before)
+                          where l.UserId == me.UserId && l.Kind == SignInKind.Interactive && (r.Before == null || l.Id < r.Before)
                           orderby l.Id descending
                           select new { l, Name = a == null ? null : a.Name }).Take(top).ToListAsync(ct);
         return rows.Select(x => new MySignInDto(x.l.Id, x.l.OccurredAt, EnumConversions.ToUpperName(x.l.Result), x.l.FailureCode, x.l.ClientId, x.Name, x.l.Ip,

@@ -3923,6 +3923,13 @@
               "format": "int32",
               "default": 50
             }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -3998,6 +4005,13 @@
             "schema": {
               "type": "string",
               "format": "date-time"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -8880,7 +8894,10 @@
             "type": "boolean"
           },
           "conditionalAccess": {},
-          "risk": {}
+          "risk": {},
+          "kind": {
+            "type": "string"
+          }
         },
         "additionalProperties": false
       },

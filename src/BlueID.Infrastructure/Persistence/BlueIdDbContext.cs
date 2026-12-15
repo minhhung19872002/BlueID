@@ -209,6 +209,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
         {
             e.ToTable("sign_in_logs", "auth");
             e.Property(x => x.Result).UpperEnum().HasMaxLength(16);
+            e.Property(x => x.Kind).UpperEnum().HasMaxLength(16).HasDefaultValueSql("'INTERACTIVE'");
             e.Property(x => x.ConditionalAccess).HasColumnType("jsonb");
             e.Property(x => x.Risk).HasColumnType("jsonb");
             e.Property(x => x.FailureCode).HasMaxLength(64);

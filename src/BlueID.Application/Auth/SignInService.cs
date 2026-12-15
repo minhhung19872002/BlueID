@@ -280,18 +280,39 @@ public sealed class SignInService(
 
     /// <summary>A refusal by conditional access outside the sign-in pages (authorize, refresh, device, app passwords): logged as BLOCKED.</summary>
     public async Task LogPolicyBlockAsync(User user, string? clientId, string? resource, string? ip, string? userAgent, Access.AccessDecision decision,
-        CancellationToken ct)
+        CancellationToken ct, Domain.SignInKind kind = Domain.SignInKind.Interactive)
     {
         var tenant = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(t => t.Id == user.TenantId, ct);
         await LogAsync(user.UserPrincipalName, clientId, resource, ip, userAgent, user, tenant, Domain.SignInResult.Blocked, "blocked_by_policy", false, ct,
-            decision.ToLogJson());
+            decision.ToLogJson(), kind);
+    }
+
+    /// <summary>
+    /// docs/00 D90: tokens issued without the person (a refresh) or to an application acting as itself (client credentials). Successes are
+    /// written once an hour per person (or application), application, resource and address: a refresh every few minutes is one row, not hundreds.
+    /// </summary>
+    public async Task LogTokenIssuedAsync(User? user, Guid tenantId, string clientId, string? resource, string? ip, string? userAgent, Domain.SignInKind kind,
+        CancellationToken ct)
+    {
+        var since = clock.GetUtcNow().AddHours(-1);
+        var userId = user?.Id;
+        if (await db.SignInLogs.IgnoreQueryFilters().AnyAsync(l => l.TenantId == tenantId && l.Kind == kind && l.Result == Domain.SignInResult.Success &&
+                l.UserId == userId && l.ClientId == clientId && l.Resource == resource && l.Ip == ip && l.OccurredAt > since, ct))
+        {
+            return;
+        }
+
+        var tenant = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(t => t.Id == tenantId, ct);
+        await LogAsync(user?.UserPrincipalName ?? clientId, clientId, resource, ip, userAgent, user, tenant, Domain.SignInResult.Success, null, false, ct, null, kind);
     }
 
     /// <summary>Contract 1.34 (B-29): a sign-in or token refused because the organisation blocked the application (reason <c>app_blocked</c>).</summary>
-    public async Task LogAppBlockedAsync(User user, string? clientId, string? resource, string? ip, string? userAgent, CancellationToken ct)
+    public async Task LogAppBlockedAsync(User user, string? clientId, string? resource, string? ip, string? userAgent, CancellationToken ct,
+        Domain.SignInKind kind = Domain.SignInKind.Interactive)
     {
         var tenant = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(t => t.Id == user.TenantId, ct);
-        await LogAsync(user.UserPrincipalName, clientId, resource, ip, userAgent, user, tenant, Domain.SignInResult.Blocked, OAuth.BlockedApps.LogReason, false, ct);
+        await LogAsync(user.UserPrincipalName, clientId, resource, ip, userAgent, user, tenant, Domain.SignInResult.Blocked, OAuth.BlockedApps.LogReason, false, ct,
+            null, kind);
     }
 
     /// <summary>Many different accounts failed from this IP recently (credential stuffing, password spraying).</summary>
@@ -501,13 +522,14 @@ public sealed class SignInService(
     {
         var since = now.AddDays(-90);
         var ips = await db.SignInLogs.IgnoreQueryFilters().AsNoTracking()
-            .Where(l => l.UserId == userId && l.Result == Domain.SignInResult.Success && l.OccurredAt > since && l.Ip != null)
+            .Where(l => l.UserId == userId && l.Result == Domain.SignInResult.Success && l.Kind == Domain.SignInKind.Interactive && l.OccurredAt > since && l.Ip != null)
             .OrderByDescending(l => l.Id).Select(l => l.Ip).Take(500).Distinct().ToListAsync(ct);
         return ips.Any(i => NetworkOf(i) == network);
     }
 
     private async Task LogAsync(string attempted, string? clientId, string? resource, string? ip, string? userAgent, User? user, Tenant? tenant,
-        Domain.SignInResult result, string? failure, bool mfaUsed, CancellationToken ct, string? conditionalAccess = null)
+        Domain.SignInResult result, string? failure, bool mfaUsed, CancellationToken ct, string? conditionalAccess = null,
+        Domain.SignInKind kind = Domain.SignInKind.Interactive)
     {
         // Attempts for unknown names are logged under the platform tenant so every row has a tenant_id (as in BlueMail D4).
         var tenantId = tenant?.Id ?? await db.Tenants.IgnoreQueryFilters().Where(t => t.Type == TenantType.Platform).Select(t => t.Id).FirstOrDefaultAsync(ct);
@@ -525,6 +547,7 @@ public sealed class SignInService(
             MfaUsed = mfaUsed,
             ConditionalAccess = conditionalAccess ?? "{}",
             OccurredAt = clock.GetUtcNow(),
+            Kind = kind,
         });
         await db.SaveChangesAsync(ct);
     }

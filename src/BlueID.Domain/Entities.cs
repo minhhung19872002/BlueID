@@ -242,6 +242,12 @@ public sealed class SupportGrant : Entity
 
 public enum SignInResult { Success, Failure, Blocked, Interrupted }
 
+/// <summary>
+/// Contract 1.40 (docs/00 D90, docs/13 row 13b): a person at a sign-in page (Interactive), a token refreshed for them without them
+/// (NonInteractive), or an application acting as itself (Application). Only interactive rows count as "where the person signs in".
+/// </summary>
+public enum SignInKind { Interactive, NonInteractive, Application }
+
 public sealed class SignInLog
 {
     public long Id { get; set; }
@@ -260,6 +266,7 @@ public sealed class SignInLog
     public string ConditionalAccess { get; set; } = "{}";
     public string Risk { get; set; } = "{}";
     public DateTimeOffset OccurredAt { get; set; }
+    public SignInKind Kind { get; set; } = SignInKind.Interactive;
 }
 
 /// <summary>Soft lockout counter per account (key "u:&lt;id&gt;") or per IP (key "ip:&lt;addr&gt;").</summary>

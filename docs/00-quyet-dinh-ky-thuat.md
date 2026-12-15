@@ -1780,3 +1780,16 @@ Entra cho mỗi ngôn ngữ một bộ thương hiệu. Quyết định: chỉ *
   cùng giới hạn như chữ mặc định (100, 500 ký tự). Trang đăng nhập chọn theo ngôn ngữ trang (D80: người dùng chọn, không theo trình duyệt),
   thiếu trường nào thì dùng chữ mặc định của trường đó, không có tên thì dùng tên tổ chức.
 - PUT không có `localized` giữ nguyên (BlueAdmin cũ không xoá mất); `{}` xoá hết.
+
+## D90. Nhật ký đăng nhập không tương tác và của ứng dụng (hợp đồng 1.40, 2026-12-15, docs/13 dòng 13b)
+
+Entra tách nhật ký tương tác, không tương tác (làm mới thẻ) và của ứng dụng (service principal). Quyết định:
+
+- Cột `auth.sign_in_logs.kind` (`INTERACTIVE` mặc định cho mọi dòng cũ, `NON_INTERACTIVE`, `APPLICATION`). Lần đổi mã lấy thẻ không ghi
+  thêm (lần đăng nhập đã ghi ở authorize); lần làm mới ghi `NON_INTERACTIVE`, client credentials ghi `APPLICATION` (không có người, tên đã thử
+  = client_id, tenant = tổ chức ứng dụng hành động trong đó, kể cả `tenant=` của sản phẩm nền tảng). Lần bị CA hay chặn ứng dụng khi làm mới
+  cũng mang `NON_INTERACTIVE`.
+- Thành công gộp mỗi giờ theo (tổ chức, loại, người, ứng dụng, tài nguyên, địa chỉ): ứng dụng làm mới vài phút một lần không làm phình bảng
+  (lựa chọn an toàn hơn so với ghi tất cả: vẫn thấy ai, ứng dụng nào, từ đâu, trong giờ nào). Thất bại và bị chặn luôn ghi từng lần.
+- Những chỗ hiểu "nơi người đó đăng nhập" chỉ đọc `INTERACTIVE`: danh sách Đăng nhập của tôi, mạng quen (rủi ro), tổng quan 7 ngày. Mặc định
+  của `/admin/v1/sign-in-logs` vẫn là tương tác (người gọi cũ không thấy thay đổi); `kind=ALL` xem hết.
