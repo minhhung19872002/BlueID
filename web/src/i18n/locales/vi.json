@@ -453,10 +453,22 @@
     "granted": "Cho phép {{at}}: {{scopes}}"
   },
   "mygroups": {
+    "leave": "Rời nhóm",
+    "leave_confirm": "Rời nhóm {{name}}?",
+    "join_title": "Vào một nhóm",
+    "search": "Tìm nhóm công khai",
+    "none_joinable": "Không có nhóm công khai nào để vào.",
+    "join": "Vào nhóm",
     "title": "Nhóm của tôi",
     "none": "Bạn chưa thuộc nhóm nào"
   },
   "owned": {
+    "members": "Thành viên",
+    "no_members": "Chưa có thành viên.",
+    "remove": "Bỏ ra",
+    "remove_confirm": "Bỏ {{name}} khỏi nhóm?",
+    "add_placeholder": "Tên đăng nhập của người cần thêm",
+    "add": "Thêm",
     "title": "Nhóm tôi sở hữu",
     "expires": "Hết hạn {{at}}",
     "no_expiry": "Không hết hạn",

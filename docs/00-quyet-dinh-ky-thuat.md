@@ -1822,3 +1822,17 @@ Entra registration campaign: sau đăng nhập, nhắc người chưa có Authen
   không đổi gì của lần đăng nhập — "Thiết lập ngay" mở trang Bảo mật của cổng tài khoản (luồng ứng dụng đang đợi bỏ dở, người đó vào lại sau),
   "Để sau" ghi `users.mfa_nudge_snoozed_until` rồi đi tiếp tới `ReturnUrl`. Không nhắc giữa đăng nhập qua IdP, passkey, mã truy cập tạm.
 - Phiên hỗ trợ không hoãn thay người dùng (`SupportPageFilter.PersonPages`).
+
+## D93. Nhóm của tôi: vào, rời, chủ nhóm sửa thành viên (hợp đồng 1.40, 2026-12-16, docs/13 dòng 3d)
+
+Entra My Groups: vào nhóm mở, xin vào nhóm cần duyệt, rời nhóm, chủ nhóm quản lý thành viên. Quyết định:
+
+- Tự phục vụ chỉ cho nhóm **gán tay** do BlueID giữ (`Membership = Assigned`, `Source = Local`); nhóm động theo luật, nhóm SCIM/LDAP thì không
+  (`group_managed_elsewhere`): nơi khác quyết định thành viên.
+- **Vào**: thành viên của tổ chức (không khách, không tài khoản tài nguyên) vào nhóm `Public`. Nhóm `Private` không có hàng đợi "xin vào":
+  chủ nhóm thêm người. (Một hàng đợi duyệt là thêm bảng, thư báo, hết hạn — để khi có sản phẩm cần.)
+- **Rời**: nhóm gán tay mình đang ở trực tiếp, kể cả nhóm đặc quyền (rời chỉ bớt quyền).
+- **Chủ nhóm**: xem, thêm (theo mã hoặc tên đăng nhập trong tổ chức — cổng tài khoản không có tìm kiếm thư mục), bỏ **người** (không lồng nhóm).
+- **Nhóm đặc quyền** (`PrivilegedGroups`: có vai trò ứng dụng hoặc nằm trong chính sách truy cập có điều kiện, kể cả qua nhóm cha) không tự vào,
+  chủ nhóm không thêm/bỏ được (`group_privileged`): vào nhóm đó là nhận quyền, việc của quản trị viên (như nhóm quản trị viên nhóm, Phase 4).
+- Mọi thay đổi qua `IDirectoryWriter.AddMemberAsync/RemoveMemberAsync` (khoá tenant, ghế giấy phép, sự kiện, kiểm toán với người làm).

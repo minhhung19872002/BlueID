@@ -453,10 +453,22 @@
     "granted": "Allowed {{at}}: {{scopes}}"
   },
   "mygroups": {
+    "leave": "Leave",
+    "leave_confirm": "Leave {{name}}?",
+    "join_title": "Join a group",
+    "search": "Search public groups",
+    "none_joinable": "No public group to join.",
+    "join": "Join",
     "title": "My groups",
     "none": "You are in no group"
   },
   "owned": {
+    "members": "Members",
+    "no_members": "No members yet.",
+    "remove": "Remove",
+    "remove_confirm": "Remove {{name}} from the group?",
+    "add_placeholder": "Sign-in name of the person to add",
+    "add": "Add",
     "title": "Groups I own",
     "expires": "Expires {{at}}",
     "no_expiry": "Does not expire",

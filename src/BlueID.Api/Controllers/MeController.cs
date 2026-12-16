@@ -165,7 +165,7 @@ public sealed class MeController(ISender mediator) : ControllerBase
     [HttpPost("groups/{id:guid}/members")]
     public async Task<ApiResponse<object?>> AddOwnedGroupMember(Guid id, [FromBody] OwnedGroupMemberBody body, CancellationToken ct)
     {
-        await mediator.Send(new AddOwnedGroupMember(id, body.UserId), ct);
+        await mediator.Send(new AddOwnedGroupMember(id, body.UserId, body.UserPrincipalName), ct);
         return ApiResponses.Ok<object?>(null);
     }
 
@@ -217,5 +217,5 @@ public sealed class MeController(ISender mediator) : ControllerBase
     public sealed record CodeBody(string Code);
 }
 
-/// <summary>Body of <c>POST /me/v1/groups/{id}/members</c> (contract 1.40).</summary>
-public sealed record OwnedGroupMemberBody(Guid UserId);
+/// <summary>Body of <c>POST /me/v1/groups/{id}/members</c> (contract 1.40): the person's id or sign-in name.</summary>
+public sealed record OwnedGroupMemberBody(Guid? UserId, string? UserPrincipalName);

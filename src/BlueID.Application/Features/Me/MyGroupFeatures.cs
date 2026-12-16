@@ -23,7 +23,8 @@ public sealed record LeaveGroup(Guid Id) : IRequest<Unit>;
 
 public sealed record ListOwnedGroupMembers(Guid Id) : IRequest<IReadOnlyList<OwnedGroupMemberDto>>;
 
-public sealed record AddOwnedGroupMember(Guid Id, Guid UserId) : IRequest<Unit>;
+/// <summary>The person by id or by sign-in name (owners have no directory search on the account portal).</summary>
+public sealed record AddOwnedGroupMember(Guid Id, Guid? UserId, string? UserPrincipalName = null) : IRequest<Unit>;
 
 public sealed record RemoveOwnedGroupMember(Guid Id, Guid UserId) : IRequest<Unit>;
 
@@ -103,7 +104,14 @@ public sealed class MyGroupHandlers(BlueIdDbContext db, ICurrentUser me, IDirect
     {
         await OwnedAsync(r.Id, ct);
         var g = await SelfServiceGroupAsync(r.Id, ct);
-        await writer.AddMemberAsync(me.TenantId, g.Id, r.UserId, null, me.Actor, ct);
+        var userId = r.UserId;
+        if (userId is null && r.UserPrincipalName is { } name && Infrastructure.Text.Identifiers.TryNormalizeAddress(name, out var upn))
+        {
+            userId = await db.Users.IgnoreQueryFilters().Where(u => u.UserPrincipalName == upn && u.TenantId == me.TenantId && u.DeletedAt == null)
+                .Select(u => (Guid?)u.Id).FirstOrDefaultAsync(ct);
+        }
+
+        await writer.AddMemberAsync(me.TenantId, g.Id, userId ?? throw AppException.NotFound("user_not_found"), null, me.Actor, ct);
         return Unit.Value;
     }
 

@@ -55,7 +55,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | 3a | Trình chạy ứng dụng được gán | Có | `me/v1/launch` (1.40); D26, D79 | Ứng dụng SAML, ứng dụng OIDC của tổ chức có trang chủ (theo gán), ô tuỳ chỉnh | B-31 |
 | 3b | Bộ sưu tập ứng dụng | Chưa | — | — | |
 | 3c | Tự xin quyền dùng ứng dụng | Chưa | — | Chỉ có yêu cầu đồng ý của quản trị (D73) | |
-| 3d | My Groups (tham gia, rời, xin vào; chủ nhóm quản lý) | Một phần | `me/v1/groups`, `groups/owned` | Xem và gia hạn; chưa tham gia/rời/xin vào; chủ nhóm chưa sửa được thành viên | |
+| 3d | My Groups (tham gia, rời, xin vào; chủ nhóm quản lý) | Có | D93 (1.40) | Vào nhóm công khai, rời, chủ nhóm sửa thành viên; nhóm riêng tư: chủ nhóm thêm (không có hàng đợi xin vào) | |
 | 3e | My Access (gói truy cập) | Chưa | — | Không có quản lý quyền theo gói | |
 
 ### Mật khẩu
@@ -237,7 +237,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 
 ## 13.4. Số liệu và kế hoạch
 
-Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 91**, **Một phần 13**, **Chưa 24**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
+Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 92**, **Một phần 12**, **Chưa 24**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
 
 Các dòng Chưa/Một phần thuộc BlueID được làm theo thứ tự dưới đây; mỗi dòng xong sửa bảng trên (trạng thái + căn cứ) và
 ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồng đi qua docs/05 (MINOR).
@@ -259,17 +259,13 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 | 2 | 5j | Khoá OATH phần cứng (nhập seed) |
 | 2 | 12c | Điều kiện nền tảng thiết bị |
 | 2 | ~~13b~~ | ✅ 2026-12-15 (hợp đồng 1.40, D90) |
-| 2 | 3d | My Groups: tham gia/rời nhóm mở, chủ nhóm sửa thành viên |
+| 2 | ~~3d~~ | ✅ 2026-12-16 (hợp đồng 1.40, D93) |
 | 3 | 11a, 11d, 12n, 14b, 18b, 13g | Mức đồng ý, phân loại quyền, mức xác thực tuỳ chỉnh, người dùng rủi ro, vai trò tuỳ chỉnh, đẩy SIEM |
 | 4 | 3b, 3c, 3e, 5b, 5i, 7k, 7l, 9f–9i, 10g, 15e, 15f, 18d–18g, 18j | Hệ con lớn: mỗi cái một quyết định riêng trong docs/00 trước khi làm |
 
-**Trạng thái (tạm dừng 2026-12-15 theo yêu cầu của chủ dự án):**
+**Trạng thái (2026-12-16):**
 
-- Đã xong và đã qua CI trên `main` (hợp đồng 1.40, chưa gắn tag): đợt 1 hết; đợt 2 các dòng 13b (D90), 5h (D91), 4c (D92).
-- Đang dở: dòng 3d (My Groups, D93 dự kiến) ở nhánh `wip/3d-my-groups` — `/me/v1/groups/joinable`, `…/{id}/join|leave`,
-  `…/{id}/members` cho chủ nhóm, phép thử `EntraParityTests.Members_join_and_leave_public_groups_and_owners_manage_their_groups`.
-  Chưa chạy phép thử (Docker tắt khi dừng). Việc còn lại: chạy phép thử, `BID_UPDATE_CONTRACT=1` cho `docs/openapi/me-v1.json`, giao diện
-  cổng tài khoản (vào/rời nhóm, chủ nhóm sửa thành viên), docs/00 D93, docs/05, docs/01, dòng 3d ở bảng trên, rồi gộp vào `main`.
+- Đã xong trên `main` (hợp đồng 1.40, chưa gắn tag): đợt 1 hết; đợt 2 các dòng 13b (D90), 5h (D91), 4c (D92), 3d (D93).
 - Tiếp theo: các dòng đợt 2 còn lại 5j (khoá OATH phần cứng), 12c (nền tảng thiết bị), 1g + 12h (điều khoản sử dụng).
 - Chờ chủ dự án: OK gắn tag `v1.40.0` (gói và hợp đồng 1.40).
 

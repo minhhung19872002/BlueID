@@ -416,8 +416,8 @@ public sealed class EntraParityTests(StackFixture stack)
             .Select(x => x.GetProperty("id").GetGuid()).ToList();
         joinable.Should().Equal(open.Id);
         (await stack.ApiAsync(me, HttpMethod.Post, $"/me/v1/groups/{open.Id}/join")).Status.Should().Be(HttpStatusCode.OK);
-        (await stack.ApiAsync(me, HttpMethod.Post, $"/me/v1/groups/{closed.Id}/join")).Body.GetProperty("error").GetProperty("code").GetString().Should().Be("group_not_joinable");
-        (await stack.ApiAsync(me, HttpMethod.Post, $"/me/v1/groups/{privileged.Id}/join")).Body.GetProperty("error").GetProperty("code").GetString().Should().Be("group_privileged");
+        (await stack.ApiAsync(me, HttpMethod.Post, $"/me/v1/groups/{closed.Id}/join")).Body.GetProperty("errors")[0].GetProperty("code").GetString().Should().Be("group_not_joinable");
+        (await stack.ApiAsync(me, HttpMethod.Post, $"/me/v1/groups/{privileged.Id}/join")).Body.GetProperty("errors")[0].GetProperty("code").GetString().Should().Be("group_privileged");
         (await stack.ApiAsync(me, HttpMethod.Post, $"/me/v1/groups/{dynamic.Id}/join")).Status.Should().Be(HttpStatusCode.UnprocessableEntity);
         (await stack.ApiAsync(me, HttpMethod.Get, "/me/v1/groups/joinable")).Body.GetProperty("data").GetArrayLength().Should().Be(0);
         (await stack.ApiAsync(me, HttpMethod.Post, $"/me/v1/groups/{open.Id}/leave")).Status.Should().Be(HttpStatusCode.OK);
@@ -427,7 +427,10 @@ public sealed class EntraParityTests(StackFixture stack)
         (await stack.ApiAsync(me, HttpMethod.Get, $"/me/v1/groups/{closed.Id}/members")).Status.Should().Be(HttpStatusCode.NotFound);
         var owner = await stack.CookieOfAsync(ownerName);
         (await stack.ApiAsync(owner, HttpMethod.Post, $"/me/v1/groups/{closed.Id}/members", new { userId = member.Id })).Status.Should().Be(HttpStatusCode.OK);
-        (await stack.ApiAsync(owner, HttpMethod.Post, $"/me/v1/groups/{closed.Id}/members", new { userId = other.Id })).Status.Should().Be(HttpStatusCode.OK);
+        (await stack.ApiAsync(owner, HttpMethod.Post, $"/me/v1/groups/{closed.Id}/members", new { userPrincipalName = other.UserPrincipalName.ToUpperInvariant() }))
+            .Status.Should().Be(HttpStatusCode.OK);
+        (await stack.ApiAsync(owner, HttpMethod.Post, $"/me/v1/groups/{closed.Id}/members", new { userPrincipalName = "nobody@elsewhere.test" }))
+            .Status.Should().Be(HttpStatusCode.NotFound);
         (await stack.ApiAsync(owner, HttpMethod.Get, $"/me/v1/groups/{closed.Id}/members")).Body.GetProperty("data").EnumerateArray()
             .Select(x => x.GetProperty("userId").GetGuid()).Should().BeEquivalentTo([member.Id, other.Id]);
         (await stack.ApiAsync(owner, HttpMethod.Delete, $"/me/v1/groups/{closed.Id}/members/{other.Id}")).Status.Should().Be(HttpStatusCode.OK);

@@ -40,6 +40,7 @@ riêng hoặc mật khẩu AD, hãy đổi mật khẩu ở hệ thống đó.
 | Phiên | Thiết bị đang đăng nhập; đăng xuất từng phiên hoặc tất cả |
 | Hoạt động | Lần đăng nhập gần đây (thành công, thất bại, bị chặn) — thấy lạ bấm **Không phải tôi**: mọi phiên khác bị đăng xuất, quản trị viên thấy báo cáo trong nhật ký, rồi bạn đổi mật khẩu |
 | Ứng dụng có quyền | Ứng dụng bạn đã cho phép truy cập; rút quyền |
+| Nhóm của tôi | Nhóm bạn đang ở (rời được); tìm và vào nhóm công khai; nhóm bạn làm chủ: gia hạn, xem/thêm (theo tên đăng nhập)/bỏ thành viên. Nhóm cho vai trò quản trị hay vai trò ứng dụng, nhóm động và nhóm đồng bộ chỉ quản trị viên sửa |
 | Tải dữ liệu của tôi | Tệp JSON mọi dữ liệu BlueID giữ về bạn (không có bí mật) |
 
 ## Khách của tổ chức khác

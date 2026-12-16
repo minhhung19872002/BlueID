@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Card, List, Popconfirm, Space, Table, Tag, Typography } from "antd";
+import { App, Button, Card, Input, List, Popconfirm, Space, Table, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure } from "../api/client";
 import { formatDateTime, type DisplayPrefs } from "../format";
@@ -39,6 +40,55 @@ interface OwnedGroup {
   expiresAt: string | null;
 }
 
+/** docs/13 row 3d (docs/00 D93): a public group I may join. */
+interface JoinableGroup {
+  id: string;
+  displayName: string;
+  description: string | null;
+  mail: string | null;
+}
+
+/** The people of a group I own: add by sign-in name, remove (docs/00 D93). */
+function OwnedGroupMembers({ groupId }: { groupId: string }) {
+  const { t } = useTranslation();
+  const { message } = App.useApp();
+  const qc = useQueryClient();
+  const [name, setName] = useState("");
+  const key = ["me", "groups", groupId, "members"];
+  const members = useQuery({ queryKey: key, queryFn: () => api<{ userId: string; displayName: string; userPrincipalName: string }[]>(`/me/v1/groups/${groupId}/members`) });
+  const onError = (e: unknown) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed"));
+  const add = useMutation({
+    mutationFn: () => api(`/me/v1/groups/${groupId}/members`, { method: "POST", body: { userPrincipalName: name.trim() } }),
+    onSuccess: () => { setName(""); return qc.invalidateQueries({ queryKey: key }); },
+    onError,
+  });
+  const remove = useMutation({
+    mutationFn: (userId: string) => api(`/me/v1/groups/${groupId}/members/${userId}`, { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: key }),
+    onError,
+  });
+  return (
+    <Space direction="vertical" style={{ width: "100%" }}>
+      <List
+        size="small" dataSource={members.data ?? []} loading={members.isPending} locale={{ emptyText: t("owned.no_members") }}
+        renderItem={(m) => (
+          <List.Item actions={[
+            <Popconfirm key="remove" title={t("owned.remove_confirm", { name: m.displayName })} onConfirm={() => remove.mutate(m.userId)} okText={t("common.yes")} cancelText={t("common.no")}>
+              <Button size="small">{t("owned.remove")}</Button>
+            </Popconfirm>,
+          ]}>
+            <List.Item.Meta title={<bdi>{m.displayName}</bdi>} description={<bdi>{m.userPrincipalName}</bdi>} />
+          </List.Item>
+        )}
+      />
+      <Space.Compact style={{ width: "100%" }}>
+        <Input aria-label={t("owned.add_placeholder")} placeholder={t("owned.add_placeholder")} value={name} onChange={(e) => setName(e.target.value)} onPressEnter={() => name.trim() && add.mutate()} />
+        <Button onClick={() => add.mutate()} disabled={!name.trim()} loading={add.isPending}>{t("owned.add")}</Button>
+      </Space.Compact>
+    </Space>
+  );
+}
+
 /** docs/13 row 2e: my home organisation and the ones that invited me as a guest. */
 interface Organization {
   tenantId: string;
@@ -66,6 +116,15 @@ export function MyActivityCards({ prefs }: { prefs: DisplayPrefs }) {
   const apps = useQuery({ queryKey: ["me", "apps"], queryFn: () => api<MyApp[]>("/me/v1/apps") });
   const groups = useQuery({ queryKey: ["me", "groups"], queryFn: () => api<MyGroup[]>("/me/v1/groups") });
   const owned = useQuery({ queryKey: ["me", "groups", "owned"], queryFn: () => api<OwnedGroup[]>("/me/v1/groups/owned") });
+  const [search, setSearch] = useState("");
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
+  const joinable = useQuery({
+    queryKey: ["me", "groups", "joinable", search],
+    queryFn: () => api<JoinableGroup[]>(`/me/v1/groups/joinable?search=${encodeURIComponent(search)}`),
+  });
+  const groupsChanged = () => qc.invalidateQueries({ queryKey: ["me", "groups"] });
+  const join = useMutation({ mutationFn: (id: string) => api(`/me/v1/groups/${id}/join`, { method: "POST" }), onSuccess: groupsChanged, onError });
+  const leaveGroup = useMutation({ mutationFn: (id: string) => api(`/me/v1/groups/${id}/leave`, { method: "POST" }), onSuccess: groupsChanged, onError });
   const devices = useQuery({ queryKey: ["me", "devices"], queryFn: () => api<Device[]>("/me/v1/devices") });
   const orgs = useQuery({ queryKey: ["me", "organizations"], queryFn: () => api<Organization[]>("/me/v1/organizations") });
   const leave = useMutation({
@@ -175,7 +234,27 @@ export function MyActivityCards({ prefs }: { prefs: DisplayPrefs }) {
       <Card title={t("mygroups.title")}>
         <List
           dataSource={groups.data ?? []} loading={groups.isPending} locale={{ emptyText: t("mygroups.none") }}
-          renderItem={(g) => <List.Item><Space wrap><bdi>{g.displayName}</bdi>{g.mail && <Typography.Text type="secondary"><bdi>{g.mail}</bdi></Typography.Text>}</Space></List.Item>}
+          renderItem={(g) => (
+            <List.Item actions={[
+              <Popconfirm key="leave" title={t("mygroups.leave_confirm", { name: g.displayName })} onConfirm={() => leaveGroup.mutate(g.id)} okText={t("common.yes")} cancelText={t("common.no")}>
+                <Button size="small">{t("mygroups.leave")}</Button>
+              </Popconfirm>,
+            ]}>
+              <Space wrap><bdi>{g.displayName}</bdi>{g.mail && <Typography.Text type="secondary"><bdi>{g.mail}</bdi></Typography.Text>}</Space>
+            </List.Item>
+          )}
+        />
+        <Typography.Title level={5} style={{ marginTop: 16 }}>{t("mygroups.join_title")}</Typography.Title>
+        <Input.Search aria-label={t("mygroups.search")} placeholder={t("mygroups.search")} allowClear onSearch={setSearch} style={{ maxWidth: 360 }} />
+        <List
+          dataSource={joinable.data ?? []} loading={joinable.isPending} locale={{ emptyText: t("mygroups.none_joinable") }}
+          renderItem={(g) => (
+            <List.Item actions={[
+              <Button key="join" size="small" type="primary" loading={join.isPending && join.variables === g.id} onClick={() => join.mutate(g.id)}>{t("mygroups.join")}</Button>,
+            ]}>
+              <List.Item.Meta title={<bdi>{g.displayName}</bdi>} description={g.description ? <bdi>{g.description}</bdi> : null} />
+            </List.Item>
+          )}
         />
       </Card>
       {(owned.data?.length ?? 0) > 0 && (
@@ -183,13 +262,19 @@ export function MyActivityCards({ prefs }: { prefs: DisplayPrefs }) {
           <List
             dataSource={owned.data ?? []} loading={owned.isPending}
             renderItem={(g) => (
-              <List.Item actions={g.expiresAt
-                ? [<Button key="renew" size="small" loading={renew.isPending && renew.variables === g.id} onClick={() => renew.mutate(g.id)}>{t("owned.renew")}</Button>]
-                : []}>
-                <List.Item.Meta
-                  title={<bdi>{g.displayName}</bdi>}
-                  description={g.expiresAt ? t("owned.expires", { at: formatDateTime(g.expiresAt, prefs) }) : t("owned.no_expiry")}
-                />
+              <List.Item actions={[
+                <Button key="members" size="small" onClick={() => setOpenGroup(openGroup === g.id ? null : g.id)} aria-expanded={openGroup === g.id}>{t("owned.members")}</Button>,
+                ...(g.expiresAt
+                  ? [<Button key="renew" size="small" loading={renew.isPending && renew.variables === g.id} onClick={() => renew.mutate(g.id)}>{t("owned.renew")}</Button>]
+                  : []),
+              ]}>
+                <Space direction="vertical" style={{ width: "100%" }}>
+                  <List.Item.Meta
+                    title={<bdi>{g.displayName}</bdi>}
+                    description={g.expiresAt ? t("owned.expires", { at: formatDateTime(g.expiresAt, prefs) }) : t("owned.no_expiry")}
+                  />
+                  {openGroup === g.id && <OwnedGroupMembers groupId={g.id} />}
+                </Space>
               </List.Item>
             )}
           />
