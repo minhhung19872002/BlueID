@@ -266,7 +266,8 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 **Trạng thái (2026-12-16):**
 
 - Đã xong trên `main` (hợp đồng 1.40, chưa gắn tag): đợt 1 hết; đợt 2 các dòng 13b (D90), 5h (D91), 4c (D92), 3d (D93), 5j (D94), 12c (D95), 1g + 12h (D96) — đợt 2 xong.
-- Tiếp theo: đợt 3.
+- Tạm dừng 2026-12-16 theo yêu cầu chủ dự án (qua phiên tổng hợp); không có việc dở, cây làm việc sạch.
+- Tiếp theo: đợt 3, bắt đầu từ dòng 11a.
 - Chờ chủ dự án: OK gắn tag `v1.40.0` (gói và hợp đồng 1.40).
 
 Giao diện quản trị thuộc BlueAdmin (BlueID làm API, BlueAdmin làm màn hình). Mã gửi BlueAdmin:
