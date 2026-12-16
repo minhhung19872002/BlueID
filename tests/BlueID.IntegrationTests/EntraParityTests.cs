@@ -477,4 +477,66 @@ public sealed class EntraParityTests(StackFixture stack)
         (await db.MfaMethods.IgnoreQueryFilters().AnyAsync(m => m.UserId == person.Id && m.Type == BlueID.Domain.MfaMethodType.RecoveryCodes))
             .Should().BeFalse("the administrator never sees recovery codes");
     }
+
+    [Fact]
+    public async Task Access_policies_can_target_device_platforms()
+    {
+        // docs/13 row 12c, docs/00 D95 (contract 1.40): the platform comes from the User-Agent.
+        BlueID.Application.Access.DevicePlatforms.Of("Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36").Should().Be("android");
+        BlueID.Application.Access.DevicePlatforms.Of("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148").Should().Be("ios");
+        BlueID.Application.Access.DevicePlatforms.Of("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/18.1 Mobile/15E148 Safari/604.1").Should().Be("ios");
+        BlueID.Application.Access.DevicePlatforms.Of("Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0").Should().Be("windows");
+        BlueID.Application.Access.DevicePlatforms.Of("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/131.0").Should().Be("macos");
+        BlueID.Application.Access.DevicePlatforms.Of("Mozilla/5.0 (X11; Linux x86_64) Firefox/133.0").Should().Be("linux");
+        BlueID.Application.Access.DevicePlatforms.Of("curl/8.5.0").Should().Be("other");
+        BlueID.Application.Access.DevicePlatforms.Of(null).Should().Be("other");
+
+        var slug = "plat-" + Guid.NewGuid().ToString("N")[..8];
+        var admin = "owner@" + slug + ".test";
+        BlueID.Domain.User person, ownerUser;
+        await using (var scope = stack.WebScope())
+        {
+            var w = scope.ServiceProvider.GetRequiredService<BlueID.Application.Directory.IDirectoryWriter>();
+            var tenant = await w.CreateTenantAsync("T " + slug, slug, BlueID.Domain.TenantType.Customer, "en", "UTC", BlueID.Application.Directory.Actor.System, default);
+            await w.AddDomainAsync(tenant.Id, slug + ".test", true, true, BlueID.Application.Directory.Actor.System, default);
+            var owner = ownerUser = await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser(admin, "Tenant Owner", Password: StackFixture.UserPassword),
+                BlueID.Application.Directory.Actor.System, default);
+            await w.AssignAdminRoleAsync(tenant.Id, owner.Id, BlueID.Application.Security.AdminRoles.GlobalAdmin, BlueID.Application.Directory.Actor.System, default);
+            person = await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser("member@" + slug + ".test", "Member", Password: StackFixture.UserPassword),
+                BlueID.Application.Directory.Actor.System, default);
+        }
+
+        var cookie = await stack.CookieOfAsync(admin);
+        (await stack.ApiAsync(cookie, HttpMethod.Put, "/admin/v1/access/emergency-accounts", new { userIds = new[] { ownerUser.Id } })).Status.Should().Be(HttpStatusCode.OK);
+        object Policy(object platforms) => new
+        {
+            name = "Phones only", state = "ON",
+            conditions = new { users = new { include = new { users = new[] { person.Id } } }, applications = new { all = true }, platforms },
+            grant = new { block = true },
+        };
+        var bad = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/access/policies", Policy(new { include = new[] { "beos" } }));
+        bad.Status.Should().Be(HttpStatusCode.BadRequest);
+        bad.Body.GetProperty("errors")[0].GetProperty("code").GetString().Should().Be("policy_condition_invalid");
+        (await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/access/policies", Policy(new { exclude = new[] { "any" } }))).Status.Should().Be(HttpStatusCode.BadRequest);
+
+        // Block every platform except Android and iOS.
+        var saved = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/access/policies", Policy(new { include = new[] { "any" }, exclude = new[] { "android", "ios" } }));
+        saved.Status.Should().Be(HttpStatusCode.OK, saved.Body.ToString());
+        async Task<string> ResultOn(string? platform)
+        {
+            var r = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/access/what-if", new { userId = person.Id, platform });
+            r.Status.Should().Be(HttpStatusCode.OK, r.Body.ToString());
+            return r.Body.GetProperty("data").GetProperty("policies")[0].GetProperty("result").GetString()!;
+        }
+
+        (await ResultOn("android")).Should().Be("notApplied");
+        (await ResultOn("ios")).Should().Be("notApplied");
+        (await ResultOn("windows")).Should().Be("blocked");
+        (await ResultOn(null)).Should().Be("blocked", "an unknown platform is \"other\"");
+        (await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/access/what-if", new { userId = person.Id, platform = "beos" })).Status.Should().Be(HttpStatusCode.BadRequest);
+
+        // A real sign-in without a known User-Agent counts as "other": blocked.
+        var signIn = await stack.SignInAsync(person.UserPrincipalName, StackFixture.UserPassword);
+        signIn.Cookie.Should().BeNull();
+    }
 }

@@ -32,7 +32,8 @@ public sealed record DeleteNamedLocation(Guid Id) : IRequest<Unit>;
 public sealed record SetEmergencyAccounts(IReadOnlyList<Guid> UserIds) : IRequest<Unit>;
 
 /// <summary>"What if this person signed in to that application from there?" (PROMPT 6.6).</summary>
-public sealed record WhatIf(Guid UserId, string? ClientId, string? Ip, string? ClientType, IReadOnlyList<string>? Amr) : IRequest<AccessDecision>;
+/// <param name="Platform">(1.40) Device platform to try; null = other.</param>
+public sealed record WhatIf(Guid UserId, string? ClientId, string? Ip, string? ClientType, IReadOnlyList<string>? Amr, string? Platform = null) : IRequest<AccessDecision>;
 
 public sealed class AccessHandlers(BlueIdDbContext db, ICurrentUser me, IDirectoryWriter writer, ConditionalAccess access, IHttpContextAccessor http)
     : IRequestHandler<GetAccessSetup, AccessSetupDto>, IRequestHandler<SaveAccessPolicy, AccessPolicyDto>, IRequestHandler<DeleteAccessPolicy, Unit>,
@@ -77,7 +78,9 @@ public sealed class AccessHandlers(BlueIdDbContext db, ICurrentUser me, IDirecto
         }
 
         if (c.ClientTypes?.Any(t => !ClientTypes.All.Contains(t, StringComparer.Ordinal)) == true ||
-            c.SignInRisk?.Any(x => !SignInRisks.All.Contains(x, StringComparer.Ordinal)) == true)
+            c.SignInRisk?.Any(x => !SignInRisks.All.Contains(x, StringComparer.Ordinal)) == true ||
+            (c.Platforms?.Include ?? []).Concat(c.Platforms?.Exclude ?? []).Any(x => x != "any" && !DevicePlatforms.All.Contains(x, StringComparer.Ordinal)) ||
+            (c.Platforms?.Exclude?.Contains("any", StringComparer.Ordinal) ?? false))
         {
             errors.Add(new FieldError("conditions", "policy_condition_invalid"));
         }
@@ -161,7 +164,12 @@ public sealed class AccessHandlers(BlueIdDbContext db, ICurrentUser me, IDirecto
             throw new ValidationFailedException([new FieldError("clientType", "policy_condition_invalid")]);
         }
 
-        return await access.EvaluateAsync(new AccessContext(user, r.ClientId, r.Ip, type, r.Amr ?? ["pwd"]), ct);
+        if (r.Platform is { } p && !DevicePlatforms.All.Contains(p, StringComparer.Ordinal))
+        {
+            throw new ValidationFailedException([new FieldError("platform", "policy_condition_invalid")]);
+        }
+
+        return await access.EvaluateAsync(new AccessContext(user, r.ClientId, r.Ip, type, r.Amr ?? ["pwd"], Platform: r.Platform ?? DevicePlatforms.Other), ct);
     }
 
     private static AccessPolicyDto Dto(AccessPolicy p) => new(p.Id, p.Name, p.State switch

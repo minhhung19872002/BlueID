@@ -13883,6 +13883,26 @@
         },
         "additionalProperties": false
       },
+      "PlatformCondition": {
+        "type": "object",
+        "properties": {
+          "include": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          },
+          "exclude": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "PlatformExchangeRulesController.RuleBody": {
         "type": "object",
         "properties": {
@@ -14032,6 +14052,9 @@
               "type": "string"
             },
             "nullable": true
+          },
+          "platforms": {
+            "$ref": "#/components/schemas/PlatformCondition"
           }
         },
         "additionalProperties": false
@@ -15761,6 +15784,10 @@
             "items": {
               "type": "string"
             },
+            "nullable": true
+          },
+          "platform": {
+            "type": "string",
             "nullable": true
           }
         },

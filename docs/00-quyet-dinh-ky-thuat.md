@@ -1847,3 +1847,13 @@ Entra cho quản trị viên tải tệp CSV khoá OATH (sê-ri, bí mật, bư�
   (`last_used_step`). Không có bước kích hoạt riêng của người dùng: quản trị viên đang cầm khoá khi giao.
 - Không tạo mã khôi phục lúc này (quản trị viên sẽ thấy chúng); `AddMfaMethodAsync` không có hash thì không tạo bộ mã khôi phục, phương thức
   tự đăng ký kế tiếp của người đó sẽ tạo. Không nhập CSV hàng loạt (API từng khoá; BlueAdmin có thể lặp).
+
+## D95. Điều kiện nền tảng thiết bị (hợp đồng 1.40, 2026-12-16, docs/13 dòng 12c)
+
+- Nền tảng đọc từ User-Agent của chính yêu cầu đang được xét (`DevicePlatforms.Of`, cùng cách Entra làm): `android`, `ios` (cả iPadOS ở chế độ
+  máy tính: "Macintosh" + "Mobile/"), `windows`, `macos`, `linux`, `other`. Thứ tự dò: Android trước Linux, iPhone/iPad trước Mac.
+- Đây là lời thiết bị tự khai, không phải bằng chứng: chỉ dùng để thu hẹp chính sách; tài liệu khuyên "chặn nền tảng lạ" chứ không
+  "tin nền tảng X". Khi không có yêu cầu HTTP (công việc nền) hay không có User-Agent → `other`.
+- `conditions.platforms` = `{ include, exclude }`; include rỗng hoặc có `any` = mọi nền tảng; `exclude` không nhận `any`. Một bộ đánh giá duy
+  nhất (`ConditionalAccess`) đọc User-Agent qua `IHttpContextAccessor`, nên mọi đường vào (đăng nhập, authorize, làm mới, thiết bị, mật khẩu
+  ứng dụng, SAML) đều có điều kiện này mà không sửa từng nơi. What-if nhận `platform` (bỏ trống = `other`).

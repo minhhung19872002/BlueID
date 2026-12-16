@@ -29,6 +29,46 @@ public static class SignInRisks
     public static readonly string[] All = [Low, Medium, High];
 }
 
+/// <summary>
+/// Device platform (docs/00 D95, docs/13 row 12c), read from the request's User-Agent like Entra does: a hint the client states, not a
+/// proof — "block unknown platforms" is the safe way to use it.
+/// </summary>
+public static class DevicePlatforms
+{
+    public const string Android = "android";
+    public const string Ios = "ios";
+    public const string Windows = "windows";
+    public const string MacOs = "macos";
+    public const string Linux = "linux";
+    public const string Other = "other";
+    public static readonly string[] All = [Android, Ios, Windows, MacOs, Linux, Other];
+
+    public static string Of(string? userAgent)
+    {
+        if (string.IsNullOrWhiteSpace(userAgent))
+        {
+            return Other;
+        }
+
+        var ua = userAgent;
+        // Order matters: Android before Linux, iPhone/iPad before Mac (iPadOS desktop mode says Macintosh with "Mobile").
+        return ua.Contains("Android", StringComparison.OrdinalIgnoreCase) ? Android
+            : ua.Contains("iPhone", StringComparison.Ordinal) || ua.Contains("iPad", StringComparison.Ordinal) || ua.Contains("iPod", StringComparison.Ordinal) ||
+              (ua.Contains("Macintosh", StringComparison.Ordinal) && ua.Contains("Mobile/", StringComparison.Ordinal)) ? Ios
+            : ua.Contains("Windows", StringComparison.Ordinal) ? Windows
+            : ua.Contains("Macintosh", StringComparison.Ordinal) || ua.Contains("Mac OS X", StringComparison.Ordinal) ? MacOs
+            : ua.Contains("Linux", StringComparison.Ordinal) || ua.Contains("X11", StringComparison.Ordinal) ? Linux
+            : Other;
+    }
+}
+
+public sealed record PlatformCondition
+{
+    /// <summary>"any" or platform names; empty = any.</summary>
+    public string[]? Include { get; init; }
+    public string[]? Exclude { get; init; }
+}
+
 /// <summary>The application BlueID itself (portal, account pages) in application conditions.</summary>
 public static class AccessApps
 {
@@ -77,6 +117,8 @@ public sealed record PolicyConditions
     public string[]? ClientTypes { get; init; }
     /// <summary>Empty or null = every risk level.</summary>
     public string[]? SignInRisk { get; init; }
+    /// <summary>(1.40, docs/00 D95) Null = every device platform.</summary>
+    public PlatformCondition? Platforms { get; init; }
 }
 
 public sealed record PolicyGrant
@@ -95,8 +137,9 @@ public sealed record PolicySession
 }
 
 /// <summary>What is known about a sign-in or token request.</summary>
+/// <param name="Platform">Device platform; null = read from the current request's User-Agent (docs/00 D95).</param>
 public sealed record AccessContext(User User, string? ClientId, string? Ip, string ClientType, IReadOnlyList<string>? SessionAmr = null,
-    DateTimeOffset? SessionCreatedAt = null);
+    DateTimeOffset? SessionCreatedAt = null, string? Platform = null);
 
 /// <summary>One policy's verdict: notApplied, granted, blocked, mfaRequired, phishingResistantRequired, reauthenticationRequired.</summary>
 public sealed record PolicyResult(Guid Id, string Name, string State, string Result);
@@ -115,7 +158,7 @@ public sealed record AccessDecision(
     public bool NeverPersistentBrowser { get; init; }
 }
 
-public sealed class ConditionalAccess(BlueIdDbContext db, GroupGraph graph, TimeProvider clock)
+public sealed class ConditionalAccess(BlueIdDbContext db, GroupGraph graph, TimeProvider clock, Microsoft.AspNetCore.Http.IHttpContextAccessor http)
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
@@ -158,6 +201,7 @@ public sealed class ConditionalAccess(BlueIdDbContext db, GroupGraph graph, Time
         var matched = locations.Where(l => ip is not null && Ranges(l).Any(r => r.Contains(ip))).ToList();
         var amr = c.SessionAmr ?? [];
         var now = clock.GetUtcNow();
+        var platform = c.Platform ?? DevicePlatforms.Of(http.HttpContext?.Request.Headers.UserAgent.ToString());
 
         var results = new List<PolicyResult>();
         bool block = false, disableRemember = false, reauth = false, neverPersistent = false;
@@ -167,7 +211,8 @@ public sealed class ConditionalAccess(BlueIdDbContext db, GroupGraph graph, Time
         {
             var conditions = Parse<PolicyConditions>(p.Conditions);
             var applies = UsersMatch(conditions.Users, c.User.Id, groups, roles) && AppsMatch(conditions.Applications, c.ClientId ?? AccessApps.BlueId) &&
-                          LocationsMatch(conditions.Locations, matched) && InList(conditions.ClientTypes, c.ClientType) && InList(conditions.SignInRisk, risk);
+                          LocationsMatch(conditions.Locations, matched) && InList(conditions.ClientTypes, c.ClientType) && InList(conditions.SignInRisk, risk) &&
+                          PlatformsMatch(conditions.Platforms, platform);
             if (!applies)
             {
                 results.Add(new PolicyResult(p.Id, p.Name, State(p), "notApplied"));
@@ -268,4 +313,8 @@ public sealed class ConditionalAccess(BlueIdDbContext db, GroupGraph graph, Time
     }
 
     private static bool InList(string[]? list, string value) => list is null || list.Length == 0 || list.Contains(value, StringComparer.Ordinal);
+
+    private static bool PlatformsMatch(PlatformCondition? p, string platform) =>
+        p is null || ((p.Include is null || p.Include.Length == 0 || p.Include.Contains("any", StringComparer.Ordinal) || p.Include.Contains(platform, StringComparer.Ordinal)) &&
+                      !(p.Exclude?.Contains(platform, StringComparer.Ordinal) ?? false));
 }

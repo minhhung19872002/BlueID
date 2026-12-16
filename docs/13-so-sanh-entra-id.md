@@ -161,7 +161,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 |---|---|---|---|---|
 | 12a | Điều kiện người/nhóm/vai trò/khách, ứng dụng | Có | D23 | |
 | 12b | Vị trí | Một phần | D23 | Chỉ CIDR; không theo quốc gia (không GeoIP, D32) |
-| 12c | Nền tảng thiết bị | Chưa | — | |
+| 12c | Nền tảng thiết bị | Có | D95 (1.40) | Gồm/trừ Android, iOS, Windows, macOS, Linux, khác; đọc từ User-Agent như Entra |
 | 12d | Loại ứng dụng khách | Có | D23 | Trình duyệt, di động/máy tính, giao thức cũ |
 | 12e | Điều kiện rủi ro | Một phần | D23 | Theo số lần sai; rủi ro học máy ngoài phạm vi |
 | 12f | Cấp quyền: MFA | Có | D23 | |
@@ -237,7 +237,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 
 ## 13.4. Số liệu và kế hoạch
 
-Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 93**, **Một phần 12**, **Chưa 23**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
+Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 94**, **Một phần 12**, **Chưa 22**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
 
 Các dòng Chưa/Một phần thuộc BlueID được làm theo thứ tự dưới đây; mỗi dòng xong sửa bảng trên (trạng thái + căn cứ) và
 ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồng đi qua docs/05 (MINOR).
@@ -257,7 +257,7 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 | 2 | ~~4c~~ | ✅ 2026-12-15 (hợp đồng 1.40, D92) |
 | 2 | ~~5h~~ | ✅ 2026-12-15 (hợp đồng 1.40, D91) |
 | 2 | ~~5j~~ | ✅ 2026-12-16 (hợp đồng 1.40, D94) |
-| 2 | 12c | Điều kiện nền tảng thiết bị |
+| 2 | ~~12c~~ | ✅ 2026-12-16 (hợp đồng 1.40, D95) |
 | 2 | ~~13b~~ | ✅ 2026-12-15 (hợp đồng 1.40, D90) |
 | 2 | ~~3d~~ | ✅ 2026-12-16 (hợp đồng 1.40, D93) |
 | 3 | 11a, 11d, 12n, 14b, 18b, 13g | Mức đồng ý, phân loại quyền, mức xác thực tuỳ chỉnh, người dùng rủi ro, vai trò tuỳ chỉnh, đẩy SIEM |
@@ -265,8 +265,8 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 
 **Trạng thái (2026-12-16):**
 
-- Đã xong trên `main` (hợp đồng 1.40, chưa gắn tag): đợt 1 hết; đợt 2 các dòng 13b (D90), 5h (D91), 4c (D92), 3d (D93), 5j (D94).
-- Tiếp theo: các dòng đợt 2 còn lại 12c (nền tảng thiết bị), 1g + 12h (điều khoản sử dụng).
+- Đã xong trên `main` (hợp đồng 1.40, chưa gắn tag): đợt 1 hết; đợt 2 các dòng 13b (D90), 5h (D91), 4c (D92), 3d (D93), 5j (D94), 12c (D95).
+- Tiếp theo: dòng đợt 2 còn lại 1g + 12h (điều khoản sử dụng).
 - Chờ chủ dự án: OK gắn tag `v1.40.0` (gói và hợp đồng 1.40).
 
 Giao diện quản trị thuộc BlueAdmin (BlueID làm API, BlueAdmin làm màn hình). Mã gửi BlueAdmin:

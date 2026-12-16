@@ -11,7 +11,10 @@ interface Conditions {
   locations?: { include?: string[]; exclude?: string[] } | null;
   clientTypes?: string[] | null;
   signInRisk?: string[] | null;
+  platforms?: { include?: string[]; exclude?: string[] } | null;
 }
+// docs/00 D95: device platforms read from the User-Agent.
+const PLATFORMS = ["android", "ios", "windows", "macos", "linux", "other"];
 interface Policy {
   id: string;
   name: string;
@@ -196,6 +199,16 @@ export function AccessPage({ me }: { me: Me }) {
             <Form.Item label={t("access.risk")}>
               <Checkbox.Group value={draft.conditions.signInRisk ?? []} onChange={(v) => setDraft({ ...draft, conditions: { ...draft.conditions, signInRisk: v as string[] } })}
                 options={["low", "medium", "high"].map((c) => ({ value: c, label: t(`access.risk_${c}`) }))} />
+            </Form.Item>
+            <Form.Item label={t("access.platforms")} extra={t("access.platforms_help")}>
+              <Space wrap>
+                <Select mode="multiple" style={{ minWidth: 200 }} placeholder={t("access.platforms_any")} aria-label={t("access.platforms_include")}
+                  options={["any", ...PLATFORMS].map((p) => ({ value: p, label: t(`access.pf_${p}`) }))} value={draft.conditions.platforms?.include ?? []}
+                  onChange={(v: string[]) => setDraft({ ...draft, conditions: { ...draft.conditions, platforms: { ...draft.conditions.platforms, include: v } } })} />
+                <Select mode="multiple" style={{ minWidth: 200 }} placeholder={t("access.platforms_exclude")} aria-label={t("access.platforms_exclude")}
+                  options={PLATFORMS.map((p) => ({ value: p, label: t(`access.pf_${p}`) }))} value={draft.conditions.platforms?.exclude ?? []}
+                  onChange={(v: string[]) => setDraft({ ...draft, conditions: { ...draft.conditions, platforms: { ...draft.conditions.platforms, exclude: v } } })} />
+              </Space>
             </Form.Item>
             <Form.Item label={t("access.grant")}>
               <Space direction="vertical">
