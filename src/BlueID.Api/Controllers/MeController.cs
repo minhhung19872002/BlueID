@@ -92,6 +92,11 @@ public sealed class MeController(ISender mediator) : ControllerBase
 
     // PROMPT 6.7: activity, applications with access, groups, devices, download my data.
 
+    /// <summary>docs/00 D96: terms of use the person accepted (with the version they accepted and the current one).</summary>
+    [HttpGet("terms")]
+    public async Task<ApiResponse<IReadOnlyList<BlueID.Application.Features.Access.MyTermsAcceptanceDto>>> Terms(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new BlueID.Application.Features.Access.ListMyTermsAcceptances(), ct));
+
     [HttpGet("sign-ins")]
     public async Task<ApiResponse<IReadOnlyList<MySignInDto>>> SignIns([FromQuery] long? before, [FromQuery] int top = 50, CancellationToken ct = default) =>
         ApiResponses.Ok(await mediator.Send(new ListMySignIns(before, top), ct));

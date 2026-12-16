@@ -20,10 +20,13 @@ interface Policy {
   name: string;
   state: string;
   conditions: Conditions;
-  grant: { block: boolean; requireMfa: boolean; requirePhishingResistant: boolean };
+  grant: { block: boolean; requireMfa: boolean; requirePhishingResistant: boolean; requireTermsOfUse?: string | null };
   session: { signInFrequencyHours?: number | null; disableRememberDevice: boolean; neverPersistentBrowser?: boolean };
 }
 interface Location { id: string; name: string; ipRanges: string[]; trusted: boolean }
+// docs/00 D96: terms of use a policy can require.
+interface Terms { id: string; name: string; text: string; version: number; acceptedCurrentVersion: number }
+interface Acceptance { userId: string; userPrincipalName: string; displayName: string; version: number; acceptedAt: string }
 interface Setup { policies: Policy[]; locations: Location[]; emergencyAccounts: string[] }
 interface Decision { block: boolean; requiredAcr: string | null; risk: string; emergencyAccount: boolean; policies: { id: string; name: string; state: string; result: string }[] }
 
@@ -51,10 +54,14 @@ export function AccessPage({ me }: { me: Me }) {
   const [emergency, setEmergency] = useState<string[] | null>(null);
   const [whatIf, setWhatIf] = useState<{ userId?: string; clientId?: string; ip: string; clientType: string }>({ ip: "", clientType: "browser" });
   const [answer, setAnswer] = useState<Decision | null>(null);
+  const terms = useQuery({ queryKey: ["access", "terms"], queryFn: () => api<Terms[]>("/admin/v1/access/terms") });
+  const [termsDraft, setTermsDraft] = useState<{ id?: string; name: string; text: string } | null>(null);
+  const [acceptancesOf, setAcceptancesOf] = useState<Terms | null>(null);
+  const acceptances = useQuery({ queryKey: ["access", "terms", acceptancesOf?.id], queryFn: () => api<Acceptance[]>(`/admin/v1/access/terms/${acceptancesOf!.id}/acceptances`), enabled: !!acceptancesOf });
   const refresh = () => qc.invalidateQueries({ queryKey: ["access"] });
   const call = useMutation({
     mutationFn: (x: { path: string; method: string; body?: unknown }) => api<unknown>(x.path, { method: x.method, body: x.body }),
-    onSuccess: async () => { void message.success(t("guests.saved")); setDraft(null); setLoc(null); setEmergency(null); await refresh(); },
+    onSuccess: async () => { void message.success(t("guests.saved")); setDraft(null); setLoc(null); setEmergency(null); setTermsDraft(null); await refresh(); },
     onError,
   });
   const ask = useMutation({
@@ -70,6 +77,7 @@ export function AccessPage({ me }: { me: Me }) {
   const stateTag = (s: string) => <Tag color={s === "ON" ? "green" : s === "REPORT_ONLY" ? "blue" : "default"}>{t(`access.state_${s.toLowerCase()}`)}</Tag>;
   const effect = (p: Policy) => [
     p.grant.block && t("access.block"), p.grant.requireMfa && t("access.require_mfa"), p.grant.requirePhishingResistant && t("access.require_phr"),
+    p.grant.requireTermsOfUse && t("access.require_terms_named", { name: terms.data?.find((x) => x.id === p.grant.requireTermsOfUse)?.name ?? "?" }),
     p.session.signInFrequencyHours && t("access.frequency_n", { hours: p.session.signInFrequencyHours }), p.session.disableRememberDevice && t("access.no_remember"), p.session.neverPersistentBrowser && t("access.never_persistent"),
   ].filter(Boolean).join(" · ");
 
@@ -140,6 +148,25 @@ export function AccessPage({ me }: { me: Me }) {
             { title: t("access.ranges"), dataIndex: "ipRanges", render: (v: string[]) => <Typography.Text style={{ wordBreak: "break-all" }}>{v.join(", ")}</Typography.Text> },
             { title: t("access.trusted"), dataIndex: "trusted", render: (v: boolean) => (v ? <Tag color="green">{t("common.yes")}</Tag> : "—") },
             { title: t("common.actions"), render: (_, l) => canWrite && <Button size="small" danger onClick={() => call.mutate({ path: `/admin/v1/access/locations/${l.id}`, method: "DELETE" })}>{t("common.remove")}</Button> },
+          ]} />
+      </Card>
+
+      <Card title={t("access.terms")} extra={canWrite && <Button onClick={() => setTermsDraft({ name: "", text: "" })}>{t("access.new_terms")}</Button>}>
+        <Typography.Paragraph type="secondary">{t("access.terms_intro")}</Typography.Paragraph>
+        <Table<Terms> rowKey="id" dataSource={terms.data ?? []} pagination={false} style={{ overflowX: "auto" }}
+          columns={[
+            { title: t("apps.name"), dataIndex: "name" },
+            { title: t("access.terms_version"), dataIndex: "version" },
+            { title: t("access.terms_accepted"), dataIndex: "acceptedCurrentVersion" },
+            { title: t("common.actions"), render: (_, x) => (
+              <Space wrap>
+                <Button size="small" onClick={() => setAcceptancesOf(x)}>{t("access.terms_who")}</Button>
+                {canWrite && <Button size="small" onClick={() => setTermsDraft({ id: x.id, name: x.name, text: x.text })}>{t("common.edit")}</Button>}
+                {canWrite && <Popconfirm title={t("access.terms_remove_confirm")} onConfirm={() => call.mutate({ path: `/admin/v1/access/terms/${x.id}`, method: "DELETE" })}>
+                  <Button size="small" danger>{t("common.remove")}</Button>
+                </Popconfirm>}
+              </Space>
+            ) },
           ]} />
       </Card>
 
@@ -215,6 +242,9 @@ export function AccessPage({ me }: { me: Me }) {
                 <Checkbox checked={draft.grant.block} onChange={(e) => setDraft({ ...draft, grant: { ...draft.grant, block: e.target.checked } })}>{t("access.block")}</Checkbox>
                 <Checkbox checked={draft.grant.requireMfa} onChange={(e) => setDraft({ ...draft, grant: { ...draft.grant, requireMfa: e.target.checked } })}>{t("access.require_mfa")}</Checkbox>
                 <Checkbox checked={draft.grant.requirePhishingResistant} onChange={(e) => setDraft({ ...draft, grant: { ...draft.grant, requirePhishingResistant: e.target.checked } })}>{t("access.require_phr")}</Checkbox>
+                <Select allowClear style={{ minWidth: 240 }} placeholder={t("access.require_terms")} aria-label={t("access.require_terms")}
+                  options={(terms.data ?? []).map((x) => ({ value: x.id, label: x.name }))} value={draft.grant.requireTermsOfUse ?? undefined}
+                  onChange={(v?: string) => setDraft({ ...draft, grant: { ...draft.grant, requireTermsOfUse: v ?? null } })} />
               </Space>
             </Form.Item>
             <Form.Item label={t("access.frequency")} htmlFor="p-freq">
@@ -224,6 +254,30 @@ export function AccessPage({ me }: { me: Me }) {
             <Checkbox checked={!!draft.session.neverPersistentBrowser} onChange={(e) => setDraft({ ...draft, session: { ...draft.session, neverPersistentBrowser: e.target.checked } })}>{t("access.never_persistent")}</Checkbox>
           </Form>
         )}
+      </Modal>
+
+      <Modal open={termsDraft !== null} title={termsDraft?.id ? t("common.edit") : t("access.new_terms")} width={640} onCancel={() => setTermsDraft(null)}
+        okText={t("common.save")} cancelText={t("common.cancel")} destroyOnClose okButtonProps={{ disabled: !termsDraft?.name || !termsDraft.text.trim(), loading: call.isPending }}
+        onOk={() => termsDraft && call.mutate({ path: termsDraft.id ? `/admin/v1/access/terms/${termsDraft.id}` : "/admin/v1/access/terms", method: termsDraft.id ? "PUT" : "POST",
+          body: { name: termsDraft.name, text: termsDraft.text } })}>
+        {termsDraft && (
+          <Form layout="vertical">
+            <Form.Item label={t("apps.name")} htmlFor="t-name"><Input id="t-name" maxLength={200} value={termsDraft.name} onChange={(e) => setTermsDraft({ ...termsDraft, name: e.target.value })} /></Form.Item>
+            <Form.Item label={t("access.terms_text")} htmlFor="t-text" extra={t("access.terms_text_help")}>
+              <Input.TextArea id="t-text" rows={10} maxLength={50000} value={termsDraft.text} onChange={(e) => setTermsDraft({ ...termsDraft, text: e.target.value })} />
+            </Form.Item>
+          </Form>
+        )}
+      </Modal>
+
+      <Modal open={acceptancesOf !== null} title={acceptancesOf?.name} footer={null} width={640} onCancel={() => setAcceptancesOf(null)} destroyOnClose>
+        <Table<Acceptance> rowKey={(a) => `${a.userId}-${a.version}`} size="small" loading={acceptances.isLoading} dataSource={acceptances.data ?? []} style={{ overflowX: "auto" }}
+          pagination={{ pageSize: 20 }} locale={{ emptyText: t("access.terms_none") }}
+          columns={[
+            { title: t("access.terms_person"), render: (_, a) => <Typography.Text style={{ overflowWrap: "anywhere" }}>{a.displayName} ({a.userPrincipalName})</Typography.Text> },
+            { title: t("access.terms_version"), dataIndex: "version", render: (v: number) => (v === acceptancesOf?.version ? v : <Tag>{v}</Tag>) },
+            { title: t("access.terms_when"), dataIndex: "acceptedAt", render: (v: string) => new Date(v).toLocaleString() },
+          ]} />
       </Modal>
 
       <Modal open={loc !== null} title={t("access.new_location")} onCancel={() => setLoc(null)} okText={t("common.save")} cancelText={t("common.cancel")} destroyOnClose

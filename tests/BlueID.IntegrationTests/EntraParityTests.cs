@@ -539,4 +539,91 @@ public sealed class EntraParityTests(StackFixture stack)
         var signIn = await stack.SignInAsync(person.UserPrincipalName, StackFixture.UserPassword);
         signIn.Cookie.Should().BeNull();
     }
+
+    [Fact]
+    public async Task A_policy_requires_terms_of_use_accepted_per_version_before_an_application_opens()
+    {
+        // docs/13 rows 1g, 12h, docs/00 D96 (contract 1.40).
+        var oauth = new OAuthHelper(stack);
+        await oauth.EnsureClientsAsync();
+        var slug = "tou-" + Guid.NewGuid().ToString("N")[..8];
+        var admin = "owner@" + slug + ".test";
+        BlueID.Domain.User person, ownerUser;
+        await using (var scope = stack.WebScope())
+        {
+            var w = scope.ServiceProvider.GetRequiredService<BlueID.Application.Directory.IDirectoryWriter>();
+            var tenant = await w.CreateTenantAsync("T " + slug, slug, BlueID.Domain.TenantType.Customer, "en", "UTC", BlueID.Application.Directory.Actor.System, default);
+            await w.AddDomainAsync(tenant.Id, slug + ".test", true, true, BlueID.Application.Directory.Actor.System, default);
+            ownerUser = await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser(admin, "Tenant Owner", Password: StackFixture.UserPassword),
+                BlueID.Application.Directory.Actor.System, default);
+            await w.AssignAdminRoleAsync(tenant.Id, ownerUser.Id, BlueID.Application.Security.AdminRoles.GlobalAdmin, BlueID.Application.Directory.Actor.System, default);
+            person = await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser("member@" + slug + ".test", "Member", Password: StackFixture.UserPassword),
+                BlueID.Application.Directory.Actor.System, default);
+        }
+
+        var cookie = await stack.CookieOfAsync(admin);
+        (await stack.ApiAsync(cookie, HttpMethod.Put, "/admin/v1/access/emergency-accounts", new { userIds = new[] { ownerUser.Id } })).Status.Should().Be(HttpStatusCode.OK);
+        (await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/access/terms", new { name = "", text = "x" })).Status.Should().Be(HttpStatusCode.BadRequest);
+        var created = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/access/terms", new { name = "Acceptable use", text = "Be kind.\n\nNo sharing passwords." });
+        created.Status.Should().Be(HttpStatusCode.OK, created.Body.ToString());
+        var termsId = created.Body.GetProperty("data").GetProperty("id").GetGuid();
+        created.Body.GetProperty("data").GetProperty("version").GetInt32().Should().Be(1);
+
+        object Policy(Guid terms) => new
+        {
+            name = "Terms for the SPA", state = "ON",
+            conditions = new { users = new { include = new { users = new[] { person.Id } } }, applications = new { include = new[] { "t-spa" } } },
+            grant = new { requireTermsOfUse = terms },
+        };
+        var unknown = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/access/policies", Policy(Guid.NewGuid()));
+        unknown.Body.GetProperty("errors")[0].GetProperty("code").GetString().Should().Be("terms_not_found");
+        var saved = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/access/policies", Policy(termsId));
+        saved.Status.Should().Be(HttpStatusCode.OK, saved.Body.ToString());
+        (await stack.ApiAsync(cookie, HttpMethod.Delete, $"/admin/v1/access/terms/{termsId}")).Body.GetProperty("errors")[0].GetProperty("code").GetString()
+            .Should().Be("terms_in_use");
+        var whatIf = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/access/what-if", new { userId = person.Id, clientId = "t-spa" });
+        whatIf.Body.GetProperty("data").GetProperty("policies")[0].GetProperty("result").GetString().Should().Be("termsRequired");
+
+        // Signing in to BlueID itself is not covered; the application sends the person to /terms first.
+        using var browser = new Browser(stack);
+        await browser.PasswordAsync(person.UserPrincipalName, StackFixture.UserPassword);
+        browser.Session.Should().NotBeNull();
+        var (_, challenge) = OAuthHelper.Pkce();
+        var request = OAuthHelper.CodeRequest("t-spa", "openid", null, challenge);
+        var silent = new Dictionary<string, string?>(request) { ["prompt"] = "none" };
+        OAuthHelper.ErrorOf(await oauth.AuthorizeAsync(browser.Session, silent)).Should().Be("interaction_required");
+        var url = Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString("/connect/authorize", request);
+        await browser.GetAsync(url);
+        browser.Location.Should().StartWith("/terms?id=" + termsId.ToString("D"));
+        await browser.FollowAsync();
+        browser.Html.Should().Contain("No sharing passwords.");
+
+        // Declining lets nothing through; accepting continues the same request with a code.
+        await browser.PostAsync("/terms?handler=Decline", ("Id", termsId.ToString()), ("ReturnUrl", browser.Hidden("ReturnUrl")), ("Version", "1"));
+        browser.Html.Should().Contain("terms-declined");
+        await browser.GetAsync(url);
+        await browser.FollowAsync();
+        var back = browser.Hidden("ReturnUrl");
+        back.Should().StartWith("/connect/authorize");
+        await browser.PostAsync("/terms?handler=Accept", ("Id", termsId.ToString()), ("ReturnUrl", back), ("Version", "1"));
+        browser.Html.Should().Contain("http-equiv=\"refresh\" content=\"0;url=/connect/authorize", "a page POST continues the protocol by meta refresh (BUG-122)");
+        OAuthHelper.ErrorOf(await oauth.AuthorizeAsync(browser.Session, request)).Should().Be("none");
+
+        var accepted = await stack.ApiAsync(cookie, HttpMethod.Get, $"/admin/v1/access/terms/{termsId}/acceptances");
+        accepted.Body.GetProperty("data")[0].GetProperty("userId").GetGuid().Should().Be(person.Id);
+        var mine = await stack.ApiAsync(browser.Session!, HttpMethod.Get, "/me/v1/terms");
+        mine.Body.GetProperty("data")[0].GetProperty("version").GetInt32().Should().Be(1);
+
+        // A new text is a new version: accept again (an acceptance of the old version is refused as changed).
+        var changed = await stack.ApiAsync(cookie, HttpMethod.Put, $"/admin/v1/access/terms/{termsId}", new { name = "Acceptable use", text = "Be kind. Version two." });
+        changed.Body.GetProperty("data").GetProperty("version").GetInt32().Should().Be(2);
+        changed.Body.GetProperty("data").GetProperty("acceptedCurrentVersion").GetInt32().Should().Be(0);
+        (await oauth.AuthorizeAsync(browser.Session, request)).Location.Should().StartWith("/terms?id=");
+        await browser.GetAsync(url);
+        await browser.FollowAsync();
+        await browser.PostAsync("/terms?handler=Accept", ("Id", termsId.ToString()), ("ReturnUrl", browser.Hidden("ReturnUrl")), ("Version", "1"));
+        browser.Html.Should().Contain("Version two.", "the page shows the new version instead");
+        await browser.PostAsync("/terms?handler=Accept", ("Id", termsId.ToString()), ("ReturnUrl", browser.Hidden("ReturnUrl")), ("Version", "2"));
+        OAuthHelper.ErrorOf(await oauth.AuthorizeAsync(browser.Session, request)).Should().Be("none");
+    }
 }

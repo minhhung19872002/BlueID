@@ -102,12 +102,13 @@ public sealed class OidcController(
         // Conditional access (PROMPT 6.6, docs/00 D23): with the session's methods, for this application, from this address.
         string? policyAcr = null;
         var policyReauth = false;
+        IReadOnlyList<Guid> pendingTerms = [];
         if (session is not null)
         {
             var sessionUser = await db.Users.IgnoreQueryFilters().AsNoTracking().FirstAsync(u => u.Id == session.UserId, ct);
             var decision = await access.EvaluateAsync(new Application.Access.AccessContext(sessionUser, app.ClientId, HttpContext.Connection.RemoteIpAddress?.ToString(),
                 ClientTypeOf(app, request), TokenClaims.AmrOf(session), session.CreatedAt), ct);
-            if (decision.Block || (reauthenticated && !decision.Satisfied))
+            if (decision.Block || (reauthenticated && !decision.SatisfiedExceptTerms))
             {
                 // Blocked, or still short of the policy after signing in again: refused, no loop.
                 await signIn.LogPolicyBlockAsync(sessionUser, app.ClientId, resource, HttpContext.Connection.RemoteIpAddress?.ToString(),
@@ -117,6 +118,7 @@ public sealed class OidcController(
 
             policyAcr = decision.RequiredAcr;
             policyReauth = decision.ReauthenticationRequired;
+            pendingTerms = decision.PendingTerms;
         }
 
         // OIDC Core 3.1.2.1 prompt=select_account (docs/00 D33): the account picker first, once; it comes back with the marker.
@@ -165,6 +167,17 @@ public sealed class OidcController(
         if (app.AssignmentRequired && !await appAccess.AllowedAsync(app.Id, true, user.Id, ct))
         {
             return Fail(Errors.AccessDenied, "The person is not assigned to this application.");
+        }
+
+        // docs/00 D96: terms of use a policy requires are accepted on /terms with this session, then the request continues.
+        if (pendingTerms.Count > 0)
+        {
+            if (request.HasPromptValue(PromptValues.None))
+            {
+                return Fail(Errors.InteractionRequired, "The person must accept the organisation's terms of use.");
+            }
+
+            return Redirect("/terms?id=" + pendingTerms[0].ToString("D") + "&ReturnUrl=" + Uri.EscapeDataString(AuthorizeUrlWithout(PromptValues.Login)));
         }
 
         var scopes = request.GetScopes().ToList();

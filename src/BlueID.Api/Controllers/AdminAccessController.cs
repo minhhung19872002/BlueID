@@ -60,6 +60,34 @@ public sealed class AdminAccessController(ISender mediator) : ControllerBase
         return ApiResponses.Ok<object?>(null);
     }
 
+    /// <summary>docs/00 D96: terms of use (a changed text is a new version; everyone accepts again).</summary>
+    [HttpGet("terms")]
+    [RequirePermission(Permissions.PoliciesRead)]
+    public async Task<ApiResponse<IReadOnlyList<TermsOfUseDto>>> Terms(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListTermsOfUse(), ct));
+
+    [HttpPost("terms")]
+    [RequirePermission(Permissions.PoliciesWrite)]
+    public async Task<ApiResponse<TermsOfUseDto>> CreateTerms([FromBody] SaveTermsOfUse body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(body with { Id = null }, ct));
+
+    [HttpPut("terms/{id:guid}")]
+    [RequirePermission(Permissions.PoliciesWrite)]
+    public async Task<ApiResponse<TermsOfUseDto>> UpdateTerms(Guid id, [FromBody] SaveTermsOfUse body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(body with { Id = id }, ct));
+
+    [HttpDelete("terms/{id:guid}")]
+    [RequirePermission(Permissions.PoliciesWrite)]
+    public async Task<ApiResponse<object?>> DeleteTerms(Guid id, CancellationToken ct)
+    {
+        await mediator.Send(new DeleteTermsOfUse(id), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
+    [HttpGet("terms/{id:guid}/acceptances")]
+    [RequirePermission(Permissions.PoliciesRead)]
+    public async Task<ApiResponse<IReadOnlyList<TermsAcceptanceDto>>> TermsAcceptances(Guid id, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new ListTermsAcceptances(id), ct));
+
     [HttpPost("what-if")]
     [ReadOnlyPost]
     [RequirePermission(Permissions.PoliciesRead)]

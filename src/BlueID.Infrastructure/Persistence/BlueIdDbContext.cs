@@ -71,6 +71,8 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<AccessPolicy> AccessPolicies => Set<AccessPolicy>();
     public DbSet<NamedLocation> NamedLocations => Set<NamedLocation>();
     public DbSet<EmergencyAccount> EmergencyAccounts => Set<EmergencyAccount>();
+    public DbSet<TermsOfUse> TermsOfUse => Set<TermsOfUse>();
+    public DbSet<TermsAcceptance> TermsAcceptances => Set<TermsAcceptance>();
     public DbSet<LegalHold> LegalHolds => Set<LegalHold>();
     public DbSet<IdentityProvider> IdentityProviders => Set<IdentityProvider>();
     public DbSet<FederatedIdentity> FederatedIdentities => Set<FederatedIdentity>();
@@ -635,6 +637,17 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.Name).HasMaxLength(200);
             e.Property(x => x.IpRanges).HasColumnType("jsonb");
             e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_named_locations_name");
+        });
+        Owned<TermsOfUse>(b, "policy", "terms_of_use", e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_terms_of_use_name");
+        });
+        Owned<TermsAcceptance>(b, "auth", "terms_acceptances", e =>
+        {
+            e.Property(x => x.Ip).HasMaxLength(64);
+            e.HasIndex(x => new { x.TermsId, x.UserId, x.Version }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_terms_acceptances_version");
+            e.HasIndex(x => x.UserId);
         });
         Owned<EmergencyAccount>(b, "policy", "emergency_accounts", e =>
         {

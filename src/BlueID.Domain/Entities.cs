@@ -363,6 +363,27 @@ public sealed class NamedLocation : Entity
     public bool Trusted { get; set; }
 }
 
+/// <summary>
+/// Terms of use of a tenant (docs/00 D96, policy.terms_of_use): a conditional access grant can require them. A change of the text is a new
+/// <see cref="Version"/>: everyone accepts again.
+/// </summary>
+public sealed class TermsOfUse : Entity
+{
+    public string Name { get; set; } = "";
+    public string Text { get; set; } = "";
+    public int Version { get; set; } = 1;
+}
+
+/// <summary>A person's acceptance of one version of terms of use (auth.terms_acceptances, docs/00 D96).</summary>
+public sealed class TermsAcceptance : Entity
+{
+    public Guid TermsId { get; set; }
+    public Guid UserId { get; set; }
+    public int Version { get; set; }
+    public DateTimeOffset AcceptedAt { get; set; }
+    public string? Ip { get; set; }
+}
+
 /// <summary>Emergency ("break glass") accounts of a tenant: never in scope of any access policy (PROMPT 6.6).</summary>
 public sealed class EmergencyAccount : Entity
 {

@@ -36,7 +36,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | 1d | Passkey không cần tên | Có | D17 | Discoverable credential + UV |
 | 1e | Chọn ngôn ngữ | Có | D80 | `ui_locales` → cookie trang → cài đặt riêng → tiếng Anh |
 | 1f | Thương hiệu công ty khi đăng nhập | Có | D22; `BrandingLookup` | Chỉ sau khi biết miền đã xác minh |
-| 1g | Chấp nhận điều khoản sử dụng | Một phần | `TermsUrl` (D22) | Chỉ có đường dẫn; không có bước chấp nhận, không ghi nhận |
+| 1g | Chấp nhận điều khoản sử dụng | Có | D96 (1.40) | Trang `/terms`, phiên bản, ghi nhận ai chấp nhận lúc nào; `TermsUrl` (D22) vẫn là đường dẫn chung |
 
 ### My Account (`/me/v1`, cổng)
 | # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú |
@@ -166,7 +166,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | 12e | Điều kiện rủi ro | Một phần | D23 | Theo số lần sai; rủi ro học máy ngoài phạm vi |
 | 12f | Cấp quyền: MFA | Có | D23 | |
 | 12g | Cấp quyền: thiết bị tuân thủ | Ngoài phạm vi | Đặc tả 12 (MDM) | |
-| 12h | Cấp quyền: điều khoản sử dụng | Chưa | — | Đi cùng 1g |
+| 12h | Cấp quyền: điều khoản sử dụng | Có | D96 (1.40) | `grant.requireTermsOfUse`; trang của BlueID không đòi (nơi đọc điều khoản) |
 | 12i | Phiên: tần suất đăng nhập | Có | D23 | |
 | 12j | Phiên: trình duyệt bền | Có | D84 | `neverPersistentBrowser` thắng lựa chọn của người dùng |
 | 12k | Chế độ chỉ báo cáo | Có | D23 | |
@@ -237,7 +237,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 
 ## 13.4. Số liệu và kế hoạch
 
-Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 94**, **Một phần 12**, **Chưa 22**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
+Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 96**, **Một phần 11**, **Chưa 21**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
 
 Các dòng Chưa/Một phần thuộc BlueID được làm theo thứ tự dưới đây; mỗi dòng xong sửa bảng trên (trạng thái + căn cứ) và
 ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồng đi qua docs/05 (MINOR).
@@ -253,7 +253,7 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 | 1 | ~~9b, 9c~~ | ✅ 2026-12-15 (hợp đồng 1.40, D86) |
 | 1 | ~~13d, 13e~~ | ✅ 2026-12-15 (hợp đồng 1.40, D88) |
 | 1 | ~~16b~~ | ✅ 2026-12-15 (hợp đồng 1.40, D89) |
-| 2 | 1g, 12h | Điều khoản sử dụng: phiên bản, chấp nhận, điều kiện cấp quyền |
+| 2 | ~~1g, 12h~~ | ✅ 2026-12-16 (hợp đồng 1.40, D96) |
 | 2 | ~~4c~~ | ✅ 2026-12-15 (hợp đồng 1.40, D92) |
 | 2 | ~~5h~~ | ✅ 2026-12-15 (hợp đồng 1.40, D91) |
 | 2 | ~~5j~~ | ✅ 2026-12-16 (hợp đồng 1.40, D94) |
@@ -265,8 +265,8 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 
 **Trạng thái (2026-12-16):**
 
-- Đã xong trên `main` (hợp đồng 1.40, chưa gắn tag): đợt 1 hết; đợt 2 các dòng 13b (D90), 5h (D91), 4c (D92), 3d (D93), 5j (D94), 12c (D95).
-- Tiếp theo: dòng đợt 2 còn lại 1g + 12h (điều khoản sử dụng).
+- Đã xong trên `main` (hợp đồng 1.40, chưa gắn tag): đợt 1 hết; đợt 2 các dòng 13b (D90), 5h (D91), 4c (D92), 3d (D93), 5j (D94), 12c (D95), 1g + 12h (D96) — đợt 2 xong.
+- Tiếp theo: đợt 3.
 - Chờ chủ dự án: OK gắn tag `v1.40.0` (gói và hợp đồng 1.40).
 
 Giao diện quản trị thuộc BlueAdmin (BlueID làm API, BlueAdmin làm màn hình). Mã gửi BlueAdmin:

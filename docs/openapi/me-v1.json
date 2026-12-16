@@ -676,6 +676,35 @@
         }
       }
     },
+    "/me/v1/terms": {
+      "get": {
+        "tags": [
+          "Me"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfIReadOnlyListOfMyTermsAcceptanceDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfIReadOnlyListOfMyTermsAcceptanceDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfIReadOnlyListOfMyTermsAcceptanceDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/me/v1/sign-ins": {
       "get": {
         "tags": [
@@ -1904,6 +1933,32 @@
         },
         "additionalProperties": false
       },
+      "ApiResponseOfIReadOnlyListOfMyTermsAcceptanceDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyTermsAcceptanceDto"
+            },
+            "nullable": true
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "ApiResponseOfIReadOnlyListOfOwnedGroupMemberDto": {
         "type": "object",
         "properties": {
@@ -2807,6 +2862,31 @@
           },
           "mfaUsed": {
             "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MyTermsAcceptanceDto": {
+        "type": "object",
+        "properties": {
+          "termsId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "currentVersion": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "acceptedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "additionalProperties": false

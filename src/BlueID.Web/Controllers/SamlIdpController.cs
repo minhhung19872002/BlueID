@@ -157,6 +157,13 @@ public sealed class SamlIdpController(
             }
 
             acr = decision.RequiredAcr;
+            if (acr is null && !decision.ReauthenticationRequired && decision.PendingTerms.Count > 0)
+            {
+                // docs/00 D96: accepted on /terms with this session, then the same SAML request continues.
+                var back = $"/saml/{tenantId}/continue?p=" + Uri.EscapeDataString(Protector.Protect(JsonSerializer.Serialize(pending), clock.GetUtcNow().AddMinutes(10)));
+                return Redirect("/terms?id=" + decision.PendingTerms[0].ToString("D") + "&ReturnUrl=" + Uri.EscapeDataString(back));
+            }
+
             if (acr is null && !decision.ReauthenticationRequired)
             {
                 if (!await appAccess.AllowedAsync(app.Id, app.AssignmentRequired, user.Id, ct))

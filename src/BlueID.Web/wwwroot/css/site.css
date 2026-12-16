@@ -184,6 +184,8 @@ details.method summary { cursor: pointer; font-weight: 600; }
 .qr { display: block; inline-size: 12rem; block-size: 12rem; margin: 1rem auto; background: #ffffff; padding: 0.25rem; border-radius: 6px; }
 
 .secret { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; overflow-wrap: anywhere; letter-spacing: 0.05em; }
+/* docs/00 D96: terms of use text, scrolls inside the card. */
+.terms-text { max-height: 50vh; overflow-y: auto; overflow-wrap: anywhere; border: 1px solid var(--bid-border); border-radius: 6px; padding: 0 0.75rem; margin: 0 0 1rem; }
 
 .codes {
   display: grid;

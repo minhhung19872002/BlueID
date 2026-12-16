@@ -126,6 +126,8 @@ public sealed record PolicyGrant
     public bool Block { get; init; }
     public bool RequireMfa { get; init; }
     public bool RequirePhishingResistant { get; init; }
+    /// <summary>(1.40, docs/00 D96) Terms of use the person must have accepted (current version).</summary>
+    public Guid? RequireTermsOfUse { get; init; }
 }
 
 public sealed record PolicySession
@@ -141,7 +143,7 @@ public sealed record PolicySession
 public sealed record AccessContext(User User, string? ClientId, string? Ip, string ClientType, IReadOnlyList<string>? SessionAmr = null,
     DateTimeOffset? SessionCreatedAt = null, string? Platform = null);
 
-/// <summary>One policy's verdict: notApplied, granted, blocked, mfaRequired, phishingResistantRequired, reauthenticationRequired.</summary>
+/// <summary>One policy's verdict: notApplied, granted, blocked, mfaRequired, phishingResistantRequired, reauthenticationRequired, termsRequired.</summary>
 public sealed record PolicyResult(Guid Id, string Name, string State, string Result);
 
 public sealed record AccessDecision(
@@ -151,8 +153,14 @@ public sealed record AccessDecision(
     /// <summary>The sign-in log's conditional_access column.</summary>
     public string ToLogJson() => JsonSerializer.Serialize(new { risk = Risk, emergencyAccount = EmergencyAccount, policies = Policies }, ConditionalAccess.Json);
 
-    /// <summary>Whether the enforced policies are satisfied by the methods of the session.</summary>
-    public bool Satisfied => !Block && RequiredAcr is null && !ReauthenticationRequired;
+    /// <summary>Whether the enforced policies are satisfied by the methods of the session (and accepted terms of use).</summary>
+    public bool Satisfied => SatisfiedExceptTerms && PendingTerms.Count == 0;
+
+    /// <summary>Satisfied but for terms of use, which the person accepts on <c>/terms</c> with a session (docs/00 D96).</summary>
+    public bool SatisfiedExceptTerms => !Block && RequiredAcr is null && !ReauthenticationRequired;
+
+    /// <summary>Terms of use enforced policies require and the person has not accepted in their current version (docs/00 D96).</summary>
+    public IReadOnlyList<Guid> PendingTerms { get; init; } = [];
 
     /// <summary>An enforced policy says the browser must not keep the session after it closes (docs/00 D84).</summary>
     public bool NeverPersistentBrowser { get; init; }
@@ -205,6 +213,7 @@ public sealed class ConditionalAccess(BlueIdDbContext db, GroupGraph graph, Time
 
         var results = new List<PolicyResult>();
         bool block = false, disableRemember = false, reauth = false, neverPersistent = false;
+        var pending = new List<Guid>();
         string? acr = null;
         TimeSpan? frequency = null;
         foreach (var p in policies)
@@ -226,10 +235,13 @@ public sealed class ConditionalAccess(BlueIdDbContext db, GroupGraph graph, Time
             // Legacy protocols cannot do a second step: an MFA requirement blocks them (as in Entra ID).
             var needsPhr = grant.RequirePhishingResistant && !OAuth.TokenClaims.Satisfies(amr, OAuth.TokenClaims.AcrPhishingResistant);
             var needsMfa = grant.RequireMfa && !OAuth.TokenClaims.Satisfies(amr, OAuth.TokenClaims.AcrMultiFactor);
-            var result = grant.Block || (c.ClientType == ClientTypes.Legacy && (grant.RequireMfa || grant.RequirePhishingResistant)) ? "blocked"
+            // docs/00 D96: terms are accepted in a browser; legacy protocols cannot show them, so they are blocked like an MFA requirement.
+            var needsTerms = grant.RequireTermsOfUse is { } termsId && !await TermsAcceptedAsync(termsId, c.User.Id, ct);
+            var result = grant.Block || (c.ClientType == ClientTypes.Legacy && (grant.RequireMfa || grant.RequirePhishingResistant || needsTerms)) ? "blocked"
                 : needsPhr ? "phishingResistantRequired"
                 : needsMfa ? "mfaRequired"
                 : tooOld ? "reauthenticationRequired"
+                : needsTerms ? "termsRequired"
                 : "granted";
             results.Add(new PolicyResult(p.Id, p.Name, State(p), result));
             if (p.State != PolicyState.On)
@@ -240,6 +252,11 @@ public sealed class ConditionalAccess(BlueIdDbContext db, GroupGraph graph, Time
             block |= result == "blocked";
             acr = needsPhr ? "phr" : acr ?? (needsMfa ? "mfa" : null);
             reauth |= tooOld;
+            if (needsTerms && !pending.Contains(grant.RequireTermsOfUse!.Value))
+            {
+                pending.Add(grant.RequireTermsOfUse.Value);
+            }
+
             disableRemember |= session.DisableRememberDevice;
             neverPersistent |= session.NeverPersistentBrowser;
             frequency = hours is { } hh && (frequency is null || hh < frequency) ? hh : frequency;
@@ -248,8 +265,14 @@ public sealed class ConditionalAccess(BlueIdDbContext db, GroupGraph graph, Time
         return new AccessDecision(block, block ? null : acr, frequency, disableRemember, reauth && !block, risk, results, false)
         {
             NeverPersistentBrowser = neverPersistent,
+            PendingTerms = block ? [] : pending,
         };
     }
+
+    /// <summary>Accepted in the current version; terms that no longer exist ask nothing.</summary>
+    private async Task<bool> TermsAcceptedAsync(Guid termsId, Guid userId, CancellationToken ct) =>
+        !await db.TermsOfUse.IgnoreQueryFilters().AnyAsync(t => t.Id == termsId && t.DeletedAt == null &&
+            !db.TermsAcceptances.IgnoreQueryFilters().Any(a => a.TermsId == t.Id && a.UserId == userId && a.Version == t.Version && a.DeletedAt == null), ct);
 
     /// <summary>
     /// Basic sign-in risk (docs/00 D23): high after 10 failed sign-ins of the account in the last hour, medium after 3, else

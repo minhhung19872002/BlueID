@@ -33,7 +33,9 @@ public sealed class SessionAccessCheck(BlueIdDbContext db, ConditionalAccess acc
 
         var decision = await access.EvaluateAsync(new AccessContext(user, AccessApps.BlueId, ip, ClientTypes.Browser, OAuth.TokenClaims.AmrOf(session),
             session.CreatedAt), ct, riskWithoutPolicies: false);
-        if (decision.Satisfied)
+        // docs/00 D96: terms of use are asked by the applications a policy covers (authorize, SAML, device), not by BlueID's own pages,
+        // where the person reads and accepts them.
+        if (decision.SatisfiedExceptTerms)
         {
             return true;
         }

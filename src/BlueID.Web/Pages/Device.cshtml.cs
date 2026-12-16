@@ -105,6 +105,12 @@ public sealed class DeviceModel(BlueIdDbContext db, OAuthTargets targets, Direct
             return Forbid(new AuthenticationProperties { RedirectUri = "/device?denied=1" }, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
         }
 
+        if (policy.SatisfiedExceptTerms && policy.PendingTerms.Count > 0)
+        {
+            // docs/00 D96: the terms first, then back to the same code.
+            return Redirect("/terms?id=" + policy.PendingTerms[0].ToString("D") + "&ReturnUrl=" + Uri.EscapeDataString("/device?user_code=" + UserCode));
+        }
+
         if (!policy.Satisfied)
         {
             return Redirect("/login?fresh=true" + (policy.RequiredAcr is { } acr ? "&acr=" + acr : "") + "&ReturnUrl=" +

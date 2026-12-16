@@ -1,0 +1,39 @@
+@page "/terms"
+@model TermsModel
+@{
+    ViewData["Title"] = T["terms.title"].Value;
+}
+<h1 id="page-title">@T["terms.title"]</h1>
+@if (Model.Terms is null)
+{
+    <p>@T["terms.gone"]</p>
+    <p><a class="button" href="@Model.Back">@T["terms.continue"]</a></p>
+}
+else if (Model.Declined)
+{
+    <p id="terms-declined">@T["terms.declined", Model.Terms.Name]</p>
+    <p><a class="button" href="/portal/">@T["terms.portal"]</a></p>
+}
+else
+{
+    <p>@T["terms.intro", Model.Terms.Name]</p>
+    <h2>@Model.Terms.Name</h2>
+    <p class="hint">@T["terms.version", Model.Terms.Version]</p>
+    <div class="terms-text" id="terms-text" tabindex="0" role="document" aria-label="@Model.Terms.Name">
+        @foreach (var paragraph in Model.Paragraphs)
+        {
+            <p>@paragraph</p>
+        }
+    </div>
+    @if (Model.Changed)
+    {
+        <p class="alert" role="alert">@T["terms.changed"]</p>
+    }
+    <form method="post">
+        <input type="hidden" asp-for="Id">
+        <input type="hidden" asp-for="ReturnUrl">
+        <input type="hidden" name="Version" value="@Model.Terms.Version">
+        <button type="submit" asp-page-handler="Accept" id="terms-accept">@T["terms.accept"]</button>
+        <button type="submit" asp-page-handler="Decline" class="secondary" id="terms-decline">@T["terms.decline"]</button>
+    </form>
+}

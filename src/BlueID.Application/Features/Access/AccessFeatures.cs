@@ -31,6 +31,71 @@ public sealed record DeleteNamedLocation(Guid Id) : IRequest<Unit>;
 
 public sealed record SetEmergencyAccounts(IReadOnlyList<Guid> UserIds) : IRequest<Unit>;
 
+/// <summary>docs/00 D96 (docs/13 rows 1g, 12h): terms of use a conditional access grant can require.</summary>
+public sealed record TermsOfUseDto(Guid Id, string Name, string Text, int Version, int AcceptedCurrentVersion, DateTimeOffset UpdatedAt);
+
+public sealed record TermsAcceptanceDto(Guid UserId, string UserPrincipalName, string DisplayName, int Version, DateTimeOffset AcceptedAt);
+
+public sealed record ListTermsOfUse : IRequest<IReadOnlyList<TermsOfUseDto>>;
+
+public sealed record SaveTermsOfUse(Guid? Id, string? Name, string? Text) : IRequest<TermsOfUseDto>;
+
+public sealed record DeleteTermsOfUse(Guid Id) : IRequest<Unit>;
+
+public sealed record ListTermsAcceptances(Guid Id) : IRequest<IReadOnlyList<TermsAcceptanceDto>>;
+
+/// <summary>The person's own acceptances (Entra My Account "terms of use").</summary>
+public sealed record MyTermsAcceptanceDto(Guid TermsId, string Name, int Version, int CurrentVersion, DateTimeOffset AcceptedAt);
+
+public sealed record ListMyTermsAcceptances : IRequest<IReadOnlyList<MyTermsAcceptanceDto>>;
+
+public sealed class TermsOfUseHandlers(BlueIdDbContext db, ICurrentUser me, IDirectoryWriter writer)
+    : IRequestHandler<ListTermsOfUse, IReadOnlyList<TermsOfUseDto>>, IRequestHandler<SaveTermsOfUse, TermsOfUseDto>, IRequestHandler<DeleteTermsOfUse, Unit>,
+      IRequestHandler<ListTermsAcceptances, IReadOnlyList<TermsAcceptanceDto>>, IRequestHandler<ListMyTermsAcceptances, IReadOnlyList<MyTermsAcceptanceDto>>
+{
+    public async Task<IReadOnlyList<TermsOfUseDto>> Handle(ListTermsOfUse r, CancellationToken ct) =>
+        await db.TermsOfUse.AsNoTracking().Where(t => t.TenantId == me.TenantId).OrderBy(t => t.Name).ThenBy(t => t.Id)
+            .Select(t => new TermsOfUseDto(t.Id, t.Name, t.Text, t.Version,
+                db.TermsAcceptances.Count(a => a.TermsId == t.Id && a.Version == t.Version), t.UpdatedAt))
+            .ToListAsync(ct);
+
+    public async Task<TermsOfUseDto> Handle(SaveTermsOfUse r, CancellationToken ct)
+    {
+        var row = await writer.SaveTermsOfUseAsync(me.TenantId, r.Id, r.Name, r.Text, me.Actor, ct);
+        var accepted = await db.TermsAcceptances.AsNoTracking().CountAsync(a => a.TermsId == row.Id && a.Version == row.Version, ct);
+        return new TermsOfUseDto(row.Id, row.Name, row.Text, row.Version, accepted, row.UpdatedAt);
+    }
+
+    public async Task<Unit> Handle(DeleteTermsOfUse r, CancellationToken ct)
+    {
+        await writer.DeleteTermsOfUseAsync(me.TenantId, r.Id, me.Actor, ct);
+        return Unit.Value;
+    }
+
+    public async Task<IReadOnlyList<TermsAcceptanceDto>> Handle(ListTermsAcceptances r, CancellationToken ct)
+    {
+        if (!await db.TermsOfUse.AsNoTracking().AnyAsync(t => t.Id == r.Id && t.TenantId == me.TenantId, ct))
+        {
+            throw AppException.NotFound("terms_not_found");
+        }
+
+        return await (from a in db.TermsAcceptances.AsNoTracking()
+                      join u in db.Users.AsNoTracking() on a.UserId equals u.Id
+                      where a.TermsId == r.Id && a.TenantId == me.TenantId
+                      orderby a.AcceptedAt descending, a.Id
+                      select new TermsAcceptanceDto(u.Id, u.UserPrincipalName, u.DisplayName, a.Version, a.AcceptedAt))
+            .Take(5000).ToListAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<MyTermsAcceptanceDto>> Handle(ListMyTermsAcceptances r, CancellationToken ct) =>
+        await (from a in db.TermsAcceptances.AsNoTracking()
+               join t in db.TermsOfUse.AsNoTracking() on a.TermsId equals t.Id
+               where a.UserId == me.UserId
+               orderby a.AcceptedAt descending, a.Id
+               select new MyTermsAcceptanceDto(t.Id, t.Name, a.Version, t.Version, a.AcceptedAt))
+            .Take(500).ToListAsync(ct);
+}
+
 /// <summary>"What if this person signed in to that application from there?" (PROMPT 6.6).</summary>
 /// <param name="Platform">(1.40) Device platform to try; null = other.</param>
 public sealed record WhatIf(Guid UserId, string? ClientId, string? Ip, string? ClientType, IReadOnlyList<string>? Amr, string? Platform = null) : IRequest<AccessDecision>;
@@ -92,7 +157,12 @@ public sealed class AccessHandlers(BlueIdDbContext db, ICurrentUser me, IDirecto
             errors.Add(new FieldError("conditions.locations", "location_not_found"));
         }
 
-        if (!g.Block && !g.RequireMfa && !g.RequirePhishingResistant && s.SignInFrequencyHours is null && !s.DisableRememberDevice && !s.NeverPersistentBrowser)
+        if (g.RequireTermsOfUse is { } termsId && !await db.TermsOfUse.AsNoTracking().AnyAsync(t => t.Id == termsId && t.TenantId == me.TenantId, ct))
+        {
+            errors.Add(new FieldError("grant.requireTermsOfUse", "terms_not_found"));
+        }
+
+        if (!g.Block && !g.RequireMfa && !g.RequirePhishingResistant && g.RequireTermsOfUse is null && s.SignInFrequencyHours is null && !s.DisableRememberDevice && !s.NeverPersistentBrowser)
         {
             errors.Add(new FieldError("grant", "policy_does_nothing"));
         }

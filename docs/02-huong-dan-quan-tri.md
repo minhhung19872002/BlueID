@@ -84,7 +84,10 @@ tần suất đăng nhập lại, không nhớ thiết bị, **không giữ đă
 đăng nhập" của người dùng). Bắt đầu bằng **chỉ báo cáo**, xem nhật ký đăng nhập ("sẽ chặn"), dùng **Thử (what-if)**, rồi mới bật.
 BlueID từ chối lưu chính sách sẽ khoá chính bạn. **Nền tảng thiết bị** (Android, iOS/iPadOS, Windows, macOS, Linux, khác) đọc từ
 User-Agent mà thiết bị tự khai: dùng để thu hẹp chính sách (VD "chặn mọi nền tảng trừ Android và iOS" cho một ứng dụng di động), không
-dùng để tin một thiết bị.
+dùng để tin một thiết bị. **Điều khoản sử dụng**: tạo ở thẻ "Điều khoản sử dụng" (tên + nội dung văn bản thường), rồi chọn **Đòi chấp nhận
+điều khoản** trong chính sách. Lần đầu mở ứng dụng mà chính sách nhắm tới, người dùng thấy trang điều khoản và bấm Chấp nhận; sửa nội dung là
+phiên bản mới, mọi người chấp nhận lại. **Ai đã chấp nhận** liệt kê người, phiên bản, thời điểm. Trang tài khoản của BlueID không đòi điều
+khoản; giao thức cũ (IMAP/SMTP qua mật khẩu ứng dụng) bị chặn vì không hiện được điều khoản.
 
 ## Khách và liên tenant
 

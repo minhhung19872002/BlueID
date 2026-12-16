@@ -20,6 +20,15 @@ public partial interface IDirectoryWriter
 
     /// <summary>Replaces the tenant's emergency accounts (1–5 active global administrators who are members).</summary>
     Task SetEmergencyAccountsAsync(Guid tenantId, IReadOnlyList<Guid> userIds, Actor actor, CancellationToken ct);
+
+    /// <summary>docs/00 D96: creates (id null) or changes terms of use; a changed text is a new version (everyone accepts again).</summary>
+    Task<TermsOfUse> SaveTermsOfUseAsync(Guid tenantId, Guid? id, string? name, string? text, Actor actor, CancellationToken ct);
+
+    /// <summary>docs/00 D96: refused while a policy requires them (<c>terms_in_use</c>); acceptances stay as the record.</summary>
+    Task DeleteTermsOfUseAsync(Guid tenantId, Guid id, Actor actor, CancellationToken ct);
+
+    /// <summary>docs/00 D96: the person accepts the given version (the one they were shown); an older version → <c>terms_changed</c>.</summary>
+    Task AcceptTermsOfUseAsync(Guid tenantId, Guid userId, Guid termsId, int version, string? ip, CancellationToken ct);
 }
 
 public sealed partial class DirectoryWriter
@@ -175,6 +184,106 @@ public sealed partial class DirectoryWriter
 
             await SaveUniqueAsync(ct, ("ux_emergency_accounts_user", "conflict"));
             await audit.WriteAsync(Audit(actor, tenantId, "policy.emergency_accounts_set", "tenant", tenantId, before, ids), ct);
+            return true;
+        }, ct);
+    }
+
+    public async Task<TermsOfUse> SaveTermsOfUseAsync(Guid tenantId, Guid? id, string? name, string? text, Actor actor, CancellationToken ct)
+    {
+        var cleanName = Infrastructure.Text.Identifiers.CleanText(name ?? "");
+        var cleanText = (text ?? "").Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
+        var errors = new List<FieldError>();
+        if (cleanName.Length is 0 or > 200)
+        {
+            errors.Add(new FieldError("name", "terms_name_invalid"));
+        }
+
+        if (cleanText.Length is 0 or > 50_000 || cleanText.Any(c => char.IsControl(c) && c is not ('\n' or '\t')))
+        {
+            errors.Add(new FieldError("text", "terms_text_invalid"));
+        }
+
+        if (errors.Count > 0)
+        {
+            throw new ValidationFailedException(errors);
+        }
+
+        return await InTransactionAsync(async () =>
+        {
+            TermsOfUse? row = null;
+            if (id is { } existing)
+            {
+                row = await db.TermsOfUse.IgnoreQueryFilters().FirstOrDefaultAsync(t => t.Id == existing && t.TenantId == tenantId && t.DeletedAt == null, ct)
+                      ?? throw AppException.NotFound("terms_not_found");
+            }
+
+            var before = row is null ? null : new { row.Name, row.Version };
+            if (row is null)
+            {
+                row = new TermsOfUse { TenantId = tenantId, Version = 1 };
+                db.TermsOfUse.Add(row);
+            }
+            else if (!string.Equals(row.Text, cleanText, StringComparison.Ordinal))
+            {
+                row.Version++;
+            }
+
+            row.Name = cleanName;
+            row.Text = cleanText;
+            await SaveUniqueAsync(ct, ("ux_terms_of_use_name", "terms_name_taken"));
+            await audit.WriteAsync(Audit(actor, tenantId, before is null ? "policy.terms_created" : "policy.terms_changed", "terms_of_use", row.Id, before,
+                new { row.Name, row.Version }), ct);
+            return row;
+        }, ct);
+    }
+
+    public async Task DeleteTermsOfUseAsync(Guid tenantId, Guid id, Actor actor, CancellationToken ct)
+    {
+        var row = await db.TermsOfUse.IgnoreQueryFilters().FirstOrDefaultAsync(t => t.Id == id && t.TenantId == tenantId && t.DeletedAt == null, ct)
+                  ?? throw AppException.NotFound("terms_not_found");
+        // Like a named location: terms a policy requires cannot disappear under it.
+        var key = id.ToString("D");
+        var grants = await db.AccessPolicies.IgnoreQueryFilters().Where(p => p.TenantId == tenantId && p.DeletedAt == null).Select(p => p.Grant).ToListAsync(ct);
+        if (grants.Any(g => g.Contains(key, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw AppException.Conflict("terms_in_use");
+        }
+
+        await InTransactionAsync(async () =>
+        {
+            row.DeletedAt = clock.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+            await audit.WriteAsync(Audit(actor, tenantId, "policy.terms_deleted", "terms_of_use", id, new { row.Name, row.Version }, null), ct);
+            return true;
+        }, ct);
+    }
+
+    public async Task AcceptTermsOfUseAsync(Guid tenantId, Guid userId, Guid termsId, int version, string? ip, CancellationToken ct)
+    {
+        var terms = await db.TermsOfUse.IgnoreQueryFilters().AsNoTracking()
+                        .FirstOrDefaultAsync(t => t.Id == termsId && t.TenantId == tenantId && t.DeletedAt == null, ct)
+                    ?? throw AppException.NotFound("terms_not_found");
+        if (terms.Version != version)
+        {
+            throw AppException.Conflict("terms_changed");
+        }
+
+        var now = clock.GetUtcNow();
+        var cleanIp = ip is { Length: > 64 } ? ip[..64] : ip;
+        await InTransactionAsync(async () =>
+        {
+            // Accepting twice (two tabs) is the same acceptance.
+            var n = await db.Database.ExecuteSqlAsync($"""
+                INSERT INTO auth.terms_acceptances (id, tenant_id, terms_id, user_id, version, accepted_at, ip, created_at, updated_at)
+                VALUES ({Guid.CreateVersion7()}, {tenantId}, {termsId}, {userId}, {version}, {now}, {cleanIp}, {now}, {now})
+                ON CONFLICT (terms_id, user_id, version) WHERE deleted_at IS NULL DO NOTHING
+                """, ct);
+            if (n > 0)
+            {
+                await audit.WriteAsync(Audit(new Actor(userId, null, cleanIp, null), tenantId, "user.terms_accepted", "user", userId, null,
+                    new { termsId, terms.Name, version }), ct);
+            }
+
             return true;
         }, ct);
     }

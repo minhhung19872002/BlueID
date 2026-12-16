@@ -1857,3 +1857,21 @@ Entra cho quản trị viên tải tệp CSV khoá OATH (sê-ri, bí mật, bư�
 - `conditions.platforms` = `{ include, exclude }`; include rỗng hoặc có `any` = mọi nền tảng; `exclude` không nhận `any`. Một bộ đánh giá duy
   nhất (`ConditionalAccess`) đọc User-Agent qua `IHttpContextAccessor`, nên mọi đường vào (đăng nhập, authorize, làm mới, thiết bị, mật khẩu
   ứng dụng, SAML) đều có điều kiện này mà không sửa từng nơi. What-if nhận `platform` (bỏ trống = `other`).
+
+## D96. Điều khoản sử dụng (hợp đồng 1.40, 2026-12-16, docs/13 dòng 1g, 12h)
+
+Entra: điều khoản (PDF, nhiều ngôn ngữ) là một điều khiển cấp quyền của truy cập có điều kiện; người dùng chấp nhận một lần mỗi phiên bản,
+quản trị viên xem ai đã chấp nhận. Quyết định:
+
+- `policy.terms_of_use` (tên, nội dung văn bản thường ≤ 50 000 ký tự, `version`) và `auth.terms_acceptances` (người, phiên bản, lúc, địa chỉ;
+  duy nhất theo điều khoản + người + phiên bản). Sửa **nội dung** = phiên bản mới; chỉ đổi tên thì không. Văn bản thường thay PDF: không
+  phải lưu/quét tệp, hiện được ngay trong trang đăng nhập (CSP không đổi); đa ngôn ngữ để sau (tạo hai điều khoản nếu cần).
+- Chính sách: `grant.requireTermsOfUse = <id>`; bộ đánh giá trả `termsRequired` và `PendingTerms`. `Satisfied` gồm cả điều khoản;
+  `SatisfiedExceptTerms` cho những chỗ người dùng *có thể* chấp nhận ngay.
+- Nơi chấp nhận: trang `/terms` (cần phiên, chỉ điều khoản của tổ chức của phiên) — authorize, SAML (qua địa chỉ `continue` đã ký) và
+  trang thiết bị chuyển tới đó rồi quay lại cùng yêu cầu. `prompt=none` → `interaction_required`. Làm mới thẻ, thông tin ứng dụng, mật
+  khẩu ứng dụng (giao thức cũ: `blocked`) không hiện được trang → bị từ chối như mọi điều kiện chưa đạt; người dùng đăng nhập lại qua trình duyệt.
+- **Trang của chính BlueID** (cổng tài khoản, ứng dụng "blueid") không đòi điều khoản: đó là nơi người dùng đọc chúng, và đòi ở đó sẽ khoá
+  vòng (`SessionAccessCheck` dùng `SatisfiedExceptTerms`). Khách vẫn được tạo phiên khách (điều khoản chặn ở ứng dụng).
+- Không xoá được điều khoản khi còn chính sách đòi (`terms_in_use`); xoá rồi thì lượt chấp nhận vẫn giữ làm hồ sơ. Xoá người dùng
+  (`PurgeUserAsync`) xoá lượt chấp nhận của họ. Trong phiên hỗ trợ không chấp nhận thay được (`/terms` thuộc `PersonPages`).
