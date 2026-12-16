@@ -45,19 +45,19 @@ public static class Totp
     /// The step a code matches within the window, or null. Every candidate step is computed and compared in fixed time,
     /// so the answer time does not say which step matched.
     /// </summary>
-    public static long? Match(ReadOnlySpan<byte> secret, string code, DateTimeOffset now)
+    public static long? Match(ReadOnlySpan<byte> secret, string code, DateTimeOffset now, int period = PeriodSeconds, int digits = Digits)
     {
-        var typed = Normalize(code);
+        var typed = Normalize(code, digits);
         if (typed is null)
         {
             return null;
         }
 
-        var current = StepAt(now);
+        var current = StepAt(now, period);
         long? found = null;
         for (var step = current - Window; step <= current + Window; step++)
         {
-            if (CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(Code(secret, step)), Encoding.ASCII.GetBytes(typed)))
+            if (CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(Code(secret, step, digits)), Encoding.ASCII.GetBytes(typed)))
             {
                 found ??= step;
             }
@@ -67,7 +67,7 @@ public static class Totp
     }
 
     /// <summary>Digits only, spaces and dashes removed (people type "123 456"); null when it cannot be a code.</summary>
-    public static string? Normalize(string? code)
+    public static string? Normalize(string? code, int digits = Digits)
     {
         if (string.IsNullOrEmpty(code) || code.Length > 16)
         {
@@ -87,7 +87,7 @@ public static class Totp
             }
         }
 
-        return sb.Length == Digits ? sb.ToString() : null;
+        return sb.Length == digits ? sb.ToString() : null;
     }
 
     /// <summary>otpauth:// URI (Key Uri Format) for the QR code: issuer prefix in the label and as a parameter.</summary>

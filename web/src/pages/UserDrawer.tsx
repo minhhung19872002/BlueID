@@ -48,6 +48,13 @@ export function UserDrawer({ id, me, prefs, onClose }: { id: string; me: Me; pre
     onSuccess: async (r) => { setPassCode(r.code); await qc.invalidateQueries({ queryKey: ["user", id, "access-pass"] }); },
     onError: (e: unknown) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed")),
   });
+  // docs/00 D94 (docs/13 row 5j): a hardware OATH token, proved by the code it shows now.
+  const [oath, setOath] = useState({ serial: "", secret: "", period: 30, digits: 6, code: "" });
+  const importOath = useMutation({
+    mutationFn: () => api(`/admin/v1/users/${id}/oath-tokens`, { method: "POST", body: oath }),
+    onSuccess: () => { setOath({ serial: "", secret: "", period: 30, digits: 6, code: "" }); void message.success(t("user.oath_added")); },
+    onError: (e: unknown) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed")),
+  });
   const subs = useQuery({ queryKey: ["subscriptions"], queryFn: () => api<Subscription[]>("/admin/v1/subscriptions"), enabled: canLicenses });
   const [managerSearch, setManagerSearch] = useState("");
   const candidates = useQuery({
@@ -229,6 +236,20 @@ export function UserDrawer({ id, me, prefs, onClose }: { id: string; me: Me; pre
                                 <Button danger>{t("user.access_pass_delete")}</Button>
                               </Popconfirm>
                             )}
+                          </Space>
+                        </>
+                      )}
+                      {u.accountType === "MEMBER" && (
+                        <>
+                          <Typography.Title level={5} style={{ marginTop: 8 }}>{t("user.oath")}</Typography.Title>
+                          <Typography.Text type="secondary">{t("user.oath_intro")}</Typography.Text>
+                          <Space wrap>
+                            <Input aria-label={t("user.oath_serial")} placeholder={t("user.oath_serial")} value={oath.serial} onChange={(e) => setOath({ ...oath, serial: e.target.value })} style={{ width: 160 }} />
+                            <Input.Password aria-label={t("user.oath_secret")} placeholder={t("user.oath_secret")} value={oath.secret} onChange={(e) => setOath({ ...oath, secret: e.target.value })} style={{ width: 220 }} />
+                            <Select aria-label={t("user.oath_period")} value={oath.period} onChange={(v) => setOath({ ...oath, period: v })} options={[30, 60].map((v) => ({ value: v, label: t("user.oath_seconds", { count: v }) }))} />
+                            <Select aria-label={t("user.oath_digits")} value={oath.digits} onChange={(v) => setOath({ ...oath, digits: v })} options={[6, 8].map((v) => ({ value: v, label: t("user.oath_digit_count", { count: v }) }))} />
+                            <Input aria-label={t("user.oath_code")} placeholder={t("user.oath_code")} value={oath.code} onChange={(e) => setOath({ ...oath, code: e.target.value })} style={{ width: 140 }} inputMode="numeric" autoComplete="one-time-code" />
+                            <Button onClick={() => importOath.mutate()} loading={importOath.isPending} disabled={!oath.serial || !oath.secret || !oath.code}>{t("user.oath_add")}</Button>
                           </Space>
                         </>
                       )}

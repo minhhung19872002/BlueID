@@ -234,3 +234,22 @@ public sealed class AccessPassHandlers(Infrastructure.Persistence.BlueIdDbContex
         return Unit.Value;
     }
 }
+
+/// <summary>docs/00 D94 (docs/13 row 5j): a hardware OATH token registered for a person by an administrator.</summary>
+public sealed record ImportOathToken(Guid Id, string? Serial, string? Secret, int Period = 30, int Digits = 6, string? Code = null) : IRequest<OathTokenDto>;
+
+public sealed record OathTokenDto(Guid MethodId, string Name, string Serial, int Period, int Digits);
+
+public sealed class OathTokenHandler(Infrastructure.Persistence.BlueIdDbContext db, ICurrentUser me, AdminReach reach, Auth.MfaService mfa)
+    : IRequestHandler<ImportOathToken, OathTokenDto>
+{
+    public async Task<OathTokenDto> Handle(ImportOathToken r, CancellationToken ct)
+    {
+        await reach.UserAsync(Permissions.UsersSecurity, r.Id, ct);
+        var user = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.FirstOrDefaultAsync(
+            Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.IgnoreQueryFilters(db.Users), u => u.Id == r.Id && u.TenantId == me.TenantId && u.DeletedAt == null, ct)
+            ?? throw AppException.NotFound("user_not_found");
+        var row = await mfa.ImportHardwareOathAsync(user, r.Serial, r.Secret, r.Period, r.Digits, r.Code, me.Actor, ct);
+        return new OathTokenDto(row.Id, row.Name, row.HardwareSerial!, row.TotpPeriod ?? 30, row.TotpDigits ?? 6);
+    }
+}

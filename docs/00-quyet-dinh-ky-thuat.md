@@ -1836,3 +1836,14 @@ Entra My Groups: vào nhóm mở, xin vào nhóm cần duyệt, rời nhóm, ch�
 - **Nhóm đặc quyền** (`PrivilegedGroups`: có vai trò ứng dụng hoặc nằm trong chính sách truy cập có điều kiện, kể cả qua nhóm cha) không tự vào,
   chủ nhóm không thêm/bỏ được (`group_privileged`): vào nhóm đó là nhận quyền, việc của quản trị viên (như nhóm quản trị viên nhóm, Phase 4).
 - Mọi thay đổi qua `IDirectoryWriter.AddMemberAsync/RemoveMemberAsync` (khoá tenant, ghế giấy phép, sự kiện, kiểm toán với người làm).
+
+## D94. Khoá OATH phần cứng (hợp đồng 1.40, 2026-12-16, docs/13 dòng 5j)
+
+Entra cho quản trị viên tải tệp CSV khoá OATH (sê-ri, bí mật, bước, số chữ số) rồi người dùng kích hoạt. Quyết định:
+
+- Một khoá là một phương thức `TOTP` như ứng dụng xác thực, thêm `hardware_serial` (duy nhất trong tổ chức, `ux_mfa_methods_hardware_serial`),
+  `totp_period` (30/60), `totp_digits` (6/8); bí mật mã hoá dưới khoá chủ như TOTP thường. Chỉ HMAC-SHA1 (mọi khoá OATH-TOTP thông dụng).
+- Quản trị viên (`users.security`) đăng ký từng khoá **kèm mã khoá đang hiện**: bí mật gõ/dán sai thì không thành phương thức; mã đó đã tiêu
+  (`last_used_step`). Không có bước kích hoạt riêng của người dùng: quản trị viên đang cầm khoá khi giao.
+- Không tạo mã khôi phục lúc này (quản trị viên sẽ thấy chúng); `AddMfaMethodAsync` không có hash thì không tạo bộ mã khôi phục, phương thức
+  tự đăng ký kế tiếp của người đó sẽ tạo. Không nhập CSV hàng loạt (API từng khoá; BlueAdmin có thể lặp).

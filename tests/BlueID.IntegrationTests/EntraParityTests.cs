@@ -440,4 +440,41 @@ public sealed class EntraParityTests(StackFixture stack)
         (await new DirectoryWorld(stack).DbAsync(db => db.GroupMembers.IgnoreQueryFilters().Where(m => m.GroupId == closed.Id && m.DeletedAt == null)
             .Select(m => m.MemberUserId).ToListAsync())).Should().Equal(member.Id);
     }
+
+    [Fact]
+    public async Task An_administrator_registers_a_hardware_oath_token_proved_by_its_code()
+    {
+        // docs/13 row 5j, docs/00 D94 (contract 1.40): an 8-digit, 60-second token.
+        var person = await PersonAsync("oath");
+        var admin = await stack.CookieOfAsync("admin@bluemail.test");
+        var secret = System.Security.Cryptography.RandomNumberGenerator.GetBytes(20);
+        var base32 = BlueID.Infrastructure.Security.Base32.Encode(secret);
+        var serial = "HW-" + Guid.NewGuid().ToString("N")[..10];
+        string CodeAt(int offset) => BlueID.Infrastructure.Security.Totp.Code(secret, BlueID.Infrastructure.Security.Totp.StepAt(DateTimeOffset.UtcNow, 60) + offset, 8);
+        var path = $"/admin/v1/users/{person.Id}/oath-tokens";
+
+        (await stack.ApiAsync(admin, HttpMethod.Post, path, new { serial, secret = base32, period = 60, digits = 8, code = "12345678" })).Status
+            .Should().Be(HttpStatusCode.BadRequest, "a code the token does not show proves a mistyped secret");
+        (await stack.ApiAsync(admin, HttpMethod.Post, path, new { serial, secret = base32, period = 45, digits = 8, code = CodeAt(0) })).Status
+            .Should().Be(HttpStatusCode.BadRequest);
+        (await stack.ApiAsync(admin, HttpMethod.Post, path, new { serial, secret = "not*base32", period = 60, digits = 8, code = CodeAt(0) })).Status
+            .Should().Be(HttpStatusCode.BadRequest);
+        var ok = await stack.ApiAsync(admin, HttpMethod.Post, path, new { serial, secret = base32.ToLowerInvariant(), period = 60, digits = 8, code = CodeAt(0) });
+        ok.Status.Should().Be(HttpStatusCode.OK, ok.Body.ToString());
+        ok.Body.GetProperty("data").GetProperty("serial").GetString().Should().Be(serial);
+
+        var other = await PersonAsync("oath.other");
+        (await stack.ApiAsync(admin, HttpMethod.Post, $"/admin/v1/users/{other.Id}/oath-tokens", new { serial, secret = base32, period = 60, digits = 8, code = CodeAt(0) }))
+            .Status.Should().Be(HttpStatusCode.Conflict, "one token, one person");
+
+        // The token works as the second step (8 digits, 60-second steps; the code used to register it is spent).
+        await using var scope = stack.WebScope();
+        var mfa = scope.ServiceProvider.GetRequiredService<BlueID.Application.Auth.MfaService>();
+        var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
+        var user = await db.Users.IgnoreQueryFilters().FirstAsync(u => u.Id == person.Id);
+        (await mfa.VerifyTotpAsync(user, CodeAt(0), default)).Ok.Should().BeFalse();
+        (await mfa.VerifyTotpAsync(user, CodeAt(1), default)).Ok.Should().BeTrue();
+        (await db.MfaMethods.IgnoreQueryFilters().AnyAsync(m => m.UserId == person.Id && m.Type == BlueID.Domain.MfaMethodType.RecoveryCodes))
+            .Should().BeFalse("the administrator never sees recovery codes");
+    }
 }

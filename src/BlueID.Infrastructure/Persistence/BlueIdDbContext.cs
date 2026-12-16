@@ -232,6 +232,9 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.HasIndex(x => new { x.UserId, x.Type });
             // A credential id belongs to one account in the whole system (WebAuthn L2 7.1 step 22).
             e.HasIndex(x => x.CredentialId).IsUnique().HasFilter("credential_id IS NOT NULL AND deleted_at IS NULL").HasDatabaseName("ux_mfa_methods_credential_id");
+            e.Property(x => x.HardwareSerial).HasMaxLength(64);
+            e.HasIndex(x => new { x.TenantId, x.HardwareSerial }).IsUnique().HasFilter("hardware_serial IS NOT NULL AND deleted_at IS NULL")
+                .HasDatabaseName("ux_mfa_methods_hardware_serial");
             e.HasIndex(x => x.UserId, "ux_mfa_methods_one_default").IsUnique().HasFilter("is_default AND deleted_at IS NULL").HasDatabaseName("ux_mfa_methods_one_default");
             e.HasIndex(x => x.UserId, "ux_mfa_methods_one_recovery_set").IsUnique().HasFilter("type = 'RECOVERY_CODES' AND deleted_at IS NULL").HasDatabaseName("ux_mfa_methods_one_recovery_set");
             e.HasIndex(x => x.UserId, "ux_mfa_methods_one_email").IsUnique().HasFilter("type = 'EMAIL_OTP' AND deleted_at IS NULL").HasDatabaseName("ux_mfa_methods_one_email");

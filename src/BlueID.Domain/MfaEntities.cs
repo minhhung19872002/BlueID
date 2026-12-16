@@ -13,8 +13,14 @@ public sealed class MfaMethod : Entity
     public string Name { get; set; } = "";
     /// <summary>TOTP secret, AES-GCM under the master key (purpose "mfa-totp").</summary>
     public byte[]? SecretEncrypted { get; set; }
-    /// <summary>TOTP: last 30-second step accepted (a code is never accepted twice).</summary>
+    /// <summary>TOTP: last step accepted (a code is never accepted twice).</summary>
     public long? LastUsedStep { get; set; }
+    /// <summary>Hardware OATH token (docs/00 D94): its serial number, unique in the tenant; null for an authenticator app.</summary>
+    public string? HardwareSerial { get; set; }
+    /// <summary>TOTP step length in seconds (30 or 60); null = 30.</summary>
+    public int? TotpPeriod { get; set; }
+    /// <summary>TOTP code length (6 or 8); null = 6.</summary>
+    public int? TotpDigits { get; set; }
     /// <summary>EMAIL_OTP: the address codes go to (NFC, domain as A-label).</summary>
     public string? Email { get; set; }
     /// <summary>WebAuthn credential id (unique system-wide).</summary>

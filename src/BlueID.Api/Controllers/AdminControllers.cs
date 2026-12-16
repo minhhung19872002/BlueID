@@ -108,6 +108,12 @@ public sealed class AdminUsersController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<NewAccessPassDto>> CreateAccessPass(Guid id, [FromBody] AccessPassBody body, CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(new CreateAccessPass(id, body.StartsAt, body.LifetimeMinutes ?? 60, body.OneTime ?? true), ct));
 
+    /// <summary>docs/00 D94 (docs/13 row 5j): registers a hardware OATH token for the person, proved by a code it shows now.</summary>
+    [HttpPost("{id:guid}/oath-tokens")]
+    [RequirePermission(Permissions.UsersSecurity)]
+    public async Task<ApiResponse<OathTokenDto>> ImportOathToken(Guid id, [FromBody] OathTokenBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new ImportOathToken(id, body.Serial, body.Secret, body.Period ?? 30, body.Digits ?? 6, body.Code), ct));
+
     [HttpDelete("{id:guid}/access-pass")]
     [RequirePermission(Permissions.UsersSecurity)]
     public async Task<ApiResponse<object?>> DeleteAccessPass(Guid id, CancellationToken ct) => Done(await mediator.Send(new DeleteAccessPass(id), ct));
@@ -735,3 +741,6 @@ public sealed record DomainChange(IReadOnlyList<string>? SupportedServices);
 
 /// <summary>docs/00 D91: when the pass starts (default now), how long it lasts (10..1440 minutes, default 60), one sign-in only (default).</summary>
 public sealed record AccessPassBody(DateTimeOffset? StartsAt, int? LifetimeMinutes, bool? OneTime);
+
+/// <summary>docs/00 D94: serial, base32 secret, 30/60-second step (default 30), 6/8 digits (default 6), a code the token shows now.</summary>
+public sealed record OathTokenBody(string? Serial, string? Secret, int? Period, int? Digits, string? Code);

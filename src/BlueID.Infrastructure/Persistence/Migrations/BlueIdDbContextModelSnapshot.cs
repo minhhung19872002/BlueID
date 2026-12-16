@@ -2591,6 +2591,11 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("citext")
                         .HasColumnName("email");
 
+                    b.Property<string>("HardwareSerial")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("hardware_serial");
+
                     b.Property<bool>("IsDefault")
                         .HasColumnType("boolean")
                         .HasColumnName("is_default");
@@ -2629,6 +2634,14 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
 
+                    b.Property<int?>("TotpDigits")
+                        .HasColumnType("integer")
+                        .HasColumnName("totp_digits");
+
+                    b.Property<int?>("TotpPeriod")
+                        .HasColumnType("integer")
+                        .HasColumnName("totp_period");
+
                     b.Property<string>("Transports")
                         .IsRequired()
                         .HasColumnType("jsonb")
@@ -2662,6 +2675,11 @@ namespace BlueID.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_mfa_methods_tenant_id");
+
+                    b.HasIndex("TenantId", "HardwareSerial")
+                        .IsUnique()
+                        .HasDatabaseName("ux_mfa_methods_hardware_serial")
+                        .HasFilter("hardware_serial IS NOT NULL AND deleted_at IS NULL");
 
                     b.HasIndex("UserId", "Type")
                         .HasDatabaseName("ix_mfa_methods_user_id_type");

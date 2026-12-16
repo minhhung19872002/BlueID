@@ -83,7 +83,7 @@ public sealed class MfaService(
             throw AppException.Unprocessable("mfa_locked");
         }
 
-        var step = Totp.Match(master.Decrypt(TotpPurpose, row.SecretEncrypted!), code, clock.GetUtcNow());
+        var step = Totp.Match(master.Decrypt(TotpPurpose, row.SecretEncrypted!), code, clock.GetUtcNow(), row.TotpPeriod ?? Totp.PeriodSeconds, row.TotpDigits ?? Totp.Digits);
         if (step is null)
         {
             throw new ValidationFailedException([new FieldError("code", "mfa_code_invalid")]);
@@ -109,7 +109,8 @@ public sealed class MfaService(
         foreach (var m in methods)
         {
             // Every method is tried so the time taken does not tell which one matched.
-            if (Totp.Match(master.Decrypt(TotpPurpose, m.SecretEncrypted!), code, now) is { } step && matched is null)
+            if (Totp.Match(master.Decrypt(TotpPurpose, m.SecretEncrypted!), code, now, m.TotpPeriod ?? Totp.PeriodSeconds, m.TotpDigits ?? Totp.Digits) is { } step &&
+                matched is null)
             {
                 matched = m;
                 matchedStep = step;
@@ -133,6 +134,68 @@ public sealed class MfaService(
 
         await limiter.ResetAsync(user.Id, ct);
         return new FactorResult(true, ["otp"], null, matched);
+    }
+
+    /// <summary>
+    /// docs/00 D94 (docs/13 row 5j): an administrator registers a person's hardware OATH (TOTP) token — serial, base32 secret as the vendor
+    /// delivers it, 30/60-second step, 6/8 digits — proved by a code the token shows now (a mistyped secret never becomes a method).
+    /// No recovery codes are made here (the administrator would see them); the person makes them with their next method.
+    /// </summary>
+    public async Task<MfaMethod> ImportHardwareOathAsync(User user, string? serial, string? secretBase32, int period, int digits, string? code, Actor actor,
+        CancellationToken ct)
+    {
+        var errors = new List<FieldError>();
+        var cleanSerial = serial?.Trim();
+        if (cleanSerial is not { Length: >= 1 and <= 64 } || cleanSerial.Any(char.IsControl))
+        {
+            errors.Add(new FieldError("serial", "oath_serial_invalid"));
+        }
+
+        if (period is not (30 or 60) || digits is not (6 or 8))
+        {
+            errors.Add(new FieldError(period is not (30 or 60) ? "period" : "digits", "oath_settings_invalid"));
+        }
+
+        byte[]? secret = null;
+        try
+        {
+            secret = Base32.Decode((secretBase32 ?? "").Replace(" ", "", StringComparison.Ordinal).Replace("-", "", StringComparison.Ordinal).ToUpperInvariant());
+        }
+        catch (FormatException)
+        {
+        }
+
+        if (secret is not { Length: >= 10 and <= 64 })
+        {
+            errors.Add(new FieldError("secret", "oath_secret_invalid"));
+        }
+
+        if (errors.Count > 0)
+        {
+            throw new ValidationFailedException(errors);
+        }
+
+        await EnsureRoomAsync(user.Id, MfaMethodType.Totp, ct);
+        var step = Totp.Match(secret, code ?? "", clock.GetUtcNow(), period, digits);
+        if (step is null)
+        {
+            throw new ValidationFailedException([new FieldError("code", "mfa_code_invalid")]);
+        }
+
+        var row = new MfaMethod
+        {
+            TenantId = user.TenantId,
+            UserId = user.Id,
+            Type = MfaMethodType.Totp,
+            Name = CleanName("Hardware token " + cleanSerial, "Hardware token"),
+            SecretEncrypted = master.Encrypt(TotpPurpose, secret),
+            HardwareSerial = cleanSerial,
+            TotpPeriod = period,
+            TotpDigits = digits,
+            LastUsedStep = step,
+        };
+        await writer.AddMfaMethodAsync(user.TenantId, user.Id, row, [], actor, ct);
+        return row;
     }
 
     // ---------- E-mail codes ----------

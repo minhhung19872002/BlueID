@@ -641,13 +641,16 @@ public sealed partial class DirectoryWriter(
             }
 
             var createdCodes = false;
-            if (!await db.MfaMethods.IgnoreQueryFilters().AnyAsync(m => m.UserId == userId && m.Type == MfaMethodType.RecoveryCodes && m.DeletedAt == null, ct))
+            // No hashes = no recovery set now (an administrator's import, D94): the person's next own method makes it.
+            if (recoveryCodeHashes.Count > 0 &&
+                !await db.MfaMethods.IgnoreQueryFilters().AnyAsync(m => m.UserId == userId && m.Type == MfaMethodType.RecoveryCodes && m.DeletedAt == null, ct))
             {
                 AddRecoverySet(tenantId, userId, recoveryCodeHashes, now);
                 createdCodes = true;
             }
 
-            await SaveUniqueAsync(ct, ("ux_mfa_methods_credential_id", "mfa_credential_registered"), ("ux_mfa_methods_one_email", "mfa_email_exists"));
+            await SaveUniqueAsync(ct, ("ux_mfa_methods_credential_id", "mfa_credential_registered"), ("ux_mfa_methods_one_email", "mfa_email_exists"),
+                ("ux_mfa_methods_hardware_serial", "oath_serial_taken"));
             await ChangeAsync(tenantId, "user", userId, "credentials_changed", new { kind = "mfa_added" }, ct, "user.credentials_changed");
             await audit.WriteAsync(Audit(actor, tenantId, "user.mfa_added", "user", userId, null,
                 new { methodId = method.Id, type = EnumConversions.ToUpperName(method.Type), method.Name, method.AttestationFormat }), ct);

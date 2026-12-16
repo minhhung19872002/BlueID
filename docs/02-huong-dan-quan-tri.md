@@ -20,7 +20,9 @@ Cổng quản trị: `https://<BlueID>/portal/` (mục quản trị hiện theo 
   đặt lại MFA, giữ pháp lý; ngăn **Bảo mật** liệt kê thiết bị (trình duyệt) người đó đã đăng nhập — **Quên** khi máy bị mất: lần sau tính
   là thiết bị mới và phải qua bước hai lại. **Mã truy cập tạm** (cũng ở ngăn Bảo mật): cho người mới hay người mất điện thoại/khoá
   đăng nhập một lần (hoặc tới khi hết hạn, 1–24 giờ) không cần mật khẩu và bước hai, rồi tự đăng ký passkey hay ứng dụng xác thực. Mã
-  chỉ hiện một lần; đưa cho người đó qua kênh tin cậy (gặp trực tiếp, điện thoại). Tạo mã mới thì mã cũ thôi dùng được.
+  chỉ hiện một lần; đưa cho người đó qua kênh tin cậy (gặp trực tiếp, điện thoại). Tạo mã mới thì mã cũ thôi dùng được. **Khoá phần cứng
+  (OATH)**: nhập số sê-ri và bí mật base32 từ tệp của nhà cung cấp, bước 30/60 giây, mã 6/8 số, cùng mã khoá đang hiện (nhập sai bí mật thì
+  không qua). Mỗi khoá chỉ thuộc một người; gỡ bằng **Đặt lại MFA** hoặc người đó tự xoá ở trang Bảo mật.
 - Nhóm: bảo mật / thư / bảo mật có thư; thành viên trực tiếp hoặc lồng (≤ 5 tầng, không vòng); nhóm động theo luật.
 - Giấy phép, vai trò ứng dụng, vai trò quản trị theo đơn vị tổ chức.
 - **Tài khoản tài nguyên** (trang *Tài khoản tài nguyên*): hộp thư dùng chung, phòng họp (sức chứa, vị trí), thiết bị. Có địa chỉ
