@@ -1913,3 +1913,17 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
   quản trị viên đặt (`mustChange = true`) không tính. Người dùng LDAP pass-through không đổi mật khẩu ở BlueID → quản trị viên bỏ qua.
 - Điều kiện `userRisk` của chính sách đọc mức đang hiệu lực, "none" khi không có; chỉ đọc khi các điều kiện trước đó đã khớp (một truy vấn).
 - Quyền: xem `policies.read`, xác nhận/bỏ qua `policies.write` (cùng vùng với truy cập có điều kiện).
+
+## D100. Vai trò quản trị tuỳ chỉnh (hợp đồng 1.40, 2026-12-20, docs/13 dòng 18b)
+
+- Dòng của `policy.admin_roles` có `tenant_id`, `name`, `description`, `built_in = false`, mã `CUSTOM_<32 hex>`; tên duy nhất trong tenant
+  (`ux_admin_roles_custom_name`). Dùng lại bảng cũ để khoá ngoại `admin_role_assignments.role_code` giữ nguyên; xoá tenant xoá chúng theo
+  vòng thử lại khoá ngoại sẵn có.
+- Quyền được chọn: quyền tenant của quản trị viên toàn cục **trừ `roles.write`** (vai trò tuỳ chỉnh không gán được vai trò nên không ai tự
+  nâng quyền, kể cả gán chính vai trò đó rộng hơn) và mọi quyền nền tảng. `PermissionService` lọc lại theo danh sách này lúc đọc, nên dữ
+  liệu cũ hay sửa tay cũng không mở thêm.
+- Gán: như vai trò dựng sẵn (chỉ người). Theo đơn vị tổ chức chỉ khi mọi quyền thuộc nhóm quản lý người dùng (`OrgUnitScoped`); sửa quyền
+  của vai trò đang gán theo đơn vị mà vượt nhóm đó → `admin_role_tenant_only`. Xoá vai trò đang gán → `admin_role_in_use`.
+- Không vào `bid_admin_roles`: sản phẩm Blue quyết theo mã cố định (mục 5.3, D66), mã tuỳ chỉnh vô nghĩa với họ. Chính sách truy cập có điều
+  kiện vẫn chỉ nhắm vai trò dựng sẵn. Người giữ vai trò tuỳ chỉnh là quản trị viên như mọi người có vai trò (BUG-094: chỉ quản trị viên toàn
+  cục quản lý tài khoản của họ; đăng nhập quản trị đòi MFA như cũ).
