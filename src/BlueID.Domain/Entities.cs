@@ -288,13 +288,17 @@ public sealed class Lockout
 
 public enum AdminScope { Tenant, OrgUnit }
 
-/// <summary>Administrative role definition (built-in or registered by a product).</summary>
+/// <summary>Administrative role definition (built-in, or a tenant's custom role: docs/00 D100).</summary>
 public sealed class AdminRole
 {
     public string Code { get; set; } = "";
     /// <summary>jsonb array of permission codes.</summary>
     public string Permissions { get; set; } = "[]";
     public bool BuiltIn { get; set; }
+    /// <summary>(1.40, D100) The tenant of a custom role (code CUSTOM_…); null for built-in roles.</summary>
+    public Guid? TenantId { get; set; }
+    public string? Name { get; set; }
+    public string? Description { get; set; }
 }
 
 public sealed class AdminRoleAssignment : Entity

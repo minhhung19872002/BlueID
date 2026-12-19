@@ -877,4 +877,81 @@ public sealed class EntraParityTests(StackFixture stack)
         (await stack.ApiAsync(cookie, HttpMethod.Post, $"/admin/v1/access/risky-users/{person.Id}/dismiss")).Body.GetProperty("errors")[0].GetProperty("code")
             .GetString().Should().Be("user_risk_not_found");
     }
+
+    [Fact]
+    public async Task Custom_admin_roles_grant_only_their_permissions_and_never_hand_out_roles()
+    {
+        // docs/13 row 18b, docs/00 D100 (contract 1.40).
+        var slug = "crl-" + Guid.NewGuid().ToString("N")[..8];
+        var admin = "owner@" + slug + ".test";
+        BlueID.Domain.User person;
+        Guid tenantId;
+        await using (var scope = stack.WebScope())
+        {
+            var w = scope.ServiceProvider.GetRequiredService<BlueID.Application.Directory.IDirectoryWriter>();
+            var tenant = await w.CreateTenantAsync("T " + slug, slug, BlueID.Domain.TenantType.Customer, "en", "UTC", BlueID.Application.Directory.Actor.System, default);
+            tenantId = tenant.Id;
+            await w.AddDomainAsync(tenant.Id, slug + ".test", true, true, BlueID.Application.Directory.Actor.System, default);
+            var owner = await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser(admin, "Tenant Owner", Password: StackFixture.UserPassword),
+                BlueID.Application.Directory.Actor.System, default);
+            await w.AssignAdminRoleAsync(tenant.Id, owner.Id, BlueID.Application.Security.AdminRoles.GlobalAdmin, BlueID.Application.Directory.Actor.System, default);
+            person = await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser("helper@" + slug + ".test", "Helper", Password: StackFixture.UserPassword),
+                BlueID.Application.Directory.Actor.System, default);
+        }
+
+        var cookie = await stack.CookieOfAsync(admin);
+        string Code((HttpStatusCode Status, System.Text.Json.JsonElement Body) r) => r.Body.GetProperty("errors")[0].GetProperty("code").GetString()!;
+        var allowed = await stack.ApiAsync(cookie, HttpMethod.Get, "/admin/v1/custom-admin-roles/permissions");
+        allowed.Body.GetProperty("data").EnumerateArray().Select(x => x.GetString()).Should().NotContain(["roles.write", "platform.tenants.write"]);
+        Code(await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/custom-admin-roles", new { name = "Escalator", permissions = new[] { "roles.write" } }))
+            .Should().Be("admin_role_permissions_invalid");
+
+        var created = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/custom-admin-roles",
+            new { name = "Sign-in helpers", description = "Reads people and resets their sign-in methods.", permissions = new[] { "directory.users.read", "directory.users.security" } });
+        created.Status.Should().Be(HttpStatusCode.OK, created.Body.ToString());
+        var code = created.Body.GetProperty("data").GetProperty("code").GetString()!;
+        code.Should().StartWith("CUSTOM_");
+        created.Body.GetProperty("data").GetProperty("scopes").EnumerateArray().Select(x => x.GetString()).Should().Contain("ORG_UNIT");
+        Code(await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/custom-admin-roles", new { name = "Sign-in helpers", permissions = new[] { "audit.read" } }))
+            .Should().Be("admin_role_name_taken");
+        var auditors = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/custom-admin-roles", new { name = "Log readers", permissions = new[] { "audit.read" } });
+        var auditorsCode = auditors.Body.GetProperty("data").GetProperty("code").GetString()!;
+
+        var catalog = await stack.ApiAsync(cookie, HttpMethod.Get, "/admin/v1/admin-roles");
+        catalog.Body.GetProperty("data").EnumerateArray().Should().Contain(x => x.GetProperty("code").GetString() == code && x.GetProperty("custom").GetBoolean());
+
+        var personCookie = await stack.CookieOfAsync(person.UserPrincipalName);
+        (await stack.ApiAsync(personCookie, HttpMethod.Get, "/admin/v1/users")).Status.Should().Be(HttpStatusCode.Forbidden);
+        (await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/admin-role-assignments", new { userId = person.Id, role = code, scope = "TENANT" }))
+            .Status.Should().Be(HttpStatusCode.OK);
+        (await stack.ApiAsync(personCookie, HttpMethod.Get, "/admin/v1/users")).Status.Should().Be(HttpStatusCode.OK);
+        (await stack.ApiAsync(personCookie, HttpMethod.Post, "/admin/v1/groups", new { displayName = "Nope " + slug })).Status.Should().Be(HttpStatusCode.Forbidden);
+        (await stack.ApiAsync(personCookie, HttpMethod.Post, "/admin/v1/admin-role-assignments", new { userId = person.Id, role = "GLOBAL_ADMIN", scope = "TENANT" }))
+            .Status.Should().Be(HttpStatusCode.Forbidden);
+
+        // Products never see custom roles in bid_admin_roles.
+        await using (var scope = stack.WebScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<BlueID.Application.OAuth.DirectoryClaims>().AdminRolesAsync(person, default)).Should().BeEmpty();
+        }
+
+        // A role with tenant-only permissions is not given for one organizational unit.
+        var unit = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/org-units", new { name = "Branch " + slug });
+        var unitId = unit.Body.GetProperty("data").GetProperty("id").GetGuid();
+        Code(await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/admin-role-assignments", new { userId = person.Id, role = auditorsCode, scope = "ORG_UNIT", orgUnitId = unitId }))
+            .Should().Be("admin_role_tenant_only");
+
+        Code(await stack.ApiAsync(cookie, HttpMethod.Delete, $"/admin/v1/custom-admin-roles/{code}")).Should().Be("admin_role_in_use");
+        var assignments = await stack.ApiAsync(cookie, HttpMethod.Get, "/admin/v1/admin-role-assignments");
+        var assignment = assignments.Body.GetProperty("data").EnumerateArray().First(x => x.GetProperty("role").GetString() == code).GetProperty("id").GetGuid();
+        (await stack.ApiAsync(cookie, HttpMethod.Delete, $"/admin/v1/admin-role-assignments/{assignment}")).Status.Should().Be(HttpStatusCode.OK);
+        (await stack.ApiAsync(cookie, HttpMethod.Delete, $"/admin/v1/custom-admin-roles/{code}")).Status.Should().Be(HttpStatusCode.OK);
+        (await stack.ApiAsync(personCookie, HttpMethod.Get, "/admin/v1/users")).Status.Should().Be(HttpStatusCode.Forbidden);
+        Code(await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/admin-role-assignments", new { userId = person.Id, role = code, scope = "TENANT" }))
+            .Should().Be("admin_role_unknown");
+
+        // Another tenant cannot use this tenant's role.
+        (await stack.ApiAsync(await stack.CookieOfAsync("admin@acme.test"), HttpMethod.Put, $"/admin/v1/custom-admin-roles/{auditorsCode}",
+            new { name = "Hijack", permissions = new[] { "audit.read" } })).Status.Should().Be(HttpStatusCode.NotFound);
+    }
 }

@@ -107,13 +107,32 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("built_in");
 
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
                     b.Property<string>("Permissions")
                         .IsRequired()
                         .HasColumnType("jsonb")
                         .HasColumnName("permissions");
 
+                    b.Property<Guid?>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
                     b.HasKey("Code")
                         .HasName("pk_admin_roles");
+
+                    b.HasIndex("TenantId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ux_admin_roles_custom_name")
+                        .HasFilter("tenant_id IS NOT NULL");
 
                     b.ToTable("admin_roles", "policy");
                 });

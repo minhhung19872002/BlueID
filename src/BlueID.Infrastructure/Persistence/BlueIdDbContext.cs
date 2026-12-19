@@ -285,6 +285,9 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.HasKey(x => x.Code);
             e.Property(x => x.Code).HasMaxLength(64);
             e.Property(x => x.Permissions).HasColumnType("jsonb");
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.Description).HasMaxLength(1000);
+            e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("tenant_id IS NOT NULL").HasDatabaseName("ux_admin_roles_custom_name");
         });
         Owned<AdminRoleAssignment>(b, "policy", "admin_role_assignments", e =>
         {

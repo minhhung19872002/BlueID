@@ -37,6 +37,14 @@ public static class Permissions
     /// <summary>Permissions an org-unit-scoped role can use (user administration of the unit's people).</summary>
     public static readonly IReadOnlySet<string> OrgUnitScoped = new HashSet<string>(StringComparer.Ordinal) { UsersRead, UsersWrite, UsersSecurity };
 
+    /// <summary>
+    /// docs/00 D100: what a tenant's custom role may grant — the tenant permissions of the global administrator except roles.write (a custom
+    /// role never hands out roles, so it cannot raise anyone, itself included). Platform permissions never.
+    /// </summary>
+    public static readonly IReadOnlyList<string> CustomRoleAssignable =
+        [UsersRead, UsersWrite, UsersSecurity, AuditRead, SignInLogsRead, RolesRead, PoliciesRead, PoliciesWrite, GroupsRead, GroupsWrite, DomainsWrite,
+         LicensesRead, LicensesWrite, AppRolesWrite, OrgUnitsWrite, GuestsInvite, AppsRead, AppsWrite, TenantSettingsWrite];
+
     public static readonly IReadOnlyList<string> All =
         [UsersRead, UsersWrite, UsersSecurity, AuditRead, SignInLogsRead, RolesRead, PlatformTenantsRead, PlatformTenantsWrite, PoliciesRead, PoliciesWrite,
          GroupsRead, GroupsWrite, DomainsWrite, LicensesRead, LicensesWrite, RolesWrite, AppRolesWrite, OrgUnitsWrite, PlatformSubscriptionsWrite,
@@ -64,6 +72,11 @@ public static class AdminRoles
     public const string ChatAdmin = "CHAT_ADMIN";
     public const string DriveAdmin = "DRIVE_ADMIN";
     public const string OfficeAdmin = "OFFICE_ADMIN";
+
+    /// <summary>docs/00 D100: code prefix of a tenant's custom roles.</summary>
+    public const string CustomPrefix = "CUSTOM_";
+
+    public static bool IsCustom(string code) => code.StartsWith(CustomPrefix, StringComparison.Ordinal);
 
     /// <summary>Product admin role → (product name, English display name).</summary>
     public static readonly IReadOnlyDictionary<string, (string Product, string Name)> ProductAdmins = new Dictionary<string, (string, string)>(StringComparer.Ordinal)
@@ -136,14 +149,14 @@ public sealed class PermissionService(BlueIdDbContext db)
     public async Task<IReadOnlySet<string>> GetAsync(Guid userId, CancellationToken ct)
     {
         var codes = await db.AdminRoleAssignments.Where(a => a.UserId == userId).Select(a => a.RoleCode).Distinct().ToListAsync(ct);
-        return Expand(codes);
+        return await ExpandAsync(codes, ct);
     }
 
     /// <summary>Permissions held tenant-wide.</summary>
     public async Task<IReadOnlySet<string>> TenantWideAsync(Guid userId, CancellationToken ct)
     {
         var codes = await db.AdminRoleAssignments.Where(a => a.UserId == userId && a.Scope == AdminScope.Tenant).Select(a => a.RoleCode).Distinct().ToListAsync(ct);
-        return Expand(codes);
+        return await ExpandAsync(codes, ct);
     }
 
     /// <summary>Org units (roots of subtrees) where the user holds the permission through an org-unit-scoped role.</summary>
@@ -151,20 +164,37 @@ public sealed class PermissionService(BlueIdDbContext db)
     {
         var rows = await db.AdminRoleAssignments.Where(a => a.UserId == userId && a.Scope == AdminScope.OrgUnit && a.ScopeId != null)
             .Select(a => new { a.RoleCode, a.ScopeId }).ToListAsync(ct);
-        return rows.Where(r => AdminRoles.BuiltIn.TryGetValue(r.RoleCode, out var p) && p.Contains(permission)).Select(r => r.ScopeId!.Value).Distinct().ToList();
+        var custom = await CustomAsync(rows.Select(r => r.RoleCode), ct);
+        return rows.Where(r => (AdminRoles.BuiltIn.TryGetValue(r.RoleCode, out var p) || custom.TryGetValue(r.RoleCode, out p)) && p.Contains(permission))
+            .Select(r => r.ScopeId!.Value).Distinct().ToList();
     }
 
-    private static HashSet<string> Expand(IEnumerable<string> codes)
+    private async Task<HashSet<string>> ExpandAsync(IReadOnlyCollection<string> codes, CancellationToken ct)
     {
         var set = new HashSet<string>(StringComparer.Ordinal);
+        var custom = await CustomAsync(codes, ct);
         foreach (var c in codes)
         {
-            if (AdminRoles.BuiltIn.TryGetValue(c, out var perms))
+            if (AdminRoles.BuiltIn.TryGetValue(c, out var perms) || custom.TryGetValue(c, out perms))
             {
                 set.UnionWith(perms);
             }
         }
 
         return set;
+    }
+
+    /// <summary>docs/00 D100: permissions of the custom roles among the codes, re-filtered to what a custom role may grant.</summary>
+    private async Task<Dictionary<string, string[]>> CustomAsync(IEnumerable<string> codes, CancellationToken ct)
+    {
+        var wanted = codes.Where(AdminRoles.IsCustom).Distinct().ToList();
+        if (wanted.Count == 0)
+        {
+            return [];
+        }
+
+        var rows = await db.AdminRoles.AsNoTracking().Where(r => wanted.Contains(r.Code) && r.TenantId != null).Select(r => new { r.Code, r.Permissions }).ToListAsync(ct);
+        return rows.ToDictionary(r => r.Code, r => (JsonSerializer.Deserialize<string[]>(r.Permissions) ?? [])
+            .Where(Permissions.CustomRoleAssignable.Contains).ToArray(), StringComparer.Ordinal);
     }
 }

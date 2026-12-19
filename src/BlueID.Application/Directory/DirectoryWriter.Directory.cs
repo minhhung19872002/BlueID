@@ -1435,9 +1435,19 @@ public sealed partial class DirectoryWriter
     public async Task AssignAdminRoleAsync(Guid tenantId, Guid userId, string roleCode, AdminScope scope, Guid? orgUnitId, Actor actor, CancellationToken ct)
     {
         EnsureCanSignIn(await FindUserAsync(tenantId, userId, ct));
-        if (!Security.AdminRoles.BuiltIn.ContainsKey(roleCode) || roleCode == Security.AdminRoles.PlatformAdmin)
+        // docs/00 D100: a custom role of this tenant counts like a built-in one.
+        var custom = Security.AdminRoles.IsCustom(roleCode)
+            ? await db.AdminRoles.AsNoTracking().Where(r => r.Code == roleCode && r.TenantId == tenantId).Select(r => r.Permissions).FirstOrDefaultAsync(ct)
+            : null;
+        if ((!Security.AdminRoles.BuiltIn.ContainsKey(roleCode) && custom is null) || roleCode == Security.AdminRoles.PlatformAdmin)
         {
             throw new ValidationFailedException([new FieldError("role", "admin_role_unknown")]);
+        }
+
+        if (scope == AdminScope.OrgUnit && custom is not null &&
+            (JsonSerializer.Deserialize<string[]>(custom) ?? []).Any(p => !Security.Permissions.OrgUnitScoped.Contains(p)))
+        {
+            throw new ValidationFailedException([new FieldError("scope", "admin_role_tenant_only")]);
         }
 
         if (scope == AdminScope.OrgUnit)

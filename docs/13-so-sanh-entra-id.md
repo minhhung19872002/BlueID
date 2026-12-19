@@ -219,7 +219,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú | Admin |
 |---|---|---|---|---|---|
 | 18a | Vai trò dựng sẵn | Có | D18, D66 | 9 vai trò + vai trò quản trị sản phẩm | B-10 |
-| 18b | Vai trò tuỳ chỉnh | Chưa | — | | |
+| 18b | Vai trò tuỳ chỉnh | Có | D100 (1.40) | Từ quyền BlueID (trừ gán vai trò, nền tảng); chỉ cho BlueID, không vào `bid_admin_roles` | |
 | 18c | Vai trò theo đơn vị quản trị | Có | D18 | Quản lý người dùng | |
 | 18d | PIM (vai trò đúng lúc) | Chưa | — | | |
 | 18e | Rà soát quyền truy cập | Chưa | — | Chỉ gia hạn khách | |
@@ -237,7 +237,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 
 ## 13.4. Số liệu và kế hoạch
 
-Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 100**, **Một phần 9**, **Chưa 19**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
+Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 101**, **Một phần 9**, **Chưa 18**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
 
 Các dòng Chưa/Một phần thuộc BlueID được làm theo thứ tự dưới đây; mỗi dòng xong sửa bảng trên (trạng thái + căn cứ) và
 ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồng đi qua docs/05 (MINOR).

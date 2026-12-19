@@ -74,7 +74,8 @@ public sealed class DirectoryClaims(BlueIdDbContext db, GroupGraph graph, Licens
     /// </summary>
     public async Task<IReadOnlyList<string>> AdminRolesAsync(User user, CancellationToken ct) =>
         await db.AdminRoleAssignments.IgnoreQueryFilters().AsNoTracking()
-            .Where(a => a.TenantId == user.TenantId && a.DeletedAt == null && a.Scope == AdminScope.Tenant && a.UserId == user.Id)
+            .Where(a => a.TenantId == user.TenantId && a.DeletedAt == null && a.Scope == AdminScope.Tenant && a.UserId == user.Id &&
+                        !a.RoleCode.StartsWith(Security.AdminRoles.CustomPrefix))
             .Select(a => a.RoleCode).Distinct().OrderBy(r => r).ToListAsync(ct);
 
     /// <summary>App roles given to an application acting as itself (client credentials) on a resource.</summary>

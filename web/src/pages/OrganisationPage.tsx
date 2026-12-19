@@ -1,12 +1,15 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, App, Button, Card, Input, Popconfirm, Select, Space, Switch, Table, Tag, Tooltip, Tree, Typography } from "antd";
+import { Alert, App, Button, Card, Checkbox, Form, Input, Modal, Popconfirm, Select, Space, Switch, Table, Tag, Tooltip, Tree, Typography } from "antd";
 import { formatDateTime, type DisplayPrefs } from "../format";
 import { useTranslation } from "react-i18next";
 import {
   api, ApiFailure, type AdminRoleAssignment, type AppRoleAssignment, type DirectoryUser, type Domain, type Group, type Me, type OrgUnit, type Page,
   type Resource, type Subscription,
 } from "../api/client";
+
+/** docs/00 D100: one entry of /admin/v1/admin-roles (custom = the organisation's own role). */
+interface RoleDefinition { code: string; source: string; displayName: string; description: string; permissions: string[]; custom: boolean }
 
 interface TreeNode {
   key: string;
@@ -42,6 +45,11 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
   const [q, setQ] = useState("");
   const users = useQuery({ queryKey: ["users", "pick", q], queryFn: () => api<Page<DirectoryUser>>(`/admin/v1/users?top=20&search=${encodeURIComponent(q)}`), enabled: q.length > 0 });
   const groups = useQuery({ queryKey: ["groups", "pick", q], queryFn: () => api<Page<Group>>(`/admin/v1/groups?top=20&search=${encodeURIComponent(q)}`), enabled: q.length > 0 && can("directory.groups.read") });
+  const catalog = useQuery({ queryKey: ["custom-roles", "catalog"], queryFn: () => api<RoleDefinition[]>("/admin/v1/admin-roles"), enabled: can("roles.read") });
+  const customRoles = (catalog.data ?? []).filter((r) => r.custom);
+  const assignable = useQuery({ queryKey: ["custom-roles", "permissions"], queryFn: () => api<string[]>("/admin/v1/custom-admin-roles/permissions"), enabled: can("roles.read") });
+  const [roleDraft, setRoleDraft] = useState<{ code?: string; name: string; description: string; permissions: string[] } | null>(null);
+  const roleLabel = (code: string) => customRoles.find((r) => r.code === code)?.displayName ?? code;
   const [roleUser, setRoleUser] = useState<string | null>(null);
   const [role, setRole] = useState<string>("USER_ADMIN");
   const [roleUnit, setRoleUnit] = useState<string | null>(null);
@@ -141,7 +149,7 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
         <Card title={t("org.admin_roles")}>
           <Table<AdminRoleAssignment> rowKey="id" dataSource={roles.data ?? []} pagination={false} style={{ overflowX: "auto" }}
             columns={[
-              { title: t("org.role"), dataIndex: "role", render: (v: string) => <Tag>{v}</Tag> },
+              { title: t("org.role"), dataIndex: "role", render: (v: string) => <Tag>{roleLabel(v)}</Tag> },
               { title: t("user.upn"), dataIndex: "userPrincipalName", render: (v: string | null) => (v ? <bdi>{v}</bdi> : "—") },
               { title: t("org.scope"), render: (_, r) => (r.scope === "TENANT" ? t("org.scope_tenant") : unitName(r.orgUnitId)) },
               {
@@ -157,7 +165,7 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
             <Space wrap style={{ marginBlockStart: 12 }}>
               <Select aria-label={t("org.pick_person")} showSearch filterOption={false} onSearch={setQ} style={{ minWidth: 260 }} placeholder={t("org.pick_person")} value={roleUser ?? undefined}
                 onChange={setRoleUser} options={people} />
-              <Select aria-label={t("org.role")} style={{ minWidth: 200 }} value={role} onChange={setRole} options={adminRoles.map((r) => ({ value: r, label: r }))} />
+              <Select aria-label={t("org.role")} style={{ minWidth: 200 }} value={role} onChange={setRole} options={[...adminRoles.map((r) => ({ value: r, label: r })), ...customRoles.map((r) => ({ value: r.code, label: r.displayName }))]} />
               <Select aria-label={t("org.scope_tenant")} allowClear style={{ minWidth: 200 }} placeholder={t("org.scope_tenant")} value={roleUnit ?? undefined} onChange={(v) => setRoleUnit(v ?? null)}
                 options={(units.data ?? []).map((u) => ({ value: u.id, label: u.name }))} />
               <Button disabled={!roleUser} onClick={() => call.mutate({
@@ -168,6 +176,46 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
           )}
         </Card>
       )}
+
+      {can("roles.read") && (
+        <Card title={t("org.custom_roles")} extra={can("roles.write") && <Button onClick={() => setRoleDraft({ name: "", description: "", permissions: [] })}>{t("org.new_custom_role")}</Button>}>
+          <Typography.Paragraph type="secondary">{t("org.custom_roles_intro")}</Typography.Paragraph>
+          <Table<RoleDefinition> rowKey="code" dataSource={customRoles} pagination={false} scroll={{ x: 640 }}
+            columns={[
+              { title: t("org.role"), render: (_, r) => <><div>{r.displayName}</div>{r.description && <Typography.Text type="secondary">{r.description}</Typography.Text>}</> },
+              { title: t("org.permissions"), dataIndex: "permissions", render: (v: string[]) => v.map((p) => <Tag key={p}>{p}</Tag>) },
+              {
+                title: t("common.actions"),
+                render: (_, r) => can("roles.write") && (
+                  <Space wrap>
+                    <Button size="small" onClick={() => setRoleDraft({ code: r.code, name: r.displayName, description: r.description, permissions: r.permissions })}>{t("common.edit")}</Button>
+                    <Popconfirm title={t("org.delete_custom_role")} onConfirm={() => call.mutate({ path: `/admin/v1/custom-admin-roles/${r.code}`, method: "DELETE", key: "custom-roles" })} okText={t("common.yes")} cancelText={t("common.no")}>
+                      <Button size="small" danger>{t("common.remove")}</Button>
+                    </Popconfirm>
+                  </Space>
+                ),
+              },
+            ]} />
+        </Card>
+      )}
+
+      <Modal open={roleDraft !== null} title={roleDraft?.code ? t("common.edit") : t("org.new_custom_role")} onCancel={() => setRoleDraft(null)} destroyOnClose
+        okText={t("common.save")} cancelText={t("common.cancel")} okButtonProps={{ disabled: !roleDraft?.name || !roleDraft.permissions.length, loading: call.isPending }}
+        onOk={() => roleDraft && call.mutate({
+          path: roleDraft.code ? `/admin/v1/custom-admin-roles/${roleDraft.code}` : "/admin/v1/custom-admin-roles", method: roleDraft.code ? "PUT" : "POST", key: "custom-roles",
+          body: { name: roleDraft.name, description: roleDraft.description, permissions: roleDraft.permissions },
+        }, { onSuccess: () => setRoleDraft(null) })}>
+        {roleDraft && (
+          <Form layout="vertical">
+            <Form.Item label={t("org.role_name")} htmlFor="cr-name"><Input id="cr-name" maxLength={200} value={roleDraft.name} onChange={(e) => setRoleDraft({ ...roleDraft, name: e.target.value })} /></Form.Item>
+            <Form.Item label={t("org.role_description")} htmlFor="cr-desc"><Input.TextArea id="cr-desc" maxLength={1000} rows={2} value={roleDraft.description} onChange={(e) => setRoleDraft({ ...roleDraft, description: e.target.value })} /></Form.Item>
+            <Form.Item label={t("org.permissions")} extra={t("org.custom_roles_help")}>
+              <Checkbox.Group value={roleDraft.permissions} onChange={(v) => setRoleDraft({ ...roleDraft, permissions: v as string[] })}
+                options={(assignable.data ?? []).map((p) => ({ value: p, label: p }))} />
+            </Form.Item>
+          </Form>
+        )}
+      </Modal>
 
       {can("directory.groups.read") && (
         <Card title={t("org.app_roles")}>

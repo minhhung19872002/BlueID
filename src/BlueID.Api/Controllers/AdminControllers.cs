@@ -401,6 +401,28 @@ public sealed class AdminTenantController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<IReadOnlyList<Application.Features.Admin.AdminRoleDefinitionDto>>> AdminRoleCatalog(CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(new Application.Features.Admin.ListAdminRoleDefinitions(), ct));
 
+    /// <summary>docs/00 D100: the permissions a custom role may grant.</summary>
+    [HttpGet("custom-admin-roles/permissions")]
+    [RequirePermission(Permissions.RolesRead)]
+    public async Task<ApiResponse<IReadOnlyList<string>>> CustomRolePermissions(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Admin.ListCustomAdminRolePermissions(), ct));
+
+    [HttpPost("custom-admin-roles")]
+    [RequirePermission(Permissions.RolesWrite)]
+    public async Task<ApiResponse<Application.Features.Admin.AdminRoleDefinitionDto>> CreateCustomRole([FromBody] Application.Features.Admin.CustomAdminRoleBody body,
+        CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new Application.Features.Admin.SaveCustomAdminRole(null, body), ct));
+
+    [HttpPut("custom-admin-roles/{code}")]
+    [RequirePermission(Permissions.RolesWrite)]
+    public async Task<ApiResponse<Application.Features.Admin.AdminRoleDefinitionDto>> UpdateCustomRole(string code,
+        [FromBody] Application.Features.Admin.CustomAdminRoleBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Admin.SaveCustomAdminRole(code, body), ct));
+
+    [HttpDelete("custom-admin-roles/{code}")]
+    [RequirePermission(Permissions.RolesWrite)]
+    public async Task<ApiResponse<object?>> DeleteCustomRole(string code, CancellationToken ct) =>
+        Done(await mediator.Send(new Application.Features.Admin.DeleteCustomAdminRole(code), ct));
+
     [HttpGet("admin-role-assignments")]
     [RequirePermission(Permissions.RolesRead)]
     public async Task<ApiResponse<IReadOnlyList<AdminRoleAssignmentDto>>> AdminRoles(CancellationToken ct) =>

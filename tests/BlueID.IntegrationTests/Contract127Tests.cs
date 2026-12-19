@@ -48,10 +48,19 @@ public sealed class Contract127Tests(StackFixture stack)
             AdminRoles.BuiltIn[code].Should().BeEmpty();
         }
 
-        var catalogue = await world.DbAsync(db => new AdminRoleCatalogHandler(db).Handle(new ListAdminRoleDefinitions(), default));
+        var catalogue = await world.DbAsync(db => new AdminRoleCatalogHandler(db, new NoTenantUser()).Handle(new ListAdminRoleDefinitions(), default));
         catalogue.Where(r => r.Product is not null && r.Source == "blueid").Select(r => (r.Code, r.Product))
             .Should().Equal(("MAIL_ADMIN", "BlueMail"), ("CHAT_ADMIN", "BlueChat"), ("DRIVE_ADMIN", "BlueDrive"), ("OFFICE_ADMIN", "BlueOffice"));
         catalogue.Single(r => r.Code == "OFFICE_ADMIN").Should().Match<AdminRoleDefinitionDto>(r =>
             r.Permissions.Count == 0 && r.Scopes.SequenceEqual(new[] { "TENANT" }) && r.AssignableTo.SequenceEqual(new[] { "USER" }));
     }
+}
+
+/// <summary>A caller of no tenant: the catalogue then has no custom roles (docs/00 D100).</summary>
+internal sealed class NoTenantUser : BlueID.Application.Web.ICurrentUser
+{
+    public Guid UserId => Guid.Empty;
+    public Guid TenantId => Guid.Empty;
+    public Guid SessionId => Guid.Empty;
+    public BlueID.Application.Directory.Actor Actor => BlueID.Application.Directory.Actor.System;
 }

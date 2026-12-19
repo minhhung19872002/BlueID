@@ -38,6 +38,12 @@ vai trò trong sản phẩm hoặc được nêu trong chính sách truy cập c
 viên của nó. Nhóm mang quyền nên là nhóm **gán tay** — nhóm động nhận người theo thuộc tính, mà thuộc tính thì quản trị viên người dùng
 sửa được.
 
+**Vai trò tuỳ chỉnh** (từ 1.40): Tổ chức → "Vai trò tuỳ chỉnh" → tên, mô tả, chọn quyền (VD chỉ `directory.users.read` +
+`directory.users.security` cho nhóm hỗ trợ đặt lại phương thức đăng nhập). Gán như vai trò dựng sẵn ở thẻ "Vai trò quản trị"; vai trò chỉ gồm
+quyền quản lý người dùng thì gán được theo đơn vị tổ chức. Vai trò tuỳ chỉnh không bao giờ có quyền gán vai trò (`roles.write`) và quyền nền
+tảng, nên không ai tự nâng quyền qua nó. Các sản phẩm Blue không thấy vai trò tuỳ chỉnh (không có trong `bid_admin_roles`). Muốn xoá thì gỡ
+các lần gán trước; sửa quyền có hiệu lực ngay ở yêu cầu tới.
+
 ## Đăng nhập liên kết (IdP của tổ chức)
 
 Đăng nhập liên kết → thêm nhà cung cấp SAML 2.0 (dán metadata) hoặc OpenID Connect (issuer, client ID, secret) → khai địa chỉ của

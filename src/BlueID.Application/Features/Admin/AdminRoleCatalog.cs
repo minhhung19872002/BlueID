@@ -13,12 +13,14 @@ namespace BlueID.Application.Features.Admin;
 /// organizational unit. <c>source</c> = <c>product</c>: an app role of a Blue product (its <c>roles</c> claim), given to people or groups
 /// through <c>/admin/v1/app-role-assignments</c> with <c>resourceId</c>.
 /// </summary>
+/// <para><c>custom</c> (1.40, docs/00 D100): a role the organisation defined itself (code <c>CUSTOM_…</c>, source <c>blueid</c>). It gives BlueID
+/// permissions only and is never in <c>bid_admin_roles</c>.</para>
 public sealed record AdminRoleDefinitionDto(string Code, string Source, string DisplayName, string Description, IReadOnlyList<string> Permissions,
-    IReadOnlyList<string> Scopes, IReadOnlyList<string> AssignableTo, Guid? ResourceId, string? Resource, string? Product);
+    IReadOnlyList<string> Scopes, IReadOnlyList<string> AssignableTo, Guid? ResourceId, string? Resource, string? Product, bool Custom = false);
 
 public sealed record ListAdminRoleDefinitions : IRequest<IReadOnlyList<AdminRoleDefinitionDto>>;
 
-public sealed class AdminRoleCatalogHandler(BlueIdDbContext db) : IRequestHandler<ListAdminRoleDefinitions, IReadOnlyList<AdminRoleDefinitionDto>>
+public sealed class AdminRoleCatalogHandler(BlueIdDbContext db, Web.ICurrentUser me) : IRequestHandler<ListAdminRoleDefinitions, IReadOnlyList<AdminRoleDefinitionDto>>
 {
     /// <summary>Names and descriptions of the BlueID roles (English; the admin center translates by code).</summary>
     public static readonly IReadOnlyDictionary<string, (string Name, string Description)> Texts = new Dictionary<string, (string, string)>(StringComparer.Ordinal)
@@ -68,6 +70,45 @@ public sealed class AdminRoleCatalogHandler(BlueIdDbContext db) : IRequestHandle
             }
         }
 
+        // docs/00 D100: the organisation's own roles.
+        var custom = await db.AdminRoles.AsNoTracking().Where(x => x.TenantId == me.TenantId).OrderBy(x => x.Name).ThenBy(x => x.Code).ToListAsync(ct);
+        foreach (var c in custom)
+        {
+            var perms = JsonSerializer.Deserialize<string[]>(c.Permissions) ?? [];
+            result.Add(new AdminRoleDefinitionDto(c.Code, "blueid", c.Name ?? c.Code, c.Description ?? "", perms,
+                perms.All(Permissions.OrgUnitScoped.Contains) ? TenantOrUnit : TenantOnly, ["USER"], null, null, null, true));
+        }
+
         return result;
     }
+}
+
+/// <summary>docs/00 D100 (docs/13 row 18b): an organisation's custom admin roles.</summary>
+public sealed record CustomAdminRoleBody(string? Name, string? Description, IReadOnlyList<string>? Permissions);
+
+public sealed record SaveCustomAdminRole(string? Code, CustomAdminRoleBody Body) : IRequest<AdminRoleDefinitionDto>;
+
+public sealed record DeleteCustomAdminRole(string Code) : IRequest<Unit>;
+
+public sealed record ListCustomAdminRolePermissions : IRequest<IReadOnlyList<string>>;
+
+public sealed class CustomAdminRoleHandlers(Application.Directory.IDirectoryWriter writer, Web.ICurrentUser me)
+    : IRequestHandler<SaveCustomAdminRole, AdminRoleDefinitionDto>, IRequestHandler<DeleteCustomAdminRole, Unit>,
+      IRequestHandler<ListCustomAdminRolePermissions, IReadOnlyList<string>>
+{
+    public async Task<AdminRoleDefinitionDto> Handle(SaveCustomAdminRole r, CancellationToken ct)
+    {
+        var row = await writer.SaveCustomAdminRoleAsync(me.TenantId, r.Code, r.Body.Name, r.Body.Description, r.Body.Permissions, me.Actor, ct);
+        var perms = JsonSerializer.Deserialize<string[]>(row.Permissions) ?? [];
+        return new AdminRoleDefinitionDto(row.Code, "blueid", row.Name!, row.Description ?? "", perms,
+            perms.All(Permissions.OrgUnitScoped.Contains) ? ["TENANT", "ORG_UNIT"] : ["TENANT"], ["USER"], null, null, null, true);
+    }
+
+    public async Task<Unit> Handle(DeleteCustomAdminRole r, CancellationToken ct)
+    {
+        await writer.DeleteCustomAdminRoleAsync(me.TenantId, r.Code, me.Actor, ct);
+        return Unit.Value;
+    }
+
+    public Task<IReadOnlyList<string>> Handle(ListCustomAdminRolePermissions r, CancellationToken ct) => Task.FromResult(Permissions.CustomRoleAssignable);
 }
