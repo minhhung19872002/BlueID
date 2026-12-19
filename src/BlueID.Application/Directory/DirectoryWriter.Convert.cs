@@ -69,6 +69,8 @@ public sealed partial class DirectoryWriter
                 .Select(a => new { a.RoleCode, Scope = a.Scope.ToString(), a.ScopeId }).ToListAsync(ct);
             await db.AdminRoleAssignments.IgnoreQueryFilters().Where(a => a.UserId == userId && a.DeletedAt == null)
                 .ExecuteUpdateAsync(a => a.SetProperty(x => x.DeletedAt, now), ct);
+            await db.AdminRoleEligibilities.IgnoreQueryFilters().Where(e => e.UserId == userId && e.DeletedAt == null)
+                .ExecuteUpdateAsync(e => e.SetProperty(x => x.DeletedAt, now), ct);
             await db.LicenseAssignments.IgnoreQueryFilters().Where(a => a.UserId == userId && a.DeletedAt == null)
                 .ExecuteUpdateAsync(a => a.SetProperty(x => x.DeletedAt, now), ct);
             var appRoles = await db.AppRoleAssignments.IgnoreQueryFilters().Where(a => a.UserId == userId && a.DeletedAt == null).ToListAsync(ct);

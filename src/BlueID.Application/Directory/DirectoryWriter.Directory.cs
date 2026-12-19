@@ -493,6 +493,7 @@ public sealed partial class DirectoryWriter
             await db.TemporaryAccessPasses.IgnoreQueryFilters().Where(x => x.CreatedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.CreatedBy, (Guid?)null), ct);
             await db.TermsAcceptances.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             await db.UserRisks.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            await db.AdminRoleEligibilities.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             // Later phases' traces of the person (docs/00 D27): federated links, pass-through checks, application assignments,
             // what was pushed to applications (switched off there before a purge is allowed, BUG-076), emergency access.
             await db.FederatedIdentities.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
@@ -1434,33 +1435,7 @@ public sealed partial class DirectoryWriter
 
     public async Task AssignAdminRoleAsync(Guid tenantId, Guid userId, string roleCode, AdminScope scope, Guid? orgUnitId, Actor actor, CancellationToken ct)
     {
-        EnsureCanSignIn(await FindUserAsync(tenantId, userId, ct));
-        // docs/00 D100: a custom role of this tenant counts like a built-in one.
-        var custom = Security.AdminRoles.IsCustom(roleCode)
-            ? await db.AdminRoles.AsNoTracking().Where(r => r.Code == roleCode && r.TenantId == tenantId).Select(r => r.Permissions).FirstOrDefaultAsync(ct)
-            : null;
-        if ((!Security.AdminRoles.BuiltIn.ContainsKey(roleCode) && custom is null) || roleCode == Security.AdminRoles.PlatformAdmin)
-        {
-            throw new ValidationFailedException([new FieldError("role", "admin_role_unknown")]);
-        }
-
-        if (scope == AdminScope.OrgUnit && custom is not null &&
-            (JsonSerializer.Deserialize<string[]>(custom) ?? []).Any(p => !Security.Permissions.OrgUnitScoped.Contains(p)))
-        {
-            throw new ValidationFailedException([new FieldError("scope", "admin_role_tenant_only")]);
-        }
-
-        if (scope == AdminScope.OrgUnit)
-        {
-            // A product admin role has no BlueID permission to narrow to a unit (contract 1.27): tenant-wide only.
-            if (Security.AdminRoles.ProductAdmins.ContainsKey(roleCode))
-            {
-                throw new ValidationFailedException([new FieldError("scope", "admin_role_tenant_only")]);
-            }
-
-            await FindOrgUnitAsync(tenantId, orgUnitId ?? throw new ValidationFailedException([new FieldError("orgUnitId", "org_unit_not_found")]), ct);
-        }
-
+        await ValidateRoleGrantAsync(tenantId, userId, roleCode, scope, orgUnitId, ct);
         await InTransactionAsync(async () =>
         {
             db.AdminRoleAssignments.Add(new AdminRoleAssignment
@@ -1482,7 +1457,7 @@ public sealed partial class DirectoryWriter
         var holders = await (from a in db.AdminRoleAssignments.IgnoreQueryFilters()
                              join u in db.Users.IgnoreQueryFilters() on a.UserId equals u.Id
                              where a.TenantId == tenantId && a.RoleCode == Security.AdminRoles.GlobalAdmin && a.Scope == AdminScope.Tenant &&
-                                   a.DeletedAt == null && u.DeletedAt == null && u.Status == UserStatus.Active
+                                   a.DeletedAt == null && a.ExpiresAt == null && u.DeletedAt == null && u.Status == UserStatus.Active
                              select u.Id).Distinct().ToListAsync(ct);
         if (holders.Contains(userId) && holders.Count <= 1)
         {
@@ -1495,8 +1470,9 @@ public sealed partial class DirectoryWriter
         var row = await db.AdminRoleAssignments.IgnoreQueryFilters().FirstOrDefaultAsync(a => a.Id == assignmentId && a.TenantId == tenantId && a.DeletedAt == null, ct)
                   ?? throw AppException.NotFound("role_not_assigned");
         if (row.RoleCode == Security.AdminRoles.GlobalAdmin && row.Scope == AdminScope.Tenant &&
+            row.ExpiresAt is null &&
             await db.AdminRoleAssignments.IgnoreQueryFilters().CountAsync(a => a.TenantId == tenantId && a.RoleCode == Security.AdminRoles.GlobalAdmin &&
-                                                                               a.Scope == AdminScope.Tenant && a.DeletedAt == null, ct) <= 1)
+                                                                               a.Scope == AdminScope.Tenant && a.DeletedAt == null && a.ExpiresAt == null, ct) <= 1)
         {
             // A tenant never loses its last global administrator.
             throw AppException.Conflict("last_global_admin");

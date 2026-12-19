@@ -44,6 +44,13 @@ quyền quản lý người dùng thì gán được theo đơn vị tổ chức
 tảng, nên không ai tự nâng quyền qua nó. Các sản phẩm Blue không thấy vai trò tuỳ chỉnh (không có trong `bid_admin_roles`). Muốn xoá thì gỡ
 các lần gán trước; sửa quyền có hiệu lực ngay ở yêu cầu tới.
 
+**Vai trò đủ điều kiện (đúng lúc, từ 1.40)**: Tổ chức → "Vai trò đủ điều kiện" → chọn người, vai trò, phạm vi → **Cho đủ điều kiện**. Người đó
+chưa giữ vai trò; khi cần, họ vào Tài khoản của tôi → "Vai trò quản trị của tôi" → **Kích hoạt**, chọn số giờ (tối đa theo cài đặt, mặc định 8,
+tối đa 24) và nêu lý do. Mặc định lần đăng nhập đang dùng phải có yếu tố thứ hai (nếu không: đăng nhập lại có MFA). Vai trò tự hết khi hết
+giờ (quyền mất ngay, dòng được đóng trong vòng một phút); người đó có thể **Kết thúc ngay**. Mỗi lần kích hoạt/kết thúc ghi nhật ký kiểm
+toán kèm lý do. Gỡ điều kiện thì lần kích hoạt đang chạy cũng kết thúc. Lần kích hoạt không bao giờ được tính là "quản trị viên toàn cục
+cuối cùng" — luôn giữ ít nhất một quản trị viên toàn cục cố định (và tài khoản khẩn cấp).
+
 ## Đăng nhập liên kết (IdP của tổ chức)
 
 Đăng nhập liên kết → thêm nhà cung cấp SAML 2.0 (dán metadata) hoặc OpenID Connect (issuer, client ID, secret) → khai địa chỉ của

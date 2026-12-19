@@ -77,6 +77,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<AuthenticationStrength> AuthenticationStrengths => Set<AuthenticationStrength>();
     public DbSet<UserRisk> UserRisks => Set<UserRisk>();
     public DbSet<LogStream> LogStreams => Set<LogStream>();
+    public DbSet<AdminRoleEligibility> AdminRoleEligibilities => Set<AdminRoleEligibility>();
     public DbSet<LegalHold> LegalHolds => Set<LegalHold>();
     public DbSet<IdentityProvider> IdentityProviders => Set<IdentityProvider>();
     public DbSet<FederatedIdentity> FederatedIdentities => Set<FederatedIdentity>();
@@ -296,6 +297,16 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.Scope).UpperEnum().HasMaxLength(16);
             e.HasIndex(x => new { x.RoleCode, x.UserId, x.GroupId, x.Scope, x.ScopeId }).IsUnique()
                 .HasFilter("deleted_at IS NULL").AreNullsDistinct(false).HasDatabaseName("ux_admin_role_assignments");
+            e.HasOne<AdminRole>().WithMany().HasForeignKey(x => x.RoleCode).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.Justification).HasMaxLength(500);
+        });
+        Owned<AdminRoleEligibility>(b, "policy", "admin_role_eligibilities", e =>
+        {
+            e.Property(x => x.RoleCode).HasMaxLength(64);
+            e.Property(x => x.Scope).UpperEnum().HasMaxLength(16);
+            e.HasIndex(x => new { x.RoleCode, x.UserId, x.Scope, x.ScopeId }).IsUnique()
+                .HasFilter("deleted_at IS NULL").AreNullsDistinct(false).HasDatabaseName("ux_admin_role_eligibilities");
+            e.HasIndex(x => x.UserId);
             e.HasOne<AdminRole>().WithMany().HasForeignKey(x => x.RoleCode).OnDelete(DeleteBehavior.Restrict);
         });
 

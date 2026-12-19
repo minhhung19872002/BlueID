@@ -389,7 +389,15 @@
     "holder": "Gán cho",
     "pick_holder": "Chọn người hoặc nhóm…",
     "valid_to": "Hết hạn",
-    "subscription_expiring": "Có gói hết hạn trong hai tuần tới: khi đó người có giấy phép của gói sẽ mất sản phẩm, trừ khi gia hạn."
+    "subscription_expiring": "Có gói hết hạn trong hai tuần tới: khi đó người có giấy phép của gói sẽ mất sản phẩm, trừ khi gia hạn.",
+    "eligible_roles": "Vai trò đủ điều kiện (đúng lúc)",
+    "eligible_roles_intro": "Người trong danh sách chưa giữ vai trò cho đến khi tự kích hoạt ở trang tài khoản, trong vài giờ, có nêu lý do. Lần kích hoạt tự kết thúc.",
+    "activation_max_hours": "Kích hoạt tối đa (giờ)",
+    "activation_require_mfa": "Bắt buộc yếu tố thứ hai",
+    "activation_require_reason": "Bắt buộc nêu lý do",
+    "remove_eligibility": "Gỡ điều kiện này? Lần kích hoạt đang chạy cũng kết thúc.",
+    "add_eligible": "Cho đủ điều kiện",
+    "active_until": "đến {{time}}"
   },
   "app_passwords": {
     "title": "Mật khẩu ứng dụng",
@@ -1007,5 +1015,18 @@
       "ROOM": "Phòng",
       "EQUIPMENT": "Thiết bị"
     }
+  },
+  "myroles": {
+    "title": "Vai trò quản trị của tôi",
+    "intro": "Bạn đủ điều kiện cho các vai trò này. Chỉ kích hoạt khi cần (tối đa {{hours}} giờ); vai trò tự kết thúc.",
+    "state": "Trạng thái",
+    "eligible": "Đủ điều kiện",
+    "active_until": "Đang bật đến {{time}}",
+    "activate": "Kích hoạt",
+    "deactivate": "Kết thúc ngay",
+    "activate_title": "Kích hoạt {{role}}",
+    "hours": "Thời lượng (giờ)",
+    "justification": "Lý do",
+    "mfa_note": "Lần đăng nhập hiện tại phải có yếu tố thứ hai."
   }
 }

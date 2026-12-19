@@ -271,6 +271,8 @@ export interface AdminRoleAssignment {
   userPrincipalName: string | null;
   scope: "TENANT" | "ORG_UNIT";
   orgUnitId: string | null;
+  /** docs/00 D102: set on an activation of an eligible role. */
+  expiresAt?: string | null;
 }
 
 export interface RowError {

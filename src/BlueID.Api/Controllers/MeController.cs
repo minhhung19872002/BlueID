@@ -21,6 +21,24 @@ public sealed class MeController(ISender mediator) : ControllerBase
     [HttpGet("org")]
     public async Task<ApiResponse<MyOrgDto>> Org(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetMyOrg(), ct));
 
+    /// <summary>docs/00 D102: the person's eligible admin roles and their activations (just-in-time).</summary>
+    [HttpGet("roles")]
+    public async Task<ApiResponse<Application.Features.Admin.MyRolesDto>> Roles(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Admin.GetMyRoles(), ct));
+
+    [HttpPost("roles/{eligibilityId:guid}/activate")]
+    public async Task<ApiResponse<Application.Features.Admin.MyRoleDto>> ActivateRole(Guid eligibilityId, [FromBody] ActivateBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Admin.ActivateMyRole(eligibilityId, body.Hours, body.Justification), ct));
+
+    [HttpPost("roles/activations/{activationId:guid}/deactivate")]
+    public async Task<ApiResponse<object?>> DeactivateRole(Guid activationId, CancellationToken ct)
+    {
+        await mediator.Send(new Application.Features.Admin.DeactivateMyRole(activationId), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
+    public sealed record ActivateBody(int Hours, string? Justification);
+
     [HttpGet("sessions")]
     public async Task<ApiResponse<IReadOnlyList<SessionDto>>> Sessions(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListMySessions(), ct));
 

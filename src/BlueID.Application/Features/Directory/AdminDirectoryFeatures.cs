@@ -407,7 +407,9 @@ public sealed record ListAppRoleAssignments(Guid? ResourceId) : IRequest<IReadOn
 public sealed record AssignAppRole(Guid ResourceId, string Role, Guid? UserId, Guid? GroupId, Guid? ApplicationId) : IRequest<Unit>;
 public sealed record RemoveAppRole(Guid ResourceId, string Role, Guid? UserId, Guid? GroupId, Guid? ApplicationId) : IRequest<Unit>;
 
-public sealed record AdminRoleAssignmentDto(Guid Id, string Role, Guid? UserId, string? UserPrincipalName, AdminScope Scope, Guid? OrgUnitId);
+/// <summary><c>expiresAt</c> (1.40, docs/00 D102): set on an activation of an eligible role; null = permanent.</summary>
+public sealed record AdminRoleAssignmentDto(Guid Id, string Role, Guid? UserId, string? UserPrincipalName, AdminScope Scope, Guid? OrgUnitId,
+    DateTimeOffset? ExpiresAt = null);
 public sealed record ListAdminRoleAssignments : IRequest<IReadOnlyList<AdminRoleAssignmentDto>>;
 public sealed record AssignAdminRole(Guid UserId, string Role, AdminScope Scope, Guid? OrgUnitId) : IRequest<Unit>;
 public sealed record RemoveAdminRole(Guid Id) : IRequest<Unit>;
@@ -490,7 +492,7 @@ public sealed class EntitlementHandlers(IDirectoryWriter writer, ICurrentUser me
                join u in db.Users on a.UserId equals u.Id into us
                from u in us.DefaultIfEmpty()
                orderby a.RoleCode, a.Id
-               select new AdminRoleAssignmentDto(a.Id, a.RoleCode, a.UserId, u != null ? u.UserPrincipalName : null, a.Scope, a.ScopeId)).ToListAsync(ct);
+               select new AdminRoleAssignmentDto(a.Id, a.RoleCode, a.UserId, u != null ? u.UserPrincipalName : null, a.Scope, a.ScopeId, a.ExpiresAt)).ToListAsync(ct);
 
     public async Task<Unit> Handle(AssignAdminRole r, CancellationToken ct)
     {

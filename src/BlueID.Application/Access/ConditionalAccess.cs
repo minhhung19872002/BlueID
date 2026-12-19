@@ -213,8 +213,10 @@ public sealed class ConditionalAccess(BlueIdDbContext db, GroupGraph graph, Time
         }
 
         var groups = (await graph.GroupsOfUserAsync(c.User.Id, ct)).ToHashSet();
+        var rolesAt = clock.GetUtcNow();
         var roles = (await db.AdminRoleAssignments.IgnoreQueryFilters()
-            .Where(a => a.TenantId == tenantId && a.DeletedAt == null && (a.UserId == c.User.Id || (a.GroupId != null && groups.Contains(a.GroupId.Value))))
+            .Where(a => a.TenantId == tenantId && a.DeletedAt == null && (a.ExpiresAt == null || a.ExpiresAt > rolesAt) &&
+                        (a.UserId == c.User.Id || (a.GroupId != null && groups.Contains(a.GroupId.Value))))
             .Select(a => a.RoleCode).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
         if (c.User.AccountType == AccountType.Guest)
         {

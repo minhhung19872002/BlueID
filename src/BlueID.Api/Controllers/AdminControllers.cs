@@ -423,6 +423,32 @@ public sealed class AdminTenantController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<object?>> DeleteCustomRole(string code, CancellationToken ct) =>
         Done(await mediator.Send(new Application.Features.Admin.DeleteCustomAdminRole(code), ct));
 
+    /// <summary>docs/00 D102: eligible (just-in-time) admin roles.</summary>
+    [HttpGet("admin-role-eligibilities")]
+    [RequirePermission(Permissions.RolesRead)]
+    public async Task<ApiResponse<IReadOnlyList<Application.Features.Admin.RoleEligibilityDto>>> RoleEligibilities(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Admin.ListRoleEligibilities(), ct));
+
+    [HttpPost("admin-role-eligibilities")]
+    [RequirePermission(Permissions.RolesWrite)]
+    public async Task<ApiResponse<Application.Features.Admin.RoleEligibilityDto>> AddRoleEligibility([FromBody] Application.Features.Admin.AddRoleEligibility body,
+        CancellationToken ct) => ApiResponses.Ok(await mediator.Send(body, ct));
+
+    [HttpDelete("admin-role-eligibilities/{id:guid}")]
+    [RequirePermission(Permissions.RolesWrite)]
+    public async Task<ApiResponse<object?>> RemoveRoleEligibility(Guid id, CancellationToken ct) =>
+        Done(await mediator.Send(new Application.Features.Admin.RemoveRoleEligibility(id), ct));
+
+    [HttpGet("role-activation-settings")]
+    [RequirePermission(Permissions.RolesRead)]
+    public async Task<ApiResponse<Application.Features.Admin.RoleActivationSettingsDto>> RoleActivationSettings(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Admin.GetRoleActivationSettings(), ct));
+
+    [HttpPut("role-activation-settings")]
+    [RequirePermission(Permissions.RolesWrite)]
+    public async Task<ApiResponse<Application.Features.Admin.RoleActivationSettingsDto>> SetRoleActivationSettings(
+        [FromBody] Application.Features.Admin.SetRoleActivationSettings body, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(body, ct));
+
     [HttpGet("admin-role-assignments")]
     [RequirePermission(Permissions.RolesRead)]
     public async Task<ApiResponse<IReadOnlyList<AdminRoleAssignmentDto>>> AdminRoles(CancellationToken ct) =>

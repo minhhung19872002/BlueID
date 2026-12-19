@@ -143,26 +143,30 @@ public static class AdminRoles
 /// Permissions of a user in their tenant. A role assigned at tenant scope reaches everyone; at org-unit scope only the
 /// people of that unit and the units below it (PROMPT 6.5), and only for user administration.
 /// </summary>
-public sealed class PermissionService(BlueIdDbContext db)
+public sealed class PermissionService(BlueIdDbContext db, TimeProvider clock)
 {
     /// <summary>Every permission the user holds at any scope (what the portal may show).</summary>
     public async Task<IReadOnlySet<string>> GetAsync(Guid userId, CancellationToken ct)
     {
-        var codes = await db.AdminRoleAssignments.Where(a => a.UserId == userId).Select(a => a.RoleCode).Distinct().ToListAsync(ct);
+        var now = clock.GetUtcNow();
+        var codes = await db.AdminRoleAssignments.Where(a => a.UserId == userId && (a.ExpiresAt == null || a.ExpiresAt > now)).Select(a => a.RoleCode).Distinct().ToListAsync(ct);
         return await ExpandAsync(codes, ct);
     }
 
     /// <summary>Permissions held tenant-wide.</summary>
     public async Task<IReadOnlySet<string>> TenantWideAsync(Guid userId, CancellationToken ct)
     {
-        var codes = await db.AdminRoleAssignments.Where(a => a.UserId == userId && a.Scope == AdminScope.Tenant).Select(a => a.RoleCode).Distinct().ToListAsync(ct);
+        var now = clock.GetUtcNow();
+        var codes = await db.AdminRoleAssignments.Where(a => a.UserId == userId && a.Scope == AdminScope.Tenant && (a.ExpiresAt == null || a.ExpiresAt > now))
+            .Select(a => a.RoleCode).Distinct().ToListAsync(ct);
         return await ExpandAsync(codes, ct);
     }
 
     /// <summary>Org units (roots of subtrees) where the user holds the permission through an org-unit-scoped role.</summary>
     public async Task<IReadOnlyList<Guid>> OrgUnitRootsAsync(Guid userId, string permission, CancellationToken ct)
     {
-        var rows = await db.AdminRoleAssignments.Where(a => a.UserId == userId && a.Scope == AdminScope.OrgUnit && a.ScopeId != null)
+        var now = clock.GetUtcNow();
+        var rows = await db.AdminRoleAssignments.Where(a => a.UserId == userId && a.Scope == AdminScope.OrgUnit && a.ScopeId != null && (a.ExpiresAt == null || a.ExpiresAt > now))
             .Select(a => new { a.RoleCode, a.ScopeId }).ToListAsync(ct);
         var custom = await CustomAsync(rows.Select(r => r.RoleCode), ct);
         return rows.Where(r => (AdminRoles.BuiltIn.TryGetValue(r.RoleCode, out var p) || custom.TryGetValue(r.RoleCode, out p)) && p.Contains(permission))

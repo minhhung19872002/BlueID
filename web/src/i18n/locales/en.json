@@ -389,7 +389,15 @@
     "holder": "Assigned to",
     "pick_holder": "Choose a person or group…",
     "valid_to": "Ends",
-    "subscription_expiring": "A subscription ends within two weeks: people holding its licence lose the product then, unless it is renewed."
+    "subscription_expiring": "A subscription ends within two weeks: people holding its licence lose the product then, unless it is renewed.",
+    "eligible_roles": "Eligible roles (just in time)",
+    "eligible_roles_intro": "People here hold no admin role until they activate it themselves on their account page, for a few hours, with a reason. Activations end by themselves.",
+    "activation_max_hours": "Longest activation (hours)",
+    "activation_require_mfa": "Second factor required",
+    "activation_require_reason": "Reason required",
+    "remove_eligibility": "Remove this eligibility? A live activation ends too.",
+    "add_eligible": "Make eligible",
+    "active_until": "until {{time}}"
   },
   "app_passwords": {
     "title": "App passwords",
@@ -1007,5 +1015,18 @@
       "ROOM": "Room",
       "EQUIPMENT": "Equipment"
     }
+  },
+  "myroles": {
+    "title": "My admin roles",
+    "intro": "You are eligible for these roles. Activate one only when you need it (at most {{hours}} hours); it ends by itself.",
+    "state": "State",
+    "eligible": "Eligible",
+    "active_until": "Active until {{time}}",
+    "activate": "Activate",
+    "deactivate": "End now",
+    "activate_title": "Activate {{role}}",
+    "hours": "Duration (hours)",
+    "justification": "Reason",
+    "mfa_note": "Your current sign-in must have used a second factor."
   }
 }

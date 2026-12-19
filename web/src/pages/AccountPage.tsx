@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type Me, type SessionInfo, type User } from "../api/client";
 import { formatDateTime, timeZones, type DisplayPrefs } from "../format";
 import { MyOrgCard } from "./MyOrgCard";
+import { MyRolesCard } from "./MyRolesCard";
 import { MyLaunchCard } from "./MyLaunchCard";
 import { MyActivityCards } from "./MyActivityCards";
 
@@ -55,6 +56,7 @@ export function AccountPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
         </Descriptions>
       </Card>
       <MyOrgCard me={me} />
+      <MyRolesCard prefs={prefs} />
       <MyLaunchCard />
       <Card title={t("account.settings")}>
         <Form<SettingsForm>

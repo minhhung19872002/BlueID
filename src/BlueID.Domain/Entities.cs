@@ -41,6 +41,10 @@ public sealed class Tenant : Entity
     /// (and the basic OpenID scopes), for applications of verified publishers (first-party, the tenant's own, or approved in the catalog).
     /// </summary>
     public bool ConsentLowRiskOnly { get; set; }
+    /// <summary>(1.40, docs/00 D102) Activation of eligible admin roles: longest activation, MFA in the session, a reason.</summary>
+    public int RoleActivationMaxHours { get; set; } = 8;
+    public bool RoleActivationRequireMfa { get; set; } = true;
+    public bool RoleActivationRequireJustification { get; set; } = true;
     /// <summary>The tenant's data is purged at this time (docs/00 D40); until then it is suspended and the deletion can be cancelled.</summary>
     public DateTimeOffset? DeletionScheduledFor { get; set; }
     /// <summary>jsonb: logo, colours, background, sign-in text, terms/privacy links.</summary>
@@ -308,6 +312,24 @@ public sealed class AdminRoleAssignment : Entity
     public Guid? GroupId { get; set; }
     public AdminScope Scope { get; set; } = AdminScope.Tenant;
     public Guid? ScopeId { get; set; }
+    /// <summary>(1.40, docs/00 D102) An activation of an eligible role ends here; null = a permanent assignment.</summary>
+    public DateTimeOffset? ExpiresAt { get; set; }
+    /// <summary>(D102) The eligibility this activation came from.</summary>
+    public Guid? EligibilityId { get; set; }
+    public string? Justification { get; set; }
+}
+
+/// <summary>
+/// (1.40, docs/00 D102, docs/13 row 18d) A person may activate the role for a few hours when needed (just-in-time); until then they do not hold it.
+/// </summary>
+public sealed class AdminRoleEligibility : Entity
+{
+    public string RoleCode { get; set; } = "";
+    public Guid UserId { get; set; }
+    public AdminScope Scope { get; set; } = AdminScope.Tenant;
+    public Guid? ScopeId { get; set; }
+    /// <summary>The eligibility itself ends here (null = no end).</summary>
+    public DateTimeOffset? ExpiresAt { get; set; }
 }
 
 public enum AuditResult { Success, Failure, Denied }

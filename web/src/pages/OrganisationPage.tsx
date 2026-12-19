@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, App, Button, Card, Checkbox, Form, Input, Modal, Popconfirm, Select, Space, Switch, Table, Tag, Tooltip, Tree, Typography } from "antd";
+import { Alert, App, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Switch, Table, Tag, Tooltip, Tree, Typography } from "antd";
 import { formatDateTime, type DisplayPrefs } from "../format";
 import { useTranslation } from "react-i18next";
 import {
@@ -10,6 +10,10 @@ import {
 
 /** docs/00 D100: one entry of /admin/v1/admin-roles (custom = the organisation's own role). */
 interface RoleDefinition { code: string; source: string; displayName: string; description: string; permissions: string[]; custom: boolean }
+
+/** docs/00 D102: a person who may activate an admin role just in time. */
+interface RoleEligibility { id: string; role: string; userId: string; userPrincipalName: string | null; scope: "TENANT" | "ORG_UNIT"; orgUnitId: string | null; expiresAt: string | null }
+interface ActivationSettings { maxHours: number; requireMfa: boolean; requireJustification: boolean }
 
 interface TreeNode {
   key: string;
@@ -50,6 +54,11 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
   const assignable = useQuery({ queryKey: ["custom-roles", "permissions"], queryFn: () => api<string[]>("/admin/v1/custom-admin-roles/permissions"), enabled: can("roles.read") });
   const [roleDraft, setRoleDraft] = useState<{ code?: string; name: string; description: string; permissions: string[] } | null>(null);
   const roleLabel = (code: string) => customRoles.find((r) => r.code === code)?.displayName ?? code;
+  const eligibilities = useQuery({ queryKey: ["role-eligibilities"], queryFn: () => api<RoleEligibility[]>("/admin/v1/admin-role-eligibilities"), enabled: can("roles.read") });
+  const activation = useQuery({ queryKey: ["role-activation-settings"], queryFn: () => api<ActivationSettings>("/admin/v1/role-activation-settings"), enabled: can("roles.read") });
+  const [eligUser, setEligUser] = useState<string | null>(null);
+  const [eligRole, setEligRole] = useState<string>("USER_ADMIN");
+  const [eligUnit, setEligUnit] = useState<string | null>(null);
   const [roleUser, setRoleUser] = useState<string | null>(null);
   const [role, setRole] = useState<string>("USER_ADMIN");
   const [roleUnit, setRoleUnit] = useState<string | null>(null);
@@ -149,7 +158,7 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
         <Card title={t("org.admin_roles")}>
           <Table<AdminRoleAssignment> rowKey="id" dataSource={roles.data ?? []} pagination={false} style={{ overflowX: "auto" }}
             columns={[
-              { title: t("org.role"), dataIndex: "role", render: (v: string) => <Tag>{roleLabel(v)}</Tag> },
+              { title: t("org.role"), render: (_, r) => <><Tag>{roleLabel(r.role)}</Tag>{r.expiresAt && <Tag color="gold">{t("org.active_until", { time: formatDateTime(r.expiresAt, prefs) })}</Tag>}</> },
               { title: t("user.upn"), dataIndex: "userPrincipalName", render: (v: string | null) => (v ? <bdi>{v}</bdi> : "—") },
               { title: t("org.scope"), render: (_, r) => (r.scope === "TENANT" ? t("org.scope_tenant") : unitName(r.orgUnitId)) },
               {
@@ -172,6 +181,52 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
                 path: "/admin/v1/admin-role-assignments", method: "POST", key: "admin-roles",
                 body: { userId: roleUser!.split(":")[1], role, scope: roleUnit ? "ORG_UNIT" : "TENANT", orgUnitId: roleUnit },
               })}>{t("common.add")}</Button>
+            </Space>
+          )}
+        </Card>
+      )}
+
+      {can("roles.read") && (
+        <Card title={t("org.eligible_roles")}>
+          <Typography.Paragraph type="secondary">{t("org.eligible_roles_intro")}</Typography.Paragraph>
+          {activation.data && (
+            <Space wrap style={{ marginBlockEnd: 12 }}>
+              <label htmlFor="act-hours">{t("org.activation_max_hours")}</label>
+              <InputNumber id="act-hours" min={1} max={24} value={activation.data.maxHours} disabled={!can("roles.write")}
+                onChange={(v) => v && call.mutate({ path: "/admin/v1/role-activation-settings", method: "PUT", key: "role-activation-settings", body: { ...activation.data, maxHours: v } })} />
+              <Checkbox checked={activation.data.requireMfa} disabled={!can("roles.write")}
+                onChange={(e) => call.mutate({ path: "/admin/v1/role-activation-settings", method: "PUT", key: "role-activation-settings", body: { ...activation.data, requireMfa: e.target.checked } })}>
+                {t("org.activation_require_mfa")}</Checkbox>
+              <Checkbox checked={activation.data.requireJustification} disabled={!can("roles.write")}
+                onChange={(e) => call.mutate({ path: "/admin/v1/role-activation-settings", method: "PUT", key: "role-activation-settings", body: { ...activation.data, requireJustification: e.target.checked } })}>
+                {t("org.activation_require_reason")}</Checkbox>
+            </Space>
+          )}
+          <Table<RoleEligibility> rowKey="id" dataSource={eligibilities.data ?? []} pagination={false} scroll={{ x: 640 }}
+            columns={[
+              { title: t("org.role"), dataIndex: "role", render: (v: string) => <Tag>{roleLabel(v)}</Tag> },
+              { title: t("user.upn"), dataIndex: "userPrincipalName", render: (v: string | null) => (v ? <bdi>{v}</bdi> : "—") },
+              { title: t("org.scope"), render: (_, r) => (r.scope === "TENANT" ? t("org.scope_tenant") : unitName(r.orgUnitId)) },
+              {
+                title: t("common.actions"),
+                render: (_, r) => can("roles.write") && (
+                  <Popconfirm title={t("org.remove_eligibility")} onConfirm={() => call.mutate({ path: `/admin/v1/admin-role-eligibilities/${r.id}`, method: "DELETE", key: "role-eligibilities" })} okText={t("common.yes")} cancelText={t("common.no")}>
+                    <Button size="small" danger>{t("common.remove")}</Button>
+                  </Popconfirm>
+                ),
+              },
+            ]} />
+          {can("roles.write") && (
+            <Space wrap style={{ marginBlockStart: 12 }}>
+              <Select aria-label={t("org.pick_person")} showSearch filterOption={false} onSearch={setQ} style={{ minWidth: 260 }} placeholder={t("org.pick_person")} value={eligUser ?? undefined}
+                onChange={setEligUser} options={people} />
+              <Select aria-label={t("org.role")} style={{ minWidth: 200 }} value={eligRole} onChange={setEligRole} options={[...adminRoles.map((r) => ({ value: r, label: r })), ...customRoles.map((r) => ({ value: r.code, label: r.displayName }))]} />
+              <Select aria-label={t("org.scope_tenant")} allowClear style={{ minWidth: 200 }} placeholder={t("org.scope_tenant")} value={eligUnit ?? undefined} onChange={(v) => setEligUnit(v ?? null)}
+                options={(units.data ?? []).map((u) => ({ value: u.id, label: u.name }))} />
+              <Button disabled={!eligUser} onClick={() => call.mutate({
+                path: "/admin/v1/admin-role-eligibilities", method: "POST", key: "role-eligibilities",
+                body: { userId: eligUser!.split(":")[1], role: eligRole, scope: eligUnit ? "ORG_UNIT" : "TENANT", orgUnitId: eligUnit },
+              })}>{t("org.add_eligible")}</Button>
             </Space>
           )}
         </Card>

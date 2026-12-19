@@ -82,6 +82,134 @@
         }
       }
     },
+    "/me/v1/roles": {
+      "get": {
+        "tags": [
+          "Me"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfMyRolesDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfMyRolesDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfMyRolesDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/v1/roles/{eligibilityId}/activate": {
+      "post": {
+        "tags": [
+          "Me"
+        ],
+        "parameters": [
+          {
+            "name": "eligibilityId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeController.ActivateBody"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeController.ActivateBody"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/MeController.ActivateBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfMyRoleDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfMyRoleDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfMyRoleDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/me/v1/roles/activations/{activationId}/deactivate": {
+      "post": {
+        "tags": [
+          "Me"
+        ],
+        "parameters": [
+          {
+            "name": "activationId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfObject"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfObject"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfObject"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/me/v1/sessions": {
       "get": {
         "tags": [
@@ -1577,6 +1705,13 @@
         ],
         "type": "string"
       },
+      "AdminScope": {
+        "enum": [
+          "TENANT",
+          "ORG_UNIT"
+        ],
+        "type": "string"
+      },
       "AdminUsersController.PhotoBody": {
         "type": "object",
         "properties": {
@@ -2090,6 +2225,50 @@
           },
           "data": {
             "$ref": "#/components/schemas/MyOrgDto"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ApiResponseOfMyRoleDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/MyRoleDto"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ApiResponseOfMyRolesDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/MyRolesDto"
           },
           "message": {
             "type": "string",
@@ -2651,6 +2830,20 @@
         },
         "additionalProperties": false
       },
+      "MeController.ActivateBody": {
+        "type": "object",
+        "properties": {
+          "hours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "justification": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "MeController.CodeBody": {
         "type": "object",
         "properties": {
@@ -2822,6 +3015,63 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "MyRoleDto": {
+        "type": "object",
+        "properties": {
+          "eligibilityId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string"
+          },
+          "scope": {
+            "$ref": "#/components/schemas/AdminScope"
+          },
+          "orgUnitId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "eligibleUntil": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "activationId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "activeUntil": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "MyRolesDto": {
+        "type": "object",
+        "properties": {
+          "eligible": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyRoleDto"
+            }
+          },
+          "permanent": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "settings": {
+            "$ref": "#/components/schemas/RoleActivationSettingsDto"
           }
         },
         "additionalProperties": false
@@ -3000,6 +3250,22 @@
           "EQUIPMENT"
         ],
         "type": "string"
+      },
+      "RoleActivationSettingsDto": {
+        "type": "object",
+        "properties": {
+          "maxHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "requireMfa": {
+            "type": "boolean"
+          },
+          "requireJustification": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
       },
       "SecurityInfoDto": {
         "type": "object",

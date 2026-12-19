@@ -1942,3 +1942,18 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
   Lỗi → lùi 1, 2, 4… phút (tối đa 60), lưu `last_error` là mã HTTP hoặc loại lỗi, không lưu thân trả lời của bộ thu.
 - Không có nút "gửi thử" trong API: tiến trình Api không giữ HttpClient ra ngoài (chỉ Web/worker), trạng thái của luồng hiện sau tối đa một phút.
 - Quyền: xem `policies.read`, sửa `policies.write` (quản trị viên bảo mật làm được, như Entra).
+
+## D102. Vai trò quản trị đúng lúc — PIM (hợp đồng 1.40, 2026-12-20, docs/13 dòng 18d)
+
+- Hai thứ tách biệt: **điều kiện** (`policy.admin_role_eligibilities`, có thể có hạn) và **lần kích hoạt** = một dòng `admin_role_assignments`
+  thường có thêm `expires_at`, `eligibility_id`, `justification`. Nhờ vậy mọi chỗ đọc quyền (PermissionService, CA theo vai trò, `bid_admin_roles`,
+  phạm vi đơn vị) dùng chung một bảng, chỉ thêm điều kiện `expires_at IS NULL OR expires_at > now` — quyền mất **ngay** khi hết giờ, không chờ worker.
+- `RoleActivationMonitor` (worker, mỗi phút) chỉ đóng dòng và ghi `admin_role.activation_ended`/`eligibility_ended`; kích hoạt mới tự dọn dòng đã
+  hết giờ chưa đóng (trùng khoá `ux_admin_role_assignments`).
+- Quy tắc như Entra, chọn mặc định an toàn: tối đa 8 giờ (cấu hình 1–24), bắt buộc MFA trong phiên đang kích hoạt (amr thoả acr mfa, không
+  bước-lên tại chỗ: người dùng đăng nhập lại), bắt buộc lý do (≤ 500 ký tự). Tự kích hoạt, **không** có bước phê duyệt (để đợt sau, cùng 18e/18f).
+- Kiểm tra khi cho đủ điều kiện = kiểm tra khi gán cố định (`ValidateRoleGrantAsync`: vai trò tồn tại, không PLATFORM_ADMIN, phạm vi đơn vị, người
+  đăng nhập được). Lần kích hoạt không tính là quản trị viên toàn cục cố định trong luật "không mất GA cuối cùng".
+- Gỡ điều kiện kết thúc lần kích hoạt đang chạy; xoá người (`PurgeUserAsync`) và chuyển thành hộp thư dùng chung xoá/đóng điều kiện; xoá vai trò
+  tuỳ chỉnh bị chặn khi còn điều kiện trỏ tới.
+- Thẻ đã cấp không bị thu hồi khi hết giờ (như Entra): `bid_admin_roles` phản ánh lúc cấp; thời hạn thẻ truy cập ngắn giới hạn phần thừa.

@@ -156,9 +156,22 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deleted_at");
 
+                    b.Property<Guid?>("EligibilityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("eligibility_id");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
                     b.Property<Guid?>("GroupId")
                         .HasColumnType("uuid")
                         .HasColumnName("group_id");
+
+                    b.Property<string>("Justification")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("justification");
 
                     b.Property<string>("RoleCode")
                         .IsRequired()
@@ -206,6 +219,80 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("RoleCode", "UserId", "GroupId", "Scope", "ScopeId"), false);
 
                     b.ToTable("admin_role_assignments", "policy");
+                });
+
+            modelBuilder.Entity("BlueID.Domain.AdminRoleEligibility", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<DateTimeOffset?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("RoleCode")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("role_code");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("scope");
+
+                    b.Property<Guid?>("ScopeId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("scope_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_admin_role_eligibilities");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_admin_role_eligibilities_tenant_id");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_admin_role_eligibilities_user_id");
+
+                    b.HasIndex("RoleCode", "UserId", "Scope", "ScopeId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_admin_role_eligibilities")
+                        .HasFilter("deleted_at IS NULL");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("RoleCode", "UserId", "Scope", "ScopeId"), false);
+
+                    b.ToTable("admin_role_eligibilities", "policy");
                 });
 
             modelBuilder.Entity("BlueID.Domain.ApiResource", b =>
@@ -4647,6 +4734,18 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnName("profile")
                         .HasDefaultValueSql("'{}'::jsonb");
 
+                    b.Property<int>("RoleActivationMaxHours")
+                        .HasColumnType("integer")
+                        .HasColumnName("role_activation_max_hours");
+
+                    b.Property<bool>("RoleActivationRequireJustification")
+                        .HasColumnType("boolean")
+                        .HasColumnName("role_activation_require_justification");
+
+                    b.Property<bool>("RoleActivationRequireMfa")
+                        .HasColumnType("boolean")
+                        .HasColumnName("role_activation_require_mfa");
+
                     b.Property<string>("Settings")
                         .IsRequired()
                         .HasColumnType("jsonb")
@@ -5904,6 +6003,16 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_admin_role_assignments_admin_roles_role_code");
+                });
+
+            modelBuilder.Entity("BlueID.Domain.AdminRoleEligibility", b =>
+                {
+                    b.HasOne("BlueID.Domain.AdminRole", null)
+                        .WithMany()
+                        .HasForeignKey("RoleCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_admin_role_eligibilities_admin_roles_role_code");
                 });
 
             modelBuilder.Entity("OpenIddict.EntityFrameworkCore.Models.OpenIddictEntityFrameworkCoreAuthorization<System.Guid>", b =>

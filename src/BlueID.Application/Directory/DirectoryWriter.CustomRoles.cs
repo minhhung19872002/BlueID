@@ -79,7 +79,8 @@ public sealed partial class DirectoryWriter
     public async Task DeleteCustomAdminRoleAsync(Guid tenantId, string code, Actor actor, CancellationToken ct)
     {
         var row = await db.AdminRoles.FirstOrDefaultAsync(r => r.Code == code && r.TenantId == tenantId, ct) ?? throw AppException.NotFound("admin_role_not_found");
-        if (await db.AdminRoleAssignments.IgnoreQueryFilters().AnyAsync(a => a.RoleCode == code && a.DeletedAt == null, ct))
+        if (await db.AdminRoleAssignments.IgnoreQueryFilters().AnyAsync(a => a.RoleCode == code && a.DeletedAt == null, ct) ||
+            await db.AdminRoleEligibilities.IgnoreQueryFilters().AnyAsync(e => e.RoleCode == code && e.DeletedAt == null, ct))
         {
             throw AppException.Conflict("admin_role_in_use");
         }
@@ -88,6 +89,7 @@ public sealed partial class DirectoryWriter
         {
             // Removed assignments (soft-deleted rows) still point at the code: they go with it.
             await db.AdminRoleAssignments.IgnoreQueryFilters().Where(a => a.RoleCode == code).ExecuteDeleteAsync(ct);
+            await db.AdminRoleEligibilities.IgnoreQueryFilters().Where(e => e.RoleCode == code).ExecuteDeleteAsync(ct);
             db.AdminRoles.Remove(row);
             await db.SaveChangesAsync(ct);
             await audit.WriteAsync(Audit(actor, tenantId, "admin_role.deleted", "admin_role", Guid.Empty, new { row.Code, row.Name }, null), ct);

@@ -1050,6 +1050,108 @@ public sealed class EntraParityTests(StackFixture stack)
         (await stack.ApiAsync(cookie, HttpMethod.Get, "/admin/v1/log-streams")).Body.GetProperty("data").GetArrayLength().Should().Be(0);
     }
 
+    [Fact]
+    public async Task Eligible_admin_roles_are_activated_just_in_time_with_mfa_and_a_reason_and_end_by_themselves()
+    {
+        // docs/13 row 18d, docs/00 D102 (contract 1.40).
+        var slug = "pim-" + Guid.NewGuid().ToString("N")[..8];
+        var admin = "owner@" + slug + ".test";
+        BlueID.Domain.User person;
+        await using (var scope = stack.WebScope())
+        {
+            var w = scope.ServiceProvider.GetRequiredService<BlueID.Application.Directory.IDirectoryWriter>();
+            var tenant = await w.CreateTenantAsync("T " + slug, slug, BlueID.Domain.TenantType.Customer, "en", "UTC", BlueID.Application.Directory.Actor.System, default);
+            await w.AddDomainAsync(tenant.Id, slug + ".test", true, true, BlueID.Application.Directory.Actor.System, default);
+            var owner = await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser(admin, "Tenant Owner", Password: StackFixture.UserPassword),
+                BlueID.Application.Directory.Actor.System, default);
+            await w.AssignAdminRoleAsync(tenant.Id, owner.Id, BlueID.Application.Security.AdminRoles.GlobalAdmin, BlueID.Application.Directory.Actor.System, default);
+            person = await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser("standby@" + slug + ".test", "Standby", Password: StackFixture.UserPassword),
+                BlueID.Application.Directory.Actor.System, default);
+        }
+
+        var cookie = await stack.CookieOfAsync(admin);
+        string Code((HttpStatusCode Status, System.Text.Json.JsonElement Body) r) => r.Body.GetProperty("errors")[0].GetProperty("code").GetString()!;
+        var settings = await stack.ApiAsync(cookie, HttpMethod.Get, "/admin/v1/role-activation-settings");
+        settings.Body.GetProperty("data").GetProperty("maxHours").GetInt32().Should().Be(8);
+        settings.Body.GetProperty("data").GetProperty("requireMfa").GetBoolean().Should().BeTrue();
+        Code(await stack.ApiAsync(cookie, HttpMethod.Put, "/admin/v1/role-activation-settings", new { maxHours = 48, requireMfa = true, requireJustification = true }))
+            .Should().Be("role_activation_settings_invalid");
+        (await stack.ApiAsync(cookie, HttpMethod.Put, "/admin/v1/role-activation-settings", new { maxHours = 4, requireMfa = true, requireJustification = true }))
+            .Status.Should().Be(HttpStatusCode.OK);
+
+        Code(await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/admin-role-eligibilities", new { userId = person.Id, role = "PLATFORM_ADMIN", scope = "TENANT" }))
+            .Should().Be("admin_role_unknown");
+        var added = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/admin-role-eligibilities", new { userId = person.Id, role = "USER_ADMIN", scope = "TENANT" });
+        added.Status.Should().Be(HttpStatusCode.OK, added.Body.ToString());
+        var eligibilityId = added.Body.GetProperty("data").GetProperty("id").GetGuid();
+        Code(await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/admin-role-eligibilities", new { userId = person.Id, role = "USER_ADMIN", scope = "TENANT" }))
+            .Should().Be("role_eligibility_exists");
+
+        // Eligible is not holding: no permission, no role claim, until activated.
+        var personCookie = await stack.CookieOfAsync(person.UserPrincipalName);
+        (await stack.ApiAsync(personCookie, HttpMethod.Get, "/admin/v1/users")).Status.Should().Be(HttpStatusCode.Forbidden);
+        var mine = await stack.ApiAsync(personCookie, HttpMethod.Get, "/me/v1/roles");
+        mine.Body.GetProperty("data").GetProperty("eligible")[0].GetProperty("role").GetString().Should().Be("USER_ADMIN");
+        mine.Body.GetProperty("data").GetProperty("eligible")[0].GetProperty("activationId").ValueKind.Should().Be(System.Text.Json.JsonValueKind.Null);
+
+        var activate = $"/me/v1/roles/{eligibilityId}/activate";
+        Code(await stack.ApiAsync(personCookie, HttpMethod.Post, activate, new { hours = 2, justification = "Ticket 4711: unlock accounts" }))
+            .Should().Be("role_activation_mfa_required");
+        await new DirectoryWorld(stack).DbAsync(async db =>
+        {
+            var s = await db.Sessions.IgnoreQueryFilters().Where(x => x.UserId == person.Id && x.RevokedAt == null).OrderByDescending(x => x.CreatedAt).FirstAsync();
+            s.Amr = "[\"pwd\",\"otp\",\"mfa\"]";
+            await db.SaveChangesAsync();
+            return true;
+        });
+        Code(await stack.ApiAsync(personCookie, HttpMethod.Post, activate, new { hours = 5, justification = "Ticket 4711" })).Should().Be("role_activation_hours_invalid");
+        Code(await stack.ApiAsync(personCookie, HttpMethod.Post, activate, new { hours = 2, justification = "  " })).Should().Be("role_activation_justification_required");
+        var on = await stack.ApiAsync(personCookie, HttpMethod.Post, activate, new { hours = 2, justification = "Ticket 4711: unlock accounts" });
+        on.Status.Should().Be(HttpStatusCode.OK, on.Body.ToString());
+        var activationId = on.Body.GetProperty("data").GetProperty("activationId").GetGuid();
+        on.Body.GetProperty("data").GetProperty("activeUntil").GetDateTimeOffset().Should().BeCloseTo(DateTimeOffset.UtcNow.AddHours(2), TimeSpan.FromMinutes(2));
+        Code(await stack.ApiAsync(personCookie, HttpMethod.Post, activate, new { hours = 1, justification = "again" })).Should().Be("role_already_active");
+        (await stack.ApiAsync(personCookie, HttpMethod.Get, "/admin/v1/users")).Status.Should().Be(HttpStatusCode.OK);
+        var assignments = await stack.ApiAsync(cookie, HttpMethod.Get, "/admin/v1/admin-role-assignments");
+        assignments.Body.GetProperty("data").EnumerateArray().Should().Contain(a => a.GetProperty("id").GetGuid() == activationId &&
+                                                                                    a.GetProperty("expiresAt").ValueKind == System.Text.Json.JsonValueKind.String);
+        await using (var scope = stack.WebScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<BlueID.Application.OAuth.DirectoryClaims>().AdminRolesAsync(person, default)).Should().Contain("USER_ADMIN");
+        }
+
+        // The person can end an activation early.
+        (await stack.ApiAsync(personCookie, HttpMethod.Post, $"/me/v1/roles/activations/{activationId}/deactivate")).Status.Should().Be(HttpStatusCode.OK);
+        (await stack.ApiAsync(personCookie, HttpMethod.Get, "/admin/v1/users")).Status.Should().Be(HttpStatusCode.Forbidden);
+
+        // Time runs out: the permission goes at once, the monitor closes the row.
+        on = await stack.ApiAsync(personCookie, HttpMethod.Post, activate, new { hours = 1, justification = "Ticket 4712" });
+        on.Status.Should().Be(HttpStatusCode.OK, on.Body.ToString());
+        activationId = on.Body.GetProperty("data").GetProperty("activationId").GetGuid();
+        await new DirectoryWorld(stack).DbAsync(async db =>
+        {
+            var a = await db.AdminRoleAssignments.IgnoreQueryFilters().FirstAsync(x => x.Id == activationId);
+            a.ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(-1);
+            await db.SaveChangesAsync();
+            return true;
+        });
+        (await stack.ApiAsync(personCookie, HttpMethod.Get, "/admin/v1/users")).Status.Should().Be(HttpStatusCode.Forbidden);
+        (await stack.Web.Services.GetRequiredService<BlueID.Application.Directory.RoleActivationMonitor>().RunOnceAsync(default)).Should().BeGreaterThan(0);
+
+        await new DirectoryWorld(stack).DbAsync(async db =>
+        {
+            (await db.AdminRoleAssignments.IgnoreQueryFilters().FirstAsync(x => x.Id == activationId)).DeletedAt.Should().NotBeNull();
+            (await db.AuditLogs.IgnoreQueryFilters().AnyAsync(x => x.Action == "admin_role.activation_ended" && x.EntityId == person.Id.ToString())).Should().BeTrue();
+            return true;
+        });
+
+        // Removing the eligibility ends a live activation with it.
+        (await stack.ApiAsync(personCookie, HttpMethod.Post, activate, new { hours = 1, justification = "Ticket 4713" })).Status.Should().Be(HttpStatusCode.OK);
+        (await stack.ApiAsync(cookie, HttpMethod.Delete, $"/admin/v1/admin-role-eligibilities/{eligibilityId}")).Status.Should().Be(HttpStatusCode.OK);
+        (await stack.ApiAsync(personCookie, HttpMethod.Get, "/admin/v1/users")).Status.Should().Be(HttpStatusCode.Forbidden);
+        (await stack.ApiAsync(personCookie, HttpMethod.Get, "/me/v1/roles")).Body.GetProperty("data").GetProperty("eligible").GetArrayLength().Should().Be(0);
+    }
+
     private sealed class RecordingCollector(Func<HttpRequestMessage, Task<HttpResponseMessage>> answer) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => answer(request);

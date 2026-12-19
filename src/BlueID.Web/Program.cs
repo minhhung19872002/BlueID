@@ -52,6 +52,7 @@ builder.Services.AddSingleton<BlueID.Application.Mail.MailSender>();
 builder.Services.AddSingleton<BlueID.Application.Features.Directory.DeletedUserPurger>();
 builder.Services.AddSingleton<BlueID.Application.Directory.SubscriptionMonitor>();
 builder.Services.AddSingleton<BlueID.Application.Directory.GroupExpiryMonitor>();
+builder.Services.AddSingleton<BlueID.Application.Directory.RoleActivationMonitor>();
 builder.Services.AddSingleton<BlueID.Application.Directory.TenantPurger>();
 builder.Services.AddSingleton<BlueID.Application.Features.Admin.SignInLogRetention>();
 if (settings.RunsBackgroundWork)
@@ -61,6 +62,7 @@ if (settings.RunsBackgroundWork)
     builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Features.Directory.DeletedUserPurger>());
     builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Directory.SubscriptionMonitor>());
     builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Directory.GroupExpiryMonitor>());
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Directory.RoleActivationMonitor>());
     builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Directory.TenantPurger>());
     builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Features.Admin.SignInLogRetention>());
 }
