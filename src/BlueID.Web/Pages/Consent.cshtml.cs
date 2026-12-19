@@ -155,7 +155,7 @@ public sealed class ConsentModel(BlueIdDbContext db, IOpenIddictScopeManager sco
 
             var scopes = list.Select(p => p.Item1).ToList();
             var adminOnly = await AdminConsentScopes.OfAsync(db, scopes, ct);
-            RequestMode = !await db.Tenants.IgnoreQueryFilters().Where(t => t.Id == tenantId).Select(t => t.UsersMayConsent).FirstAsync(ct) ||
+            RequestMode = !await BlueID.Application.OAuth.UserConsent.MayConsentAsync(db, tenantId, App, scopes, ct) ||
                           (adminOnly.Count > 0 && !adminOnly.IsSubsetOf(await AdminConsentScopes.GrantedByAdminAsync(db, App.Id, tenantId, ct)));
             Pending = RequestMode ? await requests.PendingAsync(tenantId, userId, App.Id, ct) : null;
         }

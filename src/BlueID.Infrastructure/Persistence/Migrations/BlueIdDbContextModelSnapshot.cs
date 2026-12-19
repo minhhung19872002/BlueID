@@ -3223,6 +3223,57 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.ToTable("passwords", "auth");
                 });
 
+            modelBuilder.Entity("BlueID.Domain.PermissionClassification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("scope");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_permission_classifications");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_permission_classifications_tenant_id");
+
+                    b.HasIndex("TenantId", "Scope")
+                        .IsUnique()
+                        .HasDatabaseName("ux_permission_classifications_scope")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("permission_classifications", "policy");
+                });
+
             modelBuilder.Entity("BlueID.Domain.ProfileFieldPolicy", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4363,6 +4414,10 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("jsonb")
                         .HasColumnName("branding");
+
+                    b.Property<bool>("ConsentLowRiskOnly")
+                        .HasColumnType("boolean")
+                        .HasColumnName("consent_low_risk_only");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")

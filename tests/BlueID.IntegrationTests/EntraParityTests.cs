@@ -626,4 +626,82 @@ public sealed class EntraParityTests(StackFixture stack)
         await browser.PostAsync("/terms?handler=Accept", ("Id", termsId.ToString()), ("ReturnUrl", browser.Hidden("ReturnUrl")), ("Version", "2"));
         OAuthHelper.ErrorOf(await oauth.AuthorizeAsync(browser.Session, request)).Should().Be("none");
     }
+
+    [Fact]
+    public async Task Low_risk_consent_lets_people_approve_only_classified_permissions_of_verified_publishers()
+    {
+        // docs/13 rows 11a, 11d, docs/00 D97 (contract 1.40).
+        var oauth = new OAuthHelper(stack);
+        await oauth.EnsureClientsAsync();
+        var slug = "lrc-" + Guid.NewGuid().ToString("N")[..8];
+        var admin = "owner@" + slug + ".test";
+        var ownApp = "own-" + slug;
+        var foreignApp = "foreign-" + slug;
+        BlueID.Domain.User person;
+        Guid tenantId, foreignAppId;
+        await using (var scope = stack.WebScope())
+        {
+            var w = scope.ServiceProvider.GetRequiredService<BlueID.Application.Directory.IDirectoryWriter>();
+            var reg = scope.ServiceProvider.GetRequiredService<BlueID.Application.OAuth.ApplicationRegistry>();
+            var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
+            var tenant = await w.CreateTenantAsync("T " + slug, slug, BlueID.Domain.TenantType.Customer, "en", "UTC", BlueID.Application.Directory.Actor.System, default);
+            tenantId = tenant.Id;
+            await w.AddDomainAsync(tenant.Id, slug + ".test", true, true, BlueID.Application.Directory.Actor.System, default);
+            var owner = await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser(admin, "Tenant Owner", Password: StackFixture.UserPassword),
+                BlueID.Application.Directory.Actor.System, default);
+            await w.AssignAdminRoleAsync(tenant.Id, owner.Id, BlueID.Application.Security.AdminRoles.GlobalAdmin, BlueID.Application.Directory.Actor.System, default);
+            person = await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser("member@" + slug + ".test", "Member", Password: StackFixture.UserPassword),
+                BlueID.Application.Directory.Actor.System, default);
+            string[] grants = [OpenIddict.Abstractions.OpenIddictConstants.GrantTypes.AuthorizationCode];
+            string[] scopes = [.. BlueID.Application.OAuth.ApplicationRegistry.OidcScopes, "t.read", "t.write"];
+            await reg.EnsureClientAsync(tenant.Id, new BlueID.Application.OAuth.ClientDefinition(ownApp, "Own " + slug, BlueID.Domain.ApplicationKind.Public,
+                [OAuthHelper.Redirect], [], grants, [OAuthHelper.Api], scopes), default);
+            // Another organisation's multi-tenant application this tenant added: not a verified publisher.
+            var other = await w.CreateTenantAsync("P " + slug, "p" + slug, BlueID.Domain.TenantType.Customer, "en", "UTC", BlueID.Application.Directory.Actor.System, default);
+            await reg.EnsureClientAsync(other.Id, new BlueID.Application.OAuth.ClientDefinition(foreignApp, "Foreign " + slug, BlueID.Domain.ApplicationKind.Public,
+                [OAuthHelper.Redirect], [], grants, [OAuthHelper.Api], scopes, MultiTenant: true), default);
+            foreignAppId = await db.ClientApplications.IgnoreQueryFilters().Where(a => a.ClientId == foreignApp).Select(a => a.Id).FirstAsync();
+            db.TenantAppLinks.Add(new BlueID.Domain.TenantAppLink { TenantId = tenant.Id, ApplicationId = foreignAppId });
+            await db.SaveChangesAsync();
+        }
+
+        var cookie = await stack.CookieOfAsync(admin);
+        var bad = await stack.ApiAsync(cookie, HttpMethod.Put, "/admin/v1/consent/permission-classifications", new { low = new[] { "no.such.scope" } });
+        bad.Body.GetProperty("errors")[0].GetProperty("code").GetString().Should().Be("permission_unknown");
+        (await stack.ApiAsync(cookie, HttpMethod.Put, "/admin/v1/consent/permission-classifications", new { low = new[] { "t.read" } })).Status.Should().Be(HttpStatusCode.OK);
+        (await stack.ApiAsync(cookie, HttpMethod.Patch, "/admin/v1/tenant", new { userConsent = "SOMETIMES" })).Status.Should().Be(HttpStatusCode.BadRequest);
+        var set = await stack.ApiAsync(cookie, HttpMethod.Patch, "/admin/v1/tenant", new { userConsent = "LOW_RISK_VERIFIED" });
+        set.Body.GetProperty("data").GetProperty("userConsent").GetString().Should().Be("LOW_RISK_VERIFIED");
+        set.Body.GetProperty("data").GetProperty("usersMayConsent").GetBoolean().Should().BeTrue();
+
+        using var browser = new Browser(stack);
+        await browser.PasswordAsync(person.UserPrincipalName, StackFixture.UserPassword);
+        async Task<bool> RequestModeAsync(string clientId, string scope)
+        {
+            var (_, challenge) = OAuthHelper.Pkce();
+            var a = await oauth.AuthorizeAsync(browser.Session, OAuthHelper.CodeRequest(clientId, scope, OAuthHelper.Api, challenge));
+            a.Location.Should().StartWith("/consent?ReturnUrl=", a.Body);
+            await browser.GetAsync(a.Location! + "&ui_locales=en");
+            return browser.Html.Contains("name=\"Reason\"");
+        }
+
+        (await RequestModeAsync(ownApp, "openid t.read")).Should().BeFalse("a low-risk permission of the organisation's own application");
+        (await RequestModeAsync(ownApp, "openid t.read t.write")).Should().BeTrue("t.write is not classified");
+        (await RequestModeAsync(foreignApp, "openid t.read")).Should().BeTrue("not a verified publisher");
+
+        // Approved in the platform catalog: a verified publisher.
+        await new DirectoryWorld(stack).DbAsync(async db =>
+        {
+            db.CatalogListings.Add(new BlueID.Domain.CatalogListing { TenantId = db.ClientApplications.IgnoreQueryFilters().First(a => a.Id == foreignAppId).TenantId,
+                ApplicationId = foreignAppId, Listed = true, Status = BlueID.Domain.CatalogListingStatus.Listed,
+                Approved = System.Text.Json.JsonSerializer.Serialize(new BlueID.Application.Apps.CatalogSnapshot("Foreign " + slug, null, "Test listing", null, null, null, null,
+                    ["openid", "t.read"], [OAuthHelper.Redirect]), System.Text.Json.JsonSerializerOptions.Web) });
+            return await db.SaveChangesAsync();
+        });
+        (await RequestModeAsync(foreignApp, "openid t.read")).Should().BeFalse();
+
+        (await stack.ApiAsync(cookie, HttpMethod.Patch, "/admin/v1/tenant", new { userConsent = "NONE" })).Body.GetProperty("data").GetProperty("usersMayConsent")
+            .GetBoolean().Should().BeFalse();
+        (await RequestModeAsync(ownApp, "openid t.read")).Should().BeTrue();
+    }
 }

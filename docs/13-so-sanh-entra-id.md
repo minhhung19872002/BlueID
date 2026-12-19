@@ -149,10 +149,10 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 ### Đồng ý
 | # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú | Admin |
 |---|---|---|---|---|---|
-| 11a | Thiết lập đồng ý của người dùng | Một phần | `usersMayConsent` | Bật/tắt; chưa có mức "nhà phát hành đã xác minh, quyền rủi ro thấp" | |
+| 11a | Thiết lập đồng ý của người dùng | Có | D97 (1.40) | Mọi ứng dụng / chỉ quyền rủi ro thấp của nhà phát hành đã xác minh / không | |
 | 11b | Đồng ý của quản trị | Có | D22 | | |
 | 11c | Quy trình xin đồng ý của quản trị | Có | D73 | | B-28 |
-| 11d | Phân loại quyền | Chưa | — | | |
+| 11d | Phân loại quyền | Có | D97 (1.40) | Danh sách quyền rủi ro thấp của tổ chức | |
 | 11e | Thu hồi đồng ý | Có | D22 | Thu hồi thẻ | |
 | 11f | Chặn ứng dụng | Có | D74 | | B-29 |
 
@@ -237,7 +237,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 
 ## 13.4. Số liệu và kế hoạch
 
-Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 96**, **Một phần 11**, **Chưa 21**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
+Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 98**, **Một phần 10**, **Chưa 20**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
 
 Các dòng Chưa/Một phần thuộc BlueID được làm theo thứ tự dưới đây; mỗi dòng xong sửa bảng trên (trạng thái + căn cứ) và
 ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồng đi qua docs/05 (MINOR).
@@ -260,14 +260,14 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 | 2 | ~~12c~~ | ✅ 2026-12-16 (hợp đồng 1.40, D95) |
 | 2 | ~~13b~~ | ✅ 2026-12-15 (hợp đồng 1.40, D90) |
 | 2 | ~~3d~~ | ✅ 2026-12-16 (hợp đồng 1.40, D93) |
-| 3 | 11a, 11d, 12n, 14b, 18b, 13g | Mức đồng ý, phân loại quyền, mức xác thực tuỳ chỉnh, người dùng rủi ro, vai trò tuỳ chỉnh, đẩy SIEM |
+| 3 | ~~11a, 11d~~ ✅ 2026-12-19 (D97); 12n, 14b, 18b, 13g | Mức đồng ý, phân loại quyền, mức xác thực tuỳ chỉnh, người dùng rủi ro, vai trò tuỳ chỉnh, đẩy SIEM |
 | 4 | 3b, 3c, 3e, 5b, 5i, 7k, 7l, 9f–9i, 10g, 15e, 15f, 18d–18g, 18j | Hệ con lớn: mỗi cái một quyết định riêng trong docs/00 trước khi làm |
 
 **Trạng thái (2026-12-16):**
 
 - Đã xong trên `main` (hợp đồng 1.40, chưa gắn tag): đợt 1 hết; đợt 2 các dòng 13b (D90), 5h (D91), 4c (D92), 3d (D93), 5j (D94), 12c (D95), 1g + 12h (D96) — đợt 2 xong.
-- Tạm dừng 2026-12-16 theo yêu cầu chủ dự án (qua phiên tổng hợp); không có việc dở, cây làm việc sạch.
-- Tiếp theo: đợt 3, bắt đầu từ dòng 11a.
+- Đợt 3: 11a + 11d (D97) xong 2026-12-19.
+- Tiếp theo: đợt 3 còn 12n, 14b, 18b, 13g.
 - Chờ chủ dự án: OK gắn tag `v1.40.0` (gói và hợp đồng 1.40).
 
 Giao diện quản trị thuộc BlueAdmin (BlueID làm API, BlueAdmin làm màn hình). Mã gửi BlueAdmin:

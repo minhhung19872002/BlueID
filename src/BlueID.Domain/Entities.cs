@@ -36,6 +36,11 @@ public sealed class Tenant : Entity
     /// whole tenant lets such an application in.
     /// </summary>
     public bool UsersMayConsent { get; set; } = true;
+    /// <summary>
+    /// docs/00 D97 (docs/13 row 11a): with <see cref="UsersMayConsent"/>, people consent only to permissions the tenant classified as low risk
+    /// (and the basic OpenID scopes), for applications of verified publishers (first-party, the tenant's own, or approved in the catalog).
+    /// </summary>
+    public bool ConsentLowRiskOnly { get; set; }
     /// <summary>The tenant's data is purged at this time (docs/00 D40); until then it is suspended and the deletion can be cancelled.</summary>
     public DateTimeOffset? DeletionScheduledFor { get; set; }
     /// <summary>jsonb: logo, colours, background, sign-in text, terms/privacy links.</summary>
@@ -372,6 +377,12 @@ public sealed class TermsOfUse : Entity
     public string Name { get; set; } = "";
     public string Text { get; set; } = "";
     public int Version { get; set; } = 1;
+}
+
+/// <summary>A delegated permission (scope value) a tenant classified as low risk (policy.permission_classifications, docs/00 D97).</summary>
+public sealed class PermissionClassification : Entity
+{
+    public string Scope { get; set; } = "";
 }
 
 /// <summary>A person's acceptance of one version of terms of use (auth.terms_acceptances, docs/00 D96).</summary>

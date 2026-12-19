@@ -80,7 +80,10 @@ public partial interface IDirectoryWriter
 {
     /// <summary>The tenant's name, default language and time zone (PROMPT 6.8 tenant settings); null leaves a value as it is.</summary>
     Task<Tenant> UpdateTenantAsync(Guid tenantId, string? name, string? defaultLocale, string? defaultTimeZone, Actor actor, CancellationToken ct,
-        bool? usersMayConsent = null, TenantProfile? profile = null);
+        bool? usersMayConsent = null, TenantProfile? profile = null, bool? consentLowRiskOnly = null);
+
+    /// <summary>docs/00 D97 (docs/13 row 11d): replaces the tenant's low-risk permissions (existing delegated scopes, never admin-only ones).</summary>
+    Task<IReadOnlyList<string>> SetLowRiskPermissionsAsync(Guid tenantId, IReadOnlyList<string> scopes, Actor actor, CancellationToken ct);
 }
 
 /// <summary>
@@ -111,7 +114,7 @@ public sealed record HelpdeskContact(string? Title = null, string? Phone = null,
 public sealed partial class DirectoryWriter
 {
     public async Task<Tenant> UpdateTenantAsync(Guid tenantId, string? name, string? defaultLocale, string? defaultTimeZone, Actor actor, CancellationToken ct,
-        bool? usersMayConsent = null, TenantProfile? profile = null)
+        bool? usersMayConsent = null, TenantProfile? profile = null, bool? consentLowRiskOnly = null)
     {
         var tenant = await db.Tenants.IgnoreQueryFilters().FirstOrDefaultAsync(t => t.Id == tenantId && t.DeletedAt == null, ct) ?? throw AppException.NotFound("tenant_not_found");
         var errors = new List<FieldError>();
@@ -139,7 +142,7 @@ public sealed partial class DirectoryWriter
 
         return await InTransactionAsync(async () =>
         {
-            var before = new { tenant.Name, tenant.DefaultLocale, tenant.DefaultTimeZone, tenant.UsersMayConsent, Profile = TenantProfile.Read(tenant.Profile) };
+            var before = new { tenant.Name, tenant.DefaultLocale, tenant.DefaultTimeZone, tenant.UsersMayConsent, tenant.ConsentLowRiskOnly, Profile = TenantProfile.Read(tenant.Profile) };
             if (cleanProfile is not null && profile!.Helpdesk is null)
             {
                 // Contract 1.30: a profile without helpdesk keeps the stored one (clients before 1.30 do not know it); {} clears it.
@@ -151,9 +154,10 @@ public sealed partial class DirectoryWriter
             tenant.DefaultLocale = defaultLocale ?? tenant.DefaultLocale;
             tenant.DefaultTimeZone = defaultTimeZone ?? tenant.DefaultTimeZone;
             tenant.UsersMayConsent = usersMayConsent ?? tenant.UsersMayConsent;
+            tenant.ConsentLowRiskOnly = consentLowRiskOnly ?? tenant.ConsentLowRiskOnly;
             await db.SaveChangesAsync(ct);
             await audit.WriteAsync(Audit(actor, tenantId, "tenant.settings_changed", "tenant", tenantId, before,
-                new { tenant.Name, tenant.DefaultLocale, tenant.DefaultTimeZone, tenant.UsersMayConsent, Profile = TenantProfile.Read(tenant.Profile) }), ct);
+                new { tenant.Name, tenant.DefaultLocale, tenant.DefaultTimeZone, tenant.UsersMayConsent, tenant.ConsentLowRiskOnly, Profile = TenantProfile.Read(tenant.Profile) }), ct);
             return tenant;
         }, ct);
     }
@@ -217,4 +221,43 @@ public sealed partial class DirectoryWriter
         return new TenantProfile(Text(p.Street, "street", 200), Text(p.City, "city", 100), Text(p.Region, "region", 100), Text(p.PostalCode, "postalCode", 20),
             country, phone, Text(p.TechnicalContactName, "technicalContactName", 200), email, helpdesk);
     }
+
+    public async Task<IReadOnlyList<string>> SetLowRiskPermissionsAsync(Guid tenantId, IReadOnlyList<string> scopes, Actor actor, CancellationToken ct)
+    {
+        var wanted = (scopes ?? []).Select(s => s?.Trim() ?? "").Distinct(StringComparer.Ordinal).ToList();
+        if (wanted.Count > 500)
+        {
+            throw new ValidationFailedException([new FieldError("scopes", "permission_unknown")]);
+        }
+
+        // Only delegated scopes that exist and that people may consent to at all (never admin-only or product-only ones).
+        var known = (await db.ApiResources.IgnoreQueryFilters().Where(r => r.DeletedAt == null).Select(r => r.Scopes).ToListAsync(ct))
+            .SelectMany(j => JsonSerializer.Deserialize<ClassifiedScope[]>(j, ClassifiedScopeJson) ?? [])
+            .Where(x => !x.AdminConsentRequired).Select(x => x.Value).ToHashSet(StringComparer.Ordinal);
+        var unknown = wanted.Where(s => !known.Contains(s) || OAuth.AdminConsentScopes.ProductOnly(s)).ToList();
+        if (unknown.Count > 0)
+        {
+            throw new ValidationFailedException(unknown.Select(u => new FieldError("scopes", "permission_unknown", new Dictionary<string, object?> { ["value"] = u })).ToList());
+        }
+
+        return await InTransactionAsync(async () =>
+        {
+            var before = await db.PermissionClassifications.IgnoreQueryFilters().Where(c => c.TenantId == tenantId && c.DeletedAt == null)
+                .Select(c => c.Scope).OrderBy(c => c).ToListAsync(ct);
+            await db.PermissionClassifications.IgnoreQueryFilters().Where(c => c.TenantId == tenantId).ExecuteDeleteAsync(ct);
+            foreach (var s in wanted)
+            {
+                db.PermissionClassifications.Add(new PermissionClassification { TenantId = tenantId, Scope = s });
+            }
+
+            await db.SaveChangesAsync(ct);
+            var after = wanted.Order(StringComparer.Ordinal).ToList();
+            await audit.WriteAsync(Audit(actor, tenantId, "policy.permission_classifications_changed", "tenant", tenantId, new { low = before }, new { low = after }), ct);
+            return (IReadOnlyList<string>)after;
+        }, ct);
+    }
+
+    private sealed record ClassifiedScope(string Value, bool AdminConsentRequired);
+
+    private static readonly JsonSerializerOptions ClassifiedScopeJson = new() { PropertyNameCaseInsensitive = true };
 }

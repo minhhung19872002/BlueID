@@ -1875,6 +1875,81 @@
         }
       }
     },
+    "/admin/v1/consent/permission-classifications": {
+      "get": {
+        "tags": [
+          "AdminApps"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfPermissionClassificationsDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfPermissionClassificationsDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfPermissionClassificationsDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "AdminApps"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPermissionClassifications"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPermissionClassifications"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPermissionClassifications"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfPermissionClassificationsDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfPermissionClassificationsDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfPermissionClassificationsDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1/branding": {
       "get": {
         "tags": [
@@ -11269,6 +11344,28 @@
         },
         "additionalProperties": false
       },
+      "ApiResponseOfPermissionClassificationsDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PermissionClassificationsDto"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "ApiResponseOfPlatformCatalogDto": {
         "type": "object",
         "properties": {
@@ -14118,6 +14215,24 @@
         },
         "additionalProperties": false
       },
+      "PermissionClassificationsDto": {
+        "type": "object",
+        "properties": {
+          "low": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "alwaysLow": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "PersonRef": {
         "type": "object",
         "properties": {
@@ -15313,6 +15428,18 @@
         },
         "additionalProperties": false
       },
+      "SetPermissionClassifications": {
+        "type": "object",
+        "properties": {
+          "low": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "SetProfileFieldPolicyBody": {
         "type": "object",
         "properties": {
@@ -15868,6 +15995,9 @@
           "dataRegion": {
             "type": "string",
             "nullable": true
+          },
+          "userConsent": {
+            "type": "string"
           }
         },
         "additionalProperties": false
@@ -16022,6 +16152,10 @@
           },
           "profile": {
             "$ref": "#/components/schemas/TenantProfile"
+          },
+          "userConsent": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false

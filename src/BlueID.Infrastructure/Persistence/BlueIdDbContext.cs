@@ -73,6 +73,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<EmergencyAccount> EmergencyAccounts => Set<EmergencyAccount>();
     public DbSet<TermsOfUse> TermsOfUse => Set<TermsOfUse>();
     public DbSet<TermsAcceptance> TermsAcceptances => Set<TermsAcceptance>();
+    public DbSet<PermissionClassification> PermissionClassifications => Set<PermissionClassification>();
     public DbSet<LegalHold> LegalHolds => Set<LegalHold>();
     public DbSet<IdentityProvider> IdentityProviders => Set<IdentityProvider>();
     public DbSet<FederatedIdentity> FederatedIdentities => Set<FederatedIdentity>();
@@ -642,6 +643,11 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
         {
             e.Property(x => x.Name).HasMaxLength(200);
             e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_terms_of_use_name");
+        });
+        Owned<PermissionClassification>(b, "policy", "permission_classifications", e =>
+        {
+            e.Property(x => x.Scope).HasMaxLength(200);
+            e.HasIndex(x => new { x.TenantId, x.Scope }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_permission_classifications_scope");
         });
         Owned<TermsAcceptance>(b, "auth", "terms_acceptances", e =>
         {

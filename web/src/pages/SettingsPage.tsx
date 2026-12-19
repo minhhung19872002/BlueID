@@ -12,6 +12,8 @@ interface TenantSettings {
   defaultTimeZone: string;
   /** PROMPT 6.5: people may consent themselves to applications that are not first-party. */
   usersMayConsent: boolean;
+  /** docs/00 D97: ALL, LOW_RISK_VERIFIED or NONE. */
+  userConsent: string;
 }
 
 interface Branding {
@@ -69,6 +71,8 @@ export function SettingsPage({ me }: { me: Me }) {
   const onError = (e: unknown) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed"));
   const saved = () => void message.success(t("guests.saved"));
   const tenant = useQuery({ queryKey: ["tenant"], queryFn: () => api<TenantSettings>("/admin/v1/tenant") });
+  const classes = useQuery({ queryKey: ["permission-classifications"], queryFn: () => api<{ low: string[]; alwaysLow: string[] }>("/admin/v1/consent/permission-classifications") });
+  const [low, setLow] = useState<string[] | null>(null);
   const branding = useQuery({ queryKey: ["branding"], queryFn: () => api<Branding>("/admin/v1/branding") });
   const pw = useQuery({ queryKey: ["policy", "password"], queryFn: () => api<PasswordPolicy>("/admin/v1/policies/password"), enabled: can("policies.read") });
   const mfa = useQuery({ queryKey: ["policy", "mfa"], queryFn: () => api<MfaPolicy>("/admin/v1/policies/mfa"), enabled: can("policies.read") });
@@ -117,10 +121,15 @@ export function SettingsPage({ me }: { me: Me }) {
             <Form.Item label={t("account.time_zone")} htmlFor="org-tz">
               <Select id="org-tz" showSearch value={ts.defaultTimeZone} onChange={(v: string) => setTs({ ...ts, defaultTimeZone: v })} options={timeZones().map((z) => ({ value: z, label: z }))} />
             </Form.Item>
-            <Form.Item extra={t("settings.users_may_consent_help")}>
-              <Checkbox checked={ts.usersMayConsent} onChange={(e) => setTs({ ...ts, usersMayConsent: e.target.checked })}>{t("settings.users_may_consent")}</Checkbox>
+            <Form.Item label={t("settings.user_consent")} htmlFor="org-consent" extra={t("settings.users_may_consent_help")}>
+              <Select id="org-consent" value={ts.userConsent ?? (ts.usersMayConsent ? "ALL" : "NONE")} onChange={(v: string) => setTs({ ...ts, userConsent: v, usersMayConsent: v !== "NONE" })}
+                options={["ALL", "LOW_RISK_VERIFIED", "NONE"].map((v) => ({ value: v, label: t(`settings.consent_${v.toLowerCase()}`) }))} />
             </Form.Item>
-            <Button onClick={() => call.mutate({ path: "/admin/v1/tenant", method: "PATCH", body: { name: ts.name, defaultLocale: ts.defaultLocale, defaultTimeZone: ts.defaultTimeZone, usersMayConsent: ts.usersMayConsent }, key: ["tenant"] })}>{t("common.save")}</Button>
+            <Button onClick={() => call.mutate({ path: "/admin/v1/tenant", method: "PATCH", body: { name: ts.name, defaultLocale: ts.defaultLocale, defaultTimeZone: ts.defaultTimeZone, userConsent: ts.userConsent ?? (ts.usersMayConsent ? "ALL" : "NONE") }, key: ["tenant"] })}>{t("common.save")}</Button>
+            <Form.Item label={t("settings.low_risk")} htmlFor="org-low" extra={t("settings.low_risk_help", { always: (classes.data?.alwaysLow ?? []).join(", ") })} style={{ marginTop: 16 }}>
+              <Select id="org-low" mode="tags" tokenSeparators={[" ", ","]} value={low ?? classes.data?.low ?? []} onChange={(v: string[]) => setLow(v)} placeholder="t.read" />
+            </Form.Item>
+            <Button disabled={low === null} onClick={() => call.mutate({ path: "/admin/v1/consent/permission-classifications", method: "PUT", body: { low }, key: ["permission-classifications"] })}>{t("common.save")}</Button>
           </Form>
         </Card>
       )}

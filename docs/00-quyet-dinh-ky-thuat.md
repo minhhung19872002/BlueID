@@ -1875,3 +1875,14 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
   vòng (`SessionAccessCheck` dùng `SatisfiedExceptTerms`). Khách vẫn được tạo phiên khách (điều khoản chặn ở ứng dụng).
 - Không xoá được điều khoản khi còn chính sách đòi (`terms_in_use`); xoá rồi thì lượt chấp nhận vẫn giữ làm hồ sơ. Xoá người dùng
   (`PurgeUserAsync`) xoá lượt chấp nhận của họ. Trong phiên hỗ trợ không chấp nhận thay được (`/terms` thuộc `PersonPages`).
+
+## D97. Mức đồng ý "rủi ro thấp, nhà phát hành đã xác minh" và phân loại quyền (hợp đồng 1.40, 2026-12-19, docs/13 dòng 11a, 11d)
+
+- Ba mức: `ALL` (như `usersMayConsent = true` trước), `LOW_RISK_VERIFIED`, `NONE` (= false). Lưu bằng cột cũ + `tenants.consent_low_risk_only`
+  nên khách cũ đọc `usersMayConsent` vẫn đúng; một quy tắc duy nhất `OAuth/UserConsent.MayConsentAsync` cho authorize, trang đồng ý và luồng thiết bị.
+- **Nhà phát hành đã xác minh** (Entra: MPN): sản phẩm Blue (first-party), ứng dụng của chính tổ chức, hoặc ứng dụng có mục danh mục được nhà
+  điều hành nền tảng duyệt và còn hiện (`AppCatalog.Visible`, D75). Không có chương trình xác minh riêng.
+- **Phân loại quyền**: `policy.permission_classifications` — danh sách scope rủi ro thấp của tổ chức; chỉ nhận scope có thật, không cần quản
+  trị viên, không phải scope dành cho sản phẩm. Quyền đăng nhập cơ bản (openid, profile, email, offline_access, bid.locale) luôn là rủi ro thấp,
+  như mặc định Entra khuyên. Chỉ một mức "thấp" (Entra cũng chỉ có một).
+- Không đủ điều kiện → trang đồng ý ở chế độ yêu cầu (D73), không từ chối thẳng.

@@ -150,7 +150,7 @@ public sealed class DeviceModel(BlueIdDbContext db, OAuthTargets targets, Direct
             return true;
         }
 
-        if (!await db.Tenants.IgnoreQueryFilters().Where(t => t.Id == user.TenantId).Select(t => t.UsersMayConsent).FirstAsync(ct))
+        if (!await BlueID.Application.OAuth.UserConsent.MayConsentAsync(db, user.TenantId, App!, scopes, ct))
         {
             return false;
         }

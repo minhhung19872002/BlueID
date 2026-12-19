@@ -51,6 +51,8 @@
   "error.app_redirects_not_allowed": "Địa chỉ của ứng dụng sản phẩm Blue do người vận hành đặt.",
   "error.home_page_url_invalid": "Trang chủ phải là địa chỉ https.",
   "error.branding_language_invalid": "Chữ thương hiệu chỉ đặt được cho các ngôn ngữ BlueID có.",
+  "error.permission_unknown": "Chỉ phân loại rủi ro thấp được các quyền có thật mà người dùng được tự đồng ý.",
+  "error.user_consent_invalid": "Chọn ALL, LOW_RISK_VERIFIED hoặc NONE.",
   "error.terms_name_invalid": "Đặt tên cho điều khoản (1 đến 200 ký tự).",
   "error.terms_text_invalid": "Nội dung điều khoản là văn bản thường, 1 đến 50 000 ký tự.",
   "error.terms_name_taken": "Đã có điều khoản trùng tên.",

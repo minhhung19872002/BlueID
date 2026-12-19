@@ -100,13 +100,31 @@ public sealed record RevokeTenantConsent(Guid Id) : IRequest<Unit>;
 public sealed record GrantAdminConsent(Guid ApplicationId, IReadOnlyList<string> Scopes) : IRequest<ConsentDto>;
 
 public sealed record TenantSettingsDto(Guid Id, string Name, string Slug, string DefaultLocale, string DefaultTimeZone, string Status, string Type,
-    bool UsersMayConsent = true, TenantProfile? Profile = null, string? DataRegion = null);
+    bool UsersMayConsent = true, TenantProfile? Profile = null, string? DataRegion = null, string UserConsent = "ALL");
 
 public sealed record GetTenantSettings : IRequest<TenantSettingsDto>;
 
-/// <summary>UsersMayConsent (PROMPT 6.5): left out = unchanged.</summary>
+/// <summary>UsersMayConsent (PROMPT 6.5): left out = unchanged. UserConsent (1.40, D97): ALL, LOW_RISK_VERIFIED or NONE; wins over UsersMayConsent.</summary>
 public sealed record UpdateTenantSettings(string? Name, string? DefaultLocale, string? DefaultTimeZone, bool? UsersMayConsent = null,
-    TenantProfile? Profile = null) : IRequest<TenantSettingsDto>;
+    TenantProfile? Profile = null, string? UserConsent = null) : IRequest<TenantSettingsDto>;
+
+/// <summary>docs/00 D97 (docs/13 row 11d): delegated permissions the tenant classified as low risk.</summary>
+public sealed record GetPermissionClassifications : IRequest<PermissionClassificationsDto>;
+
+public sealed record SetPermissionClassifications(IReadOnlyList<string> Low) : IRequest<PermissionClassificationsDto>;
+
+public sealed record PermissionClassificationsDto(IReadOnlyList<string> Low, IReadOnlyList<string> AlwaysLow);
+
+public sealed class PermissionClassificationHandlers(BlueIdDbContext db, ICurrentUser me, IDirectoryWriter writer)
+    : IRequestHandler<GetPermissionClassifications, PermissionClassificationsDto>, IRequestHandler<SetPermissionClassifications, PermissionClassificationsDto>
+{
+    public async Task<PermissionClassificationsDto> Handle(GetPermissionClassifications r, CancellationToken ct) =>
+        new(await db.PermissionClassifications.AsNoTracking().Where(c => c.TenantId == me.TenantId).Select(c => c.Scope).OrderBy(c => c).ToListAsync(ct),
+            UserConsent.BasicScopes);
+
+    public async Task<PermissionClassificationsDto> Handle(SetPermissionClassifications r, CancellationToken ct) =>
+        new(await writer.SetLowRiskPermissionsAsync(me.TenantId, r.Low ?? [], me.Actor, ct), UserConsent.BasicScopes);
+}
 
 /// <summary>Contract 1.26 (BlueChat R2, docs/00 D62): the application's own API for tabs inside Blue products.</summary>
 public sealed record GetAppApi(Guid Id) : IRequest<TabApiDto>;
@@ -437,12 +455,24 @@ public sealed class AppHandlers(BlueIdDbContext db, ICurrentUser me, Application
     {
         var t = await db.Tenants.AsNoTracking().FirstAsync(x => x.Id == me.TenantId, ct);
         return new TenantSettingsDto(t.Id, t.Name, t.Slug, t.DefaultLocale, t.DefaultTimeZone, EnumConversions.ToUpperName(t.Status), EnumConversions.ToUpperName(t.Type),
-            t.UsersMayConsent, TenantProfile.Read(t.Profile), t.DataRegion);
+            t.UsersMayConsent, TenantProfile.Read(t.Profile), t.DataRegion, UserConsent.ModeOf(t));
     }
 
     public async Task<TenantSettingsDto> Handle(UpdateTenantSettings r, CancellationToken ct)
     {
-        await writer.UpdateTenantAsync(me.TenantId, r.Name, r.DefaultLocale, r.DefaultTimeZone, me.Actor, ct, r.UsersMayConsent, r.Profile);
+        bool? may = r.UsersMayConsent, lowOnly = null;
+        if (r.UserConsent is { } mode)
+        {
+            (may, lowOnly) = mode switch
+            {
+                UserConsent.All => ((bool?)true, (bool?)false),
+                UserConsent.LowRiskVerified => (true, true),
+                UserConsent.None => (false, false),
+                _ => throw new ValidationFailedException([new FieldError("userConsent", "user_consent_invalid")]),
+            };
+        }
+
+        await writer.UpdateTenantAsync(me.TenantId, r.Name, r.DefaultLocale, r.DefaultTimeZone, me.Actor, ct, may, r.Profile, lowOnly);
         return await Handle(new GetTenantSettings(), ct);
     }
 

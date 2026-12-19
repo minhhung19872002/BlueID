@@ -196,7 +196,8 @@ public sealed class OidcController(
 
             var granted = await GrantedScopesAsync(app, user, ct);
             // PROMPT 6.5: a tenant can keep people from consenting themselves; then only an administrator's consent lets the app in.
-            var usersMayConsent = await db.Tenants.IgnoreQueryFilters().Where(t => t.Id == user.TenantId).Select(t => t.UsersMayConsent).FirstAsync(ct);
+            // docs/00 D97: or only low-risk permissions of verified publishers.
+            var usersMayConsent = await UserConsent.MayConsentAsync(db, user.TenantId, app, scopes, ct);
             var needsConsent = !scopes.All(granted.Contains) || (usersMayConsent && request.HasPromptValue(PromptValues.Consent));
             if (needsConsent)
             {

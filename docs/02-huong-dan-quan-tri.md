@@ -130,7 +130,10 @@ máy chủ: `docs/04`; sao lưu, khoá chủ: `docs/03`.
 
 **Đồng ý cho ứng dụng** — Cài đặt → Tổ chức → *Người dùng được tự đồng ý cho ứng dụng*. Tắt: ứng dụng của nhà phát hành khác chỉ dùng
 được sau khi quản trị viên đồng ý cho cả tổ chức (Ứng dụng → Đồng ý); người dùng thấy trang đồng ý ở chế độ **yêu cầu**: họ gửi yêu cầu kèm lý do cho quản trị viên (từ 1.33).
-Sản phẩm Blue (first-party) không bị ảnh hưởng.
+Sản phẩm Blue (first-party) không bị ảnh hưởng. Mức giữa (từ 1.40): **Chỉ quyền rủi ro thấp của nhà phát hành đã xác minh** — người dùng tự
+đồng ý khi mọi quyền xin là quyền đăng nhập cơ bản (openid, profile, email, offline_access) hoặc nằm trong danh sách **Quyền được phân loại
+rủi ro thấp** của tổ chức, và ứng dụng là sản phẩm Blue, ứng dụng của chính tổ chức, hoặc đã được nền tảng duyệt trong danh mục. Còn lại thì
+trang đồng ý ở chế độ yêu cầu như trên.
 
 **Yêu cầu đồng ý** (từ 1.33) — quản trị viên toàn cục và quản trị viên ứng dụng nhận thư khi có người gửi yêu cầu mới; duyệt hoặc từ chối ở
 trung tâm quản trị (BlueAdmin) hoặc qua `/admin/v1/consent-requests`. Duyệt = đồng ý cho cả tổ chức (gộp vào quyền đã cấp); từ chối đóng mọi

@@ -243,6 +243,17 @@ public sealed class AdminAppsController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<TenantSettingsDto>> UpdateTenant([FromBody] UpdateTenantSettings body, CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(body, ct));
 
+    /// <summary>docs/00 D97: delegated permissions classified as low risk (what "low risk only" consent lets people approve).</summary>
+    [HttpGet("consent/permission-classifications")]
+    [RequirePermission(Permissions.UsersRead)]
+    public async Task<ApiResponse<PermissionClassificationsDto>> PermissionClassifications(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new GetPermissionClassifications(), ct));
+
+    [HttpPut("consent/permission-classifications")]
+    [RequirePermission(Permissions.TenantSettingsWrite)]
+    public async Task<ApiResponse<PermissionClassificationsDto>> SetPermissionClassifications([FromBody] SetPermissionClassifications body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(body, ct));
+
     public sealed record SecretBody(int SecretDays = 365, int KeepPreviousDays = 0);
 
     public sealed record HomePageBody(string? HomePageUrl);
