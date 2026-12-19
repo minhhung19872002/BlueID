@@ -5,6 +5,7 @@ import { api, ApiFailure, type Me, type SessionInfo, type User } from "../api/cl
 import { formatDateTime, timeZones, type DisplayPrefs } from "../format";
 import { MyOrgCard } from "./MyOrgCard";
 import { MyRolesCard } from "./MyRolesCard";
+import { MyAccessReviewsCard } from "./MyAccessReviewsCard";
 import { MyLaunchCard } from "./MyLaunchCard";
 import { MyActivityCards } from "./MyActivityCards";
 
@@ -57,6 +58,7 @@ export function AccountPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
       </Card>
       <MyOrgCard me={me} />
       <MyRolesCard prefs={prefs} />
+      <MyAccessReviewsCard prefs={prefs} />
       <MyLaunchCard />
       <Card title={t("account.settings")}>
         <Form<SettingsForm>

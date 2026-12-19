@@ -78,6 +78,8 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<UserRisk> UserRisks => Set<UserRisk>();
     public DbSet<LogStream> LogStreams => Set<LogStream>();
     public DbSet<AdminRoleEligibility> AdminRoleEligibilities => Set<AdminRoleEligibility>();
+    public DbSet<AccessReview> AccessReviews => Set<AccessReview>();
+    public DbSet<AccessReviewItem> AccessReviewItems => Set<AccessReviewItem>();
     public DbSet<LegalHold> LegalHolds => Set<LegalHold>();
     public DbSet<IdentityProvider> IdentityProviders => Set<IdentityProvider>();
     public DbSet<FederatedIdentity> FederatedIdentities => Set<FederatedIdentity>();
@@ -671,6 +673,26 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
         {
             e.Property(x => x.Scope).HasMaxLength(200);
             e.HasIndex(x => new { x.TenantId, x.Scope }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_permission_classifications_scope");
+        });
+        Owned<AccessReview>(b, "policy", "access_reviews", e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.Kind).HasMaxLength(32);
+            e.Property(x => x.Reviewers).HasMaxLength(16);
+            e.Property(x => x.DefaultDecision).HasMaxLength(16);
+            e.Property(x => x.Status).HasMaxLength(16);
+            e.Property(x => x.ReviewerIds).HasDefaultValueSql("'{}'::uuid[]");
+            e.HasIndex(x => new { x.Status, x.EndsAt });
+        });
+        Owned<AccessReviewItem>(b, "policy", "access_review_items", e =>
+        {
+            e.Property(x => x.RoleCode).HasMaxLength(64);
+            e.Property(x => x.Decision).HasMaxLength(16);
+            e.Property(x => x.Outcome).HasMaxLength(32);
+            e.Property(x => x.Justification).HasMaxLength(500);
+            e.HasIndex(x => x.ReviewId);
+            e.HasIndex(x => x.UserId);
+            e.HasOne<AccessReview>().WithMany().HasForeignKey(x => x.ReviewId).OnDelete(DeleteBehavior.Cascade);
         });
         Owned<LogStream>(b, "policy", "log_streams", e =>
         {

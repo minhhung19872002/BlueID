@@ -154,6 +154,26 @@ public sealed class SecurityNotices(BlueIdDbContext db, MailQueue queue, TimePro
         }
     }
 
+    /// <summary>docs/00 D103: an access review started; each reviewer hears what to review and until when.</summary>
+    public async Task AccessReviewStartedAsync(AccessReview review, IReadOnlyCollection<Guid> reviewerIds, CancellationToken ct)
+    {
+        var tenant = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstAsync(t => t.Id == review.TenantId, ct);
+        var people = await db.Users.IgnoreQueryFilters().AsNoTracking()
+            .Where(u => reviewerIds.Contains(u.Id) && u.TenantId == review.TenantId && u.DeletedAt == null && u.Status == UserStatus.Active && u.Mail != null)
+            .ToListAsync(ct);
+        foreach (var person in people)
+        {
+            var language = LanguageOf(person, tenant);
+            await queue.EnqueueAsync(tenant.Id, person.Id, "access_review_started", person.Mail!, language, new Dictionary<string, object?>
+            {
+                ["name"] = person.DisplayName,
+                ["review"] = review.Name,
+                ["time"] = FormatTime(review.EndsAt, person, tenant, language),
+                ["link"] = settings.Issuer + "/portal/",
+            }, ct);
+        }
+    }
+
     /// <summary>Language of a user's mail: their own setting, else English (docs/00 D80).</summary>
     public static string LanguageOf(User user, Tenant tenant) =>
         JsonStringLocalizerFactory.Resolve(CultureInfo.GetCultureInfo(user.Locale ?? JsonStringLocalizerFactory.Fallback));

@@ -202,7 +202,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | 15b | Nhận lời mời | Có | D21 | Tài khoản BlueID hoặc mã qua thư |
 | 15c | Thiết lập liên tổ chức vào/ra | Có | D21 | |
 | 15d | B2B direct connect | Có | D63 | |
-| 15e | Vòng đời khách, rà soát quyền | Một phần | D21 | Hết hạn 1–730 ngày, rà soát = gia hạn; chưa có chiến dịch rà soát |
+| 15e | Vòng đời khách, rà soát quyền | Một phần | D21, D103 | Hết hạn 1–730 ngày, rà soát = gia hạn; khách trong nhóm được rà soát theo đợt (D103), chưa có đợt rà soát riêng cho tài khoản khách |
 | 15f | Tự đăng ký | Chưa | — | |
 
 ### Thương hiệu, miền
@@ -222,7 +222,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | 18b | Vai trò tuỳ chỉnh | Có | D100 (1.40) | Từ quyền BlueID (trừ gán vai trò, nền tảng); chỉ cho BlueID, không vào `bid_admin_roles` | |
 | 18c | Vai trò theo đơn vị quản trị | Có | D18 | Quản lý người dùng | |
 | 18d | PIM (vai trò đúng lúc) | Có | D102 (1.40) | Đủ điều kiện → tự kích hoạt có thời hạn, MFA, lý do, tự hết; chưa có phê duyệt | |
-| 18e | Rà soát quyền truy cập | Chưa | — | Chỉ gia hạn khách | |
+| 18e | Rà soát quyền truy cập | Có | D103 (1.40) | Đợt rà soát thành viên nhóm và vai trò quản trị cố định; người rà soát: chủ nhóm, quản lý, người chọn, tự rà soát; tự gỡ khi kết thúc; chưa lặp định kỳ | |
 | 18f | Quản lý quyền theo gói | Chưa | — | | |
 | 18g | Quy trình vòng đời | Chưa | — | Có bước chuyển thành hộp thư dùng chung (D57) | |
 | 18h | API kiểu Graph | Có | docs/05 8; D56 | `/directory/v1` (delta), `/admin/v1` (OpenAPI) | B-03 |
@@ -237,7 +237,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 
 ## 13.4. Số liệu và kế hoạch
 
-Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 103**, **Một phần 9**, **Chưa 16**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
+Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 104**, **Một phần 9**, **Chưa 15**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
 
 Các dòng Chưa/Một phần thuộc BlueID được làm theo thứ tự dưới đây; mỗi dòng xong sửa bảng trên (trạng thái + căn cứ) và
 ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồng đi qua docs/05 (MINOR).
@@ -261,7 +261,7 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 | 2 | ~~13b~~ | ✅ 2026-12-15 (hợp đồng 1.40, D90) |
 | 2 | ~~3d~~ | ✅ 2026-12-16 (hợp đồng 1.40, D93) |
 | 3 | ~~11a, 11d~~ ✅ 2026-12-19 (D97); ~~12n~~ ✅ 2026-12-19 (D98); ~~14b~~ ✅ 2026-12-19 (D99); ~~18b~~ ✅ 2026-12-20 (D100); ~~13g~~ ✅ 2026-12-20 (D101) | Mức đồng ý, phân loại quyền, mức xác thực tuỳ chỉnh, người dùng rủi ro, vai trò tuỳ chỉnh, đẩy SIEM |
-| 4 | 3b, 3c, 3e, 5b, 5i, 7k, 7l, 9f–9i, 10g, 15e, 15f, ~~18d~~ ✅ 2026-12-20 (D102), 18e–18g, 18j | Hệ con lớn: mỗi cái một quyết định riêng trong docs/00 trước khi làm |
+| 4 | 3b, 3c, 3e, 5b, 5i, 7k, 7l, 9f–9i, 10g, 15e, 15f, ~~18d~~ ✅ 2026-12-20 (D102), ~~18e~~ ✅ 2026-12-20 (D103), 18f, 18g, 18j | Hệ con lớn: mỗi cái một quyết định riêng trong docs/00 trước khi làm |
 
 **Trạng thái (2026-12-16):**
 
@@ -271,7 +271,7 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 - Đợt 3: 14b (D99) xong 2026-12-19.
 - Đợt 3: 18b (D100) xong 2026-12-20.
 - Đợt 3: 13g (D101) xong 2026-12-20 — **đợt 3 xong**.
-- Đợt 4: 18d (D102) xong 2026-12-20.
+- Đợt 4: 18d (D102), 18e (D103) xong 2026-12-20.
 - Tiếp theo: đợt 4 phần còn lại.
 - Chờ chủ dự án: OK gắn tag `v1.40.0` (gói và hợp đồng 1.40).
 

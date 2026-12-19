@@ -51,6 +51,15 @@ giờ (quyền mất ngay, dòng được đóng trong vòng một phút); ngư�
 toán kèm lý do. Gỡ điều kiện thì lần kích hoạt đang chạy cũng kết thúc. Lần kích hoạt không bao giờ được tính là "quản trị viên toàn cục
 cuối cùng" — luôn giữ ít nhất một quản trị viên toàn cục cố định (và tài khoản khẩn cấp).
 
+**Rà soát quyền truy cập (từ 1.40)**: Truy cập có điều kiện → "Rà soát quyền truy cập" → **Đợt rà soát mới**. Chọn nội dung (thành viên trực
+tiếp của một nhóm gán tay, hoặc mọi vai trò quản trị cố định của người), người rà soát (chủ sở hữu nhóm; người quản lý của từng người — kèm
+người dự phòng cho ai không có quản lý; người được chọn; hoặc từng người tự rà soát), cách xử lý khi không ai quyết định (giữ hoặc gỡ) và
+thời gian 1–180 ngày. Danh sách được chụp lúc bắt đầu; người rà soát nhận thư và quyết định ở Tài khoản của tôi → "Rà soát quyền truy cập"
+(thấy cả lần đăng nhập cuối). Không ai tự quyết định về quyền của chính mình (trừ kiểu tự rà soát). Khi hết hạn (hoặc bấm **Kết thúc ngay**)
+BlueID gỡ những gì bị từ chối và, nếu chọn "gỡ", cả những gì chưa ai quyết định; quản trị viên toàn cục cố định cuối cùng luôn được giữ.
+**Huỷ** dừng đợt mà không đổi gì. Cần quyền chính sách (`policies.write`) và quyền gỡ bằng tay tương ứng (nhóm: `directory.groups.write`;
+vai trò: `roles.write`). Mọi quyết định và lần gỡ đều vào nhật ký kiểm toán.
+
 ## Đăng nhập liên kết (IdP của tổ chức)
 
 Đăng nhập liên kết → thêm nhà cung cấp SAML 2.0 (dán metadata) hoặc OpenID Connect (issuer, client ID, secret) → khai địa chỉ của

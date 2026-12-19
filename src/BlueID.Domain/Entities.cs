@@ -651,3 +651,44 @@ public sealed class ProvisionedObject : Entity
     public string Hash { get; set; } = "";
     public bool Active { get; set; } = true;
 }
+
+/// <summary>
+/// An access review (policy.access_reviews, docs/00 D103, docs/13 row 18e): reviewers confirm or deny, item by item, who keeps the direct membership
+/// of one group or a permanent admin role; when it ends BlueID removes what was denied (and, by choice, what nobody reviewed).
+/// </summary>
+public sealed class AccessReview : Entity
+{
+    public string Name { get; set; } = "";
+    /// <summary>GROUP_MEMBERS or ADMIN_ROLES.</summary>
+    public string Kind { get; set; } = "";
+    public Guid? GroupId { get; set; }
+    /// <summary>OWNERS (group owners), MANAGERS (each person's manager), SELECTED (the listed people) or SELF (each person about themselves).</summary>
+    public string Reviewers { get; set; } = "";
+    /// <summary>SELECTED reviewers; for MANAGERS also who answers for people without a manager.</summary>
+    public List<Guid> ReviewerIds { get; set; } = [];
+    /// <summary>KEEP or REMOVE: what happens to items nobody decided.</summary>
+    public string DefaultDecision { get; set; } = "KEEP";
+    public DateTimeOffset EndsAt { get; set; }
+    /// <summary>ACTIVE, COMPLETED or CANCELLED.</summary>
+    public string Status { get; set; } = "ACTIVE";
+    public DateTimeOffset? CompletedAt { get; set; }
+    /// <summary>Set once every decision was carried out.</summary>
+    public DateTimeOffset? AppliedAt { get; set; }
+}
+
+/// <summary>One person's access under review (docs/00 D103), taken when the review starts.</summary>
+public sealed class AccessReviewItem : Entity
+{
+    public Guid ReviewId { get; set; }
+    public Guid UserId { get; set; }
+    /// <summary>ADMIN_ROLES: the assignment under review and its role.</summary>
+    public Guid? AssignmentId { get; set; }
+    public string? RoleCode { get; set; }
+    /// <summary>null (not decided), APPROVE or DENY.</summary>
+    public string? Decision { get; set; }
+    public Guid? DecidedBy { get; set; }
+    public DateTimeOffset? DecidedAt { get; set; }
+    public string? Justification { get; set; }
+    /// <summary>After completion: KEPT, REMOVED, GONE (no longer there) or KEPT_LAST_ADMIN.</summary>
+    public string? Outcome { get; set; }
+}

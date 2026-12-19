@@ -39,6 +39,20 @@ public sealed class MeController(ISender mediator) : ControllerBase
 
     public sealed record ActivateBody(int Hours, string? Justification);
 
+    /// <summary>docs/00 D103: access review items the signed-in person may decide.</summary>
+    [HttpGet("access-reviews")]
+    public async Task<ApiResponse<IReadOnlyList<Application.Features.Admin.MyAccessReviewItemDto>>> AccessReviews(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Admin.GetMyAccessReviews(), ct));
+
+    [HttpPost("access-reviews/items/{itemId:guid}/decision")]
+    public async Task<ApiResponse<object?>> DecideAccessReview(Guid itemId, [FromBody] DecisionBody body, CancellationToken ct)
+    {
+        await mediator.Send(new Application.Features.Admin.DecideMyAccessReviewItem(itemId, body.Decision, body.Justification), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
+    public sealed record DecisionBody(string Decision, string? Justification);
+
     [HttpGet("sessions")]
     public async Task<ApiResponse<IReadOnlyList<SessionDto>>> Sessions(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListMySessions(), ct));
 

@@ -494,6 +494,11 @@ public sealed partial class DirectoryWriter
             await db.TermsAcceptances.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             await db.UserRisks.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             await db.AdminRoleEligibilities.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            // docs/00 D103: the person's own review items go; as reviewer or author they become anonymous.
+            await db.AccessReviewItems.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            await db.AccessReviewItems.IgnoreQueryFilters().Where(x => x.DecidedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.DecidedBy, (Guid?)null), ct);
+            await db.AccessReviews.IgnoreQueryFilters().Where(x => x.CreatedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.CreatedBy, (Guid?)null), ct);
+            await db.Database.ExecuteSqlAsync($"UPDATE policy.access_reviews SET reviewer_ids = array_remove(reviewer_ids, {userId}) WHERE {userId} = ANY(reviewer_ids)", ct);
             // Later phases' traces of the person (docs/00 D27): federated links, pass-through checks, application assignments,
             // what was pushed to applications (switched off there before a purge is allowed, BUG-076), emergency access.
             await db.FederatedIdentities.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);

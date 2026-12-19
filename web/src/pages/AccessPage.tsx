@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Switch, Table, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type DirectoryUser, type Group, type Me, type Page } from "../api/client";
+import { type DisplayPrefs } from "../format";
+import { AccessReviewsCard } from "./AccessReviewsCard";
 
 interface PrincipalSet { users?: string[]; groups?: string[]; roles?: string[] }
 interface Conditions {
@@ -44,7 +46,7 @@ const emptyPolicy = (): Policy => ({
 });
 
 /** PROMPT 6.6: conditional access — policies, named locations, emergency accounts, and "what if". */
-export function AccessPage({ me }: { me: Me }) {
+export function AccessPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
   const { t } = useTranslation();
   const { message } = App.useApp();
   const qc = useQueryClient();
@@ -363,6 +365,8 @@ export function AccessPage({ me }: { me: Me }) {
           </Form>
         )}
       </Modal>
+
+      <AccessReviewsCard me={me} prefs={prefs} />
     </Space>
   );
 }

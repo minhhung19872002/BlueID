@@ -1,0 +1,302 @@
+using BlueID.Application.Common;
+using BlueID.Domain;
+using Microsoft.EntityFrameworkCore;
+
+namespace BlueID.Application.Directory;
+
+/// <summary>What an administrator asks for when starting an access review (docs/00 D103).</summary>
+public sealed record AccessReviewInput(string Name, string Kind, Guid? GroupId, string Reviewers, IReadOnlyList<Guid>? ReviewerIds, string DefaultDecision, int DurationDays);
+
+/// <summary>docs/00 D103: who may decide an item. One rule for the writer (decisions) and the queries (what a reviewer sees).</summary>
+public static class AccessReviewRules
+{
+    public const string GroupMembers = "GROUP_MEMBERS";
+    public const string AdminRoles = "ADMIN_ROLES";
+    public const string Owners = "OWNERS";
+    public const string Managers = "MANAGERS";
+    public const string Selected = "SELECTED";
+    public const string Self = "SELF";
+    public const int MaxItems = 5000;
+    public const int MaxReviewers = 20;
+
+    /// <summary>
+    /// Owners, selected people and managers never decide about their own access (only a SELF review asks people about themselves). A person
+    /// without a manager is reviewed by the fallback (selected) reviewers of a MANAGERS review.
+    /// </summary>
+    public static bool MayReview(AccessReview review, Guid subjectId, Guid reviewerId, IReadOnlyCollection<Guid> groupOwners, Guid? subjectManager) =>
+        review.Reviewers switch
+        {
+            Self => reviewerId == subjectId,
+            _ when reviewerId == subjectId => false,
+            Owners => groupOwners.Contains(reviewerId),
+            Selected => review.ReviewerIds.Contains(reviewerId),
+            Managers => subjectManager is { } m ? m == reviewerId : review.ReviewerIds.Contains(reviewerId),
+            _ => false,
+        };
+}
+
+public partial interface IDirectoryWriter
+{
+    /// <summary>docs/00 D103: starts an access review; the items are the direct members / permanent admin roles at this moment.</summary>
+    Task<AccessReview> StartAccessReviewAsync(Guid tenantId, AccessReviewInput input, Actor actor, CancellationToken ct);
+
+    /// <summary>docs/00 D103: a reviewer approves or denies one item of an active review (changing their mind is allowed until it ends).</summary>
+    Task DecideAccessReviewItemAsync(Guid tenantId, Guid itemId, Guid reviewerId, string decision, string? justification, Actor actor, CancellationToken ct);
+
+    /// <summary>docs/00 D103: ends an active review now and carries out its decisions.</summary>
+    Task CompleteAccessReviewAsync(Guid tenantId, Guid reviewId, Actor actor, CancellationToken ct);
+
+    /// <summary>docs/00 D103: stops an active review without changing anyone's access.</summary>
+    Task CancelAccessReviewAsync(Guid tenantId, Guid reviewId, Actor actor, CancellationToken ct);
+
+    /// <summary>docs/00 D103: completes reviews whose time is over and finishes applying any interrupted one (background monitor; tests call it).</summary>
+    Task<int> RunDueAccessReviewsAsync(CancellationToken ct);
+}
+
+public sealed partial class DirectoryWriter
+{
+    public async Task<AccessReview> StartAccessReviewAsync(Guid tenantId, AccessReviewInput input, Actor actor, CancellationToken ct)
+    {
+        var name = Infrastructure.Text.Identifiers.CleanText(input.Name ?? "");
+        var errors = new List<FieldError>();
+        if (name.Length is 0 or > 200)
+        {
+            errors.Add(new FieldError("name", "access_review_name_invalid"));
+        }
+
+        if (input.Kind is not (AccessReviewRules.GroupMembers or AccessReviewRules.AdminRoles))
+        {
+            errors.Add(new FieldError("kind", "access_review_kind_invalid"));
+        }
+
+        var reviewerIds = (input.ReviewerIds ?? []).Distinct().ToList();
+        if (input.Reviewers is not (AccessReviewRules.Owners or AccessReviewRules.Managers or AccessReviewRules.Selected or AccessReviewRules.Self) ||
+            (input.Reviewers == AccessReviewRules.Owners && input.Kind != AccessReviewRules.GroupMembers) ||
+            (input.Reviewers == AccessReviewRules.Selected && reviewerIds.Count == 0) || reviewerIds.Count > AccessReviewRules.MaxReviewers ||
+            (input.Reviewers is AccessReviewRules.Owners or AccessReviewRules.Self && reviewerIds.Count > 0))
+        {
+            errors.Add(new FieldError("reviewers", "access_review_reviewers_invalid"));
+        }
+
+        if (input.DefaultDecision is not ("KEEP" or "REMOVE"))
+        {
+            errors.Add(new FieldError("defaultDecision", "access_review_default_invalid"));
+        }
+
+        if (input.DurationDays is < 1 or > 180)
+        {
+            errors.Add(new FieldError("durationDays", "access_review_duration_invalid"));
+        }
+
+        if (errors.Count > 0)
+        {
+            throw new ValidationFailedException(errors);
+        }
+
+        // Reviewers must be people of this tenant who can sign in to decide.
+        var activeReviewers = await db.Users.IgnoreQueryFilters().CountAsync(u => reviewerIds.Contains(u.Id) && u.TenantId == tenantId && u.DeletedAt == null &&
+                                                                                 u.Status == UserStatus.Active && u.AccountType != AccountType.Resource, ct);
+        if (activeReviewers != reviewerIds.Count)
+        {
+            throw new ValidationFailedException([new FieldError("reviewerIds", "access_review_reviewers_invalid")]);
+        }
+
+        var items = new List<AccessReviewItem>();
+        if (input.Kind == AccessReviewRules.GroupMembers)
+        {
+            var group = await FindGroupAsync(tenantId, input.GroupId ?? throw new ValidationFailedException([new FieldError("groupId", "access_review_group_invalid")]), ct);
+            if (group.Membership == GroupMembership.Dynamic || group.Source is UserSource.Scim or UserSource.LdapSync)
+            {
+                // Rules or the source directory decide those memberships, not a reviewer.
+                throw new ValidationFailedException([new FieldError("groupId", "access_review_group_invalid")]);
+            }
+
+            items = await db.GroupMembers.IgnoreQueryFilters().Where(m => m.GroupId == group.Id && m.MemberUserId != null && m.DeletedAt == null)
+                .Select(m => new AccessReviewItem { TenantId = tenantId, UserId = m.MemberUserId!.Value }).Distinct().ToListAsync(ct);
+        }
+        else
+        {
+            items = await db.AdminRoleAssignments.IgnoreQueryFilters()
+                .Where(a => a.TenantId == tenantId && a.UserId != null && a.ExpiresAt == null && a.DeletedAt == null)
+                .Select(a => new AccessReviewItem { TenantId = tenantId, UserId = a.UserId!.Value, AssignmentId = a.Id, RoleCode = a.RoleCode }).ToListAsync(ct);
+        }
+
+        if (items.Count is 0 or > AccessReviewRules.MaxItems)
+        {
+            throw new ValidationFailedException([new FieldError("kind", "access_review_empty")]);
+        }
+
+        return await InTransactionAsync(async () =>
+        {
+            var review = new AccessReview
+            {
+                TenantId = tenantId, Name = name, Kind = input.Kind, GroupId = input.Kind == AccessReviewRules.GroupMembers ? input.GroupId : null,
+                Reviewers = input.Reviewers, ReviewerIds = reviewerIds, DefaultDecision = input.DefaultDecision, EndsAt = clock.GetUtcNow().AddDays(input.DurationDays),
+                CreatedBy = actor.UserId,
+            };
+            db.AccessReviews.Add(review);
+            foreach (var item in items)
+            {
+                item.ReviewId = review.Id;
+            }
+
+            db.AccessReviewItems.AddRange(items);
+            await db.SaveChangesAsync(ct);
+            await audit.WriteAsync(Audit(actor, tenantId, "access_review.started", "access_review", review.Id, null,
+                new { review.Name, review.Kind, review.GroupId, review.Reviewers, review.ReviewerIds, review.DefaultDecision, review.EndsAt, items = items.Count }), ct);
+            return review;
+        }, ct);
+    }
+
+    public async Task DecideAccessReviewItemAsync(Guid tenantId, Guid itemId, Guid reviewerId, string decision, string? justification, Actor actor,
+        CancellationToken ct)
+    {
+        var item = await db.AccessReviewItems.IgnoreQueryFilters().FirstOrDefaultAsync(i => i.Id == itemId && i.TenantId == tenantId && i.DeletedAt == null, ct)
+                   ?? throw AppException.NotFound("access_review_item_not_found");
+        var review = await db.AccessReviews.IgnoreQueryFilters().FirstAsync(r => r.Id == item.ReviewId, ct);
+        if (review.Status != "ACTIVE" || review.EndsAt <= clock.GetUtcNow())
+        {
+            throw AppException.Conflict("access_review_not_active");
+        }
+
+        var owners = review.GroupId is { } g
+            ? await db.GroupOwners.IgnoreQueryFilters().Where(o => o.GroupId == g && o.DeletedAt == null).Select(o => o.UserId).ToListAsync(ct)
+            : [];
+        var manager = await db.Users.IgnoreQueryFilters().Where(u => u.Id == item.UserId).Select(u => u.ManagerId).FirstOrDefaultAsync(ct);
+        if (!AccessReviewRules.MayReview(review, item.UserId, reviewerId, owners, manager))
+        {
+            // The same answer as a missing item: a reviewer learns nothing about reviews that are not theirs.
+            throw AppException.NotFound("access_review_item_not_found");
+        }
+
+        var reason = Infrastructure.Text.Identifiers.CleanText(justification ?? "");
+        if (decision is not ("APPROVE" or "DENY") || reason.Length > 500)
+        {
+            throw new ValidationFailedException([new FieldError("decision", "access_review_decision_invalid")]);
+        }
+
+        await InTransactionAsync(async () =>
+        {
+            var before = new { item.Decision, item.DecidedBy };
+            item.Decision = decision;
+            item.DecidedBy = reviewerId;
+            item.DecidedAt = clock.GetUtcNow();
+            item.Justification = reason.Length == 0 ? null : reason;
+            await db.SaveChangesAsync(ct);
+            await audit.WriteAsync(Audit(actor, tenantId, "access_review.decided", "access_review", review.Id, before,
+                new { item = item.Id, subject = item.UserId, item.RoleCode, decision, justification = item.Justification }), ct);
+            return true;
+        }, ct);
+    }
+
+    public async Task CompleteAccessReviewAsync(Guid tenantId, Guid reviewId, Actor actor, CancellationToken ct)
+    {
+        var review = await db.AccessReviews.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(r => r.Id == reviewId && r.TenantId == tenantId && r.DeletedAt == null, ct)
+                     ?? throw AppException.NotFound("access_review_not_found");
+        if (!await MarkCompletedAsync(review, actor, ct))
+        {
+            throw AppException.Conflict("access_review_not_active");
+        }
+
+        await ApplyAccessReviewAsync(reviewId, ct);
+    }
+
+    public async Task CancelAccessReviewAsync(Guid tenantId, Guid reviewId, Actor actor, CancellationToken ct)
+    {
+        await InTransactionAsync(async () =>
+        {
+            var changed = await db.AccessReviews.IgnoreQueryFilters().Where(r => r.Id == reviewId && r.TenantId == tenantId && r.DeletedAt == null && r.Status == "ACTIVE")
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, "CANCELLED").SetProperty(r => r.CompletedAt, clock.GetUtcNow()), ct);
+            if (changed == 0)
+            {
+                throw await db.AccessReviews.IgnoreQueryFilters().AnyAsync(r => r.Id == reviewId && r.TenantId == tenantId && r.DeletedAt == null, ct)
+                    ? AppException.Conflict("access_review_not_active")
+                    : AppException.NotFound("access_review_not_found");
+            }
+
+            await audit.WriteAsync(Audit(actor, tenantId, "access_review.cancelled", "access_review", reviewId, null, null), ct);
+            return true;
+        }, ct);
+    }
+
+    public async Task<int> RunDueAccessReviewsAsync(CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var due = await db.AccessReviews.IgnoreQueryFilters().AsNoTracking()
+            .Where(r => r.DeletedAt == null && ((r.Status == "ACTIVE" && r.EndsAt <= now) || (r.Status == "COMPLETED" && r.AppliedAt == null)))
+            .OrderBy(r => r.EndsAt).Take(50).ToListAsync(ct);
+        foreach (var review in due)
+        {
+            if (review.Status == "ACTIVE" && !await MarkCompletedAsync(review, Actor.System, ct))
+            {
+                continue;
+            }
+
+            await ApplyAccessReviewAsync(review.Id, ct);
+        }
+
+        return due.Count;
+    }
+
+    /// <summary>ACTIVE → COMPLETED exactly once (several nodes, an administrator and the monitor may race).</summary>
+    private async Task<bool> MarkCompletedAsync(AccessReview review, Actor actor, CancellationToken ct) =>
+        await InTransactionAsync(async () =>
+        {
+            var changed = await db.AccessReviews.IgnoreQueryFilters().Where(r => r.Id == review.Id && r.Status == "ACTIVE")
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, "COMPLETED").SetProperty(r => r.CompletedAt, clock.GetUtcNow()), ct);
+            if (changed == 1)
+            {
+                await audit.WriteAsync(Audit(actor, review.TenantId, "access_review.completed", "access_review", review.Id, null, null), ct);
+            }
+
+            return changed == 1;
+        }, ct);
+
+    /// <summary>
+    /// Carries out the decisions item by item, each in its own transaction through the normal writer paths (events, licences, audit). An item already
+    /// carried out keeps its outcome, so an interrupted run simply continues. Removals are the review's doing: actor "system".
+    /// </summary>
+    private async Task ApplyAccessReviewAsync(Guid reviewId, CancellationToken ct)
+    {
+        var review = await db.AccessReviews.IgnoreQueryFilters().AsNoTracking().FirstAsync(r => r.Id == reviewId, ct);
+        var pending = await db.AccessReviewItems.IgnoreQueryFilters().AsNoTracking().Where(i => i.ReviewId == reviewId && i.Outcome == null).ToListAsync(ct);
+        var actor = new Actor(null, "access_review:" + review.Name, null, null, "system");
+        foreach (var item in pending)
+        {
+            var remove = item.Decision == "DENY" || (item.Decision is null && review.DefaultDecision == "REMOVE");
+            var outcome = "KEPT";
+            if (remove)
+            {
+                try
+                {
+                    if (review.Kind == AccessReviewRules.GroupMembers)
+                    {
+                        await RemoveMemberAsync(review.TenantId, review.GroupId!.Value, item.UserId, actor, ct);
+                    }
+                    else
+                    {
+                        await RemoveAdminRoleAsync(review.TenantId, item.AssignmentId!.Value, actor, ct);
+                    }
+
+                    outcome = "REMOVED";
+                }
+                catch (AppException e) when (e.Code == "last_global_admin")
+                {
+                    outcome = "KEPT_LAST_ADMIN";
+                }
+                catch (AppException)
+                {
+                    // The member, group or assignment went away meanwhile.
+                    outcome = "GONE";
+                }
+            }
+
+            db.ChangeTracker.Clear();
+            await db.AccessReviewItems.IgnoreQueryFilters().Where(i => i.Id == item.Id && i.Outcome == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(i => i.Outcome, outcome), ct);
+        }
+
+        await db.AccessReviews.IgnoreQueryFilters().Where(r => r.Id == reviewId && r.AppliedAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.AppliedAt, clock.GetUtcNow()), ct);
+    }
+}

@@ -1152,6 +1152,133 @@ public sealed class EntraParityTests(StackFixture stack)
         (await stack.ApiAsync(personCookie, HttpMethod.Get, "/me/v1/roles")).Body.GetProperty("data").GetProperty("eligible").GetArrayLength().Should().Be(0);
     }
 
+    [Fact]
+    public async Task Access_reviews_let_reviewers_decide_and_carry_out_denials_and_the_default_when_they_end()
+    {
+        // docs/13 row 18e, docs/00 D103 (contract 1.40).
+        var slug = "arv-" + Guid.NewGuid().ToString("N")[..8];
+        var admin = "owner@" + slug + ".test";
+        var sys = BlueID.Application.Directory.Actor.System;
+        Guid tenantId, groupId;
+        BlueID.Domain.User keeper, leaver, silent, groupOwner, helper, secAdmin;
+        await using (var scope = stack.WebScope())
+        {
+            var w = scope.ServiceProvider.GetRequiredService<BlueID.Application.Directory.IDirectoryWriter>();
+            var tenant = await w.CreateTenantAsync("T " + slug, slug, BlueID.Domain.TenantType.Customer, "en", "UTC", sys, default);
+            tenantId = tenant.Id;
+            await w.AddDomainAsync(tenant.Id, slug + ".test", true, true, sys, default);
+            var owner = await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser(admin, "Tenant Owner", Password: StackFixture.UserPassword), sys, default);
+            await w.AssignAdminRoleAsync(tenant.Id, owner.Id, BlueID.Application.Security.AdminRoles.GlobalAdmin, sys, default);
+            async Task<BlueID.Domain.User> Person(string n) =>
+                await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser(n + "@" + slug + ".test", n, Password: StackFixture.UserPassword), sys, default);
+            keeper = await Person("keeper");
+            leaver = await Person("leaver");
+            silent = await Person("silent");
+            groupOwner = await Person("steward");
+            helper = await Person("helper");
+            secAdmin = await Person("guard");
+            await w.AssignAdminRoleAsync(tenant.Id, helper.Id, BlueID.Application.Security.AdminRoles.UserAdmin, sys, default);
+            await w.AssignAdminRoleAsync(tenant.Id, secAdmin.Id, BlueID.Application.Security.AdminRoles.SecurityAdmin, sys, default);
+            var group = await w.CreateGroupAsync(tenant.Id, new BlueID.Application.Directory.NewGroup("Project " + slug), sys, default);
+            groupId = group.Id;
+            foreach (var p in new[] { keeper, leaver, silent, groupOwner })
+            {
+                await w.AddMemberAsync(tenant.Id, group.Id, p.Id, null, sys, default);
+            }
+
+            await w.AddOwnerAsync(tenant.Id, group.Id, groupOwner.Id, sys, default);
+        }
+
+        var cookie = await stack.CookieOfAsync(admin);
+        string Code((HttpStatusCode Status, System.Text.Json.JsonElement Body) r) => r.Body.GetProperty("errors")[0].GetProperty("code").GetString()!;
+        Code(await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/access-reviews",
+                new { name = "Roles", kind = "ADMIN_ROLES", reviewers = "OWNERS", defaultDecision = "KEEP", durationDays = 7 }))
+            .Should().Be("access_review_reviewers_invalid");
+        // A security administrator may start reviews but not one that would remove admin roles they cannot remove by hand.
+        Code(await stack.ApiAsync(await stack.CookieOfAsync(secAdmin.UserPrincipalName), HttpMethod.Post, "/admin/v1/access-reviews",
+                new { name = "Roles", kind = "ADMIN_ROLES", reviewers = "SELECTED", reviewerIds = new[] { secAdmin.Id }, defaultDecision = "KEEP", durationDays = 7 }))
+            .Should().Be("access_review_permission");
+
+        var started = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/access-reviews",
+            new { name = "Project members " + slug, kind = "GROUP_MEMBERS", groupId, reviewers = "OWNERS", defaultDecision = "REMOVE", durationDays = 14 });
+        started.Status.Should().Be(HttpStatusCode.OK, started.Body.ToString());
+        var reviewId = started.Body.GetProperty("data").GetProperty("id").GetGuid();
+        started.Body.GetProperty("data").GetProperty("total").GetInt32().Should().Be(4);
+        (await stack.MailToAsync(groupOwner.UserPrincipalName)).Should().Contain(m => m.Subject.Contains("Project members " + slug));
+
+        // The owner reviews everybody but themselves.
+        var ownerCookie = await stack.CookieOfAsync(groupOwner.UserPrincipalName);
+        var mine = (await stack.ApiAsync(ownerCookie, HttpMethod.Get, "/me/v1/access-reviews")).Body.GetProperty("data").EnumerateArray().ToList();
+        mine.Select(x => x.GetProperty("userId").GetGuid()).Should().BeEquivalentTo([keeper.Id, leaver.Id, silent.Id]);
+        Guid Item(Guid user) => mine.First(x => x.GetProperty("userId").GetGuid() == user).GetProperty("itemId").GetGuid();
+        var items = (await stack.ApiAsync(cookie, HttpMethod.Get, $"/admin/v1/access-reviews/{reviewId}/items")).Body.GetProperty("data").EnumerateArray().ToList();
+        var ownItem = items.First(x => x.GetProperty("userId").GetGuid() == groupOwner.Id).GetProperty("id").GetGuid();
+        Code(await stack.ApiAsync(ownerCookie, HttpMethod.Post, $"/me/v1/access-reviews/items/{ownItem}/decision", new { decision = "APPROVE" }))
+            .Should().Be("access_review_item_not_found");
+        Code(await stack.ApiAsync(await stack.CookieOfAsync(keeper.UserPrincipalName), HttpMethod.Post, $"/me/v1/access-reviews/items/{Item(leaver.Id)}/decision",
+            new { decision = "APPROVE" })).Should().Be("access_review_item_not_found");
+        Code(await stack.ApiAsync(ownerCookie, HttpMethod.Post, $"/me/v1/access-reviews/items/{Item(keeper.Id)}/decision", new { decision = "MAYBE" }))
+            .Should().Be("access_review_decision_invalid");
+        (await stack.ApiAsync(ownerCookie, HttpMethod.Post, $"/me/v1/access-reviews/items/{Item(keeper.Id)}/decision", new { decision = "APPROVE", justification = "Still on the project" }))
+            .Status.Should().Be(HttpStatusCode.OK);
+        (await stack.ApiAsync(ownerCookie, HttpMethod.Post, $"/me/v1/access-reviews/items/{Item(leaver.Id)}/decision", new { decision = "DENY", justification = "Left in May" }))
+            .Status.Should().Be(HttpStatusCode.OK);
+
+        var done = await stack.ApiAsync(cookie, HttpMethod.Post, $"/admin/v1/access-reviews/{reviewId}/complete");
+        done.Status.Should().Be(HttpStatusCode.OK, done.Body.ToString());
+        done.Body.GetProperty("data").GetProperty("status").GetString().Should().Be("COMPLETED");
+        done.Body.GetProperty("data").GetProperty("removed").GetInt32().Should().Be(3);
+        Code(await stack.ApiAsync(ownerCookie, HttpMethod.Post, $"/me/v1/access-reviews/items/{Item(silent.Id)}/decision", new { decision = "APPROVE" }))
+            .Should().Be("access_review_not_active");
+        Code(await stack.ApiAsync(cookie, HttpMethod.Post, $"/admin/v1/access-reviews/{reviewId}/complete")).Should().Be("access_review_not_active");
+        await new DirectoryWorld(stack).DbAsync(async db =>
+        {
+            var members = await db.GroupMembers.IgnoreQueryFilters().Where(m => m.GroupId == groupId && m.DeletedAt == null).Select(m => m.MemberUserId).ToListAsync();
+            members.Should().BeEquivalentTo(new Guid?[] { keeper.Id });
+            return true;
+        });
+
+        // Admin roles, reviewed by a selected person and ended by the monitor: denials are carried out, the last global administrator stays.
+        var roles = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/access-reviews",
+            new { name = "Admin roles " + slug, kind = "ADMIN_ROLES", reviewers = "SELECTED", reviewerIds = new[] { keeper.Id }, defaultDecision = "KEEP", durationDays = 7 });
+        roles.Status.Should().Be(HttpStatusCode.OK, roles.Body.ToString());
+        var rolesId = roles.Body.GetProperty("data").GetProperty("id").GetGuid();
+        var keeperCookie = await stack.CookieOfAsync(keeper.UserPrincipalName);
+        var toReview = (await stack.ApiAsync(keeperCookie, HttpMethod.Get, "/me/v1/access-reviews")).Body.GetProperty("data").EnumerateArray().ToList();
+        toReview.Should().HaveCount(3);
+        foreach (var x in toReview.Where(x => x.GetProperty("roleCode").GetString() is "GLOBAL_ADMIN" or "USER_ADMIN"))
+        {
+            (await stack.ApiAsync(keeperCookie, HttpMethod.Post, $"/me/v1/access-reviews/items/{x.GetProperty("itemId").GetGuid()}/decision", new { decision = "DENY" }))
+                .Status.Should().Be(HttpStatusCode.OK);
+        }
+
+        await new DirectoryWorld(stack).DbAsync(async db =>
+        {
+            var r = await db.AccessReviews.IgnoreQueryFilters().FirstAsync(x => x.Id == rolesId);
+            r.EndsAt = DateTimeOffset.UtcNow.AddSeconds(-1);
+            await db.SaveChangesAsync();
+            return true;
+        });
+        (await stack.Web.Services.GetRequiredService<BlueID.Application.Directory.AccessReviewMonitor>().RunOnceAsync(default)).Should().BeGreaterThan(0);
+        var outcomes = (await stack.ApiAsync(cookie, HttpMethod.Get, $"/admin/v1/access-reviews/{rolesId}/items")).Body.GetProperty("data").EnumerateArray()
+            .ToDictionary(x => x.GetProperty("roleCode").GetString()!, x => x.GetProperty("outcome").GetString());
+        outcomes["GLOBAL_ADMIN"].Should().Be("KEPT_LAST_ADMIN");
+        outcomes["USER_ADMIN"].Should().Be("REMOVED");
+        outcomes["SECURITY_ADMIN"].Should().Be("KEPT");
+        (await stack.ApiAsync(await stack.CookieOfAsync(helper.UserPrincipalName), HttpMethod.Get, "/admin/v1/users")).Status.Should().Be(HttpStatusCode.Forbidden);
+
+        // Cancelling changes nothing.
+        var third = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/access-reviews",
+            new { name = "Again " + slug, kind = "GROUP_MEMBERS", groupId, reviewers = "SELF", defaultDecision = "REMOVE", durationDays = 1 });
+        var thirdId = third.Body.GetProperty("data").GetProperty("id").GetGuid();
+        (await stack.ApiAsync(cookie, HttpMethod.Post, $"/admin/v1/access-reviews/{thirdId}/cancel")).Status.Should().Be(HttpStatusCode.OK);
+        await new DirectoryWorld(stack).DbAsync(async db =>
+        {
+            (await db.GroupMembers.IgnoreQueryFilters().CountAsync(m => m.GroupId == groupId && m.DeletedAt == null)).Should().Be(1);
+            return true;
+        });
+    }
+
     private sealed class RecordingCollector(Func<HttpRequestMessage, Task<HttpResponseMessage>> answer) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => answer(request);

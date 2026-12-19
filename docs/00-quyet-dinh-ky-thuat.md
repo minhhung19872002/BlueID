@@ -1957,3 +1957,20 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Gỡ điều kiện kết thúc lần kích hoạt đang chạy; xoá người (`PurgeUserAsync`) và chuyển thành hộp thư dùng chung xoá/đóng điều kiện; xoá vai trò
   tuỳ chỉnh bị chặn khi còn điều kiện trỏ tới.
 - Thẻ đã cấp không bị thu hồi khi hết giờ (như Entra): `bid_admin_roles` phản ánh lúc cấp; thời hạn thẻ truy cập ngắn giới hạn phần thừa.
+
+## D103. Rà soát quyền truy cập (hợp đồng 1.40, 2026-12-20, docs/13 dòng 18e)
+
+- Phạm vi đợt đầu: **thành viên trực tiếp là người** của một nhóm gán tay (nhóm động/SCIM/LDAP do quy tắc hoặc nguồn quyết định, không rà
+  soát) và **vai trò quản trị cố định của người** (lần kích hoạt D102 tự hết nên không rà soát). Chưa có đợt lặp định kỳ, rà soát ứng dụng, gói
+  truy cập (18f) hay tài khoản khách riêng.
+- Danh sách mục chụp lúc bắt đầu (`policy.access_review_items`, tối đa 5000); ai được quyết định thì tính lúc hỏi (`AccessReviewRules.MayReview`,
+  dùng chung cho writer và truy vấn): chủ nhóm hiện tại, quản lý hiện tại (dự phòng: người được chọn), người được chọn, hoặc chính người đó (SELF).
+  Không ai tự quyết định về mình ngoài SELF (như Entra mặc định). Mục không thuộc phần mình trả 404 như mục không tồn tại.
+- Kết thúc: ACTIVE → COMPLETED đúng một lần bằng UPDATE có điều kiện (quản trị viên, worker trên nhiều node có thể tranh nhau). Sau đó từng mục
+  được thực hiện trong giao dịch riêng qua `RemoveMemberAsync`/`RemoveAdminRoleAsync` (sự kiện, giấy phép, audit như gỡ bằng tay; tác nhân
+  `system` tên `access_review:<tên>`), ghi `outcome`; chạy dở thì `AccessReviewMonitor` (5 phút) làm tiếp các mục chưa có outcome, xong mới
+  đặt `applied_at`. Luật "không mất GA cuối cùng" thắng: outcome `KEPT_LAST_ADMIN`.
+- Quyền: `policies.read/write` (quản trị viên bảo mật quản lý đợt rà soát như Identity Governance của Entra) **và** quyền gỡ bằng tay tương ứng
+  (`directory.groups.write` / `roles.write`), để đợt rà soát không thành đường vòng gỡ quyền người khác.
+- Người rà soát nhận thư lúc bắt đầu (`access_review_started`). Xoá người: mục của họ bị xoá, vai trò người rà soát/người tạo thành ẩn danh
+  (gồm `array_remove` trên `reviewer_ids`).
