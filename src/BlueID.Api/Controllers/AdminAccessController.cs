@@ -60,6 +60,29 @@ public sealed class AdminAccessController(ISender mediator) : ControllerBase
         return ApiResponses.Ok<object?>(null);
     }
 
+    /// <summary>docs/00 D98: custom authentication strengths (method combinations a policy can require).</summary>
+    [HttpGet("authentication-strengths")]
+    [RequirePermission(Permissions.PoliciesRead)]
+    public async Task<ApiResponse<AuthenticationStrengthsDto>> Strengths(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListAuthenticationStrengths(), ct));
+
+    [HttpPost("authentication-strengths")]
+    [RequirePermission(Permissions.PoliciesWrite)]
+    public async Task<ApiResponse<AuthenticationStrengthDto>> CreateStrength([FromBody] SaveAuthenticationStrength body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(body with { Id = null }, ct));
+
+    [HttpPut("authentication-strengths/{id:guid}")]
+    [RequirePermission(Permissions.PoliciesWrite)]
+    public async Task<ApiResponse<AuthenticationStrengthDto>> UpdateStrength(Guid id, [FromBody] SaveAuthenticationStrength body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(body with { Id = id }, ct));
+
+    [HttpDelete("authentication-strengths/{id:guid}")]
+    [RequirePermission(Permissions.PoliciesWrite)]
+    public async Task<ApiResponse<object?>> DeleteStrength(Guid id, CancellationToken ct)
+    {
+        await mediator.Send(new DeleteAuthenticationStrength(id), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
     /// <summary>docs/00 D96: terms of use (a changed text is a new version; everyone accepts again).</summary>
     [HttpGet("terms")]
     [RequirePermission(Permissions.PoliciesRead)]

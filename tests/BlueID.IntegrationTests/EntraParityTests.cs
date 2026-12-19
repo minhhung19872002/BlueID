@@ -704,4 +704,74 @@ public sealed class EntraParityTests(StackFixture stack)
             .GetBoolean().Should().BeFalse();
         (await RequestModeAsync(ownApp, "openid t.read")).Should().BeTrue();
     }
+
+    [Fact]
+    public async Task A_policy_requires_a_custom_authentication_strength()
+    {
+        // docs/13 row 12n, docs/00 D98 (contract 1.40).
+        var slug = "str-" + Guid.NewGuid().ToString("N")[..8];
+        var admin = "owner@" + slug + ".test";
+        BlueID.Domain.User person, ownerUser;
+        await using (var scope = stack.WebScope())
+        {
+            var w = scope.ServiceProvider.GetRequiredService<BlueID.Application.Directory.IDirectoryWriter>();
+            var tenant = await w.CreateTenantAsync("T " + slug, slug, BlueID.Domain.TenantType.Customer, "en", "UTC", BlueID.Application.Directory.Actor.System, default);
+            await w.AddDomainAsync(tenant.Id, slug + ".test", true, true, BlueID.Application.Directory.Actor.System, default);
+            ownerUser = await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser(admin, "Tenant Owner", Password: StackFixture.UserPassword),
+                BlueID.Application.Directory.Actor.System, default);
+            await w.AssignAdminRoleAsync(tenant.Id, ownerUser.Id, BlueID.Application.Security.AdminRoles.GlobalAdmin, BlueID.Application.Directory.Actor.System, default);
+            person = await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser("member@" + slug + ".test", "Member", Password: StackFixture.UserPassword),
+                BlueID.Application.Directory.Actor.System, default);
+        }
+
+        var cookie = await stack.CookieOfAsync(admin);
+        (await stack.ApiAsync(cookie, HttpMethod.Put, "/admin/v1/access/emergency-accounts", new { userIds = new[] { ownerUser.Id } })).Status.Should().Be(HttpStatusCode.OK);
+        var bad = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/access/authentication-strengths", new { name = "Odd", combinations = new[] { "smoke-signals" } });
+        bad.Body.GetProperty("errors")[0].GetProperty("code").GetString().Should().Be("strength_combinations_invalid");
+        async Task<Guid> StrengthAsync(string name, params string[] combinations)
+        {
+            var r = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/access/authentication-strengths", new { name, combinations });
+            r.Status.Should().Be(HttpStatusCode.OK, r.Body.ToString());
+            return r.Body.GetProperty("data").GetProperty("id").GetGuid();
+        }
+
+        var passkeys = await StrengthAsync("Passkeys only", "passkey");
+        var passes = await StrengthAsync("Access passes only", "temporaryAccessPass");
+        var list = await stack.ApiAsync(cookie, HttpMethod.Get, "/admin/v1/access/authentication-strengths");
+        list.Body.GetProperty("data").GetProperty("combinations").GetArrayLength().Should().Be(5);
+
+        async Task<Guid> PolicyAsync(string name, Guid strength)
+        {
+            var r = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/access/policies", new
+            {
+                name, state = "ON",
+                conditions = new { users = new { include = new { users = new[] { person.Id } } }, applications = new { include = new[] { "t-spa" } } },
+                grant = new { requireAuthenticationStrength = strength },
+            });
+            r.Status.Should().Be(HttpStatusCode.OK, r.Body.ToString());
+            return r.Body.GetProperty("data").GetProperty("id").GetGuid();
+        }
+
+        async Task<(string Result, string? Acr)> WhatIfAsync(params string[] amr)
+        {
+            var r = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/access/what-if", new { userId = person.Id, clientId = "t-spa", amr });
+            r.Status.Should().Be(HttpStatusCode.OK, r.Body.ToString());
+            var d = r.Body.GetProperty("data");
+            var acr = d.GetProperty("requiredAcr");
+            return (d.GetProperty("policies")[0].GetProperty("result").GetString()!, acr.ValueKind == System.Text.Json.JsonValueKind.Null ? null : acr.GetString());
+        }
+
+        var first = await PolicyAsync("Passkeys for the SPA", passkeys);
+        (await stack.ApiAsync(cookie, HttpMethod.Delete, $"/admin/v1/access/authentication-strengths/{passkeys}")).Body.GetProperty("errors")[0].GetProperty("code")
+            .GetString().Should().Be("strength_in_use");
+        (await WhatIfAsync("pwd")).Should().Be(("authenticationStrengthRequired", "phr"));
+        (await WhatIfAsync("pwd", "otp", "mfa")).Should().Be(("authenticationStrengthRequired", "phr"), "a passkey step-up can still bring it");
+        (await WhatIfAsync("hwk", "user", "mfa")).Should().Be(("granted", null));
+
+        (await stack.ApiAsync(cookie, HttpMethod.Delete, $"/admin/v1/access/policies/{first}")).Status.Should().Be(HttpStatusCode.OK);
+        await PolicyAsync("Passes for the SPA", passes);
+        (await WhatIfAsync("pwd")).Should().Be(("authenticationStrengthRequired", "mfa"));
+        (await WhatIfAsync("pwd", "otp", "mfa")).Result.Should().Be("blocked", "no step-up turns an app code into an access pass");
+        (await WhatIfAsync("tap", "mfa")).Should().Be(("granted", null));
+    }
 }

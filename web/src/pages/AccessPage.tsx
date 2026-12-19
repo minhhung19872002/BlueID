@@ -20,12 +20,14 @@ interface Policy {
   name: string;
   state: string;
   conditions: Conditions;
-  grant: { block: boolean; requireMfa: boolean; requirePhishingResistant: boolean; requireTermsOfUse?: string | null };
+  grant: { block: boolean; requireMfa: boolean; requirePhishingResistant: boolean; requireTermsOfUse?: string | null; requireAuthenticationStrength?: string | null };
   session: { signInFrequencyHours?: number | null; disableRememberDevice: boolean; neverPersistentBrowser?: boolean };
 }
 interface Location { id: string; name: string; ipRanges: string[]; trusted: boolean }
 // docs/00 D96: terms of use a policy can require.
 interface Terms { id: string; name: string; text: string; version: number; acceptedCurrentVersion: number }
+// docs/00 D98: custom authentication strengths.
+interface Strength { id: string; name: string; combinations: string[] }
 interface Acceptance { userId: string; userPrincipalName: string; displayName: string; version: number; acceptedAt: string }
 interface Setup { policies: Policy[]; locations: Location[]; emergencyAccounts: string[] }
 interface Decision { block: boolean; requiredAcr: string | null; risk: string; emergencyAccount: boolean; policies: { id: string; name: string; state: string; result: string }[] }
@@ -55,13 +57,15 @@ export function AccessPage({ me }: { me: Me }) {
   const [whatIf, setWhatIf] = useState<{ userId?: string; clientId?: string; ip: string; clientType: string }>({ ip: "", clientType: "browser" });
   const [answer, setAnswer] = useState<Decision | null>(null);
   const terms = useQuery({ queryKey: ["access", "terms"], queryFn: () => api<Terms[]>("/admin/v1/access/terms") });
+  const strengths = useQuery({ queryKey: ["access", "strengths"], queryFn: () => api<{ strengths: Strength[]; combinations: string[] }>("/admin/v1/access/authentication-strengths") });
+  const [strengthDraft, setStrengthDraft] = useState<{ id?: string; name: string; combinations: string[] } | null>(null);
   const [termsDraft, setTermsDraft] = useState<{ id?: string; name: string; text: string } | null>(null);
   const [acceptancesOf, setAcceptancesOf] = useState<Terms | null>(null);
   const acceptances = useQuery({ queryKey: ["access", "terms", acceptancesOf?.id], queryFn: () => api<Acceptance[]>(`/admin/v1/access/terms/${acceptancesOf!.id}/acceptances`), enabled: !!acceptancesOf });
   const refresh = () => qc.invalidateQueries({ queryKey: ["access"] });
   const call = useMutation({
     mutationFn: (x: { path: string; method: string; body?: unknown }) => api<unknown>(x.path, { method: x.method, body: x.body }),
-    onSuccess: async () => { void message.success(t("guests.saved")); setDraft(null); setLoc(null); setEmergency(null); setTermsDraft(null); await refresh(); },
+    onSuccess: async () => { void message.success(t("guests.saved")); setDraft(null); setLoc(null); setEmergency(null); setTermsDraft(null); setStrengthDraft(null); await refresh(); },
     onError,
   });
   const ask = useMutation({
@@ -77,6 +81,7 @@ export function AccessPage({ me }: { me: Me }) {
   const stateTag = (s: string) => <Tag color={s === "ON" ? "green" : s === "REPORT_ONLY" ? "blue" : "default"}>{t(`access.state_${s.toLowerCase()}`)}</Tag>;
   const effect = (p: Policy) => [
     p.grant.block && t("access.block"), p.grant.requireMfa && t("access.require_mfa"), p.grant.requirePhishingResistant && t("access.require_phr"),
+    p.grant.requireAuthenticationStrength && t("access.require_strength_named", { name: strengths.data?.strengths.find((x) => x.id === p.grant.requireAuthenticationStrength)?.name ?? "?" }),
     p.grant.requireTermsOfUse && t("access.require_terms_named", { name: terms.data?.find((x) => x.id === p.grant.requireTermsOfUse)?.name ?? "?" }),
     p.session.signInFrequencyHours && t("access.frequency_n", { hours: p.session.signInFrequencyHours }), p.session.disableRememberDevice && t("access.no_remember"), p.session.neverPersistentBrowser && t("access.never_persistent"),
   ].filter(Boolean).join(" · ");
@@ -148,6 +153,23 @@ export function AccessPage({ me }: { me: Me }) {
             { title: t("access.ranges"), dataIndex: "ipRanges", render: (v: string[]) => <Typography.Text style={{ wordBreak: "break-all" }}>{v.join(", ")}</Typography.Text> },
             { title: t("access.trusted"), dataIndex: "trusted", render: (v: boolean) => (v ? <Tag color="green">{t("common.yes")}</Tag> : "—") },
             { title: t("common.actions"), render: (_, l) => canWrite && <Button size="small" danger onClick={() => call.mutate({ path: `/admin/v1/access/locations/${l.id}`, method: "DELETE" })}>{t("common.remove")}</Button> },
+          ]} />
+      </Card>
+
+      <Card title={t("access.strengths")} extra={canWrite && <Button onClick={() => setStrengthDraft({ name: "", combinations: [] })}>{t("access.new_strength")}</Button>}>
+        <Typography.Paragraph type="secondary">{t("access.strengths_intro")}</Typography.Paragraph>
+        <Table<Strength> rowKey="id" dataSource={strengths.data?.strengths ?? []} pagination={false} style={{ overflowX: "auto" }}
+          columns={[
+            { title: t("apps.name"), dataIndex: "name" },
+            { title: t("access.combinations"), dataIndex: "combinations", render: (v: string[]) => v.map((c) => <Tag key={c}>{t(`access.combo_${c.replace(/[^a-zA-Z]/g, "_")}`)}</Tag>) },
+            { title: t("common.actions"), render: (_, x) => canWrite && (
+              <Space wrap>
+                <Button size="small" onClick={() => setStrengthDraft({ id: x.id, name: x.name, combinations: x.combinations })}>{t("common.edit")}</Button>
+                <Popconfirm title={t("access.strength_remove_confirm")} onConfirm={() => call.mutate({ path: `/admin/v1/access/authentication-strengths/${x.id}`, method: "DELETE" })}>
+                  <Button size="small" danger>{t("common.remove")}</Button>
+                </Popconfirm>
+              </Space>
+            ) },
           ]} />
       </Card>
 
@@ -242,6 +264,9 @@ export function AccessPage({ me }: { me: Me }) {
                 <Checkbox checked={draft.grant.block} onChange={(e) => setDraft({ ...draft, grant: { ...draft.grant, block: e.target.checked } })}>{t("access.block")}</Checkbox>
                 <Checkbox checked={draft.grant.requireMfa} onChange={(e) => setDraft({ ...draft, grant: { ...draft.grant, requireMfa: e.target.checked } })}>{t("access.require_mfa")}</Checkbox>
                 <Checkbox checked={draft.grant.requirePhishingResistant} onChange={(e) => setDraft({ ...draft, grant: { ...draft.grant, requirePhishingResistant: e.target.checked } })}>{t("access.require_phr")}</Checkbox>
+                <Select allowClear style={{ minWidth: 240 }} placeholder={t("access.require_strength")} aria-label={t("access.require_strength")}
+                  options={(strengths.data?.strengths ?? []).map((x) => ({ value: x.id, label: x.name }))} value={draft.grant.requireAuthenticationStrength ?? undefined}
+                  onChange={(v?: string) => setDraft({ ...draft, grant: { ...draft.grant, requireAuthenticationStrength: v ?? null } })} />
                 <Select allowClear style={{ minWidth: 240 }} placeholder={t("access.require_terms")} aria-label={t("access.require_terms")}
                   options={(terms.data ?? []).map((x) => ({ value: x.id, label: x.name }))} value={draft.grant.requireTermsOfUse ?? undefined}
                   onChange={(v?: string) => setDraft({ ...draft, grant: { ...draft.grant, requireTermsOfUse: v ?? null } })} />
@@ -252,6 +277,21 @@ export function AccessPage({ me }: { me: Me }) {
             </Form.Item>
             <Checkbox checked={draft.session.disableRememberDevice} onChange={(e) => setDraft({ ...draft, session: { ...draft.session, disableRememberDevice: e.target.checked } })}>{t("access.no_remember")}</Checkbox>
             <Checkbox checked={!!draft.session.neverPersistentBrowser} onChange={(e) => setDraft({ ...draft, session: { ...draft.session, neverPersistentBrowser: e.target.checked } })}>{t("access.never_persistent")}</Checkbox>
+          </Form>
+        )}
+      </Modal>
+
+      <Modal open={strengthDraft !== null} title={strengthDraft?.id ? t("common.edit") : t("access.new_strength")} onCancel={() => setStrengthDraft(null)}
+        okText={t("common.save")} cancelText={t("common.cancel")} destroyOnClose okButtonProps={{ disabled: !strengthDraft?.name || !strengthDraft.combinations.length, loading: call.isPending }}
+        onOk={() => strengthDraft && call.mutate({ path: strengthDraft.id ? `/admin/v1/access/authentication-strengths/${strengthDraft.id}` : "/admin/v1/access/authentication-strengths",
+          method: strengthDraft.id ? "PUT" : "POST", body: { name: strengthDraft.name, combinations: strengthDraft.combinations } })}>
+        {strengthDraft && (
+          <Form layout="vertical">
+            <Form.Item label={t("apps.name")} htmlFor="s-name"><Input id="s-name" maxLength={200} value={strengthDraft.name} onChange={(e) => setStrengthDraft({ ...strengthDraft, name: e.target.value })} /></Form.Item>
+            <Form.Item label={t("access.combinations")} extra={t("access.combinations_help")}>
+              <Checkbox.Group value={strengthDraft.combinations} onChange={(v) => setStrengthDraft({ ...strengthDraft, combinations: v as string[] })}
+                options={(strengths.data?.combinations ?? []).map((c) => ({ value: c, label: t(`access.combo_${c.replace(/[^a-zA-Z]/g, "_")}`) }))} />
+            </Form.Item>
           </Form>
         )}
       </Modal>

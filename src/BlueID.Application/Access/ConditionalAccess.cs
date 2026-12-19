@@ -128,6 +128,8 @@ public sealed record PolicyGrant
     public bool RequirePhishingResistant { get; init; }
     /// <summary>(1.40, docs/00 D96) Terms of use the person must have accepted (current version).</summary>
     public Guid? RequireTermsOfUse { get; init; }
+    /// <summary>(1.40, docs/00 D98) A custom authentication strength of the tenant the session's methods must meet.</summary>
+    public Guid? RequireAuthenticationStrength { get; init; }
 }
 
 public sealed record PolicySession
@@ -143,7 +145,7 @@ public sealed record PolicySession
 public sealed record AccessContext(User User, string? ClientId, string? Ip, string ClientType, IReadOnlyList<string>? SessionAmr = null,
     DateTimeOffset? SessionCreatedAt = null, string? Platform = null);
 
-/// <summary>One policy's verdict: notApplied, granted, blocked, mfaRequired, phishingResistantRequired, reauthenticationRequired, termsRequired.</summary>
+/// <summary>One policy's verdict: notApplied, granted, blocked, mfaRequired, phishingResistantRequired, authenticationStrengthRequired, reauthenticationRequired, termsRequired.</summary>
 public sealed record PolicyResult(Guid Id, string Name, string State, string Result);
 
 public sealed record AccessDecision(
@@ -235,11 +237,21 @@ public sealed class ConditionalAccess(BlueIdDbContext db, GroupGraph graph, Time
             // Legacy protocols cannot do a second step: an MFA requirement blocks them (as in Entra ID).
             var needsPhr = grant.RequirePhishingResistant && !OAuth.TokenClaims.Satisfies(amr, OAuth.TokenClaims.AcrPhishingResistant);
             var needsMfa = grant.RequireMfa && !OAuth.TokenClaims.Satisfies(amr, OAuth.TokenClaims.AcrMultiFactor);
+            // docs/00 D98: a custom strength; a strength that no longer exists asks nothing (like deleted terms).
+            var strength = grant.RequireAuthenticationStrength is { } strengthId ? await StrengthAsync(strengthId, ct) : null;
+            var needsStrength = strength is not null && !AuthStrengths.Satisfies(amr, strength);
+            var strengthPhr = needsStrength && AuthStrengths.OnlyPhishingResistant(strength!);
+            // A step-up the session already meets cannot bring the right combination (e.g. a strength of only temporary access passes after an
+            // app code): refused instead of asking for the same sign-in again (no loop on BlueID's own pages).
+            var strengthUnreachable = needsStrength && OAuth.TokenClaims.Satisfies(amr, strengthPhr ? OAuth.TokenClaims.AcrPhishingResistant : OAuth.TokenClaims.AcrMultiFactor);
             // docs/00 D96: terms are accepted in a browser; legacy protocols cannot show them, so they are blocked like an MFA requirement.
             var needsTerms = grant.RequireTermsOfUse is { } termsId && !await TermsAcceptedAsync(termsId, c.User.Id, ct);
-            var result = grant.Block || (c.ClientType == ClientTypes.Legacy && (grant.RequireMfa || grant.RequirePhishingResistant || needsTerms)) ? "blocked"
+            var result = grant.Block || strengthUnreachable ||
+                         (c.ClientType == ClientTypes.Legacy && (grant.RequireMfa || grant.RequirePhishingResistant || needsTerms || strength is not null))
+                    ? "blocked"
                 : needsPhr ? "phishingResistantRequired"
                 : needsMfa ? "mfaRequired"
+                : needsStrength ? "authenticationStrengthRequired"
                 : tooOld ? "reauthenticationRequired"
                 : needsTerms ? "termsRequired"
                 : "granted";
@@ -250,7 +262,7 @@ public sealed class ConditionalAccess(BlueIdDbContext db, GroupGraph graph, Time
             }
 
             block |= result == "blocked";
-            acr = needsPhr ? "phr" : acr ?? (needsMfa ? "mfa" : null);
+            acr = needsPhr || strengthPhr ? "phr" : acr ?? (needsMfa || needsStrength ? "mfa" : null);
             reauth |= tooOld;
             if (needsTerms && !pending.Contains(grant.RequireTermsOfUse!.Value))
             {
@@ -267,6 +279,12 @@ public sealed class ConditionalAccess(BlueIdDbContext db, GroupGraph graph, Time
             NeverPersistentBrowser = neverPersistent,
             PendingTerms = block ? [] : pending,
         };
+    }
+
+    private async Task<List<string>?> StrengthAsync(Guid id, CancellationToken ct)
+    {
+        var json = await db.AuthenticationStrengths.IgnoreQueryFilters().Where(s => s.Id == id && s.DeletedAt == null).Select(s => s.Combinations).FirstOrDefaultAsync(ct);
+        return json is null ? null : JsonSerializer.Deserialize<List<string>>(json) ?? [];
     }
 
     /// <summary>Accepted in the current version; terms that no longer exist ask nothing.</summary>

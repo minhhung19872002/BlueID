@@ -74,6 +74,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<TermsOfUse> TermsOfUse => Set<TermsOfUse>();
     public DbSet<TermsAcceptance> TermsAcceptances => Set<TermsAcceptance>();
     public DbSet<PermissionClassification> PermissionClassifications => Set<PermissionClassification>();
+    public DbSet<AuthenticationStrength> AuthenticationStrengths => Set<AuthenticationStrength>();
     public DbSet<LegalHold> LegalHolds => Set<LegalHold>();
     public DbSet<IdentityProvider> IdentityProviders => Set<IdentityProvider>();
     public DbSet<FederatedIdentity> FederatedIdentities => Set<FederatedIdentity>();
@@ -643,6 +644,12 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
         {
             e.Property(x => x.Name).HasMaxLength(200);
             e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_terms_of_use_name");
+        });
+        Owned<AuthenticationStrength>(b, "policy", "authentication_strengths", e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.Combinations).HasColumnType("jsonb");
+            e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_authentication_strengths_name");
         });
         Owned<PermissionClassification>(b, "policy", "permission_classifications", e =>
         {

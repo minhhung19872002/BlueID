@@ -1886,3 +1886,16 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
   trị viên, không phải scope dành cho sản phẩm. Quyền đăng nhập cơ bản (openid, profile, email, offline_access, bid.locale) luôn là rủi ro thấp,
   như mặc định Entra khuyên. Chỉ một mức "thấp" (Entra cũng chỉ có một).
 - Không đủ điều kiện → trang đồng ý ở chế độ yêu cầu (D73), không từ chối thẳng.
+
+## D98. Mức xác thực tuỳ chỉnh (hợp đồng 1.40, 2026-12-19, docs/13 dòng 12n)
+
+- Bảng `policy.authentication_strengths` (tên duy nhất trong tenant, jsonb danh sách tổ hợp). Chính sách đòi một mức bằng
+  `grant.requireAuthenticationStrength`; `Access/AuthStrengths` là danh mục tổ hợp và phép so khớp.
+- Tổ hợp đọc từ `amr` của phiên (RFC 8176), nên chỉ mịn bằng `amr`: 5 tổ hợp `passkey` (hwk+user), `password+securityKey` (pwd+hwk),
+  `password+otp` (pwd+otp — gồm TOTP, khoá OATH, mã thư, mã khôi phục), `temporaryAccessPass` (tap), `federatedMfa` (fed+mfa). Không tách
+  thêm `amr` theo từng loại mã: đổi giá trị `amr` là thay đổi hợp đồng với mọi sản phẩm (docs/05 5.3); quản trị viên muốn bỏ mã qua thư thì
+  tắt nó trong chính sách MFA.
+- Bước nâng (step-up) dùng `acr` có sẵn: mức chỉ gồm tổ hợp chống lừa đảo → `phr`, còn lại → `mfa`. Nếu phiên đã đạt `acr` đó mà vẫn không
+  khớp (VD mức chỉ nhận mã truy cập tạm), đăng nhập lại không giúp được → kết quả `blocked` thay vì vòng lặp đăng nhập.
+- Mức bị xoá (không thể khi còn chính sách dùng, `strength_in_use`) thì không đòi gì, giống điều khoản đã xoá (D96). Giao thức cũ bị chặn khi
+  chính sách đòi mức xác thực (như MFA).

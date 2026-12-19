@@ -379,6 +379,16 @@ public sealed class TermsOfUse : Entity
     public int Version { get; set; } = 1;
 }
 
+/// <summary>
+/// A custom authentication strength (policy.authentication_strengths, docs/00 D98): the method combinations a conditional access grant accepts.
+/// </summary>
+public sealed class AuthenticationStrength : Entity
+{
+    public string Name { get; set; } = "";
+    /// <summary>jsonb string[] of combination names (<c>AuthStrengths.Combinations</c>).</summary>
+    public string Combinations { get; set; } = "[]";
+}
+
 /// <summary>A delegated permission (scope value) a tenant classified as low risk (policy.permission_classifications, docs/00 D97).</summary>
 public sealed class PermissionClassification : Entity
 {

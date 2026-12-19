@@ -31,6 +31,39 @@ public sealed record DeleteNamedLocation(Guid Id) : IRequest<Unit>;
 
 public sealed record SetEmergencyAccounts(IReadOnlyList<Guid> UserIds) : IRequest<Unit>;
 
+/// <summary>docs/00 D98 (docs/13 row 12n): custom authentication strengths.</summary>
+public sealed record AuthenticationStrengthDto(Guid Id, string Name, IReadOnlyList<string> Combinations);
+
+public sealed record ListAuthenticationStrengths : IRequest<AuthenticationStrengthsDto>;
+
+public sealed record AuthenticationStrengthsDto(IReadOnlyList<AuthenticationStrengthDto> Strengths, IReadOnlyList<string> Combinations);
+
+public sealed record SaveAuthenticationStrength(Guid? Id, string? Name, IReadOnlyList<string>? Combinations) : IRequest<AuthenticationStrengthDto>;
+
+public sealed record DeleteAuthenticationStrength(Guid Id) : IRequest<Unit>;
+
+public sealed class AuthenticationStrengthHandlers(BlueIdDbContext db, ICurrentUser me, IDirectoryWriter writer)
+    : IRequestHandler<ListAuthenticationStrengths, AuthenticationStrengthsDto>, IRequestHandler<SaveAuthenticationStrength, AuthenticationStrengthDto>,
+      IRequestHandler<DeleteAuthenticationStrength, Unit>
+{
+    public async Task<AuthenticationStrengthsDto> Handle(ListAuthenticationStrengths r, CancellationToken ct)
+    {
+        var rows = await db.AuthenticationStrengths.AsNoTracking().Where(s => s.TenantId == me.TenantId).OrderBy(s => s.Name).ThenBy(s => s.Id).ToListAsync(ct);
+        return new AuthenticationStrengthsDto(rows.Select(Dto).ToList(), [.. AuthStrengths.Combinations.Keys]);
+    }
+
+    public async Task<AuthenticationStrengthDto> Handle(SaveAuthenticationStrength r, CancellationToken ct) =>
+        Dto(await writer.SaveAuthenticationStrengthAsync(me.TenantId, r.Id, r.Name, r.Combinations, me.Actor, ct));
+
+    public async Task<Unit> Handle(DeleteAuthenticationStrength r, CancellationToken ct)
+    {
+        await writer.DeleteAuthenticationStrengthAsync(me.TenantId, r.Id, me.Actor, ct);
+        return Unit.Value;
+    }
+
+    private static AuthenticationStrengthDto Dto(AuthenticationStrength s) => new(s.Id, s.Name, JsonSerializer.Deserialize<List<string>>(s.Combinations) ?? []);
+}
+
 /// <summary>docs/00 D96 (docs/13 rows 1g, 12h): terms of use a conditional access grant can require.</summary>
 public sealed record TermsOfUseDto(Guid Id, string Name, string Text, int Version, int AcceptedCurrentVersion, DateTimeOffset UpdatedAt);
 
@@ -162,7 +195,13 @@ public sealed class AccessHandlers(BlueIdDbContext db, ICurrentUser me, IDirecto
             errors.Add(new FieldError("grant.requireTermsOfUse", "terms_not_found"));
         }
 
-        if (!g.Block && !g.RequireMfa && !g.RequirePhishingResistant && g.RequireTermsOfUse is null && s.SignInFrequencyHours is null && !s.DisableRememberDevice && !s.NeverPersistentBrowser)
+        if (g.RequireAuthenticationStrength is { } strengthId &&
+            !await db.AuthenticationStrengths.AsNoTracking().AnyAsync(x => x.Id == strengthId && x.TenantId == me.TenantId, ct))
+        {
+            errors.Add(new FieldError("grant.requireAuthenticationStrength", "strength_not_found"));
+        }
+
+        if (!g.Block && !g.RequireMfa && !g.RequirePhishingResistant && g.RequireTermsOfUse is null && g.RequireAuthenticationStrength is null && s.SignInFrequencyHours is null && !s.DisableRememberDevice && !s.NeverPersistentBrowser)
         {
             errors.Add(new FieldError("grant", "policy_does_nothing"));
         }
@@ -180,7 +219,7 @@ public sealed class AccessHandlers(BlueIdDbContext db, ICurrentUser me, IDirecto
         var conditions = JsonSerializer.Serialize(c, ConditionalAccess.Json);
         var grant = JsonSerializer.Serialize(g, ConditionalAccess.Json);
         var session = JsonSerializer.Serialize(s, ConditionalAccess.Json);
-        if (state == PolicyState.On && (g.Block || g.RequireMfa || g.RequirePhishingResistant))
+        if (state == PolicyState.On && (g.Block || g.RequireMfa || g.RequirePhishingResistant || g.RequireAuthenticationStrength is not null))
         {
             // PROMPT 6.6: there is always a way in that no policy can close.
             if (!await db.EmergencyAccounts.AsNoTracking().AnyAsync(e => e.TenantId == me.TenantId, ct))

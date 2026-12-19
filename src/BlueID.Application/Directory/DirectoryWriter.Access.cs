@@ -27,6 +27,13 @@ public partial interface IDirectoryWriter
     /// <summary>docs/00 D96: refused while a policy requires them (<c>terms_in_use</c>); acceptances stay as the record.</summary>
     Task DeleteTermsOfUseAsync(Guid tenantId, Guid id, Actor actor, CancellationToken ct);
 
+    /// <summary>docs/00 D98: creates (id null) or replaces a custom authentication strength.</summary>
+    Task<AuthenticationStrength> SaveAuthenticationStrengthAsync(Guid tenantId, Guid? id, string? name, IReadOnlyList<string>? combinations, Actor actor,
+        CancellationToken ct);
+
+    /// <summary>docs/00 D98: refused while a policy requires it (<c>strength_in_use</c>).</summary>
+    Task DeleteAuthenticationStrengthAsync(Guid tenantId, Guid id, Actor actor, CancellationToken ct);
+
     /// <summary>docs/00 D96: the person accepts the given version (the one they were shown); an older version → <c>terms_changed</c>.</summary>
     Task AcceptTermsOfUseAsync(Guid tenantId, Guid userId, Guid termsId, int version, string? ip, CancellationToken ct);
 }
@@ -284,6 +291,72 @@ public sealed partial class DirectoryWriter
                     new { termsId, terms.Name, version }), ct);
             }
 
+            return true;
+        }, ct);
+    }
+
+    public async Task<AuthenticationStrength> SaveAuthenticationStrengthAsync(Guid tenantId, Guid? id, string? name, IReadOnlyList<string>? combinations, Actor actor,
+        CancellationToken ct)
+    {
+        var cleanName = Infrastructure.Text.Identifiers.CleanText(name ?? "");
+        var combos = (combinations ?? []).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        var errors = new List<FieldError>();
+        if (cleanName.Length is 0 or > 200)
+        {
+            errors.Add(new FieldError("name", "strength_name_invalid"));
+        }
+
+        if (combos.Count == 0 || combos.Any(c => !Access.AuthStrengths.Combinations.ContainsKey(c)))
+        {
+            errors.Add(new FieldError("combinations", "strength_combinations_invalid"));
+        }
+
+        if (errors.Count > 0)
+        {
+            throw new ValidationFailedException(errors);
+        }
+
+        return await InTransactionAsync(async () =>
+        {
+            AuthenticationStrength? row = null;
+            if (id is { } existing)
+            {
+                row = await db.AuthenticationStrengths.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.Id == existing && s.TenantId == tenantId && s.DeletedAt == null, ct)
+                      ?? throw AppException.NotFound("strength_not_found");
+            }
+
+            var before = row is null ? null : new { row.Name, row.Combinations };
+            if (row is null)
+            {
+                row = new AuthenticationStrength { TenantId = tenantId };
+                db.AuthenticationStrengths.Add(row);
+            }
+
+            row.Name = cleanName;
+            row.Combinations = JsonSerializer.Serialize(combos);
+            await SaveUniqueAsync(ct, ("ux_authentication_strengths_name", "strength_name_taken"));
+            await audit.WriteAsync(Audit(actor, tenantId, before is null ? "policy.strength_created" : "policy.strength_changed", "authentication_strength", row.Id,
+                before, new { row.Name, combinations = combos }), ct);
+            return row;
+        }, ct);
+    }
+
+    public async Task DeleteAuthenticationStrengthAsync(Guid tenantId, Guid id, Actor actor, CancellationToken ct)
+    {
+        var row = await db.AuthenticationStrengths.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.Id == id && s.TenantId == tenantId && s.DeletedAt == null, ct)
+                  ?? throw AppException.NotFound("strength_not_found");
+        var key = id.ToString("D");
+        var grants = await db.AccessPolicies.IgnoreQueryFilters().Where(p => p.TenantId == tenantId && p.DeletedAt == null).Select(p => p.Grant).ToListAsync(ct);
+        if (grants.Any(g => g.Contains(key, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw AppException.Conflict("strength_in_use");
+        }
+
+        await InTransactionAsync(async () =>
+        {
+            row.DeletedAt = clock.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+            await audit.WriteAsync(Audit(actor, tenantId, "policy.strength_deleted", "authentication_strength", id, new { row.Name }, null), ct);
             return true;
         }, ct);
     }

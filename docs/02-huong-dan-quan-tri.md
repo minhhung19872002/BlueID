@@ -89,6 +89,12 @@ dùng để tin một thiết bị. **Điều khoản sử dụng**: tạo ở t
 phiên bản mới, mọi người chấp nhận lại. **Ai đã chấp nhận** liệt kê người, phiên bản, thời điểm. Trang tài khoản của BlueID không đòi điều
 khoản; giao thức cũ (IMAP/SMTP qua mật khẩu ứng dụng) bị chặn vì không hiện được điều khoản.
 
+**Mức xác thực** (từ 1.40): thẻ "Mức xác thực" tạo một tên + các tổ hợp được nhận (passkey; mật khẩu + khoá bảo mật; mật khẩu + mã một lần;
+mã truy cập tạm; đăng nhập liên kết có MFA), rồi chọn **Đòi mức xác thực** trong chính sách. Phiên không khớp tổ hợp nào phải đăng nhập lại
+(mức chỉ gồm passkey/khoá bảo mật thì đòi chống lừa đảo). "Mã một lần" gồm ứng dụng xác thực, khoá OATH phần cứng, mã qua thư và mã khôi
+phục — muốn bỏ mã qua thư thì tắt nó trong chính sách MFA. Nếu đăng nhập lại cũng không thể ra tổ hợp đã chọn (VD mức chỉ nhận mã truy cập
+tạm), lần truy cập bị chặn. Không xoá được mức đang được chính sách dùng.
+
 ## Khách và liên tenant
 
 Khách: mời bằng thư, hạn dùng, xem lại định kỳ. Cài đặt liên tenant: cho/không cho khách vào, tin MFA của tổ chức nhà, cho người
