@@ -60,6 +60,28 @@ public sealed class AdminAccessController(ISender mediator) : ControllerBase
         return ApiResponses.Ok<object?>(null);
     }
 
+    /// <summary>docs/00 D99: risky users (live ones; <c>all=true</c> adds dismissed and remediated).</summary>
+    [HttpGet("risky-users")]
+    [RequirePermission(Permissions.PoliciesRead)]
+    public async Task<ApiResponse<IReadOnlyList<RiskyUserDto>>> RiskyUsers([FromQuery] bool all, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new ListRiskyUsers(all), ct));
+
+    [HttpPost("risky-users/{userId:guid}/confirm-compromised")]
+    [RequirePermission(Permissions.PoliciesWrite)]
+    public async Task<ApiResponse<object?>> ConfirmCompromised(Guid userId, CancellationToken ct)
+    {
+        await mediator.Send(new ConfirmUserCompromised(userId), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
+    [HttpPost("risky-users/{userId:guid}/dismiss")]
+    [RequirePermission(Permissions.PoliciesWrite)]
+    public async Task<ApiResponse<object?>> DismissRisk(Guid userId, CancellationToken ct)
+    {
+        await mediator.Send(new DismissUserRisk(userId), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
     /// <summary>docs/00 D98: custom authentication strengths (method combinations a policy can require).</summary>
     [HttpGet("authentication-strengths")]
     [RequirePermission(Permissions.PoliciesRead)]

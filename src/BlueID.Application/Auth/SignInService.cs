@@ -45,7 +45,7 @@ public sealed record SignInRequest(
 public sealed class SignInService(
     BlueIdDbContext db, PasswordService passwords, SessionService sessions, PolicyReader policies, MfaService mfa, SecurityNotices notices,
     Guests.GuestAccess guests, Access.ConditionalAccess access, Provisioning.PassThrough passThrough, TimeProvider clock,
-    Infrastructure.Audit.AuditWriter audit)
+    Infrastructure.Audit.AuditWriter audit, Directory.IDirectoryWriter writer)
 {
     public const int FreeFailures = 5;
 
@@ -198,6 +198,11 @@ public sealed class SignInService(
 
         await db.Lockouts.Where(l => l.Key == pairKey || l.Key == accountKey).ExecuteDeleteAsync(ct);
         DetachLockouts(pairRow, accountRow);
+        // docs/00 D99: the right password after a burst of wrong ones (high sign-in risk) may be a guessed one: the person becomes risky.
+        if (await access.RiskAsync(user!, ct) == Access.SignInRisks.High)
+        {
+            await writer.RaiseUserRiskAsync(user!.TenantId, user.Id, "MEDIUM", "success_after_failures", ct);
+        }
         if (pass is not null)
         {
             // docs/00 D91: the pass is the strong proof itself (amr "tap" + "mfa"); conditional access still decides in CompleteAsync.

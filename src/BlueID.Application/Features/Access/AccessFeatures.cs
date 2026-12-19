@@ -31,6 +31,41 @@ public sealed record DeleteNamedLocation(Guid Id) : IRequest<Unit>;
 
 public sealed record SetEmergencyAccounts(IReadOnlyList<Guid> UserIds) : IRequest<Unit>;
 
+/// <summary>docs/00 D99 (docs/13 row 14b): risky users report and the administrator's actions.</summary>
+public sealed record RiskyUserDto(Guid UserId, string UserPrincipalName, string DisplayName, string Level, string State, string Reason, DateTimeOffset DetectedAt,
+    DateTimeOffset ChangedAt);
+
+/// <summary><paramref name="All"/>: also dismissed and remediated people (history).</summary>
+public sealed record ListRiskyUsers(bool All) : IRequest<IReadOnlyList<RiskyUserDto>>;
+
+public sealed record ConfirmUserCompromised(Guid UserId) : IRequest<Unit>;
+
+public sealed record DismissUserRisk(Guid UserId) : IRequest<Unit>;
+
+public sealed class RiskyUserHandlers(BlueIdDbContext db, ICurrentUser me, IDirectoryWriter writer)
+    : IRequestHandler<ListRiskyUsers, IReadOnlyList<RiskyUserDto>>, IRequestHandler<ConfirmUserCompromised, Unit>, IRequestHandler<DismissUserRisk, Unit>
+{
+    public async Task<IReadOnlyList<RiskyUserDto>> Handle(ListRiskyUsers r, CancellationToken ct) =>
+        await (from risk in db.UserRisks.AsNoTracking()
+               join u in db.Users.AsNoTracking() on risk.UserId equals u.Id
+               where risk.TenantId == me.TenantId && (r.All || UserRiskLevels.LiveStates.Contains(risk.State))
+               orderby risk.ChangedAt descending, risk.Id
+               select new RiskyUserDto(u.Id, u.UserPrincipalName, u.DisplayName, risk.Level, risk.State, risk.Reason, risk.DetectedAt, risk.ChangedAt))
+            .Take(1000).ToListAsync(ct);
+
+    public async Task<Unit> Handle(ConfirmUserCompromised r, CancellationToken ct)
+    {
+        await writer.ConfirmUserCompromisedAsync(me.TenantId, r.UserId, me.Actor, ct);
+        return Unit.Value;
+    }
+
+    public async Task<Unit> Handle(DismissUserRisk r, CancellationToken ct)
+    {
+        await writer.DismissUserRiskAsync(me.TenantId, r.UserId, me.Actor, ct);
+        return Unit.Value;
+    }
+}
+
 /// <summary>docs/00 D98 (docs/13 row 12n): custom authentication strengths.</summary>
 public sealed record AuthenticationStrengthDto(Guid Id, string Name, IReadOnlyList<string> Combinations);
 
@@ -177,6 +212,7 @@ public sealed class AccessHandlers(BlueIdDbContext db, ICurrentUser me, IDirecto
 
         if (c.ClientTypes?.Any(t => !ClientTypes.All.Contains(t, StringComparer.Ordinal)) == true ||
             c.SignInRisk?.Any(x => !SignInRisks.All.Contains(x, StringComparer.Ordinal)) == true ||
+            c.UserRisk?.Any(x => !UserRiskLevels.All.Contains(x, StringComparer.Ordinal)) == true ||
             (c.Platforms?.Include ?? []).Concat(c.Platforms?.Exclude ?? []).Any(x => x != "any" && !DevicePlatforms.All.Contains(x, StringComparer.Ordinal)) ||
             (c.Platforms?.Exclude?.Contains("any", StringComparer.Ordinal) ?? false))
         {

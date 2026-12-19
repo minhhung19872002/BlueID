@@ -55,6 +55,7 @@
   "error.strength_combinations_invalid": "Choose at least one known method combination.",
   "error.strength_name_taken": "A strength with this name already exists.",
   "error.strength_not_found": "This authentication strength does not exist.",
+  "error.user_risk_not_found": "This person has no live user risk.",
   "error.strength_in_use": "A conditional access policy requires this strength: change the policy first.",
   "error.permission_unknown": "Only existing permissions that people may consent to can be classified as low risk.",
   "error.user_consent_invalid": "Choose ALL, LOW_RISK_VERIFIED or NONE.",

@@ -190,10 +190,10 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú |
 |---|---|---|---|---|
 | 14a | Lần đăng nhập rủi ro | Một phần | D17, D23 | Quy tắc cơ bản (IP đáng ngờ, số lần sai) |
-| 14b | Người dùng rủi ro, xử lý | Chưa | — | |
+| 14b | Người dùng rủi ro, xử lý | Có | D99 (1.40) | Phát hiện cơ bản (đúng mật khẩu sau chuỗi sai), xác nhận bị lộ, bỏ qua, tự xử lý bằng đổi mật khẩu |
 | 14c | Di chuyển bất khả thi, IP ẩn danh, vị trí lạ | Ngoài phạm vi | Đặc tả 12; D32 | Có thư "mạng mới" (D32) |
 | 14d | Lộ thông tin đăng nhập | Một phần | D17 | Danh sách chặn khi đặt mật khẩu; không có nguồn rò rỉ liên tục (không gọi ra ngoài) |
-| 14e | Chính sách theo rủi ro | Một phần | D23 | |
+| 14e | Chính sách theo rủi ro | Một phần | D23, D99 | Điều kiện rủi ro đăng nhập + rủi ro người dùng; chưa có quyền "đòi đổi mật khẩu" trong chính sách |
 
 ### Định danh bên ngoài (B2B)
 | # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú |
@@ -237,7 +237,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 
 ## 13.4. Số liệu và kế hoạch
 
-Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 99**, **Một phần 9**, **Chưa 20**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
+Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 100**, **Một phần 9**, **Chưa 19**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
 
 Các dòng Chưa/Một phần thuộc BlueID được làm theo thứ tự dưới đây; mỗi dòng xong sửa bảng trên (trạng thái + căn cứ) và
 ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồng đi qua docs/05 (MINOR).
@@ -260,7 +260,7 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 | 2 | ~~12c~~ | ✅ 2026-12-16 (hợp đồng 1.40, D95) |
 | 2 | ~~13b~~ | ✅ 2026-12-15 (hợp đồng 1.40, D90) |
 | 2 | ~~3d~~ | ✅ 2026-12-16 (hợp đồng 1.40, D93) |
-| 3 | ~~11a, 11d~~ ✅ 2026-12-19 (D97); ~~12n~~ ✅ 2026-12-19 (D98); 14b, 18b, 13g | Mức đồng ý, phân loại quyền, mức xác thực tuỳ chỉnh, người dùng rủi ro, vai trò tuỳ chỉnh, đẩy SIEM |
+| 3 | ~~11a, 11d~~ ✅ 2026-12-19 (D97); ~~12n~~ ✅ 2026-12-19 (D98); ~~14b~~ ✅ 2026-12-19 (D99), 18b, 13g | Mức đồng ý, phân loại quyền, mức xác thực tuỳ chỉnh, người dùng rủi ro, vai trò tuỳ chỉnh, đẩy SIEM |
 | 4 | 3b, 3c, 3e, 5b, 5i, 7k, 7l, 9f–9i, 10g, 15e, 15f, 18d–18g, 18j | Hệ con lớn: mỗi cái một quyết định riêng trong docs/00 trước khi làm |
 
 **Trạng thái (2026-12-16):**
@@ -268,7 +268,8 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 - Đã xong trên `main` (hợp đồng 1.40, chưa gắn tag): đợt 1 hết; đợt 2 các dòng 13b (D90), 5h (D91), 4c (D92), 3d (D93), 5j (D94), 12c (D95), 1g + 12h (D96) — đợt 2 xong.
 - Đợt 3: 11a + 11d (D97) xong 2026-12-19.
 - Đợt 3: 12n (D98) xong 2026-12-19.
-- Tiếp theo: đợt 3 còn 14b, 18b, 13g.
+- Đợt 3: 14b (D99) xong 2026-12-19.
+- Tiếp theo: đợt 3 còn 18b, 13g.
 - Chờ chủ dự án: OK gắn tag `v1.40.0` (gói và hợp đồng 1.40).
 
 Giao diện quản trị thuộc BlueAdmin (BlueID làm API, BlueAdmin làm màn hình). Mã gửi BlueAdmin:

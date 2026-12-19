@@ -11,6 +11,8 @@ interface Conditions {
   locations?: { include?: string[]; exclude?: string[] } | null;
   clientTypes?: string[] | null;
   signInRisk?: string[] | null;
+  /** docs/00 D99: none, low, medium, high. */
+  userRisk?: string[] | null;
   platforms?: { include?: string[]; exclude?: string[] } | null;
 }
 // docs/00 D95: device platforms read from the User-Agent.
@@ -26,6 +28,8 @@ interface Policy {
 interface Location { id: string; name: string; ipRanges: string[]; trusted: boolean }
 // docs/00 D96: terms of use a policy can require.
 interface Terms { id: string; name: string; text: string; version: number; acceptedCurrentVersion: number }
+// docs/00 D99: risky users.
+interface RiskyUser { userId: string; userPrincipalName: string; displayName: string; level: string; state: string; reason: string; detectedAt: string; changedAt: string }
 // docs/00 D98: custom authentication strengths.
 interface Strength { id: string; name: string; combinations: string[] }
 interface Acceptance { userId: string; userPrincipalName: string; displayName: string; version: number; acceptedAt: string }
@@ -57,6 +61,8 @@ export function AccessPage({ me }: { me: Me }) {
   const [whatIf, setWhatIf] = useState<{ userId?: string; clientId?: string; ip: string; clientType: string }>({ ip: "", clientType: "browser" });
   const [answer, setAnswer] = useState<Decision | null>(null);
   const terms = useQuery({ queryKey: ["access", "terms"], queryFn: () => api<Terms[]>("/admin/v1/access/terms") });
+  const [riskHistory, setRiskHistory] = useState(false);
+  const risky = useQuery({ queryKey: ["access", "risky", riskHistory], queryFn: () => api<RiskyUser[]>(`/admin/v1/access/risky-users${riskHistory ? "?all=true" : ""}`) });
   const strengths = useQuery({ queryKey: ["access", "strengths"], queryFn: () => api<{ strengths: Strength[]; combinations: string[] }>("/admin/v1/access/authentication-strengths") });
   const [strengthDraft, setStrengthDraft] = useState<{ id?: string; name: string; combinations: string[] } | null>(null);
   const [termsDraft, setTermsDraft] = useState<{ id?: string; name: string; text: string } | null>(null);
@@ -156,6 +162,28 @@ export function AccessPage({ me }: { me: Me }) {
           ]} />
       </Card>
 
+      <Card title={t("access.risky_users")} extra={<Checkbox checked={riskHistory} onChange={(e) => setRiskHistory(e.target.checked)}>{t("access.risky_history")}</Checkbox>}>
+        <Typography.Paragraph type="secondary">{t("access.risky_intro")}</Typography.Paragraph>
+        <Table<RiskyUser> rowKey="userId" dataSource={risky.data ?? []} pagination={{ pageSize: 20, hideOnSinglePage: true }} scroll={{ x: 760 }}
+          columns={[
+            { title: t("apps.name"), render: (_, x) => <><div>{x.displayName}</div><Typography.Text type="secondary">{x.userPrincipalName}</Typography.Text></> },
+            { title: t("access.risk_level"), dataIndex: "level", render: (v: string) => <Tag color={v === "HIGH" ? "red" : v === "MEDIUM" ? "orange" : "default"}>{t(`access.risk_${v.toLowerCase()}`)}</Tag> },
+            { title: t("access.risk_state"), dataIndex: "state", render: (v: string) => t(`access.rs_${v}`) },
+            { title: t("access.risk_reason"), dataIndex: "reason", render: (v: string) => t(`access.rr_${v}`) },
+            { title: t("access.risk_changed"), dataIndex: "changedAt", render: (v: string) => new Date(v).toLocaleString() },
+            { title: t("common.actions"), render: (_, x) => canWrite && (x.state === "AT_RISK" || x.state === "CONFIRMED_COMPROMISED") && (
+              <Space wrap>
+                {x.state === "AT_RISK" && (
+                  <Popconfirm title={t("access.confirm_compromised_q")} onConfirm={() => call.mutate({ path: `/admin/v1/access/risky-users/${x.userId}/confirm-compromised`, method: "POST" })}>
+                    <Button size="small" danger>{t("access.confirm_compromised")}</Button>
+                  </Popconfirm>
+                )}
+                <Button size="small" onClick={() => call.mutate({ path: `/admin/v1/access/risky-users/${x.userId}/dismiss`, method: "POST" })}>{t("access.dismiss_risk")}</Button>
+              </Space>
+            ) },
+          ]} />
+      </Card>
+
       <Card title={t("access.strengths")} extra={canWrite && <Button onClick={() => setStrengthDraft({ name: "", combinations: [] })}>{t("access.new_strength")}</Button>}>
         <Typography.Paragraph type="secondary">{t("access.strengths_intro")}</Typography.Paragraph>
         <Table<Strength> rowKey="id" dataSource={strengths.data?.strengths ?? []} pagination={false} style={{ overflowX: "auto" }}
@@ -248,6 +276,10 @@ export function AccessPage({ me }: { me: Me }) {
             <Form.Item label={t("access.risk")}>
               <Checkbox.Group value={draft.conditions.signInRisk ?? []} onChange={(v) => setDraft({ ...draft, conditions: { ...draft.conditions, signInRisk: v as string[] } })}
                 options={["low", "medium", "high"].map((c) => ({ value: c, label: t(`access.risk_${c}`) }))} />
+            </Form.Item>
+            <Form.Item label={t("access.user_risk")}>
+              <Checkbox.Group value={draft.conditions.userRisk ?? []} onChange={(v) => setDraft({ ...draft, conditions: { ...draft.conditions, userRisk: v as string[] } })}
+                options={["none", "low", "medium", "high"].map((c) => ({ value: c, label: t(`access.risk_${c}`) }))} />
             </Form.Item>
             <Form.Item label={t("access.platforms")} extra={t("access.platforms_help")}>
               <Space wrap>

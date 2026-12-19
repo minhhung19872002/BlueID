@@ -395,6 +395,21 @@ public sealed class PermissionClassification : Entity
     public string Scope { get; set; } = "";
 }
 
+/// <summary>
+/// A person's user risk (auth.user_risks, docs/00 D99, docs/13 row 14b): one row per person, kept after remediation for the report.
+/// Level: LOW, MEDIUM, HIGH. State: AT_RISK, CONFIRMED_COMPROMISED, DISMISSED, REMEDIATED (only the first two count for conditional access).
+/// </summary>
+public sealed class UserRisk : Entity
+{
+    public Guid UserId { get; set; }
+    public string Level { get; set; } = "MEDIUM";
+    public string State { get; set; } = "AT_RISK";
+    /// <summary>Why it was raised: success_after_failures, admin_confirmed.</summary>
+    public string Reason { get; set; } = "";
+    public DateTimeOffset DetectedAt { get; set; }
+    public DateTimeOffset ChangedAt { get; set; }
+}
+
 /// <summary>A person's acceptance of one version of terms of use (auth.terms_acceptances, docs/00 D96).</summary>
 public sealed class TermsAcceptance : Entity
 {

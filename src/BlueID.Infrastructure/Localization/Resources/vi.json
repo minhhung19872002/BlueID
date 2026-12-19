@@ -55,6 +55,7 @@
   "error.strength_combinations_invalid": "Chọn ít nhất một tổ hợp phương thức có sẵn.",
   "error.strength_name_taken": "Đã có mức xác thực trùng tên.",
   "error.strength_not_found": "Không có mức xác thực này.",
+  "error.user_risk_not_found": "Người này không có rủi ro đang hiệu lực.",
   "error.strength_in_use": "Một chính sách truy cập có điều kiện đang đòi mức này: sửa chính sách trước.",
   "error.permission_unknown": "Chỉ phân loại rủi ro thấp được các quyền có thật mà người dùng được tự đồng ý.",
   "error.user_consent_invalid": "Chọn ALL, LOW_RISK_VERIFIED hoặc NONE.",

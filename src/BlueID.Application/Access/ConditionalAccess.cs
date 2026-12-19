@@ -21,6 +21,17 @@ public static class ClientTypes
     public static readonly string[] All = [Browser, MobileDesktop, Legacy];
 }
 
+/// <summary>docs/00 D99: user risk levels a policy can target; "none" = no live risk (never raised, dismissed or remediated).</summary>
+public static class UserRiskLevels
+{
+    public const string None = "none";
+    public const string Low = "low";
+    public const string Medium = "medium";
+    public const string High = "high";
+    public static readonly string[] All = [None, Low, Medium, High];
+    public static readonly string[] LiveStates = ["AT_RISK", "CONFIRMED_COMPROMISED"];
+}
+
 public static class SignInRisks
 {
     public const string Low = "low";
@@ -117,6 +128,8 @@ public sealed record PolicyConditions
     public string[]? ClientTypes { get; init; }
     /// <summary>Empty or null = every risk level.</summary>
     public string[]? SignInRisk { get; init; }
+    /// <summary>(1.40, docs/00 D99) Empty or null = every user risk level (<see cref="UserRiskLevels"/>).</summary>
+    public string[]? UserRisk { get; init; }
     /// <summary>(1.40, docs/00 D95) Null = every device platform.</summary>
     public PlatformCondition? Platforms { get; init; }
 }
@@ -189,6 +202,8 @@ public sealed class ConditionalAccess(BlueIdDbContext db, GroupGraph graph, Time
         }
 
         var risk = await RiskAsync(c.User, ct);
+        string? userRisk = null;
+        async Task<string> UserRiskOnceAsync() => userRisk ??= await UserRiskAsync(c.User.Id, ct);
 
         if (await db.EmergencyAccounts.IgnoreQueryFilters().AnyAsync(e => e.TenantId == tenantId && e.UserId == c.User.Id && e.DeletedAt == null, ct))
         {
@@ -223,6 +238,7 @@ public sealed class ConditionalAccess(BlueIdDbContext db, GroupGraph graph, Time
             var conditions = Parse<PolicyConditions>(p.Conditions);
             var applies = UsersMatch(conditions.Users, c.User.Id, groups, roles) && AppsMatch(conditions.Applications, c.ClientId ?? AccessApps.BlueId) &&
                           LocationsMatch(conditions.Locations, matched) && InList(conditions.ClientTypes, c.ClientType) && InList(conditions.SignInRisk, risk) &&
+                          InList(conditions.UserRisk, await UserRiskOnceAsync()) &&
                           PlatformsMatch(conditions.Platforms, platform);
             if (!applies)
             {
@@ -301,6 +317,14 @@ public sealed class ConditionalAccess(BlueIdDbContext db, GroupGraph graph, Time
         var since = clock.GetUtcNow().AddHours(-1);
         var failures = await db.SignInLogs.IgnoreQueryFilters().CountAsync(l => l.UserId == user.Id && l.Result == SignInResult.Failure && l.OccurredAt > since, ct);
         return failures >= 10 ? SignInRisks.High : failures >= 3 ? SignInRisks.Medium : SignInRisks.Low;
+    }
+
+    /// <summary>docs/00 D99: the person's live user risk level (lower case), or "none".</summary>
+    public async Task<string> UserRiskAsync(Guid userId, CancellationToken ct)
+    {
+        var level = await db.UserRisks.IgnoreQueryFilters().Where(r => r.UserId == userId && r.DeletedAt == null && UserRiskLevels.LiveStates.Contains(r.State))
+            .Select(r => r.Level).FirstOrDefaultAsync(ct);
+        return level?.ToLowerInvariant() ?? UserRiskLevels.None;
     }
 
     public static T Parse<T>(string json) where T : new()

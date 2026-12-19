@@ -1899,3 +1899,17 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
   khớp (VD mức chỉ nhận mã truy cập tạm), đăng nhập lại không giúp được → kết quả `blocked` thay vì vòng lặp đăng nhập.
 - Mức bị xoá (không thể khi còn chính sách dùng, `strength_in_use`) thì không đòi gì, giống điều khoản đã xoá (D96). Giao thức cũ bị chặn khi
   chính sách đòi mức xác thực (như MFA).
+
+## D99. Người dùng rủi ro (hợp đồng 1.40, 2026-12-19, docs/13 dòng 14b, một phần 14e)
+
+- Bảng `auth.user_risks`, một dòng mỗi người (giữ lại sau khi xử lý để xem lịch sử, xoá khi xoá hẳn người đó). Mức LOW/MEDIUM/HIGH, trạng
+  thái AT_RISK/CONFIRMED_COMPROMISED/DISMISSED/REMEDIATED; chỉ hai trạng thái đầu là "rủi ro đang hiệu lực" (`UserRiskLevels.LiveStates`).
+- **Phát hiện** (không gọi dịch vụ ngoài, như D23): đăng nhập đúng mật khẩu trong lúc rủi ro đăng nhập là cao (≥ 10 lần sai/giờ) → MEDIUM,
+  lý do `success_after_failures`. Rủi ro đang hiệu lực không bao giờ bị hạ bởi phát hiện mới; rủi ro đã bỏ qua/xử lý thì mở lại.
+- **Xác nhận bị lộ**: HIGH, đổi security stamp, kết thúc mọi phiên (đăng xuất kênh sau), thu hồi mật khẩu ứng dụng, đặt `MustChange` cho mật
+  khẩu → lần đăng nhập bằng mật khẩu tới phải đổi. Đây là cách BlueID làm "đòi đổi mật khẩu an toàn" của Entra thay vì thêm quyền cấp mới
+  trong chính sách (dòng 14e còn Một phần vì vậy).
+- **Xử lý**: mọi mật khẩu người đó tự chọn qua `ChangePasswordAsync` với `mustChange = false` (đổi, quên mật khẩu, bắt buộc đổi); mật khẩu tạm
+  quản trị viên đặt (`mustChange = true`) không tính. Người dùng LDAP pass-through không đổi mật khẩu ở BlueID → quản trị viên bỏ qua.
+- Điều kiện `userRisk` của chính sách đọc mức đang hiệu lực, "none" khi không có; chỉ đọc khi các điều kiện trước đó đã khớp (một truy vấn).
+- Quyền: xem `policies.read`, xác nhận/bỏ qua `policies.write` (cùng vùng với truy cập có điều kiện).

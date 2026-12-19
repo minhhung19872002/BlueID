@@ -613,6 +613,11 @@ public sealed partial class DirectoryWriter(
             await EndSessionsAsync(userId, null, "password_changed", ct);
             await ChangeAsync(tenantId, "user", userId, "credentials_changed", new { kind = "password" }, ct, "user.credentials_changed");
             await RevokeAllAppPasswordsAsync(tenantId, userId, ct);
+            if (!mustChange)
+            {
+                await RemediateUserRiskAsync(tenantId, userId, ct);
+            }
+
             await audit.WriteAsync(Audit(actor, tenantId, "user.password_changed", "user", userId, null, new { reason, mustChange }), ct);
             await notices.PasswordChangedAsync(user, ct);
             return user;

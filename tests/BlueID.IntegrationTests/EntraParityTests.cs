@@ -774,4 +774,107 @@ public sealed class EntraParityTests(StackFixture stack)
         (await WhatIfAsync("pwd", "otp", "mfa")).Result.Should().Be("blocked", "no step-up turns an app code into an access pass");
         (await WhatIfAsync("tap", "mfa")).Should().Be(("granted", null));
     }
+
+    [Fact]
+    public async Task Risky_users_are_detected_confirmed_dismissed_and_remediated_and_policies_can_target_them()
+    {
+        // docs/13 row 14b, docs/00 D99 (contract 1.40).
+        var slug = "rsk-" + Guid.NewGuid().ToString("N")[..8];
+        var admin = "owner@" + slug + ".test";
+        BlueID.Domain.User person, ownerUser;
+        Guid tenantId;
+        await using (var scope = stack.WebScope())
+        {
+            var w = scope.ServiceProvider.GetRequiredService<BlueID.Application.Directory.IDirectoryWriter>();
+            var tenant = await w.CreateTenantAsync("T " + slug, slug, BlueID.Domain.TenantType.Customer, "en", "UTC", BlueID.Application.Directory.Actor.System, default);
+            tenantId = tenant.Id;
+            await w.AddDomainAsync(tenant.Id, slug + ".test", true, true, BlueID.Application.Directory.Actor.System, default);
+            ownerUser = await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser(admin, "Tenant Owner", Password: StackFixture.UserPassword),
+                BlueID.Application.Directory.Actor.System, default);
+            await w.AssignAdminRoleAsync(tenant.Id, ownerUser.Id, BlueID.Application.Security.AdminRoles.GlobalAdmin, BlueID.Application.Directory.Actor.System, default);
+            person = await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser("member@" + slug + ".test", "Member", Password: StackFixture.UserPassword),
+                BlueID.Application.Directory.Actor.System, default);
+        }
+
+        var cookie = await stack.CookieOfAsync(admin);
+        async Task<System.Text.Json.JsonElement> RiskyAsync(bool all = false) =>
+            (await stack.ApiAsync(cookie, HttpMethod.Get, "/admin/v1/access/risky-users" + (all ? "?all=true" : ""))).Body.GetProperty("data");
+        (await RiskyAsync()).GetArrayLength().Should().Be(0);
+
+        // A burst of wrong passwords in the last hour (high sign-in risk), then the right one: medium user risk.
+        await new DirectoryWorld(stack).DbAsync(async db =>
+        {
+            var now = DateTimeOffset.UtcNow;
+            for (var k = 0; k < 10; k++)
+            {
+                db.SignInLogs.Add(new BlueID.Domain.SignInLog { TenantId = tenantId, UserId = person.Id, Result = BlueID.Domain.SignInResult.Failure,
+                    FailureCode = "bad_password", OccurredAt = now.AddMinutes(-5 - k) });
+            }
+
+            return await db.SaveChangesAsync();
+        });
+        using (var browser = new Browser(stack))
+        {
+            await browser.PasswordAsync(person.UserPrincipalName, StackFixture.UserPassword);
+        }
+
+        var risky = await RiskyAsync();
+        risky.GetArrayLength().Should().Be(1);
+        risky[0].GetProperty("level").GetString().Should().Be("MEDIUM");
+        risky[0].GetProperty("state").GetString().Should().Be("AT_RISK");
+        risky[0].GetProperty("reason").GetString().Should().Be("success_after_failures");
+
+        // A policy for medium and high user risk.
+        (await stack.ApiAsync(cookie, HttpMethod.Put, "/admin/v1/access/emergency-accounts", new { userIds = new[] { ownerUser.Id } })).Status.Should().Be(HttpStatusCode.OK);
+        (await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/access/policies", new
+        {
+            name = "Odd", state = "ON", conditions = new { users = new { include = new { users = new[] { person.Id } } }, applications = new { include = new[] { "t-spa" } }, userRisk = new[] { "extreme" } },
+            grant = new { block = true },
+        })).Body.GetProperty("errors")[0].GetProperty("code").GetString().Should().Be("policy_condition_invalid");
+        var created = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/access/policies", new
+        {
+            name = "Risky people", state = "ON",
+            conditions = new { users = new { include = new { users = new[] { person.Id } } }, applications = new { include = new[] { "t-spa" } }, userRisk = new[] { "medium", "high" } },
+            grant = new { block = true },
+        });
+        created.Status.Should().Be(HttpStatusCode.OK, created.Body.ToString());
+        async Task<string> WhatIfAsync()
+        {
+            var r = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/access/what-if", new { userId = person.Id, clientId = "t-spa", amr = new[] { "pwd" } });
+            return r.Body.GetProperty("data").GetProperty("policies")[0].GetProperty("result").GetString()!;
+        }
+
+        (await WhatIfAsync()).Should().Be("blocked");
+
+        // The person changes the password: remediated, the policy no longer applies.
+        await using (var scope = stack.WebScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<BlueID.Application.Directory.IDirectoryWriter>()
+                .ChangePasswordAsync(tenantId, person.Id, "Lantern-orbit-" + slug + "-41", false, "self_service", BlueID.Application.Directory.Actor.System, default);
+        }
+
+        (await RiskyAsync()).GetArrayLength().Should().Be(0);
+        (await RiskyAsync(all: true))[0].GetProperty("state").GetString().Should().Be("REMEDIATED");
+        (await WhatIfAsync()).Should().Be("notApplied");
+
+        // An administrator confirms the account compromised: high risk, sessions end, the password must change at the next sign-in.
+        using var signedIn = new Browser(stack);
+        await signedIn.PasswordAsync(person.UserPrincipalName, "Lantern-orbit-" + slug + "-41");
+        signedIn.Session.Should().NotBeNull();
+        (await stack.ApiAsync(cookie, HttpMethod.Post, $"/admin/v1/access/risky-users/{person.Id}/confirm-compromised")).Status.Should().Be(HttpStatusCode.OK);
+        (await RiskyAsync())[0].GetProperty("state").GetString().Should().Be("CONFIRMED_COMPROMISED");
+        (await RiskyAsync())[0].GetProperty("level").GetString().Should().Be("HIGH");
+        (await WhatIfAsync()).Should().Be("blocked");
+        await new DirectoryWorld(stack).DbAsync(async db =>
+        {
+            (await db.Sessions.IgnoreQueryFilters().CountAsync(x => x.UserId == person.Id && x.RevokedAt == null)).Should().Be(0);
+            (await db.Passwords.IgnoreQueryFilters().AnyAsync(x => x.UserId == person.Id && x.DeletedAt == null && x.MustChange)).Should().BeTrue();
+            return 0;
+        });
+
+        (await stack.ApiAsync(cookie, HttpMethod.Post, $"/admin/v1/access/risky-users/{person.Id}/dismiss")).Status.Should().Be(HttpStatusCode.OK);
+        (await RiskyAsync()).GetArrayLength().Should().Be(0);
+        (await stack.ApiAsync(cookie, HttpMethod.Post, $"/admin/v1/access/risky-users/{person.Id}/dismiss")).Body.GetProperty("errors")[0].GetProperty("code")
+            .GetString().Should().Be("user_risk_not_found");
+    }
 }

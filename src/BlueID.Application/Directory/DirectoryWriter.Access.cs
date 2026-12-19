@@ -27,6 +27,18 @@ public partial interface IDirectoryWriter
     /// <summary>docs/00 D96: refused while a policy requires them (<c>terms_in_use</c>); acceptances stay as the record.</summary>
     Task DeleteTermsOfUseAsync(Guid tenantId, Guid id, Actor actor, CancellationToken ct);
 
+    /// <summary>
+    /// docs/00 D99: raises the person's user risk (detection, system actor). A live risk is never lowered; a dismissed or remediated one is
+    /// raised again as AT_RISK.
+    /// </summary>
+    Task RaiseUserRiskAsync(Guid tenantId, Guid userId, string level, string reason, CancellationToken ct);
+
+    /// <summary>docs/00 D99: an administrator confirms the account compromised: HIGH, sessions and app passwords end, password must change.</summary>
+    Task ConfirmUserCompromisedAsync(Guid tenantId, Guid userId, Actor actor, CancellationToken ct);
+
+    /// <summary>docs/00 D99: an administrator dismisses a live user risk (<c>user_risk_not_found</c> when there is none).</summary>
+    Task DismissUserRiskAsync(Guid tenantId, Guid userId, Actor actor, CancellationToken ct);
+
     /// <summary>docs/00 D98: creates (id null) or replaces a custom authentication strength.</summary>
     Task<AuthenticationStrength> SaveAuthenticationStrengthAsync(Guid tenantId, Guid? id, string? name, IReadOnlyList<string>? combinations, Actor actor,
         CancellationToken ct);
@@ -359,5 +371,110 @@ public sealed partial class DirectoryWriter
             await audit.WriteAsync(Audit(actor, tenantId, "policy.strength_deleted", "authentication_strength", id, new { row.Name }, null), ct);
             return true;
         }, ct);
+    }
+
+    private static readonly string[] RiskOrder = ["LOW", "MEDIUM", "HIGH"];
+
+    public async Task RaiseUserRiskAsync(Guid tenantId, Guid userId, string level, string reason, CancellationToken ct)
+    {
+        if (!RiskOrder.Contains(level, StringComparer.Ordinal))
+        {
+            throw new ArgumentOutOfRangeException(nameof(level));
+        }
+
+        await InTransactionAsync(async () =>
+        {
+            await LockUserAsync(userId, ct);
+            var now = clock.GetUtcNow();
+            var row = await db.UserRisks.IgnoreQueryFilters().FirstOrDefaultAsync(r => r.UserId == userId && r.TenantId == tenantId && r.DeletedAt == null, ct);
+            var live = row is not null && Access.UserRiskLevels.LiveStates.Contains(row.State);
+            if (live && Array.IndexOf(RiskOrder, row!.Level) >= Array.IndexOf(RiskOrder, level))
+            {
+                return false;
+            }
+
+            if (row is null)
+            {
+                row = new UserRisk { TenantId = tenantId, UserId = userId };
+                db.UserRisks.Add(row);
+            }
+
+            if (!live)
+            {
+                row.DetectedAt = now;
+                row.State = "AT_RISK";
+            }
+
+            row.Level = level;
+            row.Reason = reason;
+            row.ChangedAt = now;
+            await db.SaveChangesAsync(ct);
+            await audit.WriteAsync(Audit(Actor.System, tenantId, "user.risk_detected", "user", userId, null, new { level, reason }), ct);
+            return true;
+        }, ct);
+    }
+
+    public async Task ConfirmUserCompromisedAsync(Guid tenantId, Guid userId, Actor actor, CancellationToken ct)
+    {
+        await FindUserAsync(tenantId, userId, ct);
+        await InTransactionAsync(async () =>
+        {
+            await LockUserAsync(userId, ct);
+            var now = clock.GetUtcNow();
+            var row = await db.UserRisks.IgnoreQueryFilters().FirstOrDefaultAsync(r => r.UserId == userId && r.TenantId == tenantId && r.DeletedAt == null, ct);
+            if (row is null)
+            {
+                row = new UserRisk { TenantId = tenantId, UserId = userId, DetectedAt = now };
+                db.UserRisks.Add(row);
+            }
+            else if (!Access.UserRiskLevels.LiveStates.Contains(row.State))
+            {
+                row.DetectedAt = now;
+            }
+
+            row.Level = "HIGH";
+            row.State = "CONFIRMED_COMPROMISED";
+            row.Reason = "admin_confirmed";
+            row.ChangedAt = now;
+            // The attacker may know the password: the next password sign-in must change it, and nothing signed in so far stays.
+            await db.Passwords.IgnoreQueryFilters().Where(p => p.UserId == userId && p.DeletedAt == null).ExecuteUpdateAsync(s => s.SetProperty(p => p.MustChange, true), ct);
+            var user = await db.Users.IgnoreQueryFilters().FirstAsync(u => u.Id == userId, ct);
+            user.SecurityStamp = Guid.NewGuid().ToString("N");
+            await db.SaveChangesAsync(ct);
+            await EndSessionsAsync(userId, null, "user_compromised", ct);
+            await RevokeAllAppPasswordsAsync(tenantId, userId, ct);
+            await audit.WriteAsync(Audit(actor, tenantId, "user.risk_confirmed", "user", userId, null, new { level = row.Level }), ct);
+            return true;
+        }, ct);
+    }
+
+    public async Task DismissUserRiskAsync(Guid tenantId, Guid userId, Actor actor, CancellationToken ct)
+    {
+        await InTransactionAsync(async () =>
+        {
+            await LockUserAsync(userId, ct);
+            var row = await db.UserRisks.IgnoreQueryFilters().FirstOrDefaultAsync(r => r.UserId == userId && r.TenantId == tenantId && r.DeletedAt == null &&
+                                                                                       Access.UserRiskLevels.LiveStates.Contains(r.State), ct)
+                      ?? throw AppException.NotFound("user_risk_not_found");
+            var before = new { row.Level, row.State };
+            row.State = "DISMISSED";
+            row.ChangedAt = clock.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+            await audit.WriteAsync(Audit(actor, tenantId, "user.risk_dismissed", "user", userId, before, new { row.State }), ct);
+            return true;
+        }, ct);
+    }
+
+    /// <summary>docs/00 D99: a password the person chose (not an administrator's temporary one) remediates a live user risk.</summary>
+    private async Task RemediateUserRiskAsync(Guid tenantId, Guid userId, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var n = await db.UserRisks.IgnoreQueryFilters().Where(r => r.UserId == userId && r.TenantId == tenantId && r.DeletedAt == null &&
+                                                                   Access.UserRiskLevels.LiveStates.Contains(r.State))
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.State, "REMEDIATED").SetProperty(r => r.ChangedAt, now), ct);
+        if (n > 0)
+        {
+            await audit.WriteAsync(Audit(Actor.System, tenantId, "user.risk_remediated", "user", userId, null, new { by = "password_change" }), ct);
+        }
     }
 }

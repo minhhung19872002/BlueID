@@ -95,6 +95,12 @@ mã truy cập tạm; đăng nhập liên kết có MFA), rồi chọn **Đòi m
 phục — muốn bỏ mã qua thư thì tắt nó trong chính sách MFA. Nếu đăng nhập lại cũng không thể ra tổ hợp đã chọn (VD mức chỉ nhận mã truy cập
 tạm), lần truy cập bị chặn. Không xoá được mức đang được chính sách dùng.
 
+**Người dùng rủi ro** (từ 1.40): BlueID đánh dấu một người là rủi ro **trung bình** khi họ nhập đúng mật khẩu ngay sau chuỗi ≥ 10 lần sai trong
+một giờ (có thể mật khẩu đã bị đoán). Thẻ "Người dùng rủi ro" liệt kê họ; **Xác nhận bị lộ** nâng lên **cao**, đăng xuất người đó khỏi mọi nơi,
+thu hồi mật khẩu ứng dụng và bắt đặt mật khẩu mới ở lần đăng nhập tới; **Bỏ qua** khi chắc là chính họ. Người đó tự đặt mật khẩu mới (đổi
+hoặc quên mật khẩu) là **đã xử lý**; mật khẩu tạm do quản trị viên đặt thì chưa. Chính sách có điều kiện **Rủi ro người dùng** (không rủi ro,
+thấp, trung bình, cao) để chặn hoặc đòi MFA trong lúc chờ. Người đồng bộ từ thư mục của khách hàng đổi mật khẩu ở đó, nên quản trị viên bấm Bỏ qua.
+
 ## Khách và liên tenant
 
 Khách: mời bằng thư, hạn dùng, xem lại định kỳ. Cài đặt liên tenant: cho/không cho khách vào, tin MFA của tổ chức nhà, cho người
