@@ -183,7 +183,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | 13d | Xuất nhật ký | Có | D88 (1.40) | CSV nhật ký đăng nhập và kiểm toán theo bộ lọc; xuất cả tổ chức (D40) | A-04 |
 | 13e | Thời hạn lưu | Có | D88 (1.40) | Nhật ký đăng nhập 30–3650 ngày hoặc mãi mãi (mặc định); nhật ký kiểm toán luôn giữ (chuỗi băm) | A-04 |
 | 13f | Nhật ký kiểm toán | Có | Chuỗi băm (D82) | Có giá trị trước khi đổi | B-13 |
-| 13g | Đẩy sang SIEM | Chưa | — | | |
+| 13g | Đẩy sang SIEM | Có | D101 (1.40) | Luồng HTTPS (JSON theo dòng, Splunk HEC) cho nhật ký kiểm toán và đăng nhập | |
 | 13h | Báo cáo sử dụng | Một phần | D22 | Độ phủ MFA, người không hoạt động, đăng nhập sai, bí mật sắp hết hạn | |
 
 ### Bảo vệ danh tính
@@ -237,7 +237,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 
 ## 13.4. Số liệu và kế hoạch
 
-Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 101**, **Một phần 9**, **Chưa 18**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
+Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 102**, **Một phần 9**, **Chưa 17**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
 
 Các dòng Chưa/Một phần thuộc BlueID được làm theo thứ tự dưới đây; mỗi dòng xong sửa bảng trên (trạng thái + căn cứ) và
 ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồng đi qua docs/05 (MINOR).
@@ -260,7 +260,7 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 | 2 | ~~12c~~ | ✅ 2026-12-16 (hợp đồng 1.40, D95) |
 | 2 | ~~13b~~ | ✅ 2026-12-15 (hợp đồng 1.40, D90) |
 | 2 | ~~3d~~ | ✅ 2026-12-16 (hợp đồng 1.40, D93) |
-| 3 | ~~11a, 11d~~ ✅ 2026-12-19 (D97); ~~12n~~ ✅ 2026-12-19 (D98); ~~14b~~ ✅ 2026-12-19 (D99); ~~18b~~ ✅ 2026-12-20 (D100); 13g | Mức đồng ý, phân loại quyền, mức xác thực tuỳ chỉnh, người dùng rủi ro, vai trò tuỳ chỉnh, đẩy SIEM |
+| 3 | ~~11a, 11d~~ ✅ 2026-12-19 (D97); ~~12n~~ ✅ 2026-12-19 (D98); ~~14b~~ ✅ 2026-12-19 (D99); ~~18b~~ ✅ 2026-12-20 (D100); ~~13g~~ ✅ 2026-12-20 (D101) | Mức đồng ý, phân loại quyền, mức xác thực tuỳ chỉnh, người dùng rủi ro, vai trò tuỳ chỉnh, đẩy SIEM |
 | 4 | 3b, 3c, 3e, 5b, 5i, 7k, 7l, 9f–9i, 10g, 15e, 15f, 18d–18g, 18j | Hệ con lớn: mỗi cái một quyết định riêng trong docs/00 trước khi làm |
 
 **Trạng thái (2026-12-16):**
@@ -270,7 +270,8 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 - Đợt 3: 12n (D98) xong 2026-12-19.
 - Đợt 3: 14b (D99) xong 2026-12-19.
 - Đợt 3: 18b (D100) xong 2026-12-20.
-- Tiếp theo: đợt 3 còn 13g.
+- Đợt 3: 13g (D101) xong 2026-12-20 — **đợt 3 xong**.
+- Tiếp theo: đợt 4.
 - Chờ chủ dự án: OK gắn tag `v1.40.0` (gói và hợp đồng 1.40).
 
 Giao diện quản trị thuộc BlueAdmin (BlueID làm API, BlueAdmin làm màn hình). Mã gửi BlueAdmin:

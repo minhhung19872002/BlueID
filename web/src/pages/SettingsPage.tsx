@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Card, Checkbox, Form, Input, InputNumber, Select, Space, Typography, Upload } from "antd";
+import { App, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Switch, Table, Tag, Typography, Upload } from "antd";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type Me } from "../api/client";
 import { timeZones } from "../format";
@@ -15,6 +15,13 @@ interface TenantSettings {
   /** docs/00 D97: ALL, LOW_RISK_VERIFIED or NONE. */
   userConsent: string;
 }
+
+/** docs/00 D101: a log stream to the organisation's SIEM (the header value is never returned). */
+interface LogStream {
+  id: string; name: string; targetUrl: string; format: string; auditLogs: boolean; signInLogs: boolean; enabled: boolean; headerName: string | null;
+  headerValueSet: boolean; lastSentAt: string | null; lastError: string | null; nextAttemptAt: string | null;
+}
+interface StreamDraft { id?: string; name: string; targetUrl: string; format: string; auditLogs: boolean; signInLogs: boolean; enabled: boolean; headerName: string; headerValue: string }
 
 interface Branding {
   displayName: string | null;
@@ -73,6 +80,8 @@ export function SettingsPage({ me }: { me: Me }) {
   const tenant = useQuery({ queryKey: ["tenant"], queryFn: () => api<TenantSettings>("/admin/v1/tenant") });
   const classes = useQuery({ queryKey: ["permission-classifications"], queryFn: () => api<{ low: string[]; alwaysLow: string[] }>("/admin/v1/consent/permission-classifications") });
   const [low, setLow] = useState<string[] | null>(null);
+  const streams = useQuery({ queryKey: ["log-streams"], queryFn: () => api<LogStream[]>("/admin/v1/log-streams"), enabled: can("policies.read") });
+  const [streamDraft, setStreamDraft] = useState<StreamDraft | null>(null);
   const branding = useQuery({ queryKey: ["branding"], queryFn: () => api<Branding>("/admin/v1/branding") });
   const pw = useQuery({ queryKey: ["policy", "password"], queryFn: () => api<PasswordPolicy>("/admin/v1/policies/password"), enabled: can("policies.read") });
   const mfa = useQuery({ queryKey: ["policy", "mfa"], queryFn: () => api<MfaPolicy>("/admin/v1/policies/mfa"), enabled: can("policies.read") });
@@ -226,6 +235,66 @@ export function SettingsPage({ me }: { me: Me }) {
           </Form>
         </Card>
       )}
+      {can("policies.read") && (
+        <Card title={t("settings.log_streams")} extra={can("policies.write") && (
+          <Button onClick={() => setStreamDraft({ name: "", targetUrl: "https://", format: "JSON_LINES", auditLogs: true, signInLogs: true, enabled: true, headerName: "Authorization", headerValue: "" })}>
+            {t("settings.new_log_stream")}</Button>
+        )}>
+          <Typography.Paragraph type="secondary">{t("settings.log_streams_intro")}</Typography.Paragraph>
+          <Table<LogStream> rowKey="id" dataSource={streams.data ?? []} pagination={false} scroll={{ x: 760 }}
+            columns={[
+              { title: t("settings.stream_name"), render: (_, x) => <><div>{x.name}</div><Typography.Text type="secondary" style={{ wordBreak: "break-all" }}>{x.targetUrl}</Typography.Text></> },
+              { title: t("settings.stream_logs"), render: (_, x) => <>{x.auditLogs && <Tag>{t("settings.stream_audit")}</Tag>}{x.signInLogs && <Tag>{t("settings.stream_signins")}</Tag>}</> },
+              { title: t("settings.stream_status"), render: (_, x) => !x.enabled ? <Tag>{t("settings.stream_off")}</Tag>
+                : x.lastError ? <Tag color="red">{x.lastError}</Tag>
+                : x.lastSentAt ? <Tag color="green">{new Date(x.lastSentAt).toLocaleString()}</Tag> : <Tag>{t("settings.stream_waiting")}</Tag> },
+              { title: t("common.actions"), render: (_, x) => can("policies.write") && (
+                <Space wrap>
+                  <Button size="small" onClick={() => setStreamDraft({ id: x.id, name: x.name, targetUrl: x.targetUrl, format: x.format, auditLogs: x.auditLogs, signInLogs: x.signInLogs,
+                    enabled: x.enabled, headerName: x.headerName ?? "", headerValue: "" })}>{t("common.edit")}</Button>
+                  <Popconfirm title={t("settings.stream_delete")} onConfirm={() => call.mutate({ path: `/admin/v1/log-streams/${x.id}`, method: "DELETE", key: ["log-streams"] })}>
+                    <Button size="small" danger>{t("common.remove")}</Button>
+                  </Popconfirm>
+                </Space>
+              ) },
+            ]} />
+        </Card>
+      )}
+
+      <Modal open={streamDraft !== null} title={streamDraft?.id ? t("common.edit") : t("settings.new_log_stream")} onCancel={() => setStreamDraft(null)} destroyOnClose
+        okText={t("common.save")} cancelText={t("common.cancel")} okButtonProps={{ disabled: !streamDraft?.name || !streamDraft.targetUrl, loading: call.isPending }}
+        onOk={() => streamDraft && call.mutate({
+          path: streamDraft.id ? `/admin/v1/log-streams/${streamDraft.id}` : "/admin/v1/log-streams", method: streamDraft.id ? "PUT" : "POST", key: ["log-streams"],
+          body: { name: streamDraft.name, targetUrl: streamDraft.targetUrl, format: streamDraft.format, auditLogs: streamDraft.auditLogs, signInLogs: streamDraft.signInLogs,
+            enabled: streamDraft.enabled, headerName: streamDraft.headerName || null, headerValue: streamDraft.headerValue || null, clearHeader: !streamDraft.headerName },
+        }, { onSuccess: () => setStreamDraft(null) })}>
+        {streamDraft && (
+          <Form layout="vertical">
+            <Form.Item label={t("settings.stream_name")} htmlFor="ls-name"><Input id="ls-name" maxLength={200} value={streamDraft.name} onChange={(e) => setStreamDraft({ ...streamDraft, name: e.target.value })} /></Form.Item>
+            <Form.Item label={t("settings.stream_url")} htmlFor="ls-url"><Input id="ls-url" maxLength={2048} value={streamDraft.targetUrl} onChange={(e) => setStreamDraft({ ...streamDraft, targetUrl: e.target.value })} /></Form.Item>
+            <Form.Item label={t("settings.stream_format")} htmlFor="ls-format">
+              <Select id="ls-format" value={streamDraft.format} onChange={(v: string) => setStreamDraft({ ...streamDraft, format: v })}
+                options={[{ value: "JSON_LINES", label: t("settings.format_json_lines") }, { value: "SPLUNK_HEC", label: "Splunk HEC" }]} />
+            </Form.Item>
+            <Form.Item label={t("settings.stream_logs")}>
+              <Space wrap>
+                <Checkbox checked={streamDraft.auditLogs} onChange={(e) => setStreamDraft({ ...streamDraft, auditLogs: e.target.checked })}>{t("settings.stream_audit")}</Checkbox>
+                <Checkbox checked={streamDraft.signInLogs} onChange={(e) => setStreamDraft({ ...streamDraft, signInLogs: e.target.checked })}>{t("settings.stream_signins")}</Checkbox>
+              </Space>
+            </Form.Item>
+            <Form.Item label={t("settings.stream_header")} htmlFor="ls-header" extra={t("settings.stream_header_help")}>
+              <Space.Compact style={{ width: "100%" }}>
+                <Input id="ls-header" aria-label={t("settings.stream_header")} style={{ maxWidth: 180 }} value={streamDraft.headerName} onChange={(e) => setStreamDraft({ ...streamDraft, headerName: e.target.value })} />
+                <Input.Password aria-label={t("settings.stream_header_value")} autoComplete="new-password" placeholder={streamDraft.id ? t("settings.stream_header_keep") : ""}
+                  value={streamDraft.headerValue} onChange={(e) => setStreamDraft({ ...streamDraft, headerValue: e.target.value })} />
+              </Space.Compact>
+            </Form.Item>
+            <Form.Item>
+              <Space><Switch id="ls-enabled" checked={streamDraft.enabled} onChange={(v) => setStreamDraft({ ...streamDraft, enabled: v })} /><label htmlFor="ls-enabled">{t("settings.stream_enabled")}</label></Space>
+            </Form.Item>
+          </Form>
+        )}
+      </Modal>
     </Space>
   );
 }

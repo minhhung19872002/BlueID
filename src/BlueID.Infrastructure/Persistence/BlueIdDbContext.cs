@@ -76,6 +76,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<PermissionClassification> PermissionClassifications => Set<PermissionClassification>();
     public DbSet<AuthenticationStrength> AuthenticationStrengths => Set<AuthenticationStrength>();
     public DbSet<UserRisk> UserRisks => Set<UserRisk>();
+    public DbSet<LogStream> LogStreams => Set<LogStream>();
     public DbSet<LegalHold> LegalHolds => Set<LegalHold>();
     public DbSet<IdentityProvider> IdentityProviders => Set<IdentityProvider>();
     public DbSet<FederatedIdentity> FederatedIdentities => Set<FederatedIdentity>();
@@ -659,6 +660,15 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
         {
             e.Property(x => x.Scope).HasMaxLength(200);
             e.HasIndex(x => new { x.TenantId, x.Scope }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_permission_classifications_scope");
+        });
+        Owned<LogStream>(b, "policy", "log_streams", e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.TargetUrl).HasMaxLength(2048);
+            e.Property(x => x.Format).HasMaxLength(32);
+            e.Property(x => x.HeaderName).HasMaxLength(100);
+            e.Property(x => x.LastError).HasMaxLength(500);
+            e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_log_streams_name");
         });
         Owned<UserRisk>(b, "auth", "user_risks", e =>
         {

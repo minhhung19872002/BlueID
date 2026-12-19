@@ -1927,3 +1927,18 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Không vào `bid_admin_roles`: sản phẩm Blue quyết theo mã cố định (mục 5.3, D66), mã tuỳ chỉnh vô nghĩa với họ. Chính sách truy cập có điều
   kiện vẫn chỉ nhắm vai trò dựng sẵn. Người giữ vai trò tuỳ chỉnh là quản trị viên như mọi người có vai trò (BUG-094: chỉ quản trị viên toàn
   cục quản lý tài khoản của họ; đăng nhập quản trị đòi MFA như cũ).
+
+## D101. Luồng nhật ký sang SIEM (hợp đồng 1.40, 2026-12-20, docs/13 dòng 13g)
+
+- Đẩy (push) qua HTTPS POST tới bộ thu của khách hàng, hai định dạng phổ biến nhất mà không cần SDK: **JSON theo dòng** (NDJSON — Elastic,
+  Logstash, Vector, Fluent Bit, Sentinel qua DCR đều nhận) và **Splunk HEC**. Không làm syslog/TCP (không TLS chuẩn hoá, khó đi qua proxy) và
+  không làm Event Hubs/Kinesis (SDK riêng từng hãng).
+- Bảng `policy.log_streams` (tối đa 5 mỗi tenant); header xác thực mã hoá bằng khoá chủ (mục đích `log-streams`), không bao giờ trả về hay ghi
+  vào nhật ký kiểm toán; đổi địa chỉ phải nhập lại (như BUG-077). Địa chỉ qua `OutboundGuard` (chặn mạng riêng, không theo redirect).
+- Con trỏ theo từng luồng (`audit_cursor`, `sign_in_cursor`), bắt đầu ở cuối nhật ký lúc tạo. Nhật ký kiểm toán ghi dưới khoá chuỗi băm nên
+  id tăng theo thứ tự commit; nhật ký đăng nhập không có khoá đó nên chỉ đọc dòng cũ hơn 30 giây để con trỏ không bước qua dòng đang ghi.
+  Con trỏ chỉ tiến sau câu trả lời 2xx → giao **ít nhất một lần** (bộ thu khử trùng bằng `category` + `id` nếu cần).
+- Worker `LogStreamPusher` (chỉ khi `RunsBackgroundWork`), mỗi phút, khoá advisory theo luồng (nhiều node), tối đa 20 lô × 500 dòng mỗi lượt.
+  Lỗi → lùi 1, 2, 4… phút (tối đa 60), lưu `last_error` là mã HTTP hoặc loại lỗi, không lưu thân trả lời của bộ thu.
+- Không có nút "gửi thử" trong API: tiến trình Api không giữ HttpClient ra ngoài (chỉ Web/worker), trạng thái của luồng hiện sau tối đa một phút.
+- Quyền: xem `policies.read`, sửa `policies.write` (quản trị viên bảo mật làm được, như Entra).

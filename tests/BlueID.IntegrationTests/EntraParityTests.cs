@@ -954,4 +954,104 @@ public sealed class EntraParityTests(StackFixture stack)
         (await stack.ApiAsync(await stack.CookieOfAsync("admin@acme.test"), HttpMethod.Put, $"/admin/v1/custom-admin-roles/{auditorsCode}",
             new { name = "Hijack", permissions = new[] { "audit.read" } })).Status.Should().Be(HttpStatusCode.NotFound);
     }
+
+    [Fact]
+    public async Task Log_streams_push_the_organisations_logs_to_its_collector_in_order_and_retry_failures()
+    {
+        // docs/13 row 13g, docs/00 D101 (contract 1.40).
+        var slug = "lgs-" + Guid.NewGuid().ToString("N")[..8];
+        var admin = "owner@" + slug + ".test";
+        Guid tenantId;
+        BlueID.Domain.User owner;
+        await using (var scope = stack.WebScope())
+        {
+            var w = scope.ServiceProvider.GetRequiredService<BlueID.Application.Directory.IDirectoryWriter>();
+            var tenant = await w.CreateTenantAsync("T " + slug, slug, BlueID.Domain.TenantType.Customer, "en", "UTC", BlueID.Application.Directory.Actor.System, default);
+            tenantId = tenant.Id;
+            await w.AddDomainAsync(tenant.Id, slug + ".test", true, true, BlueID.Application.Directory.Actor.System, default);
+            owner = await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser(admin, "Tenant Owner", Password: StackFixture.UserPassword),
+                BlueID.Application.Directory.Actor.System, default);
+            await w.AssignAdminRoleAsync(tenant.Id, owner.Id, BlueID.Application.Security.AdminRoles.GlobalAdmin, BlueID.Application.Directory.Actor.System, default);
+        }
+
+        var cookie = await stack.CookieOfAsync(admin);
+        string Code((HttpStatusCode Status, System.Text.Json.JsonElement Body) r) => r.Body.GetProperty("errors")[0].GetProperty("code").GetString()!;
+        Code(await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/log-streams", new { name = "Bad", targetUrl = "ftp://siem.example/x", format = "JSON_LINES", auditLogs = true }))
+            .Should().Be("log_stream_url_invalid");
+        Code(await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/log-streams", new { name = "Bad", targetUrl = "https://siem.example/x", format = "JSON_LINES" }))
+            .Should().Be("log_stream_categories_invalid");
+        Code(await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/log-streams",
+            new { name = "Bad", targetUrl = "https://siem.example/x", format = "JSON_LINES", auditLogs = true, headerName = "Host", headerValue = "x" })).Should().Be("log_stream_header_invalid");
+        var created = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/log-streams", new
+        {
+            name = "Splunk", targetUrl = "https://siem.example/services/collector", format = "SPLUNK_HEC", auditLogs = true, signInLogs = true,
+            headerName = "Authorization", headerValue = "Splunk 11111111-2222-3333-4444-555555555555",
+        });
+        created.Status.Should().Be(HttpStatusCode.OK, created.Body.ToString());
+        var stream = created.Body.GetProperty("data");
+        var streamId = stream.GetProperty("id").GetGuid();
+        stream.GetProperty("headerValueSet").GetBoolean().Should().BeTrue();
+        created.Body.ToString().Should().NotContain("11111111-2222");
+
+        // New rows after the stream exists: an audited change and a settled sign-in row.
+        (await stack.ApiAsync(cookie, HttpMethod.Patch, "/admin/v1/tenant", new { name = "Renamed " + slug })).Status.Should().Be(HttpStatusCode.OK);
+        await new DirectoryWorld(stack).DbAsync(async db =>
+        {
+            db.SignInLogs.Add(new BlueID.Domain.SignInLog { TenantId = tenantId, UserId = owner.Id, Result = BlueID.Domain.SignInResult.Failure, FailureCode = "bad_password",
+                Ip = "203.0.113.7", OccurredAt = DateTimeOffset.UtcNow.AddMinutes(-2) });
+            return await db.SaveChangesAsync();
+        });
+
+        var received = new List<(string? Auth, string Body)>();
+        var status = HttpStatusCode.InternalServerError;
+        stack.LogStreamTarget = new RecordingCollector(async req =>
+        {
+            received.Add((req.Headers.TryGetValues("Authorization", out var v) ? v.Single() : null, await req.Content!.ReadAsStringAsync()));
+            return new HttpResponseMessage(status);
+        });
+        var pusher = stack.Web.Services.GetRequiredService<BlueID.Application.Monitoring.LogStreamPusher>();
+        try
+        {
+            // The collector fails: nothing moves, the error and a later attempt are recorded.
+            (await pusher.RunAsync(streamId, default)).Should().Be(0);
+            var failed = (await stack.ApiAsync(cookie, HttpMethod.Get, "/admin/v1/log-streams")).Body.GetProperty("data")[0];
+            failed.GetProperty("lastError").GetString().Should().Be("HTTP 500");
+            failed.GetProperty("nextAttemptAt").ValueKind.Should().NotBe(System.Text.Json.JsonValueKind.Null);
+
+            status = HttpStatusCode.OK;
+            received.Clear();
+            (await pusher.RunAsync(streamId, default)).Should().BeGreaterThanOrEqualTo(2);
+            received.Should().ContainSingle();
+            received[0].Auth.Should().Be("Splunk 11111111-2222-3333-4444-555555555555");
+            var events = received[0].Body.Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => System.Text.Json.JsonDocument.Parse(l).RootElement).ToList();
+            events.Should().OnlyContain(e => e.GetProperty("event").GetProperty("tenantId").GetString() == tenantId.ToString());
+            events.Should().Contain(e => e.GetProperty("sourcetype").GetString() == "blueid:auditlogs" &&
+                                         e.GetProperty("event").GetProperty("action").GetString() == "tenant.settings_changed");
+            events.Should().Contain(e => e.GetProperty("sourcetype").GetString() == "blueid:signinlogs" &&
+                                         e.GetProperty("event").GetProperty("ip").GetString() == "203.0.113.7");
+            events.Select(e => e.GetProperty("time").GetDouble()).Should().BeInAscendingOrder();
+
+            // Caught up: nothing is sent twice.
+            received.Clear();
+            (await pusher.RunAsync(streamId, default)).Should().Be(0);
+            received.Should().BeEmpty();
+        }
+        finally
+        {
+            stack.LogStreamTarget = null;
+        }
+
+        // The stored credential never follows the stream to another address.
+        Code(await stack.ApiAsync(cookie, HttpMethod.Put, $"/admin/v1/log-streams/{streamId}", new
+        {
+            name = "Splunk", targetUrl = "https://elsewhere.example/collector", format = "SPLUNK_HEC", auditLogs = true, signInLogs = true, headerName = "Authorization",
+        })).Should().Be("log_stream_header_required_for_new_url");
+        (await stack.ApiAsync(cookie, HttpMethod.Delete, $"/admin/v1/log-streams/{streamId}")).Status.Should().Be(HttpStatusCode.OK);
+        (await stack.ApiAsync(cookie, HttpMethod.Get, "/admin/v1/log-streams")).Body.GetProperty("data").GetArrayLength().Should().Be(0);
+    }
+
+    private sealed class RecordingCollector(Func<HttpRequestMessage, Task<HttpResponseMessage>> answer) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => answer(request);
+    }
 }

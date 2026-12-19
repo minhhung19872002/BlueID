@@ -131,6 +131,9 @@ public sealed class StackFixture : IAsyncLifetime
                 // Third-party applications' SCIM endpoints are fakes too (Phase 11).
                 s.AddHttpClient(BlueID.Application.Apps.OutboundScim.HttpClientName)
                     .ConfigurePrimaryHttpMessageHandler(() => new SwitchHandler(() => OutboundTarget ?? throw new InvalidOperationException("no outbound target")));
+                // Organisations' SIEM collectors (docs/00 D101).
+                s.AddHttpClient(BlueID.Application.Monitoring.LogStreamPusher.HttpClientName)
+                    .ConfigurePrimaryHttpMessageHandler(() => new SwitchHandler(() => LogStreamTarget ?? throw new InvalidOperationException("no log stream target")));
                 s.AddSingleton<BlueID.Infrastructure.Mail.IMailTransport>(Mail);
             }));
         // The tenant status question (docs/05 7.7) reaches the sample product, as security events do.
@@ -151,6 +154,7 @@ public sealed class StackFixture : IAsyncLifetime
 
     /// <summary>The fake SCIM application that outbound provisioning reaches (Phase 11 tests).</summary>
     public HttpMessageHandler? OutboundTarget { get; set; }
+    public HttpMessageHandler? LogStreamTarget { get; set; }
 
     /// <summary>The fake IdP that federation HTTP calls reach (Phase 9 tests).</summary>
     public HttpMessageHandler? FederationTarget { get; set; }

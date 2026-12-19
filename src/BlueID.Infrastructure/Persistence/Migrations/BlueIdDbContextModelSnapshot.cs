@@ -2481,6 +2481,115 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.ToTable("lockouts", "auth");
                 });
 
+            modelBuilder.Entity("BlueID.Domain.LogStream", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<long>("AuditCursor")
+                        .HasColumnType("bigint")
+                        .HasColumnName("audit_cursor");
+
+                    b.Property<bool>("AuditLogs")
+                        .HasColumnType("boolean")
+                        .HasColumnName("audit_logs");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<int>("FailureCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("failure_count");
+
+                    b.Property<string>("Format")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("format");
+
+                    b.Property<string>("HeaderName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("header_name");
+
+                    b.Property<byte[]>("HeaderValueCiphertext")
+                        .HasColumnType("bytea")
+                        .HasColumnName("header_value_ciphertext");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("last_error");
+
+                    b.Property<DateTimeOffset?>("LastSentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_sent_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTimeOffset?>("NextAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_attempt_at");
+
+                    b.Property<long>("SignInCursor")
+                        .HasColumnType("bigint")
+                        .HasColumnName("sign_in_cursor");
+
+                    b.Property<bool>("SignInLogs")
+                        .HasColumnType("boolean")
+                        .HasColumnName("sign_in_logs");
+
+                    b.Property<string>("TargetUrl")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("target_url");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_log_streams");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_log_streams_tenant_id");
+
+                    b.HasIndex("TenantId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ux_log_streams_name")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("log_streams", "policy");
+                });
+
             modelBuilder.Entity("BlueID.Domain.LogoutDelivery", b =>
                 {
                     b.Property<long>("Id")

@@ -120,6 +120,13 @@ Nhật ký đăng nhập (kết quả, lý do, chính sách), nhật ký kiểm 
 nhập tương tác (mặc định), lần ứng dụng làm mới thẻ không có người (mỗi người, ứng dụng, địa chỉ: một dòng mỗi giờ) và ứng dụng tự đăng
 nhập bằng bí mật của nó.
 
+**Luồng nhật ký (SIEM)** (từ 1.40): Cài đặt → "Luồng nhật ký" → địa chỉ https của bộ thu, định dạng (JSON theo dòng, hoặc Splunk HEC), loại
+nhật ký (kiểm toán, đăng nhập), header xác thực (VD `Authorization: Splunk <token>`; lưu mã hoá, không hiện lại). Mỗi phút BlueID gửi các
+dòng mới **từ lúc tạo luồng** (lịch sử cũ thì dùng Xuất CSV), theo thứ tự, tối đa 500 dòng một lần. Bộ thu trả lỗi → cột Trạng thái hiện mã
+lỗi, BlueID thử lại sau 1, 2, 4… phút (tối đa 1 giờ) và không mất dòng nào. Đổi địa chỉ thì phải nhập lại giá trị header. Tối đa 5 luồng;
+địa chỉ nội bộ/riêng bị chặn như mọi kết nối ra ngoài của BlueID. Dòng đăng nhập không tương tác được gộp theo giờ được gửi lúc xuất hiện
+lần đầu (số lần cộng thêm sau đó không gửi lại).
+
 ## Quản trị nền tảng
 
 Tenant (tạo, tạm ngừng / mở lại ở trang Tenants: tạm ngừng đăng xuất mọi người của tenant ngay, từ chối đăng nhập, làm mới thẻ, thẻ

@@ -204,6 +204,15 @@ public static class OAuthServer
             services.AddHostedService(sp => sp.GetRequiredService<Apps.OutboundScim>());
         }
 
+        // Log streams to the organisations' SIEM (docs/00 D101): addresses they type, so through the outbound guard.
+        services.AddHttpClient(Monitoring.LogStreamPusher.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30))
+            .ConfigurePrimaryHttpMessageHandler(() => Guarded(new SocketsHttpHandler { AllowAutoRedirect = false }, devHosts, allowedNetworks));
+        services.AddSingleton<Monitoring.LogStreamPusher>();
+        if (settings.RunsBackgroundWork)
+        {
+            services.AddHostedService(sp => sp.GetRequiredService<Monitoring.LogStreamPusher>());
+        }
+
         // Security events (PROMPT 2.4): pushed by the Web nodes, like back-channel logout.
         services.AddSingleton<Events.EventPusher>();
         if (settings.RunsBackgroundWork)

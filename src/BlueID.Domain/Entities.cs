@@ -595,6 +595,31 @@ public sealed class OutboundProvisioning : Entity
     public string? LastReport { get; set; }
 }
 
+/// <summary>
+/// A log stream (policy.log_streams, docs/00 D101, docs/13 row 13g): the organisation's audit and/or sign-in log rows pushed to its SIEM's
+/// HTTPS collector, in order, from where the stream was created.
+/// </summary>
+public sealed class LogStream : Entity
+{
+    public string Name { get; set; } = "";
+    public string TargetUrl { get; set; } = "";
+    /// <summary>JSON_LINES or SPLUNK_HEC.</summary>
+    public string Format { get; set; } = "JSON_LINES";
+    public bool AuditLogs { get; set; }
+    public bool SignInLogs { get; set; }
+    public bool Enabled { get; set; } = true;
+    /// <summary>Header carrying the collector's credential (e.g. Authorization); its value is encrypted (master key, purpose log-streams).</summary>
+    public string? HeaderName { get; set; }
+    public byte[]? HeaderValueCiphertext { get; set; }
+    /// <summary>Last row sent (auth.audit_logs.id / auth.sign_in_logs.id).</summary>
+    public long AuditCursor { get; set; }
+    public long SignInCursor { get; set; }
+    public DateTimeOffset? LastSentAt { get; set; }
+    public string? LastError { get; set; }
+    public int FailureCount { get; set; }
+    public DateTimeOffset? NextAttemptAt { get; set; }
+}
+
 /// <summary>A person BlueID created in an application: the id the application gave them and what was last sent.</summary>
 public sealed class ProvisionedObject : Entity
 {
