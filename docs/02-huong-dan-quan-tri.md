@@ -51,6 +51,9 @@ giờ (quyền mất ngay, dòng được đóng trong vòng một phút); ngư�
 toán kèm lý do. Gỡ điều kiện thì lần kích hoạt đang chạy cũng kết thúc. Lần kích hoạt không bao giờ được tính là "quản trị viên toàn cục
 cuối cùng" — luôn giữ ít nhất một quản trị viên toàn cục cố định (và tài khoản khẩn cấp).
 
+**Manifest (từ 1.41, D111)**: Ứng dụng → **Manifest**: toàn bộ đăng ký dạng JSON; sửa địa chỉ chuyển hướng, trang chủ, claim tuỳ chọn, API rồi Lưu — lưu tất
+cả hoặc không gì; các trường khác chỉ đọc (bí mật và chứng chỉ có nút riêng).
+
 **Thuộc tính bảo mật tuỳ chỉnh (từ 1.41, D110)**: quản trị viên toàn cục gán vai trò `ATTRIBUTE_ASSIGNMENT_ADMIN` (hoặc `…_READER` chỉ đọc) ở trang
 Tổ chức; người có vai trò thấy thẻ "Thuộc tính bảo mật tuỳ chỉnh" ở Cài đặt và tab cùng tên trong ngăn người dùng. Không ai khác thấy giá trị.
 

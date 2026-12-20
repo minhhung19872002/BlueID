@@ -1183,5 +1183,10 @@
     "title": "Thuộc tính bảo mật tuỳ chỉnh",
     "help": "Thuộc tính nhạy cảm của người (ví dụ cấp độ được tiếp cận). Chỉ quản trị viên và người đọc thuộc tính bảo mật thấy — kể cả quản trị viên toàn cục cũng không; không bao giờ có trong danh bạ, sự kiện, thẻ hay bản xuất.",
     "none": "Chưa có thuộc tính bảo mật nào."
+  },
+  "manifest": {
+    "title": "Manifest",
+    "help": "Toàn bộ đăng ký ứng dụng dạng JSON. Sửa được redirectUris, postLogoutRedirectUris, homePageUrl, optionalClaims và api (enabled, preAuthorizedResources); các trường khác chỉ đọc. Lưu tất cả cùng lúc hoặc không lưu gì.",
+    "not_json": "Nội dung không phải JSON hợp lệ."
   }
 }

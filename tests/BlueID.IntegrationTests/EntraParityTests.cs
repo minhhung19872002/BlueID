@@ -1841,6 +1841,65 @@ public sealed class EntraParityTests(StackFixture stack)
         (await stack.ApiAsync(keeper, HttpMethod.Get, $"/admin/v1/users/{target.Id}/security-attributes")).Body.GetProperty("data").EnumerateObject().Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task The_manifest_shows_the_whole_registration_and_changes_it_all_or_nothing()
+    {
+        // docs/13 row 9g, docs/00 D111 (contract 1.41).
+        var slug = "man-" + Guid.NewGuid().ToString("N")[..8];
+        var admin = "lead@" + slug + ".test";
+        var sys = Actor.System;
+        await using (var scope = stack.WebScope())
+        {
+            var w = scope.ServiceProvider.GetRequiredService<IDirectoryWriter>();
+            var tenant = await w.CreateTenantAsync("T " + slug, slug, BlueID.Domain.TenantType.Customer, "en", "UTC", sys, default);
+            await w.AddDomainAsync(tenant.Id, slug + ".test", true, true, sys, default);
+            var a = await w.CreateUserAsync(tenant.Id, new NewUser(admin, "Tenant Lead", Password: StackFixture.UserPassword), sys, default);
+            await w.AssignAdminRoleAsync(tenant.Id, a.Id, BlueID.Application.Security.AdminRoles.GlobalAdmin, sys, default);
+        }
+
+        var cookie = await stack.CookieOfAsync(admin);
+        var (_, body) = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/applications",
+            new { name = "Ledger", kind = "confidential", redirectUris = new[] { "https://ledger.example/cb" }, scopes = new[] { "openid", "profile" } });
+        var id = body.GetProperty("data").GetProperty("app").GetProperty("id").GetString();
+        var got = await stack.ApiAsync(cookie, HttpMethod.Get, $"/admin/v1/applications/{id}/manifest");
+        got.Status.Should().Be(HttpStatusCode.OK, got.Body.ToString());
+        var manifest = System.Text.Json.Nodes.JsonNode.Parse(got.Body.GetProperty("data").GetRawText())!.AsObject();
+        manifest["manifestVersion"]!.GetValue<int>().Should().Be(1);
+        manifest["kind"]!.GetValue<string>().Should().Be("confidential");
+        manifest["api"]!["identifier"]!.GetValue<string>().Should().StartWith("api://");
+
+        // The document as read, edited, sent back whole.
+        manifest["redirectUris"] = new System.Text.Json.Nodes.JsonArray("https://ledger.example/signin", "https://ledger.example/cb");
+        manifest["homePageUrl"] = "https://ledger.example/";
+        manifest["optionalClaims"] = new System.Text.Json.Nodes.JsonArray("department");
+        var put = await stack.ApiAsync(cookie, HttpMethod.Put, $"/admin/v1/applications/{id}/manifest", manifest);
+        put.Status.Should().Be(HttpStatusCode.OK, put.Body.ToString());
+        var saved = put.Body.GetProperty("data");
+        saved.GetProperty("redirectUris").EnumerateArray().Select(x => x.GetString()).Should().Equal("https://ledger.example/signin", "https://ledger.example/cb");
+        saved.GetProperty("homePageUrl").GetString().Should().Be("https://ledger.example/");
+        saved.GetProperty("optionalClaims").EnumerateArray().Select(x => x.GetString()).Should().Equal("department");
+
+        string[] Codes((HttpStatusCode Status, System.Text.Json.JsonElement Body) r) => [.. r.Body.GetProperty("errors").EnumerateArray().Select(e => e.GetProperty("code").GetString()!)];
+        var readOnly = await stack.ApiAsync(cookie, HttpMethod.Put, $"/admin/v1/applications/{id}/manifest", new { clientId = "mine-now", kind = "public", color = "blue" });
+        readOnly.Status.Should().Be(HttpStatusCode.BadRequest);
+        Codes(readOnly).Should().BeEquivalentTo(["manifest_read_only", "manifest_read_only", "manifest_property_unknown"]);
+
+        // A valid change followed by an invalid one leaves everything as it was.
+        var bad = await stack.ApiAsync(cookie, HttpMethod.Put, $"/admin/v1/applications/{id}/manifest",
+            new { redirectUris = new[] { "https://ledger.example/other" }, homePageUrl = "javascript:alert(1)" });
+        bad.Status.Should().Be(HttpStatusCode.BadRequest);
+        Codes(bad).Should().Equal("home_page_url_invalid");
+        var after = (await stack.ApiAsync(cookie, HttpMethod.Get, $"/admin/v1/applications/{id}/manifest")).Body.GetProperty("data");
+        after.GetProperty("redirectUris").EnumerateArray().Select(x => x.GetString()).Should().Equal("https://ledger.example/signin", "https://ledger.example/cb");
+
+        // Left-out writable fields are kept.
+        (await stack.ApiAsync(cookie, HttpMethod.Put, $"/admin/v1/applications/{id}/manifest", new { homePageUrl = (string?)null })).Status.Should().Be(HttpStatusCode.OK);
+        var last = (await stack.ApiAsync(cookie, HttpMethod.Get, $"/admin/v1/applications/{id}/manifest")).Body.GetProperty("data");
+        last.GetProperty("homePageUrl").ValueKind.Should().Be(System.Text.Json.JsonValueKind.Null);
+        last.GetProperty("optionalClaims").GetArrayLength().Should().Be(1);
+        (await stack.ApiAsync(cookie, HttpMethod.Get, $"/admin/v1/applications/{Guid.NewGuid()}/manifest")).Status.Should().Be(HttpStatusCode.NotFound);
+    }
+
     private sealed class RecordingCollector(Func<HttpRequestMessage, Task<HttpResponseMessage>> answer) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => answer(request);

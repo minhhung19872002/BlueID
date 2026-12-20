@@ -2061,3 +2061,14 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
   trị), không change log / sự kiện (sản phẩm không được biết). Xoá định nghĩa xoá giá trị của mọi người. Xoá vĩnh viễn người: hàng bị xoá; giữ tối
   thiểu do lưu giữ pháp lý: về `{}`.
 - Chưa có: bộ thuộc tính (attribute set), giá trị định sẵn, nhiều giá trị, dùng trong điều kiện truy cập/ABAC — làm khi có nhu cầu.
+
+## D111. Manifest ứng dụng (hợp đồng 1.41, 2026-12-21, docs/13 dòng 9g)
+
+- Manifest là **một cách nhìn** đăng ký ứng dụng dạng JSON, không phải nơi lưu riêng: đọc ghép từ đăng ký, chứng chỉ, API tab, claim tuỳ chọn; ghi
+  chuyển thành đúng các lệnh của endpoint riêng (redirect, trang chủ, claim tuỳ chọn, API) để luật, kiểm toán và mã lỗi chỉ có một chỗ. Chỉ lệnh nào
+  thật sự đổi mới chạy (không sinh dòng kiểm toán thừa).
+- Chỉ đọc: định danh, loại, nhiều tổ chức, PAR, thuật toán ký, quyền đã xin, bí mật và chứng chỉ (có thao tác riêng: xoay bí mật, thêm/bỏ chứng chỉ
+  — không ai dán khoá hay bí mật vào JSON). Gửi lại giá trị như cũ thì chấp nhận (đọc–sửa–ghi nguyên tài liệu); khác thì `manifest_read_only`. Ngày
+  giờ so theo thời điểm, không theo chuỗi.
+- Một giao dịch cho cả lần ghi (các lệnh dùng chung DbContext; writer tham gia giao dịch ngoài): lỗi ở trường sau hoàn tác trường trước.
+- Khác Entra: không có thuộc tính tuỳ ý, không đổi tên/loại qua manifest, `manifestVersion` cố định 1 (thêm trường là MINOR).

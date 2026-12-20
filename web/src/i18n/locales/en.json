@@ -1183,5 +1183,10 @@
     "title": "Custom security attributes",
     "help": "Sensitive attributes of people (for example a clearance level). Only attribute assignment administrators and readers see them — not even global administrators; they never appear in the directory, events, tokens or exports.",
     "none": "No custom security attributes yet."
+  },
+  "manifest": {
+    "title": "Manifest",
+    "help": "The whole registration as JSON. You can change redirectUris, postLogoutRedirectUris, homePageUrl, optionalClaims and api (enabled, preAuthorizedResources); other fields are read-only. Everything is saved together or not at all.",
+    "not_json": "This is not valid JSON."
   }
 }

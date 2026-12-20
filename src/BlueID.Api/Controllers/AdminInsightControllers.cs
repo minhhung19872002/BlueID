@@ -169,6 +169,17 @@ public sealed class AdminAppsController(ISender mediator) : ControllerBase
     [RequirePermission(Permissions.AppsWrite)]
     public async Task<ApiResponse<TenantAppDto>> EndPreviousSecret(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new EndPreviousAppSecret(id), ct));
 
+    /// <summary>Contract 1.41 (docs/00 D111, docs/13 row 9g): the application's registration as one JSON document.</summary>
+    [HttpGet("applications/{id:guid}/manifest")]
+    [RequirePermission(Permissions.AppsRead)]
+    public async Task<ApiResponse<AppManifest>> Manifest(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetAppManifest(id), ct));
+
+    /// <summary>Applies a manifest (writable: redirectUris, postLogoutRedirectUris, homePageUrl, optionalClaims, api.enabled, api.preAuthorizedResources).</summary>
+    [HttpPut("applications/{id:guid}/manifest")]
+    [RequirePermission(Permissions.AppsWrite)]
+    public async Task<ApiResponse<AppManifest>> SetManifest(Guid id, [FromBody] System.Text.Json.JsonElement body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new SetAppManifest(id, body), ct));
+
     /// <summary>Contract 1.41 (docs/00 D109, docs/13 row 3b): collections (tabs) of the portal's app launcher.</summary>
     [HttpGet("app-collections")]
     [RequirePermission(Permissions.AppsRead)]
