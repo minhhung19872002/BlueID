@@ -263,7 +263,7 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 | 3 | ~~11a, 11d~~ ✅ 2026-12-19 (D97); ~~12n~~ ✅ 2026-12-19 (D98); ~~14b~~ ✅ 2026-12-19 (D99); ~~18b~~ ✅ 2026-12-20 (D100); ~~13g~~ ✅ 2026-12-20 (D101) | Mức đồng ý, phân loại quyền, mức xác thực tuỳ chỉnh, người dùng rủi ro, vai trò tuỳ chỉnh, đẩy SIEM |
 | 4 | 3b, ~~3c~~ ✅, ~~3e~~ ✅, 5b, 5i, 7k, 7l, 9f–9i, ~~10g~~ ✅, 15e, 15f, ~~18d~~ ✅ 2026-12-20 (D102), ~~18e~~ ✅ 2026-12-20 (D103), ~~18f~~ ✅ 2026-12-20 (D104, cùng 3c, 3e, 10g), 18g, 18j | Hệ con lớn: mỗi cái một quyết định riêng trong docs/00 trước khi làm |
 
-**Trạng thái (2026-12-16):**
+**Trạng thái (2026-12-20, tạm dừng theo lời chủ dự án):**
 
 - Đã xong trên `main` (hợp đồng 1.40, chưa gắn tag): đợt 1 hết; đợt 2 các dòng 13b (D90), 5h (D91), 4c (D92), 3d (D93), 5j (D94), 12c (D95), 1g + 12h (D96) — đợt 2 xong.
 - Đợt 3: 11a + 11d (D97) xong 2026-12-19.
@@ -272,8 +272,11 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 - Đợt 3: 18b (D100) xong 2026-12-20.
 - Đợt 3: 13g (D101) xong 2026-12-20 — **đợt 3 xong**.
 - Đợt 4: 18d (D102), 18e (D103), 18f + 3c + 3e + 10g (D104) xong 2026-12-20.
-- Tiếp theo: đợt 4 phần còn lại.
-- Chờ chủ dự án: OK gắn tag `v1.40.0` (gói và hợp đồng 1.40).
+- Tag `v1.40.0` đã gắn ở fb47cf1 (gói phát hành xanh); bản thật id.bluestar.com.vn đã nâng lên 1.40 ngày 2026-12-20 (kiểm sau nâng PASS).
+- Đang dừng ở điểm an toàn: không có việc dở, `main` sạch. Tiếp theo: đợt 4 phần còn lại (3b, 5b, 5i, 7k, 7l, 9f–9i, 15e, 15f, 18g, 18j);
+  thay đổi hợp đồng mới từ đây là 1.41.
+- Việc nhỏ đã thấy, chưa sửa: cài mới trên CSDL trống, web chờ khoá khởi động quá 30 giây trong lúc worker chạy migration + seed nên
+  tự khởi động lại một lần rồi chạy được (bản thật không gặp). Ghi vào docs/08 và sửa khi làm tiếp.
 
 Giao diện quản trị thuộc BlueAdmin (BlueID làm API, BlueAdmin làm màn hình). Mã gửi BlueAdmin:
 
