@@ -1571,6 +1571,13 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("name");
 
+                    b.Property<string>("OptionalClaims")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("optional_claims")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
                     b.Property<string>("PreAuthorizedResources")
                         .IsRequired()
                         .ValueGeneratedOnAdd()

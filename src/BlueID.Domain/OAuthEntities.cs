@@ -105,6 +105,11 @@ public sealed class ClientApplication : Entity
     /// <summary>Contract 1.40 (docs/13 row 3a): where the portal's app launcher opens the application; null = not in the launcher.</summary>
     public string? HomePageUrl { get; set; }
     /// <summary>
+    /// Contract 1.41 (docs/00 D108, docs/13 row 9i): extra claims the organisation's own application gets in its id_token, a JSON array of
+    /// <c>department</c>, <c>job_title</c>, <c>employee_id</c>, <c>office_location</c> and <c>ext.{name}</c> (extension attributes, D107).
+    /// </summary>
+    public string OptionalClaims { get; set; } = "[]";
+    /// <summary>
     /// Contract 1.26 (BlueChat R2, docs/00 D62): the application exposes an API, <c>api://{ClientId}</c>, for which Blue products obtain a
     /// person's token by Token Exchange (tabs inside a product).
     /// </summary>

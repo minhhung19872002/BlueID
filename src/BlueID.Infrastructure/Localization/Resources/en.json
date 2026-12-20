@@ -602,6 +602,8 @@
   "error.extension_attributes_too_many": "An organisation has at most 50 extension attributes.",
   "error.extension_not_found": "There is no extension attribute with this name.",
   "error.extension_value_invalid": "This value does not fit the attribute's type.",
+  "error.optional_claim_unknown": "Choose a supported claim or an extension attribute that exists.",
+  "error.optional_claims_too_many": "An application can have at most 20 optional claims.",
   "error.app_owner_not_allowed": "Only applications registered by your organisation can have owners.",
   "error.app_owner_not_member": "Owners must be enabled members of the organisation (not guests or resource accounts).",
   "error.app_owners_too_many": "An application has at most 20 owners.",

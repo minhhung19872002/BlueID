@@ -111,3 +111,29 @@ export function ExtensionValuesForm({ values, disabled, saving, onSave }: {
   );
 }
 
+
+/** Contract 1.41 (docs/00 D108, docs/13 row 9i): the profile fields an application of the organisation gets in its id_token. */
+export function OptionalClaimsModal({ app, onClose }: { app: { id: string; name: string; optionalClaims?: string[] } | null; onClose: () => void }) {
+  const { t } = useTranslation();
+  const { message } = App.useApp();
+  const qc = useQueryClient();
+  const attributes = useAttributes();
+  const [chosen, setChosen] = useState<string[] | null>(null);
+  const value = chosen ?? app?.optionalClaims ?? [];
+  const save = useMutation({
+    mutationFn: () => api(`/admin/v1/applications/${app!.id}/optional-claims`, { method: "PUT", body: { claims: value } }),
+    onSuccess: async () => { setChosen(null); onClose(); await qc.invalidateQueries({ queryKey: ["apps"] }); void message.success(t("common.saved")); },
+    onError: (e: unknown) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed")),
+  });
+  const options = [
+    ...(["department", "job_title", "employee_id", "office_location"] as const).map((c) => ({ value: c, label: `${t(`claims.${c}`)} (${c})` })),
+    ...(attributes.data ?? []).map((a) => ({ value: `ext.${a.name}`, label: `${a.displayName} (bid_ext.${a.name})` })),
+  ];
+  return (
+    <Modal open={app !== null} title={app ? `${t("claims.title")}: ${app.name}` : ""} onCancel={() => { setChosen(null); onClose(); }} okText={t("common.save")}
+      cancelText={t("common.cancel")} okButtonProps={{ loading: save.isPending }} onOk={() => save.mutate()} destroyOnClose>
+      <Typography.Paragraph type="secondary">{t("claims.help")}</Typography.Paragraph>
+      <Select mode="multiple" aria-label={t("claims.title")} style={{ width: "100%" }} value={value} onChange={setChosen} options={options} />
+    </Modal>
+  );
+}

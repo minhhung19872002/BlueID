@@ -20,6 +20,7 @@ public static class ApplicationServices
         services.AddScoped<Licensing>();
         services.AddScoped<DirectoryQueries>();
         services.AddScoped<OAuth.DirectoryClaims>();
+        services.AddScoped<OAuth.OptionalClaims>();
         services.AddScoped<PasswordService>();
         services.AddScoped<SessionService>();
         services.AddScoped<SignInService>();

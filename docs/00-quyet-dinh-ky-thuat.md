@@ -2027,3 +2027,14 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Chưa đưa vào thẻ (claim tuỳ chọn là dòng 9i), SCIM hay ngôn ngữ lọc: thêm sau là MINOR.
 - Quyền: đọc định nghĩa `directory.users.read`; tạo/sửa/xoá định nghĩa `tenant.settings.write` (đổi lược đồ của cả tổ chức); ghi giá trị như
   mọi trường của người.
+
+## D108. Claim tuỳ chọn trong ID token (hợp đồng 1.41, 2026-12-21, docs/13 dòng 9i)
+
+- Danh sách đóng: `department`, `job_title`, `employee_id`, `office_location` (tên như Entra) và `ext.<tên>` cho thuộc tính mở rộng (D107), gộp vào
+  một claim object `bid_ext` để tên của tổ chức không bao giờ trùng claim chuẩn hay claim của BlueID. Không có claim tuỳ ý (biểu thức, hằng số).
+- Chỉ ID token: access token có đích là tài nguyên (API), không phải ứng dụng; API của tổ chức muốn thêm thì đọc danh bạ. Chỉ với phạm vi `profile`
+  (người dùng đã đồng ý chia sẻ hồ sơ) và chỉ người của chính tổ chức sở hữu ứng dụng — khách mời hay người tổ chức khác dùng ứng dụng nhiều
+  tổ chức thì không, vì tổ chức kia không chọn cho họ. Ứng dụng first-party bị bỏ qua (hợp đồng của chúng là mục 5.3 cố định).
+- Lưu trong `apps.applications.optional_claims` jsonb, sắp thứ tự, kiểm `ext.*` với định nghĩa đang có lúc lưu; lúc cấp thẻ chỉ lấy thuộc tính
+  vẫn còn (xoá định nghĩa thì claim biến mất ở thẻ sau, danh sách của ứng dụng để nguyên). Áp ở mọi chỗ cấp thẻ cho người qua `ForUser` có ID
+  token: authorize, refresh, device. Token Exchange và tab không cấp ID token.

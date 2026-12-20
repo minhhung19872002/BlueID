@@ -2076,6 +2076,65 @@
         }
       }
     },
+    "/admin/v1/applications/{id}/optional-claims": {
+      "put": {
+        "tags": [
+          "AdminApps"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminAppsController.OptionalClaimsBody"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminAppsController.OptionalClaimsBody"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminAppsController.OptionalClaimsBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfTenantAppDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfTenantAppDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfTenantAppDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1/applications/{id}/home-page": {
       "put": {
         "tags": [
@@ -11074,6 +11133,19 @@
         },
         "additionalProperties": false
       },
+      "AdminAppsController.OptionalClaimsBody": {
+        "type": "object",
+        "properties": {
+          "claims": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "AdminAppsController.OwnerBody": {
         "type": "object",
         "properties": {
@@ -18614,6 +18686,13 @@
           },
           "homePageUrl": {
             "type": "string",
+            "nullable": true
+          },
+          "optionalClaims": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
             "nullable": true
           }
         },

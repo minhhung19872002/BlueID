@@ -289,3 +289,5 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   admin command (same checks, audit with the owner as actor). A new per-app admin action that owners may do: add it there, nothing else.
 - Extension attributes (1.41, D107): definitions `directory.extension_attributes`, values `users.extensions` jsonb (sorted keys) written only by
   `UpdateUserAsync` (`UserPatch.Extensions`); deleting a definition erases values + `user.updated` per holder. Not in tokens/SCIM/filters yet.
+- Optional claims (1.41, D108): `OAuth/OptionalClaims.ApplyAsync` after `TokenClaims.ForUser` wherever an id_token is issued (authorize, refresh,
+  device); id_token only, own-tenant people, `profile` scope, never first-party apps. A new way to issue id_tokens must call it too.

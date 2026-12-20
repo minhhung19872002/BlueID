@@ -21,7 +21,7 @@ namespace BlueID.Application.Features.Admin;
 public sealed record TenantAppDto(Guid Id, string ClientId, string Name, string Kind, bool Enabled, IReadOnlyList<string> RedirectUris, IReadOnlyList<string> Scopes,
     DateTimeOffset? SecretExpiresAt, DateTimeOffset CreatedAt, bool RequirePar = false, string TokenSigningAlgorithm = "RS256", bool MultiTenant = false,
     IReadOnlyList<AppCertificateDto>? Certificates = null, DateTimeOffset? PreviousSecretExpiresAt = null,
-    IReadOnlyList<string>? PostLogoutRedirectUris = null, string? HomePageUrl = null);
+    IReadOnlyList<string>? PostLogoutRedirectUris = null, string? HomePageUrl = null, IReadOnlyList<string>? OptionalClaims = null);
 
 /// <summary>Contract 1.39 (docs/00 D81): a certificate the application authenticates with (private_key_jwt); kid = x5t.</summary>
 public sealed record AppCertificateDto(Guid Id, string Thumbprint, string Kid, string Subject, DateTimeOffset NotAfter, bool Expired, DateTimeOffset AddedAt);
@@ -85,6 +85,9 @@ public sealed record EndPreviousAppSecret(Guid Id) : IRequest<TenantAppDto>;
 /// <summary>Contract 1.40 (docs/13 row 9b): change where the application's sign-ins and sign-outs may return; exact URIs, as at registration.</summary>
 /// <summary>Contract 1.40 (docs/13 row 3a): the address the app launcher opens (https); null = not in the launcher.</summary>
 public sealed record SetAppHomePage(Guid Id, string? HomePageUrl) : IRequest<TenantAppDto>;
+
+/// <summary>Contract 1.41 (docs/00 D108, docs/13 row 9i): extra id_token claims of the organisation's own application.</summary>
+public sealed record SetAppOptionalClaims(Guid Id, IReadOnlyList<string>? Claims) : IRequest<TenantAppDto>;
 
 public sealed record SetAppRedirectUris(Guid Id, IReadOnlyList<string>? RedirectUris, IReadOnlyList<string>? PostLogoutRedirectUris) : IRequest<TenantAppDto>;
 
@@ -177,8 +180,39 @@ public sealed class AppHandlers(BlueIdDbContext db, ICurrentUser me, Application
       IRequestHandler<RemoveApp, Unit>, IRequestHandler<ListTenantConsents, IReadOnlyList<ConsentDto>>, IRequestHandler<RevokeTenantConsent, Unit>,
       IRequestHandler<GrantAdminConsent, ConsentDto>, IRequestHandler<GetTenantSettings, TenantSettingsDto>, IRequestHandler<UpdateTenantSettings, TenantSettingsDto>,
       IRequestHandler<AddAppCertificate, TenantAppDto>, IRequestHandler<RemoveAppCertificate, TenantAppDto>, IRequestHandler<EndPreviousAppSecret, TenantAppDto>,
-      IRequestHandler<SetAppRedirectUris, TenantAppDto>, IRequestHandler<SetAppHomePage, TenantAppDto>
+      IRequestHandler<SetAppRedirectUris, TenantAppDto>, IRequestHandler<SetAppHomePage, TenantAppDto>, IRequestHandler<SetAppOptionalClaims, TenantAppDto>
 {
+    public async Task<TenantAppDto> Handle(SetAppOptionalClaims r, CancellationToken ct)
+    {
+        var row = await OwnAppAsync(r.Id, ct);
+        var wanted = (r.Claims ?? []).Select(c => c?.Trim() ?? "").Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        if (wanted.Count > OptionalClaims.MaxPerApplication)
+        {
+            throw new ValidationFailedException([new FieldError("claims", "optional_claims_too_many")]);
+        }
+
+        var extensionNames = wanted.Where(c => c.StartsWith(OptionalClaims.ExtensionPrefix, StringComparison.Ordinal)).Select(c => c[OptionalClaims.ExtensionPrefix.Length..]).ToList();
+        var defined = await db.ExtensionAttributes.IgnoreQueryFilters().AsNoTracking().Where(x => x.TenantId == me.TenantId && x.DeletedAt == null && extensionNames.Contains(x.Name))
+            .Select(x => x.Name).ToListAsync(ct);
+        var errors = wanted.Select((c, i) => (c, i))
+            .Where(x => !OptionalClaims.Fixed.Contains(x.c, StringComparer.Ordinal) &&
+                        !(x.c.StartsWith(OptionalClaims.ExtensionPrefix, StringComparison.Ordinal) && defined.Contains(x.c[OptionalClaims.ExtensionPrefix.Length..], StringComparer.Ordinal)))
+            .Select(x => new FieldError($"claims[{x.i}]", "optional_claim_unknown")).ToList();
+        if (errors.Count > 0)
+        {
+            throw new ValidationFailedException(errors);
+        }
+
+        var tracked = await db.ClientApplications.IgnoreQueryFilters().FirstAsync(a => a.Id == row.Id, ct);
+        var before = OptionalClaims.Of(tracked);
+        tracked.OptionalClaims = System.Text.Json.JsonSerializer.Serialize(wanted);
+        await db.SaveChangesAsync(ct);
+        var a = me.Actor;
+        await audit.WriteAsync(new AuditEntry("app.optional_claims_changed", AuditResult.Success, me.TenantId, a.UserId, a.Name, a.Ip, a.UserAgent, "application",
+            row.Id.ToString("D"), new { claims = before }, new { claims = wanted }), ct);
+        return await DtoAsync(tracked, ct);
+    }
+
     public async Task<TenantAppDto> Handle(SetAppHomePage r, CancellationToken ct)
     {
         var row = await OwnAppAsync(r.Id, ct);
@@ -534,7 +568,7 @@ public sealed class AppHandlers(BlueIdDbContext db, ICurrentUser me, Application
 
         return new TenantAppDto(a.Id, a.ClientId, a.Name, EnumConversions.ToUpperName(a.Kind).ToLowerInvariant(), a.Enabled, redirects, scopes, a.SecretExpiresAt, a.CreatedAt,
             a.RequirePar, a.TokenSigningAlgorithm, a.MultiTenant, certificates,
-            a.PreviousSecretHash is not null && a.PreviousSecretExpiresAt > now ? a.PreviousSecretExpiresAt : null, logouts, a.HomePageUrl);
+            a.PreviousSecretHash is not null && a.PreviousSecretExpiresAt > now ? a.PreviousSecretExpiresAt : null, logouts, a.HomePageUrl, OptionalClaims.Of(a));
     }
 
     private async Task AuditAsync(string action, Guid id, object value, CancellationToken ct)

@@ -1158,5 +1158,13 @@
     "in_use": "People with a value",
     "delete_confirm": "Delete this attribute and erase it from {{count}} people?",
     "none": "Your organisation has no extension attributes yet. Add them under Settings."
+  },
+  "claims": {
+    "title": "Optional claims",
+    "help": "Profile fields this application receives in its ID token when it asks for the profile scope. Only for people of your organisation; access tokens are not affected.",
+    "department": "Department",
+    "job_title": "Job title",
+    "employee_id": "Employee ID",
+    "office_location": "Office"
   }
 }

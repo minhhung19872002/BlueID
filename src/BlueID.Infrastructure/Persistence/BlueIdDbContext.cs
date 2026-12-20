@@ -504,6 +504,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.Kind).UpperEnum().HasMaxLength(16);
             e.Property(x => x.BackchannelLogoutUri).HasMaxLength(2048);
             e.Property(x => x.PreAuthorizedResources).HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb");
+            e.Property(x => x.OptionalClaims).HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb");
         });
         Owned<AppCertificate>(b, "apps", "app_certificates", e =>
         {

@@ -602,6 +602,8 @@
   "error.extension_attributes_too_many": "Một tổ chức có tối đa 50 thuộc tính mở rộng.",
   "error.extension_not_found": "Không có thuộc tính mở rộng mang tên này.",
   "error.extension_value_invalid": "Giá trị không đúng kiểu của thuộc tính.",
+  "error.optional_claim_unknown": "Chọn claim được hỗ trợ hoặc thuộc tính mở rộng đang có.",
+  "error.optional_claims_too_many": "Mỗi ứng dụng có tối đa 20 claim tuỳ chọn.",
   "error.app_owner_not_allowed": "Chỉ ứng dụng do tổ chức của bạn đăng ký mới có chủ.",
   "error.app_owner_not_member": "Chủ ứng dụng phải là thành viên đang hoạt động của tổ chức (không phải khách hay tài khoản tài nguyên).",
   "error.app_owners_too_many": "Một ứng dụng có tối đa 20 chủ.",

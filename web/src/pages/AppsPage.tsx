@@ -4,6 +4,7 @@ import { App, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Popconfir
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type DirectoryUser, type Me, type Page } from "../api/client";
 import { formatDateTime, type DisplayPrefs } from "../format";
+import { OptionalClaimsModal } from "./ExtensionAttributes";
 
 interface TenantApp {
   id: string;
@@ -20,6 +21,8 @@ interface TenantApp {
   postLogoutRedirectUris?: string[];
   /** Contract 1.40 (docs/13 row 3a): opened from the people's app launcher. */
   homePageUrl?: string | null;
+  /** Contract 1.41 (docs/00 D108): extra id_token claims. */
+  optionalClaims?: string[];
 }
 
 /** Contract 1.39 (docs/00 D81): a certificate the application authenticates with (private_key_jwt). */
@@ -115,6 +118,7 @@ export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
   });
   // Contract 1.41 (docs/00 D105): owners keep an application running without an admin role.
   const [ownersAppId, setOwnersAppId] = useState<string | null>(null);
+  const [claimsAppId, setClaimsAppId] = useState<string | null>(null);
   const ownersApp = (apps.data ?? []).find((a) => a.id === ownersAppId) ?? null;
   const owners = useQuery({
     queryKey: ["app-owners", ownersAppId],
@@ -179,6 +183,7 @@ export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
                     </Button>
                   )}
                   <Button size="small" onClick={() => { setQ(""); setOwnersAppId(a.id); }}>{t("apps.owners")}</Button>
+                  <Button size="small" onClick={() => setClaimsAppId(a.id)}>{t("claims.title")}{a.optionalClaims?.length ? ` (${a.optionalClaims.length})` : ""}</Button>
                   <Button size="small" onClick={() => grant.mutate(a)}>{t("apps.admin_consent")}</Button>
                   <Popconfirm title={t("apps.remove_confirm")} onConfirm={() => remove.mutate(a.id)} okText={t("common.yes")} cancelText={t("common.no")}>
                     <Button size="small" danger>{t("common.remove")}</Button>
@@ -290,6 +295,7 @@ export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
           </Form>
         )}
       </Modal>
+      <OptionalClaimsModal app={(apps.data ?? []).find((a) => a.id === claimsAppId) ?? null} onClose={() => setClaimsAppId(null)} />
       <Modal open={ownersApp !== null} title={ownersApp ? `${t("apps.owners")}: ${ownersApp.name}` : ""} onCancel={() => setOwnersAppId(null)} footer={null} width={640}>
         <Typography.Paragraph type="secondary">{t("apps.owners_help")}</Typography.Paragraph>
         <Table rowKey="userId" size="small" pagination={false} dataSource={owners.data ?? []} loading={owners.isPending} scroll={{ x: "max-content" }}

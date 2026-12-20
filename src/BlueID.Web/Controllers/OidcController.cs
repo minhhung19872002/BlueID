@@ -30,6 +30,7 @@ public sealed class OidcController(
     SessionService sessions,
     BackchannelLogoutQueue backchannel,
     DirectoryClaims directoryClaims,
+    OptionalClaims optionalClaims,
     ExchangeRules exchangeRules,
     OAuthTargets targets,
     Application.Access.ConditionalAccess access,
@@ -214,6 +215,7 @@ public sealed class OidcController(
         await backchannel.RecordClientAsync(session.Id, user.TenantId, user.Id, app.ClientId, ct);
         var principal = TokenClaims.ForUser(user, new TokenClaims.SessionFacts(session.Id, session.CreatedAt, TokenClaims.AmrOf(session)), scopes, resource,
             await directoryClaims.ForUserAsync(user, resource, ct), clientCapable);
+        await optionalClaims.ApplyAsync(principal, app, user, scopes, ct);
         principal.SetClaim(TokenClaims.ClientType, ClientTypeOf(app, request));
         await SupportActorAsync(principal, session, ct);
         return SignIn(principal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
@@ -384,6 +386,7 @@ public sealed class OidcController(
                 var facts = await directoryClaims.ForUserAsync(user, resource, ct);
                 var principal = TokenClaims.ForUser(user, new TokenClaims.SessionFacts(session.Id, session.CreatedAt, TokenClaims.AmrOf(session)), scopes, resource,
                     facts, TokenClaims.HasValue(stored, TokenClaims.ClientCapabilities, "cp1"));
+                await optionalClaims.ApplyAsync(principal, app, user, scopes, ct);
                 if (keptGrant is not null)
                 {
                     HttpContext.Features.Get<OpenIddict.Server.AspNetCore.OpenIddictServerAspNetCoreFeature>()!.Transaction!.Properties[AdminCenterRefresh.KeptGrant] = keptGrant;

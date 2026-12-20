@@ -1,4 +1,5 @@
 using System.Net;
+using BlueID.Application.Directory;
 using BlueID.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -1616,6 +1617,83 @@ public sealed class EntraParityTests(StackFixture stack)
             .Where(e => e.SubjectId == other.Id && e.EventType == "user.updated").Select(e => e.Payload).ToListAsync());
         events.Should().HaveCount(2).And.OnlyContain(p => p.Contains("extensions"));
         Code(await stack.ApiAsync(cookie, HttpMethod.Delete, "/admin/v1/extension-attributes/costCenter")).Should().Be("extension_not_found");
+    }
+
+    [Fact]
+    public async Task Optional_claims_put_chosen_profile_fields_in_the_id_token_of_the_organisations_own_app_only()
+    {
+        // docs/13 row 9i, docs/00 D108 (contract 1.41).
+        var oauth = new OAuthHelper(stack);
+        await oauth.EnsureClientsAsync();
+        var admin = await stack.CookieOfAsync("admin@acme.test");
+        var upn = "claims." + Guid.NewGuid().ToString("N")[..8] + "@acme.test";
+        var attribute = "badge" + Guid.NewGuid().ToString("N")[..6];
+        await using (var scope = stack.WebScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
+            var acme = await db.Tenants.IgnoreQueryFilters().Where(t => t.Slug == "acme").Select(t => t.Id).SingleAsync();
+            await scope.ServiceProvider.GetRequiredService<IDirectoryWriter>().CreateUserAsync(acme,
+                new NewUser(upn, "Claims Person", Password: StackFixture.UserPassword, Department: "Finance", JobTitle: "Controller"), Actor.System, default);
+        }
+
+        var person = (await stack.ApiAsync(admin, HttpMethod.Get, $"/admin/v1/users?search={Uri.EscapeDataString(upn)}")).Body.GetProperty("data").GetProperty("items")[0]
+            .GetProperty("id").GetString();
+        var third = (await stack.ApiAsync(admin, HttpMethod.Get, "/admin/v1/applications")).Body.GetProperty("data").EnumerateArray()
+            .Single(a => a.GetProperty("clientId").GetString() == "t-third").GetProperty("id").GetString();
+        string? consentId = null;
+        try
+        {
+            (await stack.ApiAsync(admin, HttpMethod.Post, "/admin/v1/extension-attributes", new { name = attribute, displayName = "Badge", type = "INTEGER" })).Status
+                .Should().Be(HttpStatusCode.OK);
+            (await stack.ApiAsync(admin, HttpMethod.Patch, $"/admin/v1/users/{person}", new { extensions = new Dictionary<string, object> { [attribute] = 77 } })).Status
+                .Should().Be(HttpStatusCode.OK);
+
+            var bad = await stack.ApiAsync(admin, HttpMethod.Put, $"/admin/v1/applications/{third}/optional-claims", new { claims = new[] { "department", "shoe_size", "ext.nothing" } });
+            bad.Status.Should().Be(HttpStatusCode.BadRequest);
+            bad.Body.GetProperty("errors").EnumerateArray().Select(e => e.GetProperty("code").GetString()).Should().Equal("optional_claim_unknown", "optional_claim_unknown");
+            var set = await stack.ApiAsync(admin, HttpMethod.Put, $"/admin/v1/applications/{third}/optional-claims",
+                new { claims = new[] { "job_title", "department", "ext." + attribute, "department" } });
+            set.Status.Should().Be(HttpStatusCode.OK, set.Body.ToString());
+            set.Body.GetProperty("data").GetProperty("optionalClaims").EnumerateArray().Select(e => e.GetString()).Should()
+                .Equal("department", "ext." + attribute, "job_title");
+
+            var (granted, grant) = await stack.ApiAsync(admin, HttpMethod.Post, "/admin/v1/consents", new { applicationId = third, scopes = new[] { "openid", "profile", "t.read" } });
+            granted.Should().Be(HttpStatusCode.OK, grant.ToString());
+            consentId = grant.GetProperty("data").GetProperty("id").GetString();
+
+            var cookie = await stack.CookieOfAsync(upn);
+            var tokens = await oauth.SignInAndGetTokensAsync(cookie, "openid profile t.read", OAuthHelper.Api, "t-third");
+            tokens.Status.Should().Be(HttpStatusCode.OK, tokens.Body.ToString());
+            var id = OAuthHelper.Read(tokens.IdToken!);
+            id.GetClaim("department").Value.Should().Be("Finance");
+            id.GetClaim("job_title").Value.Should().Be("Controller");
+            id.TryGetClaim("employee_id", out _).Should().BeFalse("the person has none");
+            System.Text.Json.JsonDocument.Parse(id.GetClaim("bid_ext").Value).RootElement.GetProperty(attribute).GetInt32().Should().Be(77);
+            // The access token's audience is the API, not the application: nothing extra there.
+            var access = OAuthHelper.Read(tokens.AccessToken!);
+            access.TryGetClaim("department", out _).Should().BeFalse();
+            access.TryGetClaim("bid_ext", out _).Should().BeFalse();
+
+            // Without the profile scope the application gets none of them.
+            var narrow = await oauth.SignInAndGetTokensAsync(cookie, "openid t.read", OAuthHelper.Api, "t-third");
+            OAuthHelper.Read(narrow.IdToken!).TryGetClaim("department", out _).Should().BeFalse();
+
+            // Deleting the attribute drops it from the next tokens; the application's list is checked against what exists.
+            (await stack.ApiAsync(admin, HttpMethod.Delete, $"/admin/v1/extension-attributes/{attribute}")).Status.Should().Be(HttpStatusCode.OK);
+            var after = await oauth.SignInAndGetTokensAsync(cookie, "openid profile t.read", OAuthHelper.Api, "t-third");
+            var afterId = OAuthHelper.Read(after.IdToken!);
+            afterId.TryGetClaim("bid_ext", out _).Should().BeFalse();
+            afterId.GetClaim("department").Value.Should().Be("Finance");
+        }
+        finally
+        {
+            await stack.ApiAsync(admin, HttpMethod.Put, $"/admin/v1/applications/{third}/optional-claims", new { claims = Array.Empty<string>() });
+            await stack.ApiAsync(admin, HttpMethod.Delete, $"/admin/v1/extension-attributes/{attribute}");
+            if (consentId is not null)
+            {
+                await stack.ApiAsync(admin, HttpMethod.Delete, $"/admin/v1/consents/{consentId}");
+            }
+        }
     }
 
     private sealed class RecordingCollector(Func<HttpRequestMessage, Task<HttpResponseMessage>> answer) : HttpMessageHandler

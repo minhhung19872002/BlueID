@@ -1158,5 +1158,13 @@
     "in_use": "Số người có giá trị",
     "delete_confirm": "Xoá thuộc tính này và xoá giá trị của {{count}} người?",
     "none": "Tổ chức chưa có thuộc tính mở rộng nào. Thêm ở trang Cài đặt."
+  },
+  "claims": {
+    "title": "Claim tuỳ chọn",
+    "help": "Các trường hồ sơ ứng dụng này nhận trong ID token khi xin phạm vi profile. Chỉ với người của tổ chức; access token không đổi.",
+    "department": "Phòng ban",
+    "job_title": "Chức danh",
+    "employee_id": "Mã nhân viên",
+    "office_location": "Văn phòng"
   }
 }
