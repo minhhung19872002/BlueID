@@ -285,3 +285,5 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   `IsPersistent = session.Persistent` (never `true`), the choice travels in `StaySignedIn` (cookie `bid_kmsi`), CA `neverPersistentBrowser` wins.
 - Bearer paths (`AdminBearer`, `DirectoryAuth`, any new one) check the session only through `SessionService.LoadValidAsync` (BUG-144); a page that
   asks for the current password uses `SignInService.VerifyCurrentPasswordAsync` (lockout counters, BUG-143). Security sweep: `SecuritySweepTests`, docs/10.
+- Application owners (contract 1.41, D105): `apps.app_owners`; `/me/v1/owned-applications/{id}/…` sends `EnsureMyOwnedApp` then the very
+  admin command (same checks, audit with the owner as actor). A new per-app admin action that owners may do: add it there, nothing else.

@@ -623,7 +623,12 @@
     "publisher": "Nhà phát hành",
     "added": "Ngày thêm",
     "external_remove": "Gỡ",
-    "external_remove_confirm": "Ngừng dùng ứng dụng này trong tổ chức?"
+    "external_remove_confirm": "Ngừng dùng ứng dụng này trong tổ chức?",
+    "owners": "Chủ ứng dụng",
+    "owners_help": "Chủ ứng dụng là thành viên giữ cho ứng dụng chạy mà không cần vai trò quản trị: xoay bí mật, sửa địa chỉ chuyển hướng và trang chủ, quản lý chứng chỉ. Họ không xoá được ứng dụng và không đổi được những gì ứng dụng được truy cập.",
+    "owner": "Chủ",
+    "owner_add": "Thêm chủ",
+    "owner_remove_confirm": "Gỡ người chủ này?"
   },
   "settings": {
     "title": "Cài đặt",
@@ -1129,5 +1134,9 @@
     "request_title": "Xin {{name}}",
     "request_help": "Người phê duyệt sẽ nhận yêu cầu của bạn qua thư.",
     "to_approve": "Yêu cầu chờ duyệt"
+  },
+  "ownedapps": {
+    "title": "Ứng dụng tôi làm chủ",
+    "help": "Quản trị viên đã giao bạn làm chủ các ứng dụng này. Bạn có thể xoay bí mật, sửa địa chỉ chuyển hướng và trang chủ, quản lý chứng chỉ của chúng."
   }
 }

@@ -163,6 +163,16 @@ public sealed class BlockedApplication : Entity
     public Guid? BlockedBy { get; set; }
 }
 
+/// <summary>
+/// Contract 1.41 (docs/00 D105): a member of the tenant who keeps one of its own registered applications running (secret, redirect URIs, home page,
+/// certificates) without an admin role. One row per (application, person).
+/// </summary>
+public sealed class AppOwner : Entity
+{
+    public Guid ApplicationId { get; set; }
+    public Guid UserId { get; set; }
+}
+
 public enum CatalogListingStatus
 {
     PendingReview,

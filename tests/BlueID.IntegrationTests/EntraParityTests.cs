@@ -1389,6 +1389,98 @@ public sealed class EntraParityTests(StackFixture stack)
             .Status.Should().Be(HttpStatusCode.OK);
     }
 
+    [Fact]
+    public async Task Application_owners_keep_their_app_running_without_an_admin_role_and_nothing_more()
+    {
+        // docs/13 row 9h, docs/00 D105 (contract 1.41).
+        var slug = "own-" + Guid.NewGuid().ToString("N")[..8];
+        var admin = "chief@" + slug + ".test";
+        var sys = BlueID.Application.Directory.Actor.System;
+        BlueID.Domain.User keeper, other, gone;
+        await using (var scope = stack.WebScope())
+        {
+            var w = scope.ServiceProvider.GetRequiredService<BlueID.Application.Directory.IDirectoryWriter>();
+            var tenant = await w.CreateTenantAsync("T " + slug, slug, BlueID.Domain.TenantType.Customer, "en", "UTC", sys, default);
+            await w.AddDomainAsync(tenant.Id, slug + ".test", true, true, sys, default);
+            var a = await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser(admin, "Tenant Chief", Password: StackFixture.UserPassword), sys, default);
+            await w.AssignAdminRoleAsync(tenant.Id, a.Id, BlueID.Application.Security.AdminRoles.GlobalAdmin, sys, default);
+            async Task<BlueID.Domain.User> Person(string n) =>
+                await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser(n + "@" + slug + ".test", n, Password: StackFixture.UserPassword), sys, default);
+            keeper = await Person("keeper");
+            other = await Person("bystander");
+            gone = await Person("leaver");
+        }
+
+        var cookie = await stack.CookieOfAsync(admin);
+        string Code((HttpStatusCode Status, System.Text.Json.JsonElement Body) r) => r.Body.GetProperty("errors")[0].GetProperty("code").GetString()!;
+        var (created, reg) = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/applications", new
+        {
+            name = "Payroll " + slug, kind = "confidential", redirectUris = new[] { "https://payroll-" + slug + ".example/cb" }, scopes = new[] { "openid" },
+        });
+        created.Should().Be(HttpStatusCode.Created, reg.ToString());
+        var appId = reg.GetProperty("data").GetProperty("app").GetProperty("id").GetGuid();
+
+        // Only enabled members become owners; another tenant's application is not found.
+        await new DirectoryWorld(stack).DbAsync(async db =>
+        {
+            var u = await db.Users.IgnoreQueryFilters().FirstAsync(x => x.Id == gone.Id);
+            u.Status = BlueID.Domain.UserStatus.Disabled;
+            await db.SaveChangesAsync();
+            return true;
+        });
+        Code(await stack.ApiAsync(cookie, HttpMethod.Post, $"/admin/v1/applications/{appId}/owners", new { userId = gone.Id })).Should().Be("app_owner_not_member");
+        var (_, acmeReg) = await stack.ApiAsync(await stack.CookieOfAsync("admin@acme.test"), HttpMethod.Post, "/admin/v1/applications", new
+        {
+            name = "Acme tool " + slug, kind = "public", redirectUris = new[] { "https://acme-" + slug + ".example/cb" }, scopes = new[] { "openid" },
+        });
+        var acmeApp = new { Id = acmeReg.GetProperty("data").GetProperty("app").GetProperty("id").GetGuid() };
+        Code(await stack.ApiAsync(cookie, HttpMethod.Post, $"/admin/v1/applications/{acmeApp.Id}/owners", new { userId = keeper.Id }))
+            .Should().Be("application_not_found");
+
+        var added = await stack.ApiAsync(cookie, HttpMethod.Post, $"/admin/v1/applications/{appId}/owners", new { userId = keeper.Id });
+        added.Status.Should().Be(HttpStatusCode.OK, added.Body.ToString());
+        (await stack.ApiAsync(cookie, HttpMethod.Post, $"/admin/v1/applications/{appId}/owners", new { userId = keeper.Id })).Status.Should().Be(HttpStatusCode.OK);
+        var owners = (await stack.ApiAsync(cookie, HttpMethod.Get, $"/admin/v1/applications/{appId}/owners")).Body.GetProperty("data");
+        owners.GetArrayLength().Should().Be(1);
+        owners[0].GetProperty("userPrincipalName").GetString().Should().Be(keeper.UserPrincipalName);
+
+        // The owner sees and keeps the application running.
+        var mine = await stack.CookieOfAsync(keeper.UserPrincipalName);
+        var list = (await stack.ApiAsync(mine, HttpMethod.Get, "/me/v1/owned-applications")).Body.GetProperty("data");
+        list.GetArrayLength().Should().Be(1);
+        list[0].GetProperty("id").GetGuid().Should().Be(appId);
+        var rotated = await stack.ApiAsync(mine, HttpMethod.Post, $"/me/v1/owned-applications/{appId}/secret", new { secretDays = 90, keepPreviousDays = 7 });
+        rotated.Status.Should().Be(HttpStatusCode.OK, rotated.Body.ToString());
+        rotated.Body.GetProperty("data").GetProperty("clientSecret").GetString().Should().NotBeNullOrEmpty();
+        (await stack.ApiAsync(mine, HttpMethod.Delete, $"/me/v1/owned-applications/{appId}/secret/previous")).Status.Should().Be(HttpStatusCode.OK);
+        var moved = await stack.ApiAsync(mine, HttpMethod.Put, $"/me/v1/owned-applications/{appId}/redirect-uris",
+            new { redirectUris = new[] { "https://payroll-" + slug + ".example/signin" }, postLogoutRedirectUris = Array.Empty<string>() });
+        moved.Status.Should().Be(HttpStatusCode.OK, moved.Body.ToString());
+        moved.Body.GetProperty("data").GetProperty("redirectUris")[0].GetString().Should().EndWith("/signin");
+        (await stack.ApiAsync(mine, HttpMethod.Put, $"/me/v1/owned-applications/{appId}/home-page", new { homePageUrl = "https://payroll-" + slug + ".example/" }))
+            .Status.Should().Be(HttpStatusCode.OK);
+        var audited = await new DirectoryWorld(stack).DbAsync(async db => await db.AuditLogs.IgnoreQueryFilters()
+            .Where(x => x.EntityId == appId.ToString("D") && x.ActorId == keeper.Id).Select(x => x.Action).ToListAsync());
+        audited.Should().Contain(["app.secret_rotated", "app.previous_secret_ended", "app.home_page_changed"]);
+
+        // Nothing more: no admin API, no deleting, and nobody else acts as owner.
+        (await stack.ApiAsync(mine, HttpMethod.Delete, $"/admin/v1/applications/{appId}")).Status.Should().Be(HttpStatusCode.Forbidden);
+        (await stack.ApiAsync(mine, HttpMethod.Post, $"/admin/v1/applications/{appId}/owners", new { userId = other.Id })).Status.Should().Be(HttpStatusCode.Forbidden);
+        var stranger = await stack.CookieOfAsync(other.UserPrincipalName);
+        (await stack.ApiAsync(stranger, HttpMethod.Get, "/me/v1/owned-applications")).Body.GetProperty("data").GetArrayLength().Should().Be(0);
+        Code(await stack.ApiAsync(stranger, HttpMethod.Post, $"/me/v1/owned-applications/{appId}/secret", new { secretDays = 30 })).Should().Be("application_not_found");
+
+        // Removing the owner ends it at once.
+        (await stack.ApiAsync(cookie, HttpMethod.Delete, $"/admin/v1/applications/{appId}/owners/{keeper.Id}")).Status.Should().Be(HttpStatusCode.OK);
+        Code(await stack.ApiAsync(mine, HttpMethod.Post, $"/me/v1/owned-applications/{appId}/secret", new { secretDays = 30 })).Should().Be("application_not_found");
+        Code(await stack.ApiAsync(cookie, HttpMethod.Delete, $"/admin/v1/applications/{appId}/owners/{keeper.Id}")).Should().Be("app_owner_not_found");
+
+        // Deleting the application takes its owners with it.
+        await stack.ApiAsync(cookie, HttpMethod.Post, $"/admin/v1/applications/{appId}/owners", new { userId = other.Id });
+        (await stack.ApiAsync(cookie, HttpMethod.Delete, $"/admin/v1/applications/{appId}")).Status.Should().Be(HttpStatusCode.OK);
+        (await new DirectoryWorld(stack).DbAsync(async db => await db.AppOwners.IgnoreQueryFilters().CountAsync(o => o.ApplicationId == appId))).Should().Be(0);
+    }
+
     private sealed class RecordingCollector(Func<HttpRequestMessage, Task<HttpResponseMessage>> answer) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => answer(request);

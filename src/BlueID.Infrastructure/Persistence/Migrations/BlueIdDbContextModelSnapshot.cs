@@ -933,6 +933,61 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.ToTable("app_certificates", "apps");
                 });
 
+            modelBuilder.Entity("BlueID.Domain.AppOwner", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("application_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_app_owners");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_app_owners_tenant_id");
+
+                    b.HasIndex("ApplicationId", "UserId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_app_owners");
+
+                    b.HasIndex("TenantId", "UserId")
+                        .HasDatabaseName("ix_app_owners_tenant_id_user_id");
+
+                    b.ToTable("app_owners", "apps");
+                });
+
             modelBuilder.Entity("BlueID.Domain.AppPassword", b =>
                 {
                     b.Property<Guid>("Id")

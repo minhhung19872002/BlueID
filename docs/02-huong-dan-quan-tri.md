@@ -101,6 +101,9 @@ Tên đăng nhập lấy từ IdP OIDC theo mặc định: `email` khi IdP báo 
   **Chứng chỉ** (từ 1.39): ứng dụng bí mật có thể xác thực bằng chứng chỉ thay cho bí mật — mở ứng dụng → Chứng chỉ → dán chứng chỉ (PEM,
   chỉ phần công khai; tối đa 3 để thay dần). Ứng dụng ký assertion bằng khoá riêng của nó và ghi `kid` là mã hiện bên cạnh chứng chỉ.
   Báo cáo "Bí mật sắp hết hạn" nhắc trước 30 ngày; hết hạn là ứng dụng không lấy được thẻ.
+  **Chủ ứng dụng** (từ 1.41, D105): nút **Chủ ứng dụng** của từng ứng dụng → thêm thành viên (tối đa 20). Người chủ tự xoay bí mật, sửa
+  địa chỉ chuyển hướng, trang chủ và chứng chỉ ở trang tài khoản của họ (thẻ "Ứng dụng tôi làm chủ"), không cần vai trò quản trị; họ không
+  xoá được ứng dụng, không đổi API, phạm vi, đồng ý hay phân công. Mọi việc ghi nhật ký kiểm toán với tên người chủ.
 - **Ứng dụng doanh nghiệp**: thêm ứng dụng SAML (entity ID, ACS của ứng dụng; gửi cho ứng dụng metadata BlueID), gán người/nhóm
   được dùng, tuỳ chọn đẩy SCIM (BlueID tạo, cập nhật, tắt tài khoản người được gán trong ứng dụng). Ứng dụng OIDC có thể bật
   "chỉ người được gán". Chứng chỉ ký SAML: 3 năm; khi xoay, báo các ứng dụng nạp metadata mới trong 30 ngày.

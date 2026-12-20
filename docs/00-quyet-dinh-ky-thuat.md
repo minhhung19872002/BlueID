@@ -1992,3 +1992,15 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
   xin và yêu cầu không thuộc phần người hỏi duyệt đều trả 404.
 - Thư: người duyệt khi có yêu cầu (`access_package_requested`), người xin khi có quyết định (`access_package_approved|denied`). Xoá người: các
   lần gán của họ bị xoá; vai trò người duyệt thành ẩn danh (`array_remove` trên `approver_ids`).
+
+## D105. Chủ ứng dụng (hợp đồng 1.41, 2026-12-20, docs/13 dòng 9h)
+
+- Chủ ứng dụng là thành viên của tổ chức (không khách, không tài khoản tài nguyên, đang bật) được quản trị viên (`apps.write`) gắn vào một ứng
+  dụng **do chính tổ chức đăng ký** (`apps.app_owners`, tối đa 20 chủ mỗi ứng dụng, "một dòng mỗi người mỗi ứng dụng" là unique
+  `ux_app_owners`). Ứng dụng sản phẩm Blue (`FirstParty`) và ứng dụng đa tổ chức của tổ chức khác không có chủ (`app_owner_not_allowed`).
+- Chủ ứng dụng làm qua `/me/v1/owned-applications` những việc giữ cho ứng dụng chạy: xem, xoay bí mật (và kết thúc bí mật cũ), địa chỉ chuyển
+  hướng, trang chủ, chứng chỉ. **Không** xoá ứng dụng, không đổi API/phạm vi, không đăng danh mục, không đồng ý thay tổ chức, không phân công,
+  không thêm chủ khác — các việc đó đổi những gì ứng dụng được phép, vẫn chỉ của quản trị viên. Khác Entra (chủ làm gần hết): chọn cách an toàn hơn.
+- Mỗi việc của chủ đi qua đúng lệnh mà quản trị viên dùng (cùng kiểm tra, cùng audit, tác nhân là người chủ); quyền chủ kiểm lại ở mỗi yêu cầu
+  (bị gỡ thì hết ngay). Ứng dụng không có chủ nào khác người ấy vẫn có quản trị viên — không có luật "chủ cuối cùng".
+- Xoá/xoá vĩnh viễn người, chuyển thành hộp thư dùng chung: các dòng chủ của họ bị xoá. Xoá ứng dụng: các dòng chủ bị xoá cùng.

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
-import { api, ApiFailure, type Me } from "../api/client";
+import { api, ApiFailure, type DirectoryUser, type Me, type Page } from "../api/client";
 import { formatDateTime, type DisplayPrefs } from "../format";
 
 interface TenantApp {
@@ -113,6 +113,26 @@ export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["apps-external"] }),
     onError,
   });
+  // Contract 1.41 (docs/00 D105): owners keep an application running without an admin role.
+  const [ownersAppId, setOwnersAppId] = useState<string | null>(null);
+  const ownersApp = (apps.data ?? []).find((a) => a.id === ownersAppId) ?? null;
+  const owners = useQuery({
+    queryKey: ["app-owners", ownersAppId],
+    queryFn: () => api<{ userId: string; userPrincipalName: string; displayName: string; addedAt: string }[]>(`/admin/v1/applications/${ownersAppId}/owners`),
+    enabled: ownersAppId !== null,
+  });
+  const [q, setQ] = useState("");
+  const people = useQuery({ queryKey: ["users", "pick", q], queryFn: () => api<Page<DirectoryUser>>(`/admin/v1/users?top=20&search=${encodeURIComponent(q)}`), enabled: q.length > 0 });
+  const addOwner = useMutation({
+    mutationFn: (userId: string) => api(`/admin/v1/applications/${ownersAppId}/owners`, { method: "POST", body: { userId } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["app-owners", ownersAppId] }),
+    onError,
+  });
+  const removeOwner = useMutation({
+    mutationFn: (userId: string) => api(`/admin/v1/applications/${ownersAppId}/owners/${userId}`, { method: "DELETE" }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["app-owners", ownersAppId] }),
+    onError,
+  });
   const soon = (v: string | null) => v !== null && new Date(v).getTime() - Date.now() < 30 * 86_400_000;
 
   return (
@@ -158,6 +178,7 @@ export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
                       {t("apps.certificates")}{a.certificates?.length ? ` (${a.certificates.length})` : ""}
                     </Button>
                   )}
+                  <Button size="small" onClick={() => { setQ(""); setOwnersAppId(a.id); }}>{t("apps.owners")}</Button>
                   <Button size="small" onClick={() => grant.mutate(a)}>{t("apps.admin_consent")}</Button>
                   <Popconfirm title={t("apps.remove_confirm")} onConfirm={() => remove.mutate(a.id)} okText={t("common.yes")} cancelText={t("common.no")}>
                     <Button size="small" danger>{t("common.remove")}</Button>
@@ -267,6 +288,27 @@ export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
               <Input id="app-home-edit" value={redirectEdit.home} onChange={(e) => setRedirectEdit({ ...redirectEdit, home: e.target.value })} />
             </Form.Item>
           </Form>
+        )}
+      </Modal>
+      <Modal open={ownersApp !== null} title={ownersApp ? `${t("apps.owners")}: ${ownersApp.name}` : ""} onCancel={() => setOwnersAppId(null)} footer={null} width={640}>
+        <Typography.Paragraph type="secondary">{t("apps.owners_help")}</Typography.Paragraph>
+        <Table rowKey="userId" size="small" pagination={false} dataSource={owners.data ?? []} loading={owners.isPending} scroll={{ x: "max-content" }}
+          columns={[
+            { title: t("apps.owner"), render: (_, o) => <Space direction="vertical" size={0}><bdi>{o.displayName}</bdi><Typography.Text type="secondary"><bdi>{o.userPrincipalName}</bdi></Typography.Text></Space> },
+            { title: t("apps.added"), dataIndex: "addedAt", render: (v: string) => formatDateTime(v, prefs) },
+            {
+              title: t("common.actions"),
+              render: (_, o) => canWrite && (
+                <Popconfirm title={t("apps.owner_remove_confirm")} onConfirm={() => removeOwner.mutate(o.userId)} okText={t("common.yes")} cancelText={t("common.no")}>
+                  <Button size="small" danger>{t("common.remove")}</Button>
+                </Popconfirm>
+              ),
+            },
+          ]} />
+        {canWrite && (
+          <Select aria-label={t("apps.owner_add")} showSearch filterOption={false} onSearch={setQ} style={{ minWidth: 280, marginBlockStart: 16 }} placeholder={t("apps.owner_add")}
+            value={null} loading={people.isFetching || addOwner.isPending} onChange={(v: string) => addOwner.mutate(v)}
+            options={(people.data?.items ?? []).map((u) => ({ value: u.id, label: `${u.displayName} (${u.userPrincipalName})` }))} />
         )}
       </Modal>
       <Modal open={secret !== null} title={t("apps.secret")} onOk={() => setSecret(null)} onCancel={() => setSecret(null)} okText={t("app_passwords.saved")} cancelButtonProps={{ style: { display: "none" } }}>

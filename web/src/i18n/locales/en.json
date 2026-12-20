@@ -623,7 +623,12 @@
     "publisher": "Publisher",
     "added": "Added",
     "external_remove": "Remove",
-    "external_remove_confirm": "Stop using this application in your organisation?"
+    "external_remove_confirm": "Stop using this application in your organisation?",
+    "owners": "Owners",
+    "owners_help": "Owners are members who keep this application running without an admin role: they rotate its secret, change its redirect addresses and home page, and manage its certificates. They cannot delete it or change what it may access.",
+    "owner": "Owner",
+    "owner_add": "Add an owner",
+    "owner_remove_confirm": "Remove this owner?"
   },
   "settings": {
     "title": "Settings",
@@ -1129,5 +1134,9 @@
     "request_title": "Request {{name}}",
     "request_help": "Your approver receives your request by mail.",
     "to_approve": "Requests to approve"
+  },
+  "ownedapps": {
+    "title": "Applications I own",
+    "help": "An administrator made you an owner of these applications. You can rotate their secrets, change their redirect addresses and home page, and manage their certificates."
   }
 }

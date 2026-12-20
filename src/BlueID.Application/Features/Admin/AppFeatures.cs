@@ -412,6 +412,7 @@ public sealed class AppHandlers(BlueIdDbContext db, ICurrentUser me, Application
         var row = await OwnAppAsync(r.Id, ct);
         await db.AppCertificates.IgnoreQueryFilters().Where(c => c.ApplicationId == row.Id && c.DeletedAt == null)
             .ExecuteUpdateAsync(u => u.SetProperty(c => c.DeletedAt, clock.GetUtcNow()), ct);
+        await db.AppOwners.IgnoreQueryFilters().Where(o => o.ApplicationId == row.Id).ExecuteDeleteAsync(ct);
         await registry.RemoveClientAsync(row.ClientId, ct);
         await AuditAsync("app.removed", row.Id, new { row.ClientId, row.Name }, ct);
         return Unit.Value;

@@ -130,7 +130,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | 9e | Quyền API uỷ quyền/ứng dụng | Có | D22, D76 | |
 | 9f | Công bố API (phạm vi, vai trò ứng dụng) | Một phần | D62 | Tổ chức chưa tự định nghĩa phạm vi, vai trò |
 | 9g | Manifest | Chưa | — | |
-| 9h | Chủ ứng dụng | Chưa | — | Chỉ quản trị viên (APP_ADMIN) |
+| 9h | Chủ ứng dụng | Có | D105 | Chủ giữ cho ứng dụng chạy (bí mật, địa chỉ, chứng chỉ); không xoá/đổi quyền như Entra (chọn an toàn hơn) |
 | 9i | Cấu hình thẻ (claim tuỳ chọn) | Chưa | docs/05 5.3 | Claim do hợp đồng cố định |
 | 9j | Thương hiệu, xác minh nhà phát hành | Cố ý khác | D82 | Không có logo ứng dụng; hiện tên nhà phát hành đã xác minh |
 
@@ -237,7 +237,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 
 ## 13.4. Số liệu và kế hoạch
 
-Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 108**, **Một phần 9**, **Chưa 11**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
+Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 109**, **Một phần 9**, **Chưa 10**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
 
 Các dòng Chưa/Một phần thuộc BlueID được làm theo thứ tự dưới đây; mỗi dòng xong sửa bảng trên (trạng thái + căn cứ) và
 ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồng đi qua docs/05 (MINOR).
@@ -261,9 +261,9 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 | 2 | ~~13b~~ | ✅ 2026-12-15 (hợp đồng 1.40, D90) |
 | 2 | ~~3d~~ | ✅ 2026-12-16 (hợp đồng 1.40, D93) |
 | 3 | ~~11a, 11d~~ ✅ 2026-12-19 (D97); ~~12n~~ ✅ 2026-12-19 (D98); ~~14b~~ ✅ 2026-12-19 (D99); ~~18b~~ ✅ 2026-12-20 (D100); ~~13g~~ ✅ 2026-12-20 (D101) | Mức đồng ý, phân loại quyền, mức xác thực tuỳ chỉnh, người dùng rủi ro, vai trò tuỳ chỉnh, đẩy SIEM |
-| 4 | 3b, ~~3c~~ ✅, ~~3e~~ ✅, 5b, 5i, 7k, 7l, 9f–9i, ~~10g~~ ✅, 15e, 15f, ~~18d~~ ✅ 2026-12-20 (D102), ~~18e~~ ✅ 2026-12-20 (D103), ~~18f~~ ✅ 2026-12-20 (D104, cùng 3c, 3e, 10g), 18g, 18j | Hệ con lớn: mỗi cái một quyết định riêng trong docs/00 trước khi làm |
+| 4 | 3b, ~~3c~~ ✅, ~~3e~~ ✅, 5b, 5i, 7k, 7l, 9f, 9g, ~~9h~~ ✅ 2026-12-20 (D105, hợp đồng 1.41), 9i, ~~10g~~ ✅, 15e, 15f, ~~18d~~ ✅ 2026-12-20 (D102), ~~18e~~ ✅ 2026-12-20 (D103), ~~18f~~ ✅ 2026-12-20 (D104, cùng 3c, 3e, 10g), 18g, 18j | Hệ con lớn: mỗi cái một quyết định riêng trong docs/00 trước khi làm |
 
-**Trạng thái (2026-12-20, tạm dừng theo lời chủ dự án):**
+**Trạng thái (2026-12-20):**
 
 - Đã xong trên `main` (hợp đồng 1.40, chưa gắn tag): đợt 1 hết; đợt 2 các dòng 13b (D90), 5h (D91), 4c (D92), 3d (D93), 5j (D94), 12c (D95), 1g + 12h (D96) — đợt 2 xong.
 - Đợt 3: 11a + 11d (D97) xong 2026-12-19.
@@ -273,10 +273,8 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 - Đợt 3: 13g (D101) xong 2026-12-20 — **đợt 3 xong**.
 - Đợt 4: 18d (D102), 18e (D103), 18f + 3c + 3e + 10g (D104) xong 2026-12-20.
 - Tag `v1.40.0` đã gắn ở fb47cf1 (gói phát hành xanh); bản thật id.bluestar.com.vn đã nâng lên 1.40 ngày 2026-12-20 (kiểm sau nâng PASS).
-- Đang dừng ở điểm an toàn: không có việc dở, `main` sạch. Tiếp theo: đợt 4 phần còn lại (3b, 5b, 5i, 7k, 7l, 9f–9i, 15e, 15f, 18g, 18j);
-  thay đổi hợp đồng mới từ đây là 1.41.
-- Việc nhỏ đã thấy, chưa sửa: cài mới trên CSDL trống, web chờ khoá khởi động quá 30 giây trong lúc worker chạy migration + seed nên
-  tự khởi động lại một lần rồi chạy được (bản thật không gặp). Ghi vào docs/08 và sửa khi làm tiếp.
+- Lỗi khởi động khi cài mới trên CSDL trống: sửa (BUG-145).
+- Đợt 4: 9h (D105, hợp đồng 1.41, chưa gắn tag) xong 2026-12-20. Tiếp theo: 3b, 5b, 5i, 7k, 7l, 9f, 9g, 9i, 15e, 15f, 18g, 18j.
 
 Giao diện quản trị thuộc BlueAdmin (BlueID làm API, BlueAdmin làm màn hình). Mã gửi BlueAdmin:
 
@@ -288,5 +286,6 @@ Giao diện quản trị thuộc BlueAdmin (BlueID làm API, BlueAdmin làm màn
 | A-04 | Xuất nhật ký đăng nhập/kiểm toán, thời hạn lưu: `…/export.csv`, `sign-in-logs/retention` (1.40) | 13d, 13e |
 | A-05 | Chữ thương hiệu theo ngôn ngữ: `localized` của `branding` (1.40) | 16b |
 | A-06 | Ô "không giữ đăng nhập sau khi đóng trình duyệt" (`session.neverPersistentBrowser`) trong màn hình chính sách truy cập | 12j |
+| A-07 | Chủ ứng dụng: `GET\|POST /admin/v1/applications/{id}/owners`, `DELETE …/owners/{userId}` (1.41) | 9h |
 
 Mã A-nn được thêm khi các đợt sau mở API mới; mỗi mã ghi ở docs/05 mục 13 khi API có trong hợp đồng.

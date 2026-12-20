@@ -192,6 +192,26 @@ public sealed class AdminAppsController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<TenantAppDto>> RemoveCertificate(Guid id, Guid certificateId, CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(new RemoveAppCertificate(id, certificateId), ct));
 
+    /// <summary>Contract 1.41 (docs/00 D105): owners of the application (members who keep it running without an admin role).</summary>
+    [HttpGet("applications/{id:guid}/owners")]
+    [RequirePermission(Permissions.AppsRead)]
+    public async Task<ApiResponse<IReadOnlyList<AppOwnerDto>>> Owners(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListAppOwners(id), ct));
+
+    [HttpPost("applications/{id:guid}/owners")]
+    [RequirePermission(Permissions.AppsWrite)]
+    public async Task<ApiResponse<AppOwnerDto>> AddOwner(Guid id, [FromBody] OwnerBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new AddAppOwner(id, body.UserId), ct));
+
+    [HttpDelete("applications/{id:guid}/owners/{userId:guid}")]
+    [RequirePermission(Permissions.AppsWrite)]
+    public async Task<ApiResponse<object?>> RemoveOwner(Guid id, Guid userId, CancellationToken ct)
+    {
+        await mediator.Send(new RemoveAppOwner(id, userId), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
+    public sealed record OwnerBody(Guid UserId);
+
     [HttpDelete("applications/{id:guid}")]
     [RequirePermission(Permissions.AppsWrite)]
     public async Task<ApiResponse<object?>> Remove(Guid id, CancellationToken ct)

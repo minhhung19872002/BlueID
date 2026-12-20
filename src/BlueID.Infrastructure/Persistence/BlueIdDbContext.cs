@@ -35,6 +35,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<Consent> Consents => Set<Consent>();
     public DbSet<ConsentRequest> ConsentRequests => Set<ConsentRequest>();
     public DbSet<BlockedApplication> BlockedApplications => Set<BlockedApplication>();
+    public DbSet<AppOwner> AppOwners => Set<AppOwner>();
     public DbSet<CatalogListing> CatalogListings => Set<CatalogListing>();
     public DbSet<SessionClient> SessionClients => Set<SessionClient>();
     public DbSet<LogoutDelivery> LogoutDeliveries => Set<LogoutDelivery>();
@@ -521,6 +522,12 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.Reason).HasMaxLength(500);
             // One live block per (tenant, application) (contract 1.34); blocking again updates the reason.
             e.HasIndex(x => new { x.TenantId, x.ApplicationId }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_blocked_applications_live");
+        });
+        Owned<AppOwner>(b, "apps", "app_owners", e =>
+        {
+            // One row per (application, person) (contract 1.41, D105).
+            e.HasIndex(x => new { x.ApplicationId, x.UserId }).IsUnique().HasDatabaseName("ux_app_owners");
+            e.HasIndex(x => new { x.TenantId, x.UserId });
         });
         Owned<CatalogListing>(b, "apps", "catalog_listings", e =>
         {

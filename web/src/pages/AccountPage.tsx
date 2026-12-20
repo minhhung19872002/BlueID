@@ -7,6 +7,7 @@ import { MyOrgCard } from "./MyOrgCard";
 import { MyRolesCard } from "./MyRolesCard";
 import { MyAccessReviewsCard } from "./MyAccessReviewsCard";
 import { MyAccessPackagesCard } from "./MyAccessPackagesCard";
+import { MyOwnedAppsCard } from "./MyOwnedAppsCard";
 import { MyLaunchCard } from "./MyLaunchCard";
 import { MyActivityCards } from "./MyActivityCards";
 
@@ -61,6 +62,7 @@ export function AccountPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
       <MyRolesCard prefs={prefs} />
       <MyAccessReviewsCard prefs={prefs} />
       <MyAccessPackagesCard prefs={prefs} />
+      <MyOwnedAppsCard prefs={prefs} />
       <MyLaunchCard />
       <Card title={t("account.settings")}>
         <Form<SettingsForm>
