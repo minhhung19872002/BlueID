@@ -291,3 +291,5 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   `UpdateUserAsync` (`UserPatch.Extensions`); deleting a definition erases values + `user.updated` per holder. Not in tokens/SCIM/filters yet.
 - Optional claims (1.41, D108): `OAuth/OptionalClaims.ApplyAsync` after `TokenClaims.ForUser` wherever an id_token is issued (authorize, refresh,
   device); id_token only, own-tenant people, `profile` scope, never first-party apps. A new way to issue id_tokens must call it too.
+- Custom security attributes (1.41, D110): values in `users.security_attributes` (never in User DTO, /directory/v1, events, tokens, SCIM, export),
+  only `ATTRIBUTE_ASSIGNMENT_ADMIN/READER` (not GLOBAL_ADMIN); audit names only. A new read path of users must not add that column.

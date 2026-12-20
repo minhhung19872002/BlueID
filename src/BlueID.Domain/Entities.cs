@@ -135,6 +135,8 @@ public sealed class User : Entity
     public string? NamePronunciation { get; set; }
     /// <summary>Contract 1.41 (docs/00 D107): values of the tenant's extension attributes, a JSON object name → value; "{}" = none.</summary>
     public string Extensions { get; set; } = "{}";
+    /// <summary>Contract 1.41 (docs/00 D110): values of the tenant's custom security attributes (attribute roles only); "{}" = none.</summary>
+    public string SecurityAttributes { get; set; } = "{}";
     public DateTimeOffset? PasswordLastChangedAt { get; set; }
     /// <summary>docs/00 D92: the person put off registering a second factor until then.</summary>
     public DateTimeOffset? MfaNudgeSnoozedUntil { get; set; }

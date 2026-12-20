@@ -156,6 +156,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.Pronouns).HasMaxLength(40);
             e.Property(x => x.NamePronunciation).HasMaxLength(100);
             e.Property(x => x.Extensions).HasColumnType("jsonb").HasDefaultValueSql("'{}'::jsonb");
+            e.Property(x => x.SecurityAttributes).HasColumnType("jsonb").HasDefaultValueSql("'{}'::jsonb");
             e.Property(x => x.ResourceKind).UpperEnum().HasMaxLength(16);
             e.Property(x => x.Location).HasMaxLength(256);
             // Contract 1.19: a resource account has a kind and nothing else does; a capacity only for rooms.

@@ -2237,6 +2237,10 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(40)")
                         .HasColumnName("name");
 
+                    b.Property<bool>("Security")
+                        .HasColumnType("boolean")
+                        .HasColumnName("security");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
@@ -5989,6 +5993,13 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasMaxLength(16)
                         .HasColumnType("character varying(16)")
                         .HasColumnName("resource_kind");
+
+                    b.Property<string>("SecurityAttributes")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("security_attributes")
+                        .HasDefaultValueSql("'{}'::jsonb");
 
                     b.Property<string>("SecurityStamp")
                         .IsRequired()

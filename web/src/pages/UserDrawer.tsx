@@ -4,7 +4,7 @@ import { Alert, App, Button, Checkbox, Descriptions, Drawer, Form, Input, List, 
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type DirectoryUser, type Group, type License, type Me, type OrgUnit, type Page, type Subscription } from "../api/client";
 import { formatDateTime, type DisplayPrefs } from "../format";
-import { ExtensionValuesForm } from "./ExtensionAttributes";
+import { ExtensionValuesForm, SecurityAttributeValues } from "./ExtensionAttributes";
 
 interface ProfileForm {
   displayName: string;
@@ -104,7 +104,16 @@ export function UserDrawer({ id, me, prefs, onClose }: { id: string; me: Me; pre
               key: "extensions",
               label: t("ext.title"),
               children: (
-                <ExtensionValuesForm values={u.extensions} disabled={!canWrite} saving={call.isPending} onSave={(extensions) => send("", "PATCH", { extensions })} />
+                <Space direction="vertical" size="large" style={{ width: "100%" }}>
+                  <ExtensionValuesForm values={u.extensions} disabled={!canWrite} saving={call.isPending} onSave={(extensions) => send("", "PATCH", { extensions })} />
+                  {/* docs/00 D110: only for the attribute roles; one tab with the extension values keeps the tab row from overflowing. */}
+                  {me.permissions.includes("directory.security_attributes.read") && (
+                    <>
+                      <Typography.Title level={5}>{t("csa.title")}</Typography.Title>
+                      <SecurityAttributeValues userId={u.id} canWrite={me.permissions.includes("directory.security_attributes.write")} />
+                    </>
+                  )}
+                </Space>
               ),
             },
             {

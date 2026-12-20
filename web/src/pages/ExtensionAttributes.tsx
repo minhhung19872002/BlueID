@@ -9,29 +9,34 @@ export interface ExtensionAttribute { name: string; displayName: string; type: "
 
 type Value = string | number | boolean | null;
 
-const useAttributes = () => useQuery({ queryKey: ["extension-attributes"], queryFn: () => api<ExtensionAttribute[]>("/admin/v1/extension-attributes") });
+// docs/00 D110: custom security attributes share the shape and rules; only their endpoints (and who may use them) differ.
+const baseOf = (security?: boolean) => (security ? "/admin/v1/security-attributes" : "/admin/v1/extension-attributes");
+const keyOf = (security?: boolean) => [security ? "security-attributes" : "extension-attributes"];
+const useAttributes = (security?: boolean) => useQuery({ queryKey: keyOf(security), queryFn: () => api<ExtensionAttribute[]>(baseOf(security)) });
 
 /** Settings: the definitions (create, rename, delete — deleting erases every value). */
-export function ExtensionAttributesCard({ canWrite }: { canWrite: boolean }) {
+export function ExtensionAttributesCard({ canWrite, security }: { canWrite: boolean; security?: boolean }) {
   const { t } = useTranslation();
   const { message } = App.useApp();
   const qc = useQueryClient();
-  const list = useAttributes();
+  const list = useAttributes(security);
+  const base = baseOf(security);
+  const k = security ? "csa" : "ext";
   const [draft, setDraft] = useState<{ existing: string | null; name: string; displayName: string; type: ExtensionAttribute["type"]; description: string } | null>(null);
   const onError = (e: unknown) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed"));
-  const refresh = () => qc.invalidateQueries({ queryKey: ["extension-attributes"] });
+  const refresh = () => qc.invalidateQueries({ queryKey: keyOf(security) });
   const save = useMutation({
     mutationFn: (d: NonNullable<typeof draft>) => d.existing
-      ? api(`/admin/v1/extension-attributes/${d.existing}`, { method: "PUT", body: { displayName: d.displayName, description: d.description || null } })
-      : api("/admin/v1/extension-attributes", { method: "POST", body: { name: d.name, displayName: d.displayName, type: d.type, description: d.description || null } }),
+      ? api(`${base}/${d.existing}`, { method: "PUT", body: { displayName: d.displayName, description: d.description || null } })
+      : api(base, { method: "POST", body: { name: d.name, displayName: d.displayName, type: d.type, description: d.description || null } }),
     onSuccess: async () => { setDraft(null); await refresh(); },
     onError,
   });
-  const remove = useMutation({ mutationFn: (name: string) => api(`/admin/v1/extension-attributes/${name}`, { method: "DELETE" }), onSuccess: refresh, onError });
+  const remove = useMutation({ mutationFn: (name: string) => api(`${base}/${name}`, { method: "DELETE" }), onSuccess: refresh, onError });
 
   return (
-    <Card title={t("ext.title")} extra={canWrite && <Button onClick={() => setDraft({ existing: null, name: "", displayName: "", type: "STRING", description: "" })}>{t("ext.add")}</Button>}>
-      <Typography.Paragraph type="secondary">{t("ext.help")}</Typography.Paragraph>
+    <Card title={t(`${k}.title`)} extra={canWrite && <Button onClick={() => setDraft({ existing: null, name: "", displayName: "", type: "STRING", description: "" })}>{t("ext.add")}</Button>}>
+      <Typography.Paragraph type="secondary">{t(`${k}.help`)}</Typography.Paragraph>
       <Table<ExtensionAttribute> rowKey="name" size="small" pagination={false} dataSource={list.data ?? []} loading={list.isPending} scroll={{ x: "max-content" }}
         columns={[
           { title: t("ext.display_name"), render: (_, a) => <Space direction="vertical" size={0}><bdi>{a.displayName}</bdi><Typography.Text code>{a.name}</Typography.Text></Space> },
@@ -53,16 +58,23 @@ export function ExtensionAttributesCard({ canWrite }: { canWrite: boolean }) {
         okButtonProps={{ loading: save.isPending, disabled: !draft?.name || !draft.displayName }} onOk={() => draft && save.mutate(draft)} destroyOnClose>
         {draft && (
           <Form layout="vertical">
-            <Form.Item label={t("ext.name")} htmlFor="ext-name" extra={t("ext.name_help")}>
-              <Input id="ext-name" value={draft.name} disabled={draft.existing !== null} maxLength={40} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
-            </Form.Item>
+            {/* Name and type never change: shown as text when editing (a disabled field is hard to read). */}
+            {draft.existing !== null ? (
+              <Form.Item label={t("ext.name")}><Typography.Text code>{draft.name}</Typography.Text> <Tag>{t(`ext.type_${draft.type.toLowerCase()}`)}</Tag></Form.Item>
+            ) : (
+              <Form.Item label={t("ext.name")} htmlFor="ext-name" extra={t("ext.name_help")}>
+                <Input id="ext-name" value={draft.name} maxLength={40} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
+              </Form.Item>
+            )}
             <Form.Item label={t("ext.display_name")} htmlFor="ext-label">
               <Input id="ext-label" value={draft.displayName} maxLength={100} onChange={(e) => setDraft({ ...draft, displayName: e.target.value })} />
             </Form.Item>
-            <Form.Item label={t("ext.type")} htmlFor="ext-type">
-              <Select id="ext-type" value={draft.type} disabled={draft.existing !== null} onChange={(v: ExtensionAttribute["type"]) => setDraft({ ...draft, type: v })}
-                options={(["STRING", "INTEGER", "BOOLEAN", "DATE"] as const).map((v) => ({ value: v, label: t(`ext.type_${v.toLowerCase()}`) }))} />
-            </Form.Item>
+            {draft.existing === null && (
+              <Form.Item label={t("ext.type")} htmlFor="ext-type">
+                <Select id="ext-type" value={draft.type} onChange={(v: ExtensionAttribute["type"]) => setDraft({ ...draft, type: v })}
+                  options={(["STRING", "INTEGER", "BOOLEAN", "DATE"] as const).map((v) => ({ value: v, label: t(`ext.type_${v.toLowerCase()}`) }))} />
+              </Form.Item>
+            )}
             <Form.Item label={t("ext.description")} htmlFor="ext-desc">
               <Input.TextArea id="ext-desc" rows={2} value={draft.description} maxLength={500} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
             </Form.Item>
@@ -74,14 +86,14 @@ export function ExtensionAttributesCard({ canWrite }: { canWrite: boolean }) {
 }
 
 /** User drawer: the person's values, one field per defined attribute; an empty field removes the value. */
-export function ExtensionValuesForm({ values, disabled, saving, onSave }: {
-  values: Record<string, Value> | null | undefined; disabled: boolean; saving: boolean; onSave: (extensions: Record<string, Value>) => void;
+export function ExtensionValuesForm({ values, disabled, saving, onSave, security }: {
+  values: Record<string, Value> | null | undefined; disabled: boolean; saving: boolean; onSave: (extensions: Record<string, Value>) => void; security?: boolean;
 }) {
   const { t } = useTranslation();
-  const list = useAttributes();
+  const list = useAttributes(security);
   const [edit, setEdit] = useState<Record<string, Value>>(() => ({ ...(values ?? {}) }));
   if (!list.data?.length) {
-    return <Typography.Paragraph type="secondary">{list.isPending ? "…" : t("ext.none")}</Typography.Paragraph>;
+    return <Typography.Paragraph type="secondary">{list.isPending ? "…" : t(security ? "csa.none" : "ext.none")}</Typography.Paragraph>;
   }
 
   const set = (name: string, v: Value) => setEdit({ ...edit, [name]: v });
@@ -136,4 +148,22 @@ export function OptionalClaimsModal({ app, onClose }: { app: { id: string; name:
       <Select mode="multiple" aria-label={t("claims.title")} style={{ width: "100%" }} value={value} onChange={setChosen} options={options} />
     </Modal>
   );
+}
+
+/** User drawer, docs/00 D110: the person's custom security attribute values, read and saved through their own endpoint. */
+export function SecurityAttributeValues({ userId, canWrite }: { userId: string; canWrite: boolean }) {
+  const { t } = useTranslation();
+  const { message } = App.useApp();
+  const qc = useQueryClient();
+  const values = useQuery({ queryKey: ["user", userId, "security-attributes"], queryFn: () => api<Record<string, Value>>(`/admin/v1/users/${userId}/security-attributes`) });
+  const save = useMutation({
+    mutationFn: (v: Record<string, Value>) => api(`/admin/v1/users/${userId}/security-attributes`, { method: "PATCH", body: v }),
+    onSuccess: async () => { void message.success(t("common.saved")); await qc.invalidateQueries({ queryKey: ["user", userId, "security-attributes"] }); },
+    onError: (e: unknown) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed")),
+  });
+  if (values.isPending) {
+    return null;
+  }
+
+  return <ExtensionValuesForm security values={values.data} disabled={!canWrite} saving={save.isPending} onSave={(v) => save.mutate(v)} />;
 }

@@ -33,6 +33,9 @@ public static class Permissions
     public const string AppsWrite = "apps.write";
     public const string TenantSettingsWrite = "tenant.settings.write";
     public const string PlatformKeysWrite = "platform.keys.write";
+    /// <summary>Contract 1.41 (docs/00 D110): custom security attributes — only the attribute roles, not even the global administrator.</summary>
+    public const string SecurityAttributesRead = "directory.security_attributes.read";
+    public const string SecurityAttributesWrite = "directory.security_attributes.write";
 
     /// <summary>Permissions an org-unit-scoped role can use (user administration of the unit's people).</summary>
     public static readonly IReadOnlySet<string> OrgUnitScoped = new HashSet<string>(StringComparer.Ordinal) { UsersRead, UsersWrite, UsersSecurity };
@@ -48,7 +51,7 @@ public static class Permissions
     public static readonly IReadOnlyList<string> All =
         [UsersRead, UsersWrite, UsersSecurity, AuditRead, SignInLogsRead, RolesRead, PlatformTenantsRead, PlatformTenantsWrite, PoliciesRead, PoliciesWrite,
          GroupsRead, GroupsWrite, DomainsWrite, LicensesRead, LicensesWrite, RolesWrite, AppRolesWrite, OrgUnitsWrite, PlatformSubscriptionsWrite,
-         PlatformAppsWrite, GuestsInvite, AppsRead, AppsWrite, TenantSettingsWrite, PlatformKeysWrite];
+         PlatformAppsWrite, GuestsInvite, AppsRead, AppsWrite, TenantSettingsWrite, PlatformKeysWrite, SecurityAttributesRead, SecurityAttributesWrite];
 }
 
 public static class AdminRoles
@@ -63,6 +66,9 @@ public static class AdminRoles
     public const string BillingAdmin = "BILLING_ADMIN";
     public const string AuditReader = "AUDIT_READER";
     public const string GuestInviter = "GUEST_INVITER";
+    /// <summary>Contract 1.41 (docs/00 D110): define custom security attributes and give them to people / only read them. Tenant-wide.</summary>
+    public const string AttributeAssignmentAdmin = "ATTRIBUTE_ASSIGNMENT_ADMIN";
+    public const string AttributeAssignmentReader = "ATTRIBUTE_ASSIGNMENT_READER";
     /// <summary>Platform tenant only: operators of the service.</summary>
     public const string PlatformAdmin = "PLATFORM_ADMIN";
 
@@ -110,6 +116,8 @@ public static class AdminRoles
         [BillingAdmin] = [Permissions.UsersRead, Permissions.LicensesRead],
         [AuditReader] = [Permissions.AuditRead],
         [GuestInviter] = [Permissions.UsersRead, Permissions.GuestsInvite],
+        [AttributeAssignmentAdmin] = [Permissions.UsersRead, Permissions.SecurityAttributesRead, Permissions.SecurityAttributesWrite],
+        [AttributeAssignmentReader] = [Permissions.UsersRead, Permissions.SecurityAttributesRead],
         [PlatformAdmin] = [Permissions.PlatformTenantsRead, Permissions.PlatformTenantsWrite, Permissions.PlatformSubscriptionsWrite, Permissions.UsersRead,
             Permissions.UsersWrite, Permissions.UsersSecurity, Permissions.AuditRead, Permissions.SignInLogsRead, Permissions.RolesRead, Permissions.PoliciesRead,
             Permissions.PoliciesWrite, Permissions.GroupsRead, Permissions.GroupsWrite, Permissions.DomainsWrite, Permissions.LicensesRead, Permissions.LicensesWrite,

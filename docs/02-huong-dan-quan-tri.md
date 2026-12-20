@@ -51,6 +51,9 @@ giờ (quyền mất ngay, dòng được đóng trong vòng một phút); ngư�
 toán kèm lý do. Gỡ điều kiện thì lần kích hoạt đang chạy cũng kết thúc. Lần kích hoạt không bao giờ được tính là "quản trị viên toàn cục
 cuối cùng" — luôn giữ ít nhất một quản trị viên toàn cục cố định (và tài khoản khẩn cấp).
 
+**Thuộc tính bảo mật tuỳ chỉnh (từ 1.41, D110)**: quản trị viên toàn cục gán vai trò `ATTRIBUTE_ASSIGNMENT_ADMIN` (hoặc `…_READER` chỉ đọc) ở trang
+Tổ chức; người có vai trò thấy thẻ "Thuộc tính bảo mật tuỳ chỉnh" ở Cài đặt và tab cùng tên trong ngăn người dùng. Không ai khác thấy giá trị.
+
 **Bộ sưu tập ứng dụng (từ 1.41, D109)**: cuối trang Ứng dụng → **Bộ sưu tập mới** (tên, thứ tự, các ứng dụng). Trong "Ứng dụng của tôi" mỗi bộ là
 một tab; mỗi người chỉ thấy ứng dụng mình mở được.
 

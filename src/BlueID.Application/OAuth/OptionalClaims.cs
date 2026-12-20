@@ -54,7 +54,7 @@ public sealed class OptionalClaims(BlueIdDbContext db)
         if (names.Count > 0 && ExtensionAttributes.Read(user.Extensions) is { } values)
         {
             // Only attributes still defined (a deleted one has no values left anyway, D107).
-            var defined = await db.ExtensionAttributes.IgnoreQueryFilters().AsNoTracking().Where(x => x.TenantId == user.TenantId && names.Contains(x.Name))
+            var defined = await db.ExtensionAttributes.IgnoreQueryFilters().AsNoTracking().Where(x => x.TenantId == user.TenantId && !x.Security && names.Contains(x.Name))
                 .Select(x => x.Name).ToListAsync(ct);
             var picked = new JsonObject();
             foreach (var name in defined.Order(StringComparer.Ordinal))

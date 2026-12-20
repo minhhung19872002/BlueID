@@ -22,6 +22,7 @@ interface TreeNode {
 }
 
 const adminRoles = ["GLOBAL_ADMIN", "USER_ADMIN", "GROUPS_ADMIN", "HELPDESK_ADMIN", "SECURITY_ADMIN", "SECURITY_READER", "APP_ADMIN", "BILLING_ADMIN", "AUDIT_READER", "GUEST_INVITER",
+  "ATTRIBUTE_ASSIGNMENT_ADMIN", "ATTRIBUTE_ASSIGNMENT_READER",
   "MAIL_ADMIN", "CHAT_ADMIN", "DRIVE_ADMIN", "OFFICE_ADMIN"];
 
 /** Organisation settings: domains (TXT verification), org units, licences, administrator and application roles. */

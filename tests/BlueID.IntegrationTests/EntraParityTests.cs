@@ -1769,6 +1769,78 @@ public sealed class EntraParityTests(StackFixture stack)
         (await stack.ApiAsync(cookie, HttpMethod.Get, "/me/v1/launch/collections")).Body.GetProperty("data").GetArrayLength().Should().Be(0);
     }
 
+    [Fact]
+    public async Task Custom_security_attributes_are_for_the_attribute_roles_only_not_even_the_global_administrator()
+    {
+        // docs/13 row 7k, docs/00 D110 (contract 1.41).
+        var slug = "csa-" + Guid.NewGuid().ToString("N")[..8];
+        string Upn(string who) => who + "@" + slug + ".test";
+        var sys = Actor.System;
+        BlueID.Domain.User target;
+        await using (var scope = stack.WebScope())
+        {
+            var w = scope.ServiceProvider.GetRequiredService<IDirectoryWriter>();
+            var tenant = await w.CreateTenantAsync("T " + slug, slug, BlueID.Domain.TenantType.Customer, "en", "UTC", sys, default);
+            await w.AddDomainAsync(tenant.Id, slug + ".test", true, true, sys, default);
+            foreach (var (who, role) in new[] { ("lead", BlueID.Application.Security.AdminRoles.GlobalAdmin), ("keeper", BlueID.Application.Security.AdminRoles.AttributeAssignmentAdmin),
+                         ("viewer", BlueID.Application.Security.AdminRoles.AttributeAssignmentReader) })
+            {
+                var u = await w.CreateUserAsync(tenant.Id, new NewUser(Upn(who), who, Password: StackFixture.UserPassword), sys, default);
+                await w.AssignAdminRoleAsync(tenant.Id, u.Id, role, sys, default);
+            }
+
+            target = await w.CreateUserAsync(tenant.Id, new NewUser(Upn("agent"), "Field Agent"), sys, default);
+        }
+
+        var lead = await stack.CookieOfAsync(Upn("lead"));
+        var keeper = await stack.CookieOfAsync(Upn("keeper"));
+        var viewer = await stack.CookieOfAsync(Upn("viewer"));
+        string Code((HttpStatusCode Status, System.Text.Json.JsonElement Body) r) => r.Body.GetProperty("errors")[0].GetProperty("code").GetString()!;
+
+        (await stack.ApiAsync(lead, HttpMethod.Get, "/admin/v1/security-attributes")).Status.Should().Be(HttpStatusCode.Forbidden, "the global administrator only assigns the roles");
+        (await stack.ApiAsync(keeper, HttpMethod.Post, "/admin/v1/security-attributes", new { name = "clearance", displayName = "Clearance", type = "STRING" })).Status
+            .Should().Be(HttpStatusCode.OK);
+        (await stack.ApiAsync(viewer, HttpMethod.Post, "/admin/v1/security-attributes", new { name = "level", displayName = "Level", type = "INTEGER" })).Status
+            .Should().Be(HttpStatusCode.Forbidden);
+        // One name space with extension attributes, so a name never means two things; but the two lists are apart.
+        Code(await stack.ApiAsync(lead, HttpMethod.Post, "/admin/v1/extension-attributes", new { name = "clearance", displayName = "x", type = "STRING" }))
+            .Should().Be("extension_name_taken");
+        (await stack.ApiAsync(lead, HttpMethod.Get, "/admin/v1/extension-attributes")).Body.GetProperty("data").GetArrayLength().Should().Be(0);
+
+        var events = () => new DirectoryWorld(stack).DbAsync(async db => await db.Outbox.IgnoreQueryFilters().CountAsync(e => e.SubjectId == target.Id && e.EventType == "user.updated"));
+        var eventsBefore = await events();
+        var set = await stack.ApiAsync(keeper, HttpMethod.Patch, $"/admin/v1/users/{target.Id}/security-attributes", new Dictionary<string, object> { ["clearance"] = "TOP-7" });
+        set.Status.Should().Be(HttpStatusCode.OK, set.Body.ToString());
+        set.Body.GetProperty("data").GetProperty("clearance").GetString().Should().Be("TOP-7");
+        Code(await stack.ApiAsync(keeper, HttpMethod.Patch, $"/admin/v1/users/{target.Id}/security-attributes", new Dictionary<string, object> { ["level"] = 3 }))
+            .Should().Be("extension_not_found");
+        (await stack.ApiAsync(viewer, HttpMethod.Get, $"/admin/v1/users/{target.Id}/security-attributes")).Body.GetProperty("data").GetProperty("clearance").GetString()
+            .Should().Be("TOP-7");
+        (await stack.ApiAsync(viewer, HttpMethod.Patch, $"/admin/v1/users/{target.Id}/security-attributes", new Dictionary<string, object?> { ["clearance"] = null })).Status
+            .Should().Be(HttpStatusCode.Forbidden);
+
+        // Nowhere else: not in the user object, not writable as an extension, no event, the audit names the attribute but never the value.
+        (await stack.ApiAsync(lead, HttpMethod.Get, $"/admin/v1/users/{target.Id}/security-attributes")).Status.Should().Be(HttpStatusCode.Forbidden);
+        var user = (await stack.ApiAsync(lead, HttpMethod.Get, $"/admin/v1/users/{target.Id}")).Body;
+        user.ToString().Should().NotContain("TOP-7");
+        Code(await stack.ApiAsync(lead, HttpMethod.Patch, $"/admin/v1/users/{target.Id}", new { extensions = new Dictionary<string, object> { ["clearance"] = "x" } }))
+            .Should().Be("extension_not_found");
+        (await events()).Should().Be(eventsBefore);
+        var audits = await new DirectoryWorld(stack).DbAsync(async db => await db.AuditLogs.AsNoTracking()
+            .Where(a => a.EntityId == target.Id.ToString("D") && a.Action == "user.security_attributes_changed").Select(a => new { a.OldValue, a.NewValue }).ToListAsync());
+        audits.Should().ContainSingle();
+        (audits[0].OldValue + audits[0].NewValue).Should().Contain("clearance").And.NotContain("TOP-7");
+        var (_, app) = await stack.ApiAsync(lead, HttpMethod.Post, "/admin/v1/applications",
+            new { name = "Gate", kind = "public", redirectUris = new[] { OAuthHelper.Redirect }, scopes = new[] { "openid" } });
+        Code(await stack.ApiAsync(lead, HttpMethod.Put, $"/admin/v1/applications/{app.GetProperty("data").GetProperty("app").GetProperty("id").GetString()}/optional-claims",
+            new { claims = new[] { "ext.clearance" } })).Should().Be("optional_claim_unknown", "never in tokens");
+
+        var list = (await stack.ApiAsync(viewer, HttpMethod.Get, "/admin/v1/security-attributes")).Body.GetProperty("data");
+        list[0].GetProperty("inUse").GetInt32().Should().Be(1);
+        (await stack.ApiAsync(keeper, HttpMethod.Delete, "/admin/v1/security-attributes/clearance")).Status.Should().Be(HttpStatusCode.OK);
+        (await stack.ApiAsync(keeper, HttpMethod.Get, $"/admin/v1/users/{target.Id}/security-attributes")).Body.GetProperty("data").EnumerateObject().Should().BeEmpty();
+    }
+
     private sealed class RecordingCollector(Func<HttpRequestMessage, Task<HttpResponseMessage>> answer) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => answer(request);

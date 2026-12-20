@@ -105,7 +105,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | 7h | Người quản lý | Có | `users/{id}/manager` | | |
 | 7i | Đơn vị tổ chức / đơn vị quản trị | Có | D18 | Phạm vi vai trò theo đơn vị (quản lý người dùng) | |
 | 7j | Giấy phép, cấp phép theo nhóm | Có | D18, D68 | Giới hạn chỗ | B-12, B-23 |
-| 7k | Thuộc tính bảo mật tuỳ chỉnh | Chưa | — | | |
+| 7k | Thuộc tính bảo mật tuỳ chỉnh | Có | D110 | Chỉ 2 vai trò thuộc tính (quản trị toàn cục cũng không); không bộ thuộc tính, không ABAC | A-11 |
 | 7l | Thuộc tính mở rộng / lược đồ tuỳ chỉnh | Có | D107 | Tối đa 50 thuộc tính có kiểu cho người (chuỗi, số, đúng/sai, ngày); chỉ ID token qua claim tuỳ chọn (9i); chưa SCIM/bộ lọc | B-24 |
 
 ### Nhóm
@@ -237,7 +237,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 
 ## 13.4. Số liệu và kế hoạch
 
-Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 113**, **Một phần 8**, **Chưa 7**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
+Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 114**, **Một phần 8**, **Chưa 6**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
 
 Các dòng Chưa/Một phần thuộc BlueID được làm theo thứ tự dưới đây; mỗi dòng xong sửa bảng trên (trạng thái + căn cứ) và
 ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồng đi qua docs/05 (MINOR).
@@ -261,7 +261,7 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 | 2 | ~~13b~~ | ✅ 2026-12-15 (hợp đồng 1.40, D90) |
 | 2 | ~~3d~~ | ✅ 2026-12-16 (hợp đồng 1.40, D93) |
 | 3 | ~~11a, 11d~~ ✅ 2026-12-19 (D97); ~~12n~~ ✅ 2026-12-19 (D98); ~~14b~~ ✅ 2026-12-19 (D99); ~~18b~~ ✅ 2026-12-20 (D100); ~~13g~~ ✅ 2026-12-20 (D101) | Mức đồng ý, phân loại quyền, mức xác thực tuỳ chỉnh, người dùng rủi ro, vai trò tuỳ chỉnh, đẩy SIEM |
-| 4 | ~~3b~~ ✅ 2026-12-21 (D109, hợp đồng 1.41), ~~3c~~ ✅, ~~3e~~ ✅, 5b, 5i, 7k, ~~7l~~ ✅ 2026-12-20 (D107, hợp đồng 1.41), 9f, 9g, ~~9h~~ ✅ 2026-12-20 (D105, hợp đồng 1.41), ~~9i~~ ✅ 2026-12-21 (D108, hợp đồng 1.41), ~~10g~~ ✅, ~~15e~~ ✅ 2026-12-20 (D106, hợp đồng 1.41), 15f, ~~18d~~ ✅ 2026-12-20 (D102), ~~18e~~ ✅ 2026-12-20 (D103), ~~18f~~ ✅ 2026-12-20 (D104, cùng 3c, 3e, 10g), 18g, 18j | Hệ con lớn: mỗi cái một quyết định riêng trong docs/00 trước khi làm |
+| 4 | ~~3b~~ ✅ 2026-12-21 (D109, hợp đồng 1.41), ~~3c~~ ✅, ~~3e~~ ✅, 5b, 5i, ~~7k~~ ✅ 2026-12-21 (D110, hợp đồng 1.41), ~~7l~~ ✅ 2026-12-20 (D107, hợp đồng 1.41), 9f, 9g, ~~9h~~ ✅ 2026-12-20 (D105, hợp đồng 1.41), ~~9i~~ ✅ 2026-12-21 (D108, hợp đồng 1.41), ~~10g~~ ✅, ~~15e~~ ✅ 2026-12-20 (D106, hợp đồng 1.41), 15f, ~~18d~~ ✅ 2026-12-20 (D102), ~~18e~~ ✅ 2026-12-20 (D103), ~~18f~~ ✅ 2026-12-20 (D104, cùng 3c, 3e, 10g), 18g, 18j | Hệ con lớn: mỗi cái một quyết định riêng trong docs/00 trước khi làm |
 
 **Trạng thái (2026-12-20):**
 
@@ -274,7 +274,7 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 - Đợt 4: 18d (D102), 18e (D103), 18f + 3c + 3e + 10g (D104) xong 2026-12-20.
 - Tag `v1.40.0` đã gắn ở fb47cf1 (gói phát hành xanh); bản thật id.bluestar.com.vn đã nâng lên 1.40 ngày 2026-12-20 (kiểm sau nâng PASS).
 - Lỗi khởi động khi cài mới trên CSDL trống: sửa (BUG-145).
-- Đợt 4: 9h (D105), 15e (D106), 7l (D107), 9i (D108), 3b (D109) — hợp đồng 1.41, chưa gắn tag — xong 2026-12-21. Tiếp theo: 5b, 5i, 7k, 9f, 9g, 15f, 18g, 18j.
+- Đợt 4: 9h (D105), 15e (D106), 7l (D107), 9i (D108), 3b (D109), 7k (D110) — hợp đồng 1.41, chưa gắn tag — xong 2026-12-21. Tiếp theo: 5b, 5i, 9f, 9g, 15f, 18g, 18j.
 
 Giao diện quản trị thuộc BlueAdmin (BlueID làm API, BlueAdmin làm màn hình). Mã gửi BlueAdmin:
 
@@ -290,5 +290,6 @@ Giao diện quản trị thuộc BlueAdmin (BlueID làm API, BlueAdmin làm màn
 | A-08 | Thuộc tính mở rộng: `/admin/v1/extension-attributes` và trường `extensions` của người dùng (1.41) | 7l |
 | A-09 | Claim tuỳ chọn của ứng dụng: `PUT /admin/v1/applications/{id}/optional-claims`, trường `optionalClaims` (1.41) | 9i |
 | A-10 | Bộ sưu tập ứng dụng: `/admin/v1/app-collections` (1.41) | 3b |
+| A-11 | Thuộc tính bảo mật: `/admin/v1/security-attributes`, `/admin/v1/users/{id}/security-attributes`, vai trò `ATTRIBUTE_ASSIGNMENT_*` (1.41) | 7k |
 
 Mã A-nn được thêm khi các đợt sau mở API mới; mỗi mã ghi ở docs/05 mục 13 khi API có trong hợp đồng.

@@ -297,6 +297,7 @@ export function SettingsPage({ me }: { me: Me }) {
         )}
       </Modal>
       {can("directory.users.read") && <ExtensionAttributesCard canWrite={can("tenant.settings.write")} />}
+      {can("directory.security_attributes.read") && <ExtensionAttributesCard security canWrite={can("directory.security_attributes.write")} />}
     </Space>
   );
 }

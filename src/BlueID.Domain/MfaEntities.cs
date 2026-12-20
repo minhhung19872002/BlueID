@@ -197,6 +197,11 @@ public sealed class ExtensionAttribute : Entity
     /// <summary>STRING, INTEGER, BOOLEAN or DATE (yyyy-MM-dd).</summary>
     public string Type { get; set; } = "STRING";
     public string? Description { get; set; }
+    /// <summary>
+    /// Contract 1.41 (docs/00 D110): a custom security attribute — values in <c>users.security_attributes</c>, only for the attribute roles, never in
+    /// the directory, events, tokens or exports.
+    /// </summary>
+    public bool Security { get; set; }
 }
 
 public sealed class ProfileFieldPolicy : Entity

@@ -54,17 +54,30 @@ public partial interface IDirectoryWriter
     /// of one (the name and type never change). 400 <c>extension_name_invalid</c>, <c>extension_type_invalid</c>, <c>extension_display_name_invalid</c>;
     /// 409 <c>extension_name_taken</c>; 422 <c>extension_attributes_too_many</c> (50).
     /// </summary>
+    /// <remarks>
+    /// <paramref name="security"/> (docs/00 D110): a custom security attribute instead — same rules and name space, its own 50, values only through
+    /// <see cref="SetSecurityAttributesAsync"/>.
+    /// </remarks>
     Task<ExtensionAttribute> SaveExtensionAttributeAsync(Guid tenantId, string? existing, string name, string displayName, string type, string? description,
-        Actor actor, CancellationToken ct);
+        Actor actor, CancellationToken ct, bool security = false);
 
-    /// <summary>Deletes an attribute and erases its value from everybody (products get <c>user.updated</c> per person). 404 <c>extension_not_found</c>.</summary>
-    Task DeleteExtensionAttributeAsync(Guid tenantId, string name, Actor actor, CancellationToken ct);
+    /// <summary>
+    /// Deletes an attribute and erases its value from everybody (products get <c>user.updated</c> per person; security attributes: no event).
+    /// 404 <c>extension_not_found</c>.
+    /// </summary>
+    Task DeleteExtensionAttributeAsync(Guid tenantId, string name, Actor actor, CancellationToken ct, bool security = false);
+
+    /// <summary>
+    /// Contract 1.41 (docs/00 D110): sets a person's custom security attribute values (name → value, null removes), checked as a whole like
+    /// <c>extensions</c>. No change log entry and no event: nothing outside the attribute roles may learn them. Audit names only, never values.
+    /// </summary>
+    Task<User> SetSecurityAttributesAsync(Guid tenantId, Guid userId, IReadOnlyDictionary<string, JsonElement> values, Actor actor, CancellationToken ct);
 }
 
 public sealed partial class DirectoryWriter
 {
     public async Task<ExtensionAttribute> SaveExtensionAttributeAsync(Guid tenantId, string? existing, string name, string displayName, string type,
-        string? description, Actor actor, CancellationToken ct)
+        string? description, Actor actor, CancellationToken ct, bool security = false)
     {
         var label = Infrastructure.Text.Identifiers.CleanText(displayName ?? "");
         var text = Infrastructure.Text.Identifiers.CleanText(description ?? "");
@@ -96,17 +109,17 @@ public sealed partial class DirectoryWriter
             object? before = null;
             if (existing is null)
             {
-                if (await db.ExtensionAttributes.IgnoreQueryFilters().CountAsync(x => x.TenantId == tenantId, ct) >= ExtensionAttributes.MaxPerTenant)
+                if (await db.ExtensionAttributes.IgnoreQueryFilters().CountAsync(x => x.TenantId == tenantId && x.Security == security, ct) >= ExtensionAttributes.MaxPerTenant)
                 {
                     throw AppException.Unprocessable("extension_attributes_too_many");
                 }
 
-                row = new ExtensionAttribute { TenantId = tenantId, Name = name, Type = type, CreatedBy = actor.UserId };
+                row = new ExtensionAttribute { TenantId = tenantId, Name = name, Type = type, Security = security, CreatedBy = actor.UserId };
                 db.ExtensionAttributes.Add(row);
             }
             else
             {
-                row = await db.ExtensionAttributes.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Name == existing, ct)
+                row = await db.ExtensionAttributes.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Name == existing && x.Security == security, ct)
                       ?? throw AppException.NotFound("extension_not_found");
                 before = new { row.DisplayName, row.Description };
             }
@@ -114,7 +127,8 @@ public sealed partial class DirectoryWriter
             row.DisplayName = label;
             row.Description = text.Length == 0 ? null : text;
             await SaveUniqueAsync(ct, ("ux_extension_attributes_name", "extension_name_taken"));
-            await audit.WriteAsync(Audit(actor, tenantId, existing is null ? "extension_attribute.created" : "extension_attribute.updated", "extension_attribute",
+            var kind = security ? "security_attribute" : "extension_attribute";
+            await audit.WriteAsync(Audit(actor, tenantId, kind + (existing is null ? ".created" : ".updated"), kind,
                 row.Id, before, new { row.Name, row.Type, row.DisplayName, row.Description }), ct);
             return row;
         }, ct);
@@ -122,14 +136,23 @@ public sealed partial class DirectoryWriter
 
     private static readonly string[] ExtensionsChanged = ["extensions"];
 
-    public async Task DeleteExtensionAttributeAsync(Guid tenantId, string name, Actor actor, CancellationToken ct) =>
+    public async Task DeleteExtensionAttributeAsync(Guid tenantId, string name, Actor actor, CancellationToken ct, bool security = false) =>
         await InTransactionAsync(async () =>
         {
             await LockTenantAsync(tenantId, ct);
-            var row = await db.ExtensionAttributes.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Name == name, ct)
+            var row = await db.ExtensionAttributes.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Name == name && x.Security == security, ct)
                       ?? throw AppException.NotFound("extension_not_found");
             db.ExtensionAttributes.Remove(row);
             await db.SaveChangesAsync(ct);
+            if (security)
+            {
+                var erased = await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"UPDATE directory.users SET security_attributes = security_attributes - {name} WHERE tenant_id = {tenantId} AND security_attributes ? {name}", ct);
+                await audit.WriteAsync(Audit(actor, tenantId, "security_attribute.deleted", "security_attribute", row.Id,
+                    new { row.Name, row.Type, row.DisplayName }, new { erased }), ct);
+                return true;
+            }
+
             // A value nobody can see or change any more is not kept (as D69): erased for everyone, products told per person.
             var holders = await db.Database.SqlQuery<Guid>(
                 $"SELECT id AS \"Value\" FROM directory.users WHERE tenant_id = {tenantId} AND extensions ? {name}").ToListAsync(ct);
@@ -151,15 +174,47 @@ public sealed partial class DirectoryWriter
     /// <summary>Applies a PATCH's <c>extensions</c> (name → value, null removes) to the person; true when something changed.</summary>
     private async Task<bool> ApplyExtensionsAsync(User user, IReadOnlyDictionary<string, JsonElement> patch, CancellationToken ct)
     {
-        var defined = await db.ExtensionAttributes.IgnoreQueryFilters().AsNoTracking().Where(x => x.TenantId == user.TenantId)
+        var merged = await MergeAttributeValuesAsync(user.TenantId, user.Extensions, patch, false, "extensions.", ct);
+        if (merged is null)
+        {
+            return false;
+        }
+
+        user.Extensions = merged;
+        return true;
+    }
+
+    public async Task<User> SetSecurityAttributesAsync(Guid tenantId, Guid userId, IReadOnlyDictionary<string, JsonElement> values, Actor actor, CancellationToken ct) =>
+        await InTransactionAsync(async () =>
+        {
+            var user = await FindUserAsync(tenantId, userId, ct);
+            var beforeNames = ExtensionAttributes.Read(user.SecurityAttributes)?.Keys.ToList() ?? [];
+            var merged = await MergeAttributeValuesAsync(tenantId, user.SecurityAttributes, values, true, "securityAttributes.", ct);
+            if (merged is not null)
+            {
+                user.SecurityAttributes = merged;
+                await db.SaveChangesAsync(ct);
+                // Names only: the audit log is readable by roles that may not see the values.
+                await audit.WriteAsync(Audit(actor, tenantId, "user.security_attributes_changed", "user", user.Id, new { names = beforeNames },
+                    new { names = ExtensionAttributes.Read(merged)?.Keys.ToList() ?? [], changed = values.Keys.Order(StringComparer.Ordinal).ToList() }), ct);
+            }
+
+            return user;
+        }, ct);
+
+    /// <summary>The stored object with the patch applied (sorted keys), or null when nothing changed; field errors for unknown names and bad values.</summary>
+    private async Task<string?> MergeAttributeValuesAsync(Guid tenantId, string stored, IReadOnlyDictionary<string, JsonElement> patch, bool security, string field,
+        CancellationToken ct)
+    {
+        var defined = await db.ExtensionAttributes.IgnoreQueryFilters().AsNoTracking().Where(x => x.TenantId == tenantId && x.Security == security)
             .ToDictionaryAsync(x => x.Name, x => x.Type, StringComparer.Ordinal, ct);
-        var current = JsonNode.Parse(string.IsNullOrEmpty(user.Extensions) ? "{}" : user.Extensions)!.AsObject();
+        var current = JsonNode.Parse(string.IsNullOrEmpty(stored) ? "{}" : stored)!.AsObject();
         var errors = new List<FieldError>();
         foreach (var (name, value) in patch)
         {
             if (!defined.TryGetValue(name, out var type))
             {
-                errors.Add(new FieldError("extensions." + name, "extension_not_found"));
+                errors.Add(new FieldError(field + name, "extension_not_found"));
                 continue;
             }
 
@@ -172,7 +227,7 @@ public sealed partial class DirectoryWriter
             var normalized = ExtensionAttributes.Normalize(type, value);
             if (normalized is null)
             {
-                errors.Add(new FieldError("extensions." + name, "extension_value_invalid"));
+                errors.Add(new FieldError(field + name, "extension_value_invalid"));
                 continue;
             }
 
@@ -186,13 +241,7 @@ public sealed partial class DirectoryWriter
 
         var sorted = new JsonObject(current.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, p.Value?.DeepClone())));
         var text = sorted.ToJsonString();
-        if (text == (string.IsNullOrEmpty(user.Extensions) ? "{}" : NormalizedText(user.Extensions)))
-        {
-            return false;
-        }
-
-        user.Extensions = text;
-        return true;
+        return text == (string.IsNullOrEmpty(stored) ? "{}" : NormalizedText(stored)) ? null : text;
     }
 
     private static string NormalizedText(string stored)

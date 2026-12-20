@@ -2048,3 +2048,16 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
   và OIDC của chính tổ chức (không có ứng dụng sản phẩm của Blue: chúng có trình khởi chạy riêng, D79). Xoá ứng dụng không sửa bộ: id mồ côi
   bị lọc lúc đọc (đọc rẻ, không cần dọn trong mọi đường xoá). Tối đa 50 bộ × 100 ứng dụng.
 - Quyền: đọc `apps.read`, ghi `apps.write` (như đăng ký ứng dụng). Ghi qua `IDirectoryWriter` (khoá tenant, nhật ký kiểm toán).
+
+## D110. Thuộc tính bảo mật tuỳ chỉnh (hợp đồng 1.41, 2026-12-21, docs/13 dòng 7k)
+
+- Như Entra: thuộc tính nhạy cảm (cấp độ tiếp cận, mã dự án mật…) chỉ hai vai trò mới thấy — `ATTRIBUTE_ASSIGNMENT_ADMIN` (định nghĩa + gán giá trị)
+  và `ATTRIBUTE_ASSIGNMENT_READER` (đọc). Quản trị viên toàn cục **không** có quyền này (chỉ gán được vai trò cho người khác hay chính mình — việc gán
+  đó nằm trong nhật ký kiểm toán), và vai trò tuỳ chỉnh (D100) không cấp được (chúng chỉ cấp quyền của quản trị viên toàn cục).
+- Dùng lại D107: cùng bảng định nghĩa (cờ `security`, cùng không gian tên để một tên không mang hai nghĩa, mỗi loại tối đa 50), cùng kiểu và
+  cách kiểm giá trị. Giá trị **tách cột** `users.security_attributes` (không nằm trong `extensions`) để mọi đường đọc người dùng sẵn có (User,
+  `/directory/v1`, SCIM, delta, sự kiện, claim tuỳ chọn) không thể lỡ để lộ; bản xuất tổ chức bỏ cột này (`TenantExport.IsSecret`).
+- Ghi qua `IDirectoryWriter.SetSecurityAttributesAsync`: kiểm toán chỉ ghi **tên** thuộc tính (người đọc nhật ký kiểm toán không có quyền xem giá
+  trị), không change log / sự kiện (sản phẩm không được biết). Xoá định nghĩa xoá giá trị của mọi người. Xoá vĩnh viễn người: hàng bị xoá; giữ tối
+  thiểu do lưu giữ pháp lý: về `{}`.
+- Chưa có: bộ thuộc tính (attribute set), giá trị định sẵn, nhiều giá trị, dùng trong điều kiện truy cập/ABAC — làm khi có nhu cầu.

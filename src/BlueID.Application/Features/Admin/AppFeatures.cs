@@ -192,7 +192,7 @@ public sealed class AppHandlers(BlueIdDbContext db, ICurrentUser me, Application
         }
 
         var extensionNames = wanted.Where(c => c.StartsWith(OptionalClaims.ExtensionPrefix, StringComparison.Ordinal)).Select(c => c[OptionalClaims.ExtensionPrefix.Length..]).ToList();
-        var defined = await db.ExtensionAttributes.IgnoreQueryFilters().AsNoTracking().Where(x => x.TenantId == me.TenantId && x.DeletedAt == null && extensionNames.Contains(x.Name))
+        var defined = await db.ExtensionAttributes.IgnoreQueryFilters().AsNoTracking().Where(x => x.TenantId == me.TenantId && !x.Security && x.DeletedAt == null && extensionNames.Contains(x.Name))
             .Select(x => x.Name).ToListAsync(ct);
         var errors = wanted.Select((c, i) => (c, i))
             .Where(x => !OptionalClaims.Fixed.Contains(x.c, StringComparer.Ordinal) &&

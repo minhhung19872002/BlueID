@@ -1178,5 +1178,10 @@
     "apps": "Applications",
     "delete_confirm": "Delete this collection? The applications stay.",
     "all": "All"
+  },
+  "csa": {
+    "title": "Custom security attributes",
+    "help": "Sensitive attributes of people (for example a clearance level). Only attribute assignment administrators and readers see them — not even global administrators; they never appear in the directory, events, tokens or exports.",
+    "none": "No custom security attributes yet."
   }
 }

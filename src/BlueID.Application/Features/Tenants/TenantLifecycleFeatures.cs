@@ -62,7 +62,9 @@ public sealed class TenantLifecycleHandlers(BlueIdDbContext db, IDirectoryWriter
 public sealed class TenantExport(BlueIdDbContext db, TimeProvider clock)
 {
     private static readonly string[] SecretWords =
-        ["hash", "secret", "key", "token", "password", "private", "ciphertext", "encrypted", "nonce", "salt", "pfx", "stamp", "credential"];
+        ["hash", "secret", "key", "token", "password", "private", "ciphertext", "encrypted", "nonce", "salt", "pfx", "stamp", "credential",
+         // docs/00 D110: custom security attribute values are for the attribute roles only, never in an export.
+         "security_attributes"];
 
     /// <summary>Tables left out whole: the outgoing mail queue (encrypted bodies with links and codes), nothing of the tenant's to keep.</summary>
     private static readonly HashSet<string> SkippedTables = new(StringComparer.Ordinal) { "auth.mail_messages" };
