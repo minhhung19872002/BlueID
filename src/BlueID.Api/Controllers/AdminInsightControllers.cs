@@ -169,6 +169,30 @@ public sealed class AdminAppsController(ISender mediator) : ControllerBase
     [RequirePermission(Permissions.AppsWrite)]
     public async Task<ApiResponse<TenantAppDto>> EndPreviousSecret(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new EndPreviousAppSecret(id), ct));
 
+    /// <summary>Contract 1.41 (docs/00 D109, docs/13 row 3b): collections (tabs) of the portal's app launcher.</summary>
+    [HttpGet("app-collections")]
+    [RequirePermission(Permissions.AppsRead)]
+    public async Task<ApiResponse<IReadOnlyList<Application.Features.Apps.AppCollectionDto>>> Collections(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Apps.ListAppCollections(), ct));
+
+    [HttpPost("app-collections")]
+    [RequirePermission(Permissions.AppsWrite)]
+    public async Task<ApiResponse<Application.Features.Apps.AppCollectionDto>> CreateCollection([FromBody] CollectionBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Apps.SaveAppCollection(null, body.Name, body.Description, body.Position, body.ApplicationIds), ct));
+
+    [HttpPut("app-collections/{collectionId:guid}")]
+    [RequirePermission(Permissions.AppsWrite)]
+    public async Task<ApiResponse<Application.Features.Apps.AppCollectionDto>> UpdateCollection(Guid collectionId, [FromBody] CollectionBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Apps.SaveAppCollection(collectionId, body.Name, body.Description, body.Position, body.ApplicationIds), ct));
+
+    [HttpDelete("app-collections/{collectionId:guid}")]
+    [RequirePermission(Permissions.AppsWrite)]
+    public async Task<ApiResponse<object?>> DeleteCollection(Guid collectionId, CancellationToken ct)
+    {
+        await mediator.Send(new Application.Features.Apps.DeleteAppCollection(collectionId), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
     /// <summary>Contract 1.41 (docs/00 D108, docs/13 row 9i): extra claims the application gets in its id_token.</summary>
     [HttpPut("applications/{id:guid}/optional-claims")]
     [RequirePermission(Permissions.AppsWrite)]
@@ -284,6 +308,7 @@ public sealed class AdminAppsController(ISender mediator) : ControllerBase
 
     public sealed record HomePageBody(string? HomePageUrl);
     public sealed record OptionalClaimsBody(IReadOnlyList<string>? Claims);
+    public sealed record CollectionBody(string Name, string? Description, int Position, IReadOnlyList<Guid>? ApplicationIds);
 
     public sealed record RedirectsBody(IReadOnlyList<string>? RedirectUris, IReadOnlyList<string>? PostLogoutRedirectUris);
 

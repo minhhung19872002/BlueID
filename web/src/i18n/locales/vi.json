@@ -1166,5 +1166,17 @@
     "job_title": "Chức danh",
     "employee_id": "Mã nhân viên",
     "office_location": "Văn phòng"
+  },
+  "collections": {
+    "title": "Bộ sưu tập ứng dụng",
+    "add": "Bộ sưu tập mới",
+    "help": "Bộ sưu tập nhóm các ứng dụng trong trình khởi chạy thành từng tab. Mỗi người chỉ thấy ứng dụng mình mở được; bộ sưu tập trống thì không hiện.",
+    "name": "Tên",
+    "description": "Mô tả",
+    "position": "Thứ tự",
+    "position_help": "Số nhỏ đứng trước.",
+    "apps": "Ứng dụng",
+    "delete_confirm": "Xoá bộ sưu tập này? Các ứng dụng vẫn giữ nguyên.",
+    "all": "Tất cả"
   }
 }

@@ -1696,6 +1696,79 @@ public sealed class EntraParityTests(StackFixture stack)
         }
     }
 
+    [Fact]
+    public async Task App_collections_group_the_launcher_and_show_people_only_what_they_can_open()
+    {
+        // docs/13 row 3b, docs/00 D109 (contract 1.41).
+        var slug = "col-" + Guid.NewGuid().ToString("N")[..8];
+        var admin = "lead@" + slug + ".test";
+        var sys = Actor.System;
+        await using (var scope = stack.WebScope())
+        {
+            var w = scope.ServiceProvider.GetRequiredService<IDirectoryWriter>();
+            var tenant = await w.CreateTenantAsync("T " + slug, slug, BlueID.Domain.TenantType.Customer, "en", "UTC", sys, default);
+            await w.AddDomainAsync(tenant.Id, slug + ".test", true, true, sys, default);
+            var a = await w.CreateUserAsync(tenant.Id, new NewUser(admin, "Tenant Lead", Password: StackFixture.UserPassword), sys, default);
+            await w.AssignAdminRoleAsync(tenant.Id, a.Id, BlueID.Application.Security.AdminRoles.GlobalAdmin, sys, default);
+        }
+
+        var cookie = await stack.CookieOfAsync(admin);
+        async Task<Guid> AppAsync(string name, string? home)
+        {
+            var (_, body) = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/applications",
+                new { name, kind = "public", redirectUris = new[] { OAuthHelper.Redirect }, scopes = new[] { "openid" } });
+            var id = body.GetProperty("data").GetProperty("app").GetProperty("id").GetGuid();
+            if (home is not null)
+            {
+                (await stack.ApiAsync(cookie, HttpMethod.Put, $"/admin/v1/applications/{id}/home-page", new { homePageUrl = home })).Status.Should().Be(HttpStatusCode.OK);
+            }
+
+            return id;
+        }
+
+        var payroll = await AppAsync("Payroll", "https://payroll.example/");
+        var expenses = await AppAsync("Expenses", "https://expenses.example/");
+        var hidden = await AppAsync("Back office", null);
+        string Code((HttpStatusCode Status, System.Text.Json.JsonElement Body) r) => r.Body.GetProperty("errors")[0].GetProperty("code").GetString()!;
+
+        Code(await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/app-collections", new { name = " ", position = 0, applicationIds = new[] { payroll } }))
+            .Should().Be("app_collection_name_invalid");
+        Code(await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/app-collections", new { name = "Finance", position = 0, applicationIds = new[] { payroll, Guid.NewGuid() } }))
+            .Should().Be("app_collection_app_unknown");
+        var platformApp = await new DirectoryWorld(stack).DbAsync(async db => await db.ClientApplications.IgnoreQueryFilters().Where(x => x.FirstParty).Select(x => x.Id).FirstAsync());
+        Code(await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/app-collections", new { name = "Finance", position = 0, applicationIds = new[] { platformApp } }))
+            .Should().Be("app_collection_app_unknown", "only the organisation's own applications");
+
+        var finance = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/app-collections",
+            new { name = "Finance", description = "Money matters", position = 1, applicationIds = new[] { expenses, payroll, hidden, expenses } });
+        finance.Status.Should().Be(HttpStatusCode.OK, finance.Body.ToString());
+        var financeId = finance.Body.GetProperty("data").GetProperty("id").GetGuid();
+        finance.Body.GetProperty("data").GetProperty("applicationIds").EnumerateArray().Select(x => x.GetGuid()).Should().Equal(expenses, payroll, hidden);
+        Code(await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/app-collections", new { name = "Finance", position = 2, applicationIds = Array.Empty<Guid>() }))
+            .Should().Be("app_collection_name_taken");
+        (await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/app-collections", new { name = "Office", position = 0, applicationIds = new[] { hidden } })).Status
+            .Should().Be(HttpStatusCode.OK);
+
+        // The person sees a collection with only what the launcher would open; a collection with nothing to open is not shown.
+        var mine = (await stack.ApiAsync(cookie, HttpMethod.Get, "/me/v1/launch/collections")).Body.GetProperty("data");
+        mine.GetArrayLength().Should().Be(1);
+        mine[0].GetProperty("name").GetString().Should().Be("Finance");
+        mine[0].GetProperty("applicationIds").EnumerateArray().Select(x => x.GetGuid()).Should().Equal(expenses, payroll);
+
+        // Order follows position; removing an application drops it from every collection.
+        var renamed = await stack.ApiAsync(cookie, HttpMethod.Put, $"/admin/v1/app-collections/{financeId}",
+            new { name = "Finance & HR", position = -1, applicationIds = new[] { payroll, expenses } });
+        renamed.Status.Should().Be(HttpStatusCode.OK, renamed.Body.ToString());
+        (await stack.ApiAsync(cookie, HttpMethod.Delete, $"/admin/v1/applications/{payroll}")).Status.Should().Be(HttpStatusCode.OK);
+        var all = (await stack.ApiAsync(cookie, HttpMethod.Get, "/admin/v1/app-collections")).Body.GetProperty("data");
+        all.EnumerateArray().Select(x => x.GetProperty("name").GetString()).Should().Equal("Finance & HR", "Office");
+        all[0].GetProperty("applicationIds").EnumerateArray().Select(x => x.GetGuid()).Should().Equal(expenses);
+
+        (await stack.ApiAsync(cookie, HttpMethod.Delete, $"/admin/v1/app-collections/{financeId}")).Status.Should().Be(HttpStatusCode.OK);
+        Code(await stack.ApiAsync(cookie, HttpMethod.Delete, $"/admin/v1/app-collections/{financeId}")).Should().Be("app_collection_not_found");
+        (await stack.ApiAsync(cookie, HttpMethod.Get, "/me/v1/launch/collections")).Body.GetProperty("data").GetArrayLength().Should().Be(0);
+    }
+
     private sealed class RecordingCollector(Func<HttpRequestMessage, Task<HttpResponseMessage>> answer) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => answer(request);

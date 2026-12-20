@@ -1166,5 +1166,17 @@
     "job_title": "Job title",
     "employee_id": "Employee ID",
     "office_location": "Office"
+  },
+  "collections": {
+    "title": "App collections",
+    "add": "New collection",
+    "help": "Collections group the applications of the app launcher into tabs. People only see the applications they can open; an empty collection is not shown to them.",
+    "name": "Name",
+    "description": "Description",
+    "position": "Position",
+    "position_help": "Lower numbers come first.",
+    "apps": "Applications",
+    "delete_confirm": "Delete this collection? The applications stay.",
+    "all": "All"
   }
 }

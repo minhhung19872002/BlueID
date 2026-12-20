@@ -178,6 +178,19 @@ public sealed class AppOwner : Entity
     public Guid UserId { get; set; }
 }
 
+/// <summary>
+/// Contract 1.41 (docs/00 D109, docs/13 row 3b): a named group of the tenant's launchable applications (SAML and OIDC with a home page), shown as
+/// a tab of the portal's app launcher. It only groups: a person still sees only the applications they may open.
+/// </summary>
+public sealed class AppCollection : Entity
+{
+    public string Name { get; set; } = "";
+    public string? Description { get; set; }
+    public int Position { get; set; }
+    /// <summary>JSON array of application ids (SAML or OIDC), in display order.</summary>
+    public string ApplicationIds { get; set; } = "[]";
+}
+
 public enum CatalogListingStatus
 {
     PendingReview,

@@ -36,6 +36,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<ConsentRequest> ConsentRequests => Set<ConsentRequest>();
     public DbSet<BlockedApplication> BlockedApplications => Set<BlockedApplication>();
     public DbSet<AppOwner> AppOwners => Set<AppOwner>();
+    public DbSet<AppCollection> AppCollections => Set<AppCollection>();
     public DbSet<CatalogListing> CatalogListings => Set<CatalogListing>();
     public DbSet<SessionClient> SessionClients => Set<SessionClient>();
     public DbSet<LogoutDelivery> LogoutDeliveries => Set<LogoutDelivery>();
@@ -540,6 +541,14 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             // One row per (application, person) (contract 1.41, D105).
             e.HasIndex(x => new { x.ApplicationId, x.UserId }).IsUnique().HasDatabaseName("ux_app_owners");
             e.HasIndex(x => new { x.TenantId, x.UserId });
+        });
+        Owned<AppCollection>(b, "apps", "app_collections", e =>
+        {
+            // Collection names are unique per tenant among live rows (contract 1.41, D109).
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.Property(x => x.Description).HasMaxLength(500);
+            e.Property(x => x.ApplicationIds).HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb");
+            e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_app_collections_name");
         });
         Owned<CatalogListing>(b, "apps", "catalog_listings", e =>
         {

@@ -2038,3 +2038,13 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Lưu trong `apps.applications.optional_claims` jsonb, sắp thứ tự, kiểm `ext.*` với định nghĩa đang có lúc lưu; lúc cấp thẻ chỉ lấy thuộc tính
   vẫn còn (xoá định nghĩa thì claim biến mất ở thẻ sau, danh sách của ứng dụng để nguyên). Áp ở mọi chỗ cấp thẻ cho người qua `ForUser` có ID
   token: authorize, refresh, device. Token Exchange và tab không cấp ID token.
+
+## D109. Bộ sưu tập ứng dụng (hợp đồng 1.41, 2026-12-21, docs/13 dòng 3b)
+
+- Bộ sưu tập chỉ **nhóm** ứng dụng thành tab trong trình khởi chạy ("Ứng dụng của tôi"); không cấp quyền gì. Mỗi người thấy trong một bộ đúng
+  những ứng dụng có trong `/me/v1/launch` của mình (gán, chặn, trang chủ như 1.40); bộ không còn gì để mở thì ẩn. Vì vậy không cần gán bộ cho
+  nhóm như Entra — ai không mở được ứng dụng nào trong bộ thì không thấy bộ đó. Tab "Tất cả" luôn đứng đầu.
+- `apps.app_collections` (tên duy nhất trong tổ chức, thứ tự `position` do quản trị đặt, `application_ids` jsonb giữ thứ tự). Chỉ ứng dụng SAML
+  và OIDC của chính tổ chức (không có ứng dụng sản phẩm của Blue: chúng có trình khởi chạy riêng, D79). Xoá ứng dụng không sửa bộ: id mồ côi
+  bị lọc lúc đọc (đọc rẻ, không cần dọn trong mọi đường xoá). Tối đa 50 bộ × 100 ứng dụng.
+- Quyền: đọc `apps.read`, ghi `apps.write` (như đăng ký ứng dụng). Ghi qua `IDirectoryWriter` (khoá tenant, nhật ký kiểm toán).

@@ -185,6 +185,11 @@ public sealed class MeController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<IReadOnlyList<Application.Features.Apps.LaunchableAppDto>>> Launch(CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(new Application.Features.Apps.ListLaunchableApps(), ct));
 
+    /// <summary>Contract 1.41 (docs/00 D109): the launcher's collections, only with applications the person can open.</summary>
+    [HttpGet("launch/collections")]
+    public async Task<ApiResponse<IReadOnlyList<Application.Features.Apps.AppCollectionDto>>> LaunchCollections(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Apps.ListMyAppCollections(), ct));
+
     [HttpDelete("apps/{consentId:guid}")]
     public async Task<ApiResponse<object?>> RevokeApp(Guid consentId, CancellationToken ct)
     {

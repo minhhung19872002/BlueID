@@ -51,6 +51,9 @@ giờ (quyền mất ngay, dòng được đóng trong vòng một phút); ngư�
 toán kèm lý do. Gỡ điều kiện thì lần kích hoạt đang chạy cũng kết thúc. Lần kích hoạt không bao giờ được tính là "quản trị viên toàn cục
 cuối cùng" — luôn giữ ít nhất một quản trị viên toàn cục cố định (và tài khoản khẩn cấp).
 
+**Bộ sưu tập ứng dụng (từ 1.41, D109)**: cuối trang Ứng dụng → **Bộ sưu tập mới** (tên, thứ tự, các ứng dụng). Trong "Ứng dụng của tôi" mỗi bộ là
+một tab; mỗi người chỉ thấy ứng dụng mình mở được.
+
 **Claim tuỳ chọn (từ 1.41, D108)**: Ứng dụng → **Claim tuỳ chọn** của ứng dụng của tổ chức → chọn phòng ban, chức danh, mã nhân viên, văn phòng
 hay thuộc tính mở rộng; chúng vào ID token khi ứng dụng xin phạm vi `profile` (chỉ với người của tổ chức).
 

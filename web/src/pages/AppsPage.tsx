@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type DirectoryUser, type Me, type Page } from "../api/client";
 import { formatDateTime, type DisplayPrefs } from "../format";
 import { OptionalClaimsModal } from "./ExtensionAttributes";
+import { AppCollectionsCard } from "./AppCollections";
 
 interface TenantApp {
   id: string;
@@ -321,6 +322,7 @@ export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
         <Typography.Paragraph>{t("apps.secret_once")}</Typography.Paragraph>
         <Typography.Text code copyable style={{ wordBreak: "break-all" }}>{secret}</Typography.Text>
       </Modal>
+      <AppCollectionsCard canWrite={me.permissions.includes("apps.write")} />
     </Space>
   );
 }
