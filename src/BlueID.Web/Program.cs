@@ -233,7 +233,12 @@ namespace BlueID.Web
             // Several web nodes start together (docs/00 D27): one runs the start-up work at a time, the others wait and then find
             // everything done (each step is idempotent). Session lock on a connection kept open until the end.
             await db.Database.OpenConnectionAsync();
+            // The wait has no command timeout: on an empty database the first node's migrations and seed take longer than the
+            // default 30 s, and a timeout here only made the waiting nodes crash and restart. The lock goes when its holder ends.
+            var commandTimeout = db.Database.GetCommandTimeout();
+            db.Database.SetCommandTimeout(0);
             await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_lock({0})", [StartupLockKey]);
+            db.Database.SetCommandTimeout(commandTimeout);
             try
             {
                 await RunLockedAsync(sp, db, config);
