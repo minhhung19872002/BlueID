@@ -1547,6 +1547,77 @@ public sealed class EntraParityTests(StackFixture stack)
         states[member.Id].Status.Should().Be(BlueID.Domain.UserStatus.Active);
     }
 
+    [Fact]
+    public async Task Extension_attributes_are_typed_values_on_people_that_go_away_with_their_definition()
+    {
+        // docs/13 row 7l, docs/00 D107 (contract 1.41).
+        var slug = "ext-" + Guid.NewGuid().ToString("N")[..8];
+        var admin = "lead@" + slug + ".test";
+        var sys = BlueID.Application.Directory.Actor.System;
+        BlueID.Domain.User person, other;
+        await using (var scope = stack.WebScope())
+        {
+            var w = scope.ServiceProvider.GetRequiredService<BlueID.Application.Directory.IDirectoryWriter>();
+            var tenant = await w.CreateTenantAsync("T " + slug, slug, BlueID.Domain.TenantType.Customer, "en", "UTC", sys, default);
+            await w.AddDomainAsync(tenant.Id, slug + ".test", true, true, sys, default);
+            var a = await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser(admin, "Tenant Lead", Password: StackFixture.UserPassword), sys, default);
+            await w.AssignAdminRoleAsync(tenant.Id, a.Id, BlueID.Application.Security.AdminRoles.GlobalAdmin, sys, default);
+            person = await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser("worker@" + slug + ".test", "Worker"), sys, default);
+            other = await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser("second@" + slug + ".test", "Second"), sys, default);
+        }
+
+        var cookie = await stack.CookieOfAsync(admin);
+        string Code((HttpStatusCode Status, System.Text.Json.JsonElement Body) r) => r.Body.GetProperty("errors")[0].GetProperty("code").GetString()!;
+        async Task Define(string name, string type) =>
+            (await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/extension-attributes", new { name, displayName = name + " label", type })).Status.Should().Be(HttpStatusCode.OK);
+        Code(await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/extension-attributes", new { name = "Cost-Center", displayName = "x", type = "STRING" }))
+            .Should().Be("extension_name_invalid");
+        Code(await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/extension-attributes", new { name = "costCenter", displayName = "x", type = "MONEY" }))
+            .Should().Be("extension_type_invalid");
+        await Define("costCenter", "STRING");
+        await Define("badgeNumber", "INTEGER");
+        await Define("contractor", "BOOLEAN");
+        await Define("startDate", "DATE");
+        Code(await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/extension-attributes", new { name = "costCenter", displayName = "again", type = "STRING" }))
+            .Should().Be("extension_name_taken");
+
+        var patched = await stack.ApiAsync(cookie, HttpMethod.Patch, $"/admin/v1/users/{person.Id}",
+            new { extensions = new Dictionary<string, object?> { ["costCenter"] = "  CC-42 ", ["badgeNumber"] = 1207, ["contractor"] = true, ["startDate"] = "2026-03-01" } });
+        patched.Status.Should().Be(HttpStatusCode.OK, patched.Body.ToString());
+        var ext = patched.Body.GetProperty("data").GetProperty("extensions");
+        ext.GetProperty("costCenter").GetString().Should().Be("CC-42");
+        ext.GetProperty("badgeNumber").GetInt64().Should().Be(1207);
+        ext.GetProperty("contractor").GetBoolean().Should().BeTrue();
+        ext.GetProperty("startDate").GetString().Should().Be("2026-03-01");
+
+        // Wrong types and unknown names are refused, field by field; nothing is half written.
+        var bad = await stack.ApiAsync(cookie, HttpMethod.Patch, $"/admin/v1/users/{person.Id}",
+            new { extensions = new Dictionary<string, object?> { ["badgeNumber"] = "twelve", ["startDate"] = "01/03/2026", ["shoeSize"] = 42 } });
+        bad.Status.Should().Be(HttpStatusCode.BadRequest);
+        bad.Body.GetProperty("errors").EnumerateArray().Select(e => e.GetProperty("code").GetString()).Should()
+            .BeEquivalentTo(["extension_value_invalid", "extension_value_invalid", "extension_not_found"]);
+
+        // null removes one value and leaves the others; products hear about it as a normal profile change.
+        var removed = await stack.ApiAsync(cookie, HttpMethod.Patch, $"/admin/v1/users/{person.Id}", new { extensions = new Dictionary<string, object?> { ["contractor"] = null } });
+        removed.Body.GetProperty("data").GetProperty("extensions").EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo(["badgeNumber", "costCenter", "startDate"]);
+        await stack.ApiAsync(cookie, HttpMethod.Patch, $"/admin/v1/users/{other.Id}", new { extensions = new Dictionary<string, object?> { ["costCenter"] = "CC-7" } });
+        var list = (await stack.ApiAsync(cookie, HttpMethod.Get, "/admin/v1/extension-attributes")).Body.GetProperty("data").EnumerateArray()
+            .ToDictionary(x => x.GetProperty("name").GetString()!, x => x.GetProperty("inUse").GetInt32());
+        list.Should().BeEquivalentTo(new Dictionary<string, int> { ["badgeNumber"] = 1, ["contractor"] = 0, ["costCenter"] = 2, ["startDate"] = 1 });
+
+        // Deleting the definition erases the value from everybody and tells products per person.
+        (await stack.ApiAsync(cookie, HttpMethod.Delete, "/admin/v1/extension-attributes/costCenter")).Status.Should().Be(HttpStatusCode.OK);
+        var after = (await stack.ApiAsync(cookie, HttpMethod.Get, $"/admin/v1/users/{other.Id}")).Body.GetProperty("data");
+        after.TryGetProperty("extensions", out var none).Should().BeTrue();
+        none.ValueKind.Should().Be(System.Text.Json.JsonValueKind.Null);
+        (await stack.ApiAsync(cookie, HttpMethod.Get, $"/admin/v1/users/{person.Id}")).Body.GetProperty("data").GetProperty("extensions")
+            .EnumerateObject().Select(p => p.Name).Should().BeEquivalentTo(["badgeNumber", "startDate"]);
+        var events = await new DirectoryWorld(stack).DbAsync(async db => await db.Outbox.IgnoreQueryFilters().AsNoTracking()
+            .Where(e => e.SubjectId == other.Id && e.EventType == "user.updated").Select(e => e.Payload).ToListAsync());
+        events.Should().HaveCount(2).And.OnlyContain(p => p.Contains("extensions"));
+        Code(await stack.ApiAsync(cookie, HttpMethod.Delete, "/admin/v1/extension-attributes/costCenter")).Should().Be("extension_not_found");
+    }
+
     private sealed class RecordingCollector(Func<HttpRequestMessage, Task<HttpResponseMessage>> answer) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => answer(request);

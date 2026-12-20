@@ -133,6 +133,8 @@ public sealed class User : Entity
     public string? Pronouns { get; set; }
     /// <summary>Contract 1.30 (B-24): how the person's name is said; only while the tenant's profile-fields policy has it on.</summary>
     public string? NamePronunciation { get; set; }
+    /// <summary>Contract 1.41 (docs/00 D107): values of the tenant's extension attributes, a JSON object name → value; "{}" = none.</summary>
+    public string Extensions { get; set; } = "{}";
     public DateTimeOffset? PasswordLastChangedAt { get; set; }
     /// <summary>docs/00 D92: the person put off registering a second factor until then.</summary>
     public DateTimeOffset? MfaNudgeSnoozedUntil { get; set; }

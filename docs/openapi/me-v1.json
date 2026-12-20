@@ -3624,6 +3624,11 @@
             "type": "string",
             "nullable": true
           },
+          "extensions": {
+            "type": "object",
+            "additionalProperties": {},
+            "nullable": true
+          },
           "eTag": {
             "type": "string",
             "readOnly": true

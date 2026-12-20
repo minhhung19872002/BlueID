@@ -4,6 +4,7 @@ import { App, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Popconfir
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type Me } from "../api/client";
 import { timeZones } from "../format";
+import { ExtensionAttributesCard } from "./ExtensionAttributes";
 
 interface TenantSettings {
   id: string;
@@ -295,6 +296,7 @@ export function SettingsPage({ me }: { me: Me }) {
           </Form>
         )}
       </Modal>
+      {can("directory.users.read") && <ExtensionAttributesCard canWrite={can("tenant.settings.write")} />}
     </Space>
   );
 }

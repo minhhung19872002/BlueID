@@ -83,6 +83,8 @@ export interface User {
   hourCycle: "h12" | "h23" | null;
   pronouns?: string | null;
   namePronunciation?: string | null;
+  /** Contract 1.41 (docs/00 D107): extension attribute values; null = none. */
+  extensions?: Record<string, string | number | boolean> | null;
   createdAt: string;
   updatedAt: string;
   lastSignInAt: string | null;

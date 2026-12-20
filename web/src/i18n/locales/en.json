@@ -1141,5 +1141,22 @@
   "ownedapps": {
     "title": "Applications I own",
     "help": "An administrator made you an owner of these applications. You can rotate their secrets, change their redirect addresses and home page, and manage their certificates."
+  },
+  "ext": {
+    "title": "Extension attributes",
+    "add": "New attribute",
+    "help": "Attributes your organisation adds to its people, such as a cost centre or a badge number. Products read them in the directory. Deleting an attribute erases its value from everybody.",
+    "display_name": "Display name",
+    "name": "Name",
+    "name_help": "camelCase, up to 40 letters and digits; it cannot be changed later.",
+    "type": "Type",
+    "type_string": "Text",
+    "type_integer": "Whole number",
+    "type_boolean": "Yes / no",
+    "type_date": "Date",
+    "description": "Description",
+    "in_use": "People with a value",
+    "delete_confirm": "Delete this attribute and erase it from {{count}} people?",
+    "none": "Your organisation has no extension attributes yet. Add them under Settings."
   }
 }

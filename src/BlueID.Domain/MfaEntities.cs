@@ -186,6 +186,19 @@ public sealed class LicenseAutoClaimPolicy : Entity
 /// <summary>
 /// Optional profile fields of a tenant (contract 1.30, BlueAdmin B-24, docs/00 D69). No row = both off. Turning one off erases its values.
 /// </summary>
+/// <summary>
+/// Contract 1.41 (docs/00 D107, docs/13 row 7l): an attribute the organisation adds to its people. <see cref="Name"/> is the key in
+/// <c>users.extensions</c> and in the API (<c>extensions.{name}</c>); <see cref="Type"/> never changes once created.
+/// </summary>
+public sealed class ExtensionAttribute : Entity
+{
+    public string Name { get; set; } = "";
+    public string DisplayName { get; set; } = "";
+    /// <summary>STRING, INTEGER, BOOLEAN or DATE (yyyy-MM-dd).</summary>
+    public string Type { get; set; } = "STRING";
+    public string? Description { get; set; }
+}
+
 public sealed class ProfileFieldPolicy : Entity
 {
     public bool Pronouns { get; set; }

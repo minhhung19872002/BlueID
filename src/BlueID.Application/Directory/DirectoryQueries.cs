@@ -27,7 +27,8 @@ public sealed record DirectoryUserDto(
     string? EmployeeId, Guid? ManagerId, Guid? OrgUnitId, AccountType AccountType, Guid? HomeTenantId, UserSource Source, string? ExternalId,
     UserStatus Status, bool AccountEnabled, string? Locale, string? TimeZone, string? HourCycle, string? UsageLocation, IReadOnlyList<string> Licenses,
     PhotoDto? Photo, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, DateTimeOffset? LastSignInAt, DateTimeOffset? DeletedAt, DateTimeOffset? RestoreUntil,
-    ResourceAccountDto? Resource = null, string? Pronouns = null, string? NamePronunciation = null)
+    ResourceAccountDto? Resource = null, string? Pronouns = null, string? NamePronunciation = null,
+    IReadOnlyDictionary<string, System.Text.Json.JsonElement>? Extensions = null)
 {
     /// <summary>Weak validator for If-Match (changes whenever the row changes).</summary>
     public string ETag => DirectoryQueries.ETagOf(UpdatedAt);
@@ -179,7 +180,8 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
             u.EmployeeId, u.ManagerId, u.OrgUnitId, u.AccountType, u.HomeTenantId, u.Source, u.ExternalId, u.Status, u.Status == UserStatus.Active, u.Locale,
             u.TimeZone, u.HourCycle, u.UsageLocation, lic[u.Id].Order(StringComparer.Ordinal).ToList(), u.PhotoKey is null ? null : new PhotoDto(u.PhotoKey),
             u.CreatedAt, u.UpdatedAt, u.LastSignInAt, u.DeletedAt, u.DeletedRestoreUntil,
-            u.ResourceKind is { } kind ? new ResourceAccountDto(kind, u.Capacity, u.Location) : null, Pronouns(u), Pronunciation(u))).ToList();
+            u.ResourceKind is { } kind ? new ResourceAccountDto(kind, u.Capacity, u.Location) : null, Pronouns(u), Pronunciation(u),
+            ExtensionAttributes.Read(u.Extensions))).ToList();
     }
 
     public async Task<DirectoryUserDto> UserDtoAsync(User user, CancellationToken ct) => (await ToDtosAsync([user], ct))[0];

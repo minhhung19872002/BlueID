@@ -4,6 +4,7 @@ import { Alert, App, Button, Checkbox, Descriptions, Drawer, Form, Input, List, 
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type DirectoryUser, type Group, type License, type Me, type OrgUnit, type Page, type Subscription } from "../api/client";
 import { formatDateTime, type DisplayPrefs } from "../format";
+import { ExtensionValuesForm } from "./ExtensionAttributes";
 
 interface ProfileForm {
   displayName: string;
@@ -97,6 +98,13 @@ export function UserDrawer({ id, me, prefs, onClose }: { id: string; me: Me; pre
                   ))}
                   <Button type="primary" htmlType="submit" loading={call.isPending}>{t("common.save")}</Button>
                 </Form>
+              ),
+            },
+            {
+              key: "extensions",
+              label: t("ext.title"),
+              children: (
+                <ExtensionValuesForm values={u.extensions} disabled={!canWrite} saving={call.isPending} onSave={(extensions) => send("", "PATCH", { extensions })} />
               ),
             },
             {

@@ -2013,3 +2013,17 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
   `user.disabled` lý do `policy` — không thêm giá trị mới cho sản phẩm), không xoá: quản trị viên bật lại được, vòng đời khách (D21) hay
   quản trị viên xoá sau. Kết quả mục: `DISABLED`. Entra có tuỳ chọn "chặn rồi xoá sau 30 ngày"; xoá tự động để đợt sau nếu cần.
 - Quyền tạo: `directory.users.write` (như tắt người bằng tay), ngoài `policies.write` của API rà soát.
+
+## D107. Thuộc tính mở rộng của người (hợp đồng 1.41, 2026-12-20, docs/13 dòng 7l)
+
+- Tổ chức định nghĩa tối đa 50 thuộc tính (`directory.extension_attributes`: tên camelCase 1–40, kiểu STRING ≤ 1000 ký tự | INTEGER (64 bit) |
+  BOOLEAN | DATE `yyyy-MM-dd`, tên hiển thị, mô tả). Tên và kiểu không đổi sau khi tạo (đổi kiểu làm giá trị cũ sai nghĩa) — muốn khác thì xoá
+  rồi tạo lại. Không có thuộc tính nhiều giá trị, bắt buộc, hay theo ứng dụng như Entra (để đợt sau nếu cần).
+- Giá trị nằm ngay trên hàng người (`users.extensions` jsonb, khoá sắp theo thứ tự) để đọc không cần bảng phụ và ETag/`updated_at` đổi cùng
+  hàng. Ghi qua `UpdateUserAsync` (PATCH người dùng ở `/admin/v1` và `/directory/v1` với quyền ghi người dùng): kiểm cả lô, sai một thì không
+  ghi gì; `changed` của `user.updated` là `extensions` (không nêu từng tên — sản phẩm đọc lại người đó).
+- Xoá định nghĩa = xoá giá trị của mọi người (như D69: thứ không ai thấy/sửa được nữa thì không giữ), mỗi người một `user.updated`. Xoá vĩnh
+  viễn người: hàng bị xoá; giữ tối thiểu do lưu giữ pháp lý: `extensions` về `{}`.
+- Chưa đưa vào thẻ (claim tuỳ chọn là dòng 9i), SCIM hay ngôn ngữ lọc: thêm sau là MINOR.
+- Quyền: đọc định nghĩa `directory.users.read`; tạo/sửa/xoá định nghĩa `tenant.settings.write` (đổi lược đồ của cả tổ chức); ghi giá trị như
+  mọi trường của người.

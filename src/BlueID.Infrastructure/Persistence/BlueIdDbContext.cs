@@ -51,6 +51,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<GroupPolicy> GroupPolicies => Set<GroupPolicy>();
     public DbSet<LicenseAutoClaimPolicy> LicenseAutoClaimPolicies => Set<LicenseAutoClaimPolicy>();
     public DbSet<ProfileFieldPolicy> ProfileFieldPolicies => Set<ProfileFieldPolicy>();
+    public DbSet<ExtensionAttribute> ExtensionAttributes => Set<ExtensionAttribute>();
     public DbSet<GuestInvitationPolicy> GuestInvitationPolicies => Set<GuestInvitationPolicy>();
     public DbSet<SupportGrant> SupportGrants => Set<SupportGrant>();
     public DbSet<TenantAppLink> TenantAppLinks => Set<TenantAppLink>();
@@ -153,6 +154,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.UsageLocation).HasMaxLength(2);
             e.Property(x => x.Pronouns).HasMaxLength(40);
             e.Property(x => x.NamePronunciation).HasMaxLength(100);
+            e.Property(x => x.Extensions).HasColumnType("jsonb").HasDefaultValueSql("'{}'::jsonb");
             e.Property(x => x.ResourceKind).UpperEnum().HasMaxLength(16);
             e.Property(x => x.Location).HasMaxLength(256);
             // Contract 1.19: a resource account has a kind and nothing else does; a capacity only for rooms.
@@ -422,6 +424,15 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.Skus).HasDefaultValueSql("'{}'::text[]");
             e.HasIndex(x => x.TenantId, "ux_license_auto_claim_policies_tenant").IsUnique().HasFilter("deleted_at IS NULL")
                 .HasDatabaseName("ux_license_auto_claim_policies_tenant");
+        });
+        Owned<ExtensionAttribute>(b, "directory", "extension_attributes", e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(40);
+            e.Property(x => x.DisplayName).HasMaxLength(100);
+            e.Property(x => x.Type).HasMaxLength(16);
+            e.Property(x => x.Description).HasMaxLength(500);
+            // One attribute per name per tenant (contract 1.41, D107).
+            e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasDatabaseName("ux_extension_attributes_name");
         });
         Owned<ProfileFieldPolicy>(b, "policy", "profile_field_policies", e =>
         {

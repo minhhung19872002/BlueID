@@ -53,7 +53,9 @@ public sealed record UserPatch(
     int? Capacity = null,
     string? Location = null,
     string? Pronouns = null,
-    string? NamePronunciation = null);
+    string? NamePronunciation = null,
+    /// <summary>Contract 1.41 (docs/00 D107): extension attribute values to set (null removes one); attributes not named are kept.</summary>
+    IReadOnlyDictionary<string, System.Text.Json.JsonElement>? Extensions = null);
 
 /// <summary>
 /// The only path that writes the directory (PROMPT 11). Every change writes directory.change_log and events.outbox in
@@ -425,6 +427,11 @@ public sealed partial class DirectoryWriter(
         }
 
         Set("location", patch.Location, () => user.Location, v => user.Location = v);
+        if (patch.Extensions is { Count: > 0 } extensions && await ApplyExtensionsAsync(user, extensions, ct))
+        {
+            changed.Add("extensions");
+        }
+
         if (changed.Count == 0)
         {
             return user;
@@ -1155,7 +1162,7 @@ public sealed partial class DirectoryWriter(
     private static object Snapshot(User u) => new
     {
         u.DisplayName, u.GivenName, u.FamilyName, u.JobTitle, u.Department, u.Office, u.MobilePhone, u.BusinessPhone, u.Locale, u.TimeZone, u.HourCycle,
-        u.EmployeeId, u.UsageLocation, u.Pronouns, u.NamePronunciation,
+        u.EmployeeId, u.UsageLocation, u.Pronouns, u.NamePronunciation, u.Extensions,
     };
 
     private static AuditEntry Audit(Actor a, Guid tenantId, string action, string entity, Guid id, object? oldValue, object? newValue) =>

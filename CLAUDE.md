@@ -287,3 +287,5 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   asks for the current password uses `SignInService.VerifyCurrentPasswordAsync` (lockout counters, BUG-143). Security sweep: `SecuritySweepTests`, docs/10.
 - Application owners (contract 1.41, D105): `apps.app_owners`; `/me/v1/owned-applications/{id}/…` sends `EnsureMyOwnedApp` then the very
   admin command (same checks, audit with the owner as actor). A new per-app admin action that owners may do: add it there, nothing else.
+- Extension attributes (1.41, D107): definitions `directory.extension_attributes`, values `users.extensions` jsonb (sorted keys) written only by
+  `UpdateUserAsync` (`UserPatch.Extensions`); deleting a definition erases values + `user.updated` per holder. Not in tokens/SCIM/filters yet.

@@ -1141,5 +1141,22 @@
   "ownedapps": {
     "title": "Ứng dụng tôi làm chủ",
     "help": "Quản trị viên đã giao bạn làm chủ các ứng dụng này. Bạn có thể xoay bí mật, sửa địa chỉ chuyển hướng và trang chủ, quản lý chứng chỉ của chúng."
+  },
+  "ext": {
+    "title": "Thuộc tính mở rộng",
+    "add": "Thuộc tính mới",
+    "help": "Thuộc tính tổ chức thêm cho người của mình, ví dụ trung tâm chi phí hay số thẻ. Sản phẩm đọc chúng trong danh bạ. Xoá một thuộc tính là xoá giá trị của mọi người.",
+    "display_name": "Tên hiển thị",
+    "name": "Tên",
+    "name_help": "camelCase, tối đa 40 chữ và số; không đổi được sau khi tạo.",
+    "type": "Kiểu",
+    "type_string": "Văn bản",
+    "type_integer": "Số nguyên",
+    "type_boolean": "Có / không",
+    "type_date": "Ngày",
+    "description": "Mô tả",
+    "in_use": "Số người có giá trị",
+    "delete_confirm": "Xoá thuộc tính này và xoá giá trị của {{count}} người?",
+    "none": "Tổ chức chưa có thuộc tính mở rộng nào. Thêm ở trang Cài đặt."
   }
 }

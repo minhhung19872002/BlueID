@@ -51,6 +51,10 @@ giờ (quyền mất ngay, dòng được đóng trong vòng một phút); ngư�
 toán kèm lý do. Gỡ điều kiện thì lần kích hoạt đang chạy cũng kết thúc. Lần kích hoạt không bao giờ được tính là "quản trị viên toàn cục
 cuối cùng" — luôn giữ ít nhất một quản trị viên toàn cục cố định (và tài khoản khẩn cấp).
 
+**Thuộc tính mở rộng (từ 1.41, D107)**: Cài đặt → "Thuộc tính mở rộng" → **Thuộc tính mới** (tên camelCase không đổi được, kiểu: văn bản,
+số nguyên, có/không, ngày; tối đa 50). Giá trị của từng người: Người dùng → mở người đó → tab "Thuộc tính mở rộng" (để trống = xoá). Sản phẩm
+đọc chúng trong danh bạ (`extensions`). Xoá một thuộc tính xoá giá trị của mọi người. Định nghĩa cần `tenant.settings.write`.
+
 **Rà soát quyền truy cập (từ 1.40)**: Truy cập có điều kiện → "Rà soát quyền truy cập" → **Đợt rà soát mới**. Chọn nội dung (thành viên trực
 tiếp của một nhóm gán tay, hoặc mọi vai trò quản trị cố định của người), người rà soát (chủ sở hữu nhóm; người quản lý của từng người — kèm
 người dự phòng cho ai không có quản lý; người được chọn; hoặc từng người tự rà soát), cách xử lý khi không ai quyết định (giữ hoặc gỡ) và
