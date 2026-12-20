@@ -174,6 +174,49 @@ public sealed class SecurityNotices(BlueIdDbContext db, MailQueue queue, TimePro
         }
     }
 
+    /// <summary>docs/00 D104: someone asks for an access package; each person who may approve hears who, what and why.</summary>
+    public async Task AccessPackageRequestedAsync(AccessPackage package, User requester, string? justification, IReadOnlyCollection<Guid> approverIds,
+        CancellationToken ct)
+    {
+        var tenant = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstAsync(t => t.Id == package.TenantId, ct);
+        var people = await db.Users.IgnoreQueryFilters().AsNoTracking()
+            .Where(u => approverIds.Contains(u.Id) && u.TenantId == package.TenantId && u.DeletedAt == null && u.Status == UserStatus.Active && u.Mail != null)
+            .ToListAsync(ct);
+        foreach (var person in people)
+        {
+            await queue.EnqueueAsync(tenant.Id, person.Id, "access_package_requested", person.Mail!, LanguageOf(person, tenant), new Dictionary<string, object?>
+            {
+                ["name"] = person.DisplayName,
+                ["requester"] = requester.DisplayName + " (" + requester.UserPrincipalName + ")",
+                ["package"] = package.Name,
+                ["reason"] = justification ?? "—",
+                ["link"] = settings.Issuer + "/portal/",
+            }, ct);
+        }
+    }
+
+    /// <summary>docs/00 D104: the requester hears the decision (and, when approved, until when the access lasts).</summary>
+    public async Task AccessPackageDecidedAsync(AccessPackage package, AccessPackageAssignment assignment, CancellationToken ct)
+    {
+        var person = await db.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(u => u.Id == assignment.UserId && u.DeletedAt == null && u.Mail != null, ct);
+        if (person is null)
+        {
+            return;
+        }
+
+        var tenant = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstAsync(t => t.Id == package.TenantId, ct);
+        var language = LanguageOf(person, tenant);
+        var delivered = assignment.Status == "DELIVERED";
+        await queue.EnqueueAsync(tenant.Id, person.Id, delivered ? "access_package_approved" : "access_package_denied", person.Mail!, language,
+            new Dictionary<string, object?>
+            {
+                ["name"] = person.DisplayName,
+                ["package"] = package.Name,
+                ["note"] = assignment.DecisionNote ?? "—",
+                ["time"] = assignment.ExpiresAt is { } end ? FormatTime(end, person, tenant, language) : "—",
+            }, ct);
+    }
+
     /// <summary>Language of a user's mail: their own setting, else English (docs/00 D80).</summary>
     public static string LanguageOf(User user, Tenant tenant) =>
         JsonStringLocalizerFactory.Resolve(CultureInfo.GetCultureInfo(user.Locale ?? JsonStringLocalizerFactory.Fallback));

@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type DirectoryUser, type Group, type Me, type Page } from "../api/client";
 import { type DisplayPrefs } from "../format";
 import { AccessReviewsCard } from "./AccessReviewsCard";
+import { AccessPackagesCard } from "./AccessPackagesCard";
 
 interface PrincipalSet { users?: string[]; groups?: string[]; roles?: string[] }
 interface Conditions {
@@ -367,6 +368,7 @@ export function AccessPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
       </Modal>
 
       <AccessReviewsCard me={me} prefs={prefs} />
+      <AccessPackagesCard me={me} prefs={prefs} />
     </Space>
   );
 }

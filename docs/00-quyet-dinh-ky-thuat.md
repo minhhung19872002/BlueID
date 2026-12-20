@@ -1974,3 +1974,21 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
   (`directory.groups.write` / `roles.write`), để đợt rà soát không thành đường vòng gỡ quyền người khác.
 - Người rà soát nhận thư lúc bắt đầu (`access_review_started`). Xoá người: mục của họ bị xoá, vai trò người rà soát/người tạo thành ẩn danh
   (gồm `array_remove` trên `reviewer_ids`).
+
+## D104. Gói truy cập, tự xin quyền (hợp đồng 1.40, 2026-12-20, docs/13 dòng 18f, 3c, 3e, 10g)
+
+- Một gói = danh sách nhóm (gán tay, không động/SCIM/LDAP, **không đặc quyền** — `PrivilegedGroups`, như D67) + ứng dụng (phân công
+  `apps.assignments`) + một chính sách duy nhất: ai được xin (thành viên, có thể giới hạn theo nhóm trực tiếp; khách và tài khoản tài nguyên
+  không), phê duyệt một cấp (quản lý của người xin, người dự phòng nếu không có; hoặc người được chọn), lý do, thời hạn. Không có catalog,
+  phê duyệt nhiều cấp, người ngoài tổ chức hay câu hỏi khi xin (để đợt sau).
+- Yêu cầu và lần gán là một dòng (`policy.access_package_assignments`) qua các trạng thái; "chỉ một yêu cầu/lần gán sống mỗi người mỗi gói" là
+  unique index một phần (`status IN ('PENDING','DELIVERED')`). Hai người duyệt cùng lúc: UPDATE có điều kiện `status = 'PENDING'`, người đầu thắng.
+- Cấp: dưới khoá thư mục của tenant, trong cùng giao dịch, qua `AddMemberAsync`/`AssignAppAsync` (sự kiện, giấy phép, audit thường). Kiểm tra có
+  sẵn **trước** khi thêm (lỗi unique trong giao dịch PostgreSQL làm hỏng cả giao dịch) và ghi `added_group_ids`/`added_app_ids`.
+- Thu lại (hết hạn, trả lại, quản trị viên kết thúc): chỉ những gì lần gán đã thêm; thứ mà một lần gán sống khác của cùng người cũng cấp thì
+  chuyển sang lần gán đó (đi khi gói cuối cùng kết thúc). Quyền có trước gói không bao giờ bị gỡ.
+- Hết hạn và yêu cầu quá 14 ngày: chạy cùng nhịp `AccessReviewMonitor` (5 phút). Sửa gói chỉ áp dụng cho lần cấp sau (như Entra).
+- Quyền: `policies.read/write` và quyền cấp bằng tay tương ứng (`directory.groups.write`, `apps.write`) khi tạo/sửa gói. Gói người hỏi không được
+  xin và yêu cầu không thuộc phần người hỏi duyệt đều trả 404.
+- Thư: người duyệt khi có yêu cầu (`access_package_requested`), người xin khi có quyết định (`access_package_approved|denied`). Xoá người: các
+  lần gán của họ bị xoá; vai trò người duyệt thành ẩn danh (`array_remove` trên `approver_ids`).

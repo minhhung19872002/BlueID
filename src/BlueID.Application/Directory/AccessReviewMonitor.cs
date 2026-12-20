@@ -4,7 +4,10 @@ using Microsoft.Extensions.Logging;
 
 namespace BlueID.Application.Directory;
 
-/// <summary>docs/00 D103: completes access reviews whose time is over and carries out their decisions, every five minutes.</summary>
+/// <summary>
+/// docs/00 D103: completes access reviews whose time is over and carries out their decisions, every five minutes; also ends access package
+/// assignments and requests whose time is over (D104).
+/// </summary>
 public sealed class AccessReviewMonitor(IServiceScopeFactory scopes, TimeProvider clock, ILogger<AccessReviewMonitor> log) : BackgroundService
 {
     public static readonly TimeSpan Interval = TimeSpan.FromMinutes(5);
@@ -12,7 +15,9 @@ public sealed class AccessReviewMonitor(IServiceScopeFactory scopes, TimeProvide
     public async Task<int> RunOnceAsync(CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
-        return await scope.ServiceProvider.GetRequiredService<IDirectoryWriter>().RunDueAccessReviewsAsync(ct);
+        var writer = scope.ServiceProvider.GetRequiredService<IDirectoryWriter>();
+        // docs/00 D104: access package assignments and requests that ran out end on the same beat.
+        return await writer.RunDueAccessReviewsAsync(ct) + await writer.ExpireAccessPackagesAsync(ct);
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

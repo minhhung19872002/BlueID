@@ -692,3 +692,44 @@ public sealed class AccessReviewItem : Entity
     /// <summary>After completion: KEPT, REMOVED, GONE (no longer there) or KEPT_LAST_ADMIN.</summary>
     public string? Outcome { get; set; }
 }
+
+/// <summary>
+/// An access package (policy.access_packages, docs/00 D104, docs/13 rows 18f, 3c, 10g): group memberships and application assignments that members
+/// request together, approved by a manager or chosen approvers, and that end by themselves.
+/// </summary>
+public sealed class AccessPackage : Entity
+{
+    public string Name { get; set; } = "";
+    public string? Description { get; set; }
+    public List<Guid> GroupIds { get; set; } = [];
+    public List<Guid> AppIds { get; set; } = [];
+    /// <summary>Members may ask for it on their account page (else administrators assign it).</summary>
+    public bool Requestable { get; set; }
+    /// <summary>Only direct members of these groups may ask (empty = every member of the organisation).</summary>
+    public List<Guid> RequestorGroupIds { get; set; } = [];
+    public bool ApprovalRequired { get; set; } = true;
+    /// <summary>MANAGER (the requester's manager; ApproverIds answer for people without one) or SELECTED (ApproverIds).</summary>
+    public string Approvers { get; set; } = "MANAGER";
+    public List<Guid> ApproverIds { get; set; } = [];
+    public bool RequireJustification { get; set; } = true;
+    public int DurationDays { get; set; } = 90;
+}
+
+/// <summary>One person's request for, and then assignment of, an access package (docs/00 D104).</summary>
+public sealed class AccessPackageAssignment : Entity
+{
+    public Guid PackageId { get; set; }
+    public Guid UserId { get; set; }
+    /// <summary>PENDING, DELIVERED, DENIED, CANCELLED, EXPIRED or REMOVED.</summary>
+    public string Status { get; set; } = "PENDING";
+    public string? Justification { get; set; }
+    public Guid? DecidedBy { get; set; }
+    public DateTimeOffset? DecidedAt { get; set; }
+    public string? DecisionNote { get; set; }
+    public DateTimeOffset? DeliveredAt { get; set; }
+    public DateTimeOffset? ExpiresAt { get; set; }
+    public DateTimeOffset? EndedAt { get; set; }
+    /// <summary>What this assignment added (and so takes away at its end): groups and applications the person did not have yet.</summary>
+    public List<Guid> AddedGroupIds { get; set; } = [];
+    public List<Guid> AddedAppIds { get; set; } = [];
+}

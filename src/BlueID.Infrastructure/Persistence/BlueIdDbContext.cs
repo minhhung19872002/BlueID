@@ -80,6 +80,8 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<AdminRoleEligibility> AdminRoleEligibilities => Set<AdminRoleEligibility>();
     public DbSet<AccessReview> AccessReviews => Set<AccessReview>();
     public DbSet<AccessReviewItem> AccessReviewItems => Set<AccessReviewItem>();
+    public DbSet<AccessPackage> AccessPackages => Set<AccessPackage>();
+    public DbSet<AccessPackageAssignment> AccessPackageAssignments => Set<AccessPackageAssignment>();
     public DbSet<LegalHold> LegalHolds => Set<LegalHold>();
     public DbSet<IdentityProvider> IdentityProviders => Set<IdentityProvider>();
     public DbSet<FederatedIdentity> FederatedIdentities => Set<FederatedIdentity>();
@@ -673,6 +675,30 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
         {
             e.Property(x => x.Scope).HasMaxLength(200);
             e.HasIndex(x => new { x.TenantId, x.Scope }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_permission_classifications_scope");
+        });
+        Owned<AccessPackage>(b, "policy", "access_packages", e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(200);
+            e.Property(x => x.Description).HasMaxLength(1000);
+            e.Property(x => x.Approvers).HasMaxLength(16);
+            e.Property(x => x.GroupIds).HasDefaultValueSql("'{}'::uuid[]");
+            e.Property(x => x.AppIds).HasDefaultValueSql("'{}'::uuid[]");
+            e.Property(x => x.RequestorGroupIds).HasDefaultValueSql("'{}'::uuid[]");
+            e.Property(x => x.ApproverIds).HasDefaultValueSql("'{}'::uuid[]");
+            e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_access_packages_name");
+        });
+        Owned<AccessPackageAssignment>(b, "policy", "access_package_assignments", e =>
+        {
+            e.Property(x => x.Status).HasMaxLength(16);
+            e.Property(x => x.Justification).HasMaxLength(500);
+            e.Property(x => x.DecisionNote).HasMaxLength(500);
+            e.Property(x => x.AddedGroupIds).HasDefaultValueSql("'{}'::uuid[]");
+            e.Property(x => x.AddedAppIds).HasDefaultValueSql("'{}'::uuid[]");
+            e.HasIndex(x => new { x.PackageId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL AND status IN ('PENDING', 'DELIVERED')")
+                .HasDatabaseName("ux_access_package_assignments_live");
+            e.HasIndex(x => new { x.Status, x.ExpiresAt });
+            e.HasIndex(x => x.UserId);
+            e.HasOne<AccessPackage>().WithMany().HasForeignKey(x => x.PackageId).OnDelete(DeleteBehavior.Cascade);
         });
         Owned<AccessReview>(b, "policy", "access_reviews", e =>
         {

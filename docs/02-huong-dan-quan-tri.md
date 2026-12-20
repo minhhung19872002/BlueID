@@ -60,6 +60,15 @@ BlueID gỡ những gì bị từ chối và, nếu chọn "gỡ", cả những 
 **Huỷ** dừng đợt mà không đổi gì. Cần quyền chính sách (`policies.write`) và quyền gỡ bằng tay tương ứng (nhóm: `directory.groups.write`;
 vai trò: `roles.write`). Mọi quyết định và lần gỡ đều vào nhật ký kiểm toán.
 
+**Gói truy cập (từ 1.40)**: Truy cập có điều kiện → "Gói truy cập" → **Gói truy cập mới**: nhóm (gán tay, không đặc quyền) và/hoặc ứng
+dụng, ai được xin (mọi thành viên, hoặc thành viên trực tiếp của vài nhóm; khách không xin được), phê duyệt (người quản lý của người xin —
+kèm người dự phòng —, hoặc người được chọn; hoặc không cần duyệt), bắt buộc lý do, thời hạn 1–365 ngày. Người dùng xin ở Tài khoản của tôi →
+"Xin quyền truy cập"; người duyệt nhận thư và quyết định ở "Yêu cầu chờ duyệt" (không ai tự duyệt yêu cầu của mình; yêu cầu tự hết sau 14
+ngày). Khi được duyệt BlueID thêm người vào nhóm và phân công ứng dụng; khi hết hạn, khi người dùng "Trả lại" hoặc quản trị viên "Kết thúc",
+BlueID chỉ thu lại những gì gói đã thêm (quyền người đó có sẵn từ trước được giữ; thứ mà gói khác của họ cũng cấp được giữ đến khi gói cuối
+cùng kết thúc). Quản trị viên cũng gán gói trực tiếp được. Sửa gói chỉ áp dụng cho lần cấp sau. Cần `policies.write` và quyền cấp bằng tay
+tương ứng (`directory.groups.write` cho nhóm, `apps.write` cho ứng dụng).
+
 ## Đăng nhập liên kết (IdP của tổ chức)
 
 Đăng nhập liên kết → thêm nhà cung cấp SAML 2.0 (dán metadata) hoặc OpenID Connect (issuer, client ID, secret) → khai địa chỉ của

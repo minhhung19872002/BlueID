@@ -53,6 +53,37 @@ public sealed class MeController(ISender mediator) : ControllerBase
 
     public sealed record DecisionBody(string Decision, string? Justification);
 
+    /// <summary>docs/00 D104: access packages the signed-in person may ask for or holds.</summary>
+    [HttpGet("access-packages")]
+    public async Task<ApiResponse<IReadOnlyList<Application.Features.Admin.MyAccessPackageDto>>> AccessPackages(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Admin.GetMyAccessPackages(), ct));
+
+    [HttpPost("access-packages/{packageId:guid}/request")]
+    public async Task<ApiResponse<Application.Features.Admin.MyAccessPackageDto>> RequestAccessPackage(Guid packageId, [FromBody] RequestBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Admin.RequestMyAccessPackage(packageId, body.Justification), ct));
+
+    [HttpPost("access-packages/assignments/{assignmentId:guid}/end")]
+    public async Task<ApiResponse<object?>> EndAccessPackage(Guid assignmentId, CancellationToken ct)
+    {
+        await mediator.Send(new Application.Features.Admin.EndMyAccessPackage(assignmentId), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
+    [HttpGet("access-package-approvals")]
+    public async Task<ApiResponse<IReadOnlyList<Application.Features.Admin.MyApprovalDto>>> Approvals(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Admin.GetMyApprovals(), ct));
+
+    [HttpPost("access-package-approvals/{assignmentId:guid}")]
+    public async Task<ApiResponse<object?>> DecideApproval(Guid assignmentId, [FromBody] ApprovalBody body, CancellationToken ct)
+    {
+        await mediator.Send(new Application.Features.Admin.DecideMyApproval(assignmentId, body.Approve, body.Note), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
+    public sealed record RequestBody(string? Justification);
+
+    public sealed record ApprovalBody(bool Approve, string? Note);
+
     [HttpGet("sessions")]
     public async Task<ApiResponse<IReadOnlyList<SessionDto>>> Sessions(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListMySessions(), ct));
 

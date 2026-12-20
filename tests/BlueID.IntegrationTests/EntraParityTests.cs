@@ -1279,6 +1279,116 @@ public sealed class EntraParityTests(StackFixture stack)
         });
     }
 
+    [Fact]
+    public async Task Access_packages_are_requested_approved_delivered_and_taken_back_only_for_what_they_added()
+    {
+        // docs/13 rows 18f, 3c, 10g, docs/00 D104 (contract 1.40).
+        var slug = "apk-" + Guid.NewGuid().ToString("N")[..8];
+        var admin = "owner@" + slug + ".test";
+        var sys = BlueID.Application.Directory.Actor.System;
+        Guid sales, already, appId;
+        BlueID.Domain.User requester, boss, secAdmin;
+        await using (var scope = stack.WebScope())
+        {
+            var w = scope.ServiceProvider.GetRequiredService<BlueID.Application.Directory.IDirectoryWriter>();
+            var tenant = await w.CreateTenantAsync("T " + slug, slug, BlueID.Domain.TenantType.Customer, "en", "UTC", sys, default);
+            await w.AddDomainAsync(tenant.Id, slug + ".test", true, true, sys, default);
+            var owner = await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser(admin, "Tenant Owner", Password: StackFixture.UserPassword), sys, default);
+            await w.AssignAdminRoleAsync(tenant.Id, owner.Id, BlueID.Application.Security.AdminRoles.GlobalAdmin, sys, default);
+            async Task<BlueID.Domain.User> Person(string n) =>
+                await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser(n + "@" + slug + ".test", n, Password: StackFixture.UserPassword), sys, default);
+            requester = await Person("asker");
+            boss = await Person("chief");
+            secAdmin = await Person("guard");
+            await w.SetManagerAsync(tenant.Id, requester.Id, boss.Id, sys, default);
+            await w.AssignAdminRoleAsync(tenant.Id, secAdmin.Id, BlueID.Application.Security.AdminRoles.SecurityAdmin, sys, default);
+            sales = (await w.CreateGroupAsync(tenant.Id, new BlueID.Application.Directory.NewGroup("Sales tools " + slug), sys, default)).Id;
+            already = (await w.CreateGroupAsync(tenant.Id, new BlueID.Application.Directory.NewGroup("Already " + slug), sys, default)).Id;
+            await w.AddMemberAsync(tenant.Id, already, requester.Id, null, sys, default);
+            appId = (await w.SaveSamlApplicationAsync(tenant.Id, null, "CRM " + slug, "https://crm-" + slug + ".example", "https://crm-" + slug + ".example/acs",
+                BlueID.Domain.SamlNameIdFormat.Email, "[]", true, true, sys, default)).Id;
+        }
+
+        var cookie = await stack.CookieOfAsync(admin);
+        string Code((HttpStatusCode Status, System.Text.Json.JsonElement Body) r) => r.Body.GetProperty("errors")[0].GetProperty("code").GetString()!;
+        object Package(string name, Guid[] groups, Guid[] apps, bool approval) => new
+        {
+            name, description = "Tools for the sales team", groupIds = groups, appIds = apps, requestable = true, requestorGroupIds = Array.Empty<Guid>(),
+            approvalRequired = approval, approvers = "MANAGER", approverIds = Array.Empty<Guid>(), requireJustification = approval, durationDays = 30,
+        };
+        Code(await stack.ApiAsync(await stack.CookieOfAsync(secAdmin.UserPrincipalName), HttpMethod.Post, "/admin/v1/access-packages",
+            Package("Nope", [sales], [], true))).Should().Be("access_package_permission");
+        Code(await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/access-packages", Package("Empty", [], [], true))).Should().Be("access_package_resources_invalid");
+        var p1 = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/access-packages", Package("Sales starter", [sales, already], [appId], true));
+        p1.Status.Should().Be(HttpStatusCode.OK, p1.Body.ToString());
+        var p1Id = p1.Body.GetProperty("data").GetProperty("id").GetGuid();
+        Code(await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/access-packages", Package("Sales starter", [sales], [], true))).Should().Be("access_package_name_taken");
+
+        var askCookie = await stack.CookieOfAsync(requester.UserPrincipalName);
+        var catalog = (await stack.ApiAsync(askCookie, HttpMethod.Get, "/me/v1/access-packages")).Body.GetProperty("data").EnumerateArray().ToList();
+        catalog.Should().ContainSingle(p => p.GetProperty("id").GetGuid() == p1Id);
+        catalog[0].GetProperty("applications")[0].GetString().Should().Be("CRM " + slug);
+        Code(await stack.ApiAsync(askCookie, HttpMethod.Post, $"/me/v1/access-packages/{p1Id}/request", new { justification = "" }))
+            .Should().Be("access_package_justification_required");
+        var asked = await stack.ApiAsync(askCookie, HttpMethod.Post, $"/me/v1/access-packages/{p1Id}/request", new { justification = "Joining the sales team" });
+        asked.Status.Should().Be(HttpStatusCode.OK, asked.Body.ToString());
+        asked.Body.GetProperty("data").GetProperty("status").GetString().Should().Be("PENDING");
+        Code(await stack.ApiAsync(askCookie, HttpMethod.Post, $"/me/v1/access-packages/{p1Id}/request", new { justification = "again" }))
+            .Should().Be("access_package_already_requested");
+        (await stack.MailToAsync(boss.UserPrincipalName)).Should().Contain(m => m.Subject.Contains("Sales starter") && m.Body.Contains("Joining the sales team"));
+
+        // Only the manager decides; the requester never approves their own request.
+        var assignmentId = asked.Body.GetProperty("data").GetProperty("assignmentId").GetGuid();
+        (await stack.ApiAsync(askCookie, HttpMethod.Get, "/me/v1/access-package-approvals")).Body.GetProperty("data").GetArrayLength().Should().Be(0);
+        Code(await stack.ApiAsync(askCookie, HttpMethod.Post, $"/me/v1/access-package-approvals/{assignmentId}", new { approve = true }))
+            .Should().Be("access_package_request_not_found");
+        var bossCookie = await stack.CookieOfAsync(boss.UserPrincipalName);
+        (await stack.ApiAsync(bossCookie, HttpMethod.Get, "/me/v1/access-package-approvals")).Body.GetProperty("data").GetArrayLength().Should().Be(1);
+        (await stack.ApiAsync(bossCookie, HttpMethod.Post, $"/me/v1/access-package-approvals/{assignmentId}", new { approve = true, note = "Welcome" }))
+            .Status.Should().Be(HttpStatusCode.OK);
+        (await stack.MailToAsync(requester.UserPrincipalName)).Should().Contain(m => m.Subject.Contains("Access granted"));
+
+        async Task<(bool Sales, bool Already, bool App)> HoldsAsync() => await new DirectoryWorld(stack).DbAsync(async db =>
+        (
+            await db.GroupMembers.IgnoreQueryFilters().AnyAsync(m => m.GroupId == sales && m.MemberUserId == requester.Id && m.DeletedAt == null),
+            await db.GroupMembers.IgnoreQueryFilters().AnyAsync(m => m.GroupId == already && m.MemberUserId == requester.Id && m.DeletedAt == null),
+            await db.AppAssignments.IgnoreQueryFilters().AnyAsync(a => a.AppId == appId && a.UserId == requester.Id && a.DeletedAt == null)
+        ));
+        (await HoldsAsync()).Should().Be((true, true, true));
+
+        // A second package without approval delivers at once; what both give stays until the last one ends.
+        var p2 = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/access-packages", Package("Sales lite", [sales], [], false));
+        var p2Id = p2.Body.GetProperty("data").GetProperty("id").GetGuid();
+        var second = await stack.ApiAsync(askCookie, HttpMethod.Post, $"/me/v1/access-packages/{p2Id}/request", new { justification = (string?)null });
+        second.Body.GetProperty("data").GetProperty("status").GetString().Should().Be("DELIVERED", second.Body.ToString());
+        Code(await stack.ApiAsync(cookie, HttpMethod.Delete, $"/admin/v1/access-packages/{p1Id}")).Should().Be("access_package_in_use");
+
+        await new DirectoryWorld(stack).DbAsync(async db =>
+        {
+            var a = await db.AccessPackageAssignments.IgnoreQueryFilters().FirstAsync(x => x.Id == assignmentId);
+            a.ExpiresAt = DateTimeOffset.UtcNow.AddSeconds(-1);
+            await db.SaveChangesAsync();
+            return true;
+        });
+        (await stack.Web.Services.GetRequiredService<BlueID.Application.Directory.AccessReviewMonitor>().RunOnceAsync(default)).Should().BeGreaterThan(0);
+        (await HoldsAsync()).Should().Be((true, true, false));
+
+        var secondId = second.Body.GetProperty("data").GetProperty("assignmentId").GetGuid();
+        (await stack.ApiAsync(askCookie, HttpMethod.Post, $"/me/v1/access-packages/assignments/{secondId}/end")).Status.Should().Be(HttpStatusCode.OK);
+        (await HoldsAsync()).Should().Be((false, true, false));
+
+        var history = (await stack.ApiAsync(cookie, HttpMethod.Get, $"/admin/v1/access-packages/{p1Id}/assignments")).Body.GetProperty("data");
+        history[0].GetProperty("status").GetString().Should().Be("EXPIRED");
+        history[0].GetProperty("decidedBy").GetString().Should().Be(boss.UserPrincipalName);
+        (await stack.ApiAsync(cookie, HttpMethod.Delete, $"/admin/v1/access-packages/{p1Id}")).Status.Should().Be(HttpStatusCode.OK);
+
+        // Administrators can also hand a package out directly.
+        var direct = await stack.ApiAsync(cookie, HttpMethod.Post, $"/admin/v1/access-packages/{p2Id}/assignments", new { userId = boss.Id });
+        direct.Body.GetProperty("data").GetProperty("status").GetString().Should().Be("DELIVERED", direct.Body.ToString());
+        (await stack.ApiAsync(cookie, HttpMethod.Post, $"/admin/v1/access-packages/assignments/{direct.Body.GetProperty("data").GetProperty("id").GetGuid()}/end"))
+            .Status.Should().Be(HttpStatusCode.OK);
+    }
+
     private sealed class RecordingCollector(Func<HttpRequestMessage, Task<HttpResponseMessage>> answer) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => answer(request);

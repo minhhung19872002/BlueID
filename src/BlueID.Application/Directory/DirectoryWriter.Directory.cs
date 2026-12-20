@@ -499,6 +499,10 @@ public sealed partial class DirectoryWriter
             await db.AccessReviewItems.IgnoreQueryFilters().Where(x => x.DecidedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.DecidedBy, (Guid?)null), ct);
             await db.AccessReviews.IgnoreQueryFilters().Where(x => x.CreatedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.CreatedBy, (Guid?)null), ct);
             await db.Database.ExecuteSqlAsync($"UPDATE policy.access_reviews SET reviewer_ids = array_remove(reviewer_ids, {userId}) WHERE {userId} = ANY(reviewer_ids)", ct);
+            // docs/00 D104: the person's package requests go; as approver they become anonymous.
+            await db.AccessPackageAssignments.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            await db.AccessPackageAssignments.IgnoreQueryFilters().Where(x => x.DecidedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.DecidedBy, (Guid?)null), ct);
+            await db.Database.ExecuteSqlAsync($"UPDATE policy.access_packages SET approver_ids = array_remove(approver_ids, {userId}) WHERE {userId} = ANY(approver_ids)", ct);
             // Later phases' traces of the person (docs/00 D27): federated links, pass-through checks, application assignments,
             // what was pushed to applications (switched off there before a purge is allowed, BUG-076), emergency access.
             await db.FederatedIdentities.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
