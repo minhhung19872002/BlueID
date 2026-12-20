@@ -1082,7 +1082,10 @@
     "person": "Người",
     "access": "Quyền",
     "approve": "Duyệt",
-    "deny": "Từ chối"
+    "deny": "Từ chối",
+    "kind_guests": "Tài khoản khách",
+    "outcome_disabled": "Đã tắt tài khoản",
+    "guest_access": "Tài khoản khách ở tổ chức này"
   },
   "packages": {
     "title": "Gói truy cập",

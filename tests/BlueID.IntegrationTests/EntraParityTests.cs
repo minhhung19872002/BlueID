@@ -1481,6 +1481,72 @@ public sealed class EntraParityTests(StackFixture stack)
         (await new DirectoryWorld(stack).DbAsync(async db => await db.AppOwners.IgnoreQueryFilters().CountAsync(o => o.ApplicationId == appId))).Should().Be(0);
     }
 
+    [Fact]
+    public async Task Guest_reviews_turn_off_the_guests_nobody_keeps_and_leave_members_alone()
+    {
+        // docs/13 row 15e, docs/00 D106 (contract 1.41).
+        var slug = "grv-" + Guid.NewGuid().ToString("N")[..8];
+        var admin = "head@" + slug + ".test";
+        var sys = BlueID.Application.Directory.Actor.System;
+        BlueID.Domain.User sponsor, wanted, unwanted, forgotten, member, helper;
+        await using (var scope = stack.WebScope())
+        {
+            var w = scope.ServiceProvider.GetRequiredService<BlueID.Application.Directory.IDirectoryWriter>();
+            var tenant = await w.CreateTenantAsync("T " + slug, slug, BlueID.Domain.TenantType.Customer, "en", "UTC", sys, default);
+            await w.AddDomainAsync(tenant.Id, slug + ".test", true, true, sys, default);
+            var a = await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser(admin, "Tenant Head", Password: StackFixture.UserPassword), sys, default);
+            await w.AssignAdminRoleAsync(tenant.Id, a.Id, BlueID.Application.Security.AdminRoles.GlobalAdmin, sys, default);
+            async Task<BlueID.Domain.User> Person(string n) =>
+                await w.CreateUserAsync(tenant.Id, new BlueID.Application.Directory.NewUser(n + "@" + slug + ".test", n, Password: StackFixture.UserPassword), sys, default);
+            sponsor = await Person("sponsor");
+            member = await Person("member");
+            helper = await Person("helper");
+            await w.AssignAdminRoleAsync(tenant.Id, helper.Id, BlueID.Application.Security.AdminRoles.SecurityAdmin, sys, default);
+            wanted = await Person("partner-a");
+            unwanted = await Person("partner-b");
+            forgotten = await Person("partner-c");
+            var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
+            var guestIds = new[] { wanted.Id, unwanted.Id, forgotten.Id };
+            await db.Users.IgnoreQueryFilters().Where(u => guestIds.Contains(u.Id)).ExecuteUpdateAsync(u => u
+                .SetProperty(x => x.AccountType, BlueID.Domain.AccountType.Guest).SetProperty(x => x.InvitationState, BlueID.Application.Guests.GuestStates.Accepted));
+        }
+
+        var cookie = await stack.CookieOfAsync(admin);
+        string Code((HttpStatusCode Status, System.Text.Json.JsonElement Body) r) => r.Body.GetProperty("errors")[0].GetProperty("code").GetString()!;
+        object Review(string reviewers, Guid[] ids) => new { name = "Partners " + slug, kind = "GUESTS", reviewers, reviewerIds = ids, defaultDecision = "REMOVE", durationDays = 30 };
+        Code(await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/access-reviews", Review("OWNERS", []))).Should().Be("access_review_reviewers_invalid");
+        // Turning guests off is a user administrator's job: a security administrator cannot start this review.
+        Code(await stack.ApiAsync(await stack.CookieOfAsync(helper.UserPrincipalName), HttpMethod.Post, "/admin/v1/access-reviews", Review("SELECTED", [helper.Id])))
+            .Should().Be("access_review_permission");
+        var started = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/access-reviews", Review("SELECTED", [sponsor.Id]));
+        started.Status.Should().Be(HttpStatusCode.OK, started.Body.ToString());
+        var reviewId = started.Body.GetProperty("data").GetProperty("id").GetGuid();
+        started.Body.GetProperty("data").GetProperty("total").GetInt32().Should().Be(3, "only the guests are reviewed");
+
+        var sponsorCookie = await stack.CookieOfAsync(sponsor.UserPrincipalName);
+        var mine = (await stack.ApiAsync(sponsorCookie, HttpMethod.Get, "/me/v1/access-reviews")).Body.GetProperty("data").EnumerateArray().ToList();
+        mine.Select(x => x.GetProperty("userId").GetGuid()).Should().BeEquivalentTo([wanted.Id, unwanted.Id, forgotten.Id]);
+        mine[0].GetProperty("kind").GetString().Should().Be("GUESTS");
+        Guid Item(Guid user) => mine.First(x => x.GetProperty("userId").GetGuid() == user).GetProperty("itemId").GetGuid();
+        (await stack.ApiAsync(sponsorCookie, HttpMethod.Post, $"/me/v1/access-reviews/items/{Item(wanted.Id)}/decision", new { decision = "APPROVE", justification = "Ongoing project" }))
+            .Status.Should().Be(HttpStatusCode.OK);
+        (await stack.ApiAsync(sponsorCookie, HttpMethod.Post, $"/me/v1/access-reviews/items/{Item(unwanted.Id)}/decision", new { decision = "DENY" }))
+            .Status.Should().Be(HttpStatusCode.OK);
+
+        (await stack.ApiAsync(cookie, HttpMethod.Post, $"/admin/v1/access-reviews/{reviewId}/complete")).Status.Should().Be(HttpStatusCode.OK);
+        var outcomes = (await stack.ApiAsync(cookie, HttpMethod.Get, $"/admin/v1/access-reviews/{reviewId}/items")).Body.GetProperty("data").EnumerateArray()
+            .ToDictionary(x => x.GetProperty("userId").GetGuid(), x => x.GetProperty("outcome").GetString());
+        outcomes[wanted.Id].Should().Be("KEPT");
+        outcomes[unwanted.Id].Should().Be("DISABLED");
+        outcomes[forgotten.Id].Should().Be("DISABLED", "the default decision applies to guests nobody decided about");
+        var states = await new DirectoryWorld(stack).DbAsync(async db => await db.Users.IgnoreQueryFilters()
+            .Where(u => new[] { wanted.Id, unwanted.Id, forgotten.Id, member.Id }.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => (u.Status, u.DeletedAt)));
+        states[wanted.Id].Should().Be((BlueID.Domain.UserStatus.Active, (DateTimeOffset?)null));
+        states[unwanted.Id].Should().Be((BlueID.Domain.UserStatus.Disabled, (DateTimeOffset?)null), "turned off, not deleted");
+        states[forgotten.Id].Status.Should().Be(BlueID.Domain.UserStatus.Disabled);
+        states[member.Id].Status.Should().Be(BlueID.Domain.UserStatus.Active);
+    }
+
     private sealed class RecordingCollector(Func<HttpRequestMessage, Task<HttpResponseMessage>> answer) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => answer(request);

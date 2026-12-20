@@ -67,7 +67,12 @@ public sealed class AccessReviewHandlers(BlueIdDbContext db, ICurrentUser me, ID
     {
         // Policies.write starts reviews; carrying them out removes members or roles, so the author must also be allowed to do that by hand.
         var mine = await permissions.TenantWideAsync(me.UserId, ct);
-        if (!mine.Contains(r.Kind == AccessReviewRules.AdminRoles ? Permissions.RolesWrite : Permissions.GroupsWrite))
+        if (!mine.Contains(r.Kind switch
+            {
+                AccessReviewRules.AdminRoles => Permissions.RolesWrite,
+                AccessReviewRules.Guests => Permissions.UsersWrite,
+                _ => Permissions.GroupsWrite,
+            }))
         {
             throw AppException.Forbidden("access_review_permission");
         }

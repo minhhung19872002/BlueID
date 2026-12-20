@@ -1082,7 +1082,10 @@
     "person": "Person",
     "access": "Access",
     "approve": "Approve",
-    "deny": "Deny"
+    "deny": "Deny",
+    "kind_guests": "Guest accounts",
+    "outcome_disabled": "Account turned off",
+    "guest_access": "Guest account in this organisation"
   },
   "packages": {
     "title": "Access packages",

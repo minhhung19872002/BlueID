@@ -32,7 +32,7 @@ export function MyAccessReviewsCard({ prefs }: { prefs: DisplayPrefs }) {
         columns={[
           { title: t("reviews.name"), render: (_, i) => <><div>{i.reviewName}</div><Typography.Text type="secondary">{t("reviews.until", { time: formatDateTime(i.endsAt, prefs) })}</Typography.Text></> },
           { title: t("reviews.person"), render: (_, i) => <><div>{i.displayName}</div><Typography.Text type="secondary"><bdi>{i.userPrincipalName}</bdi></Typography.Text></> },
-          { title: t("reviews.access"), render: (_, i) => (i.roleCode ? <Tag>{i.roleCode}</Tag> : i.groupName) },
+          { title: t("reviews.access"), render: (_, i) => (i.roleCode ? <Tag>{i.roleCode}</Tag> : i.kind === "GUESTS" ? t("reviews.guest_access") : i.groupName) },
           { title: t("user.last_sign_in"), dataIndex: "lastSignInAt", render: (v: string | null) => formatDateTime(v, prefs) },
           { title: t("reviews.decision"), render: (_, i) => (
             <Space wrap>

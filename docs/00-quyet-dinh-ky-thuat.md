@@ -2004,3 +2004,12 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Mỗi việc của chủ đi qua đúng lệnh mà quản trị viên dùng (cùng kiểm tra, cùng audit, tác nhân là người chủ); quyền chủ kiểm lại ở mỗi yêu cầu
   (bị gỡ thì hết ngay). Ứng dụng không có chủ nào khác người ấy vẫn có quản trị viên — không có luật "chủ cuối cùng".
 - Xoá/xoá vĩnh viễn người, chuyển thành hộp thư dùng chung: các dòng chủ của họ bị xoá. Xoá ứng dụng: các dòng chủ bị xoá cùng.
+
+## D106. Rà soát tài khoản khách (hợp đồng 1.41, 2026-12-20, docs/13 dòng 15e)
+
+- Loại rà soát thứ ba của D103: `GUESTS` = mọi tài khoản khách đang bật của tổ chức lúc bắt đầu. Người rà soát: `MANAGERS` (quản lý nếu có, không
+  thì người dự phòng), `SELECTED` hoặc `SELF` (khách tự xác nhận còn cần); `OWNERS` không áp dụng.
+- Từ chối (hoặc mặc định `REMOVE` khi không ai quyết): **tắt** tài khoản khách (`SetUserEnabledAsync`, kết thúc phiên ngay, sự kiện
+  `user.disabled` lý do `policy` — không thêm giá trị mới cho sản phẩm), không xoá: quản trị viên bật lại được, vòng đời khách (D21) hay
+  quản trị viên xoá sau. Kết quả mục: `DISABLED`. Entra có tuỳ chọn "chặn rồi xoá sau 30 ngày"; xoá tự động để đợt sau nếu cần.
+- Quyền tạo: `directory.users.write` (như tắt người bằng tay), ngoài `policies.write` của API rà soát.

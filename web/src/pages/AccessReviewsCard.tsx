@@ -7,7 +7,7 @@ import { formatDateTime, type DisplayPrefs } from "../format";
 
 /** docs/00 D103: an access review and its progress. */
 interface AccessReview {
-  id: string; name: string; kind: "GROUP_MEMBERS" | "ADMIN_ROLES"; groupId: string | null; groupName: string | null; reviewers: string; reviewerIds: string[];
+  id: string; name: string; kind: "GROUP_MEMBERS" | "ADMIN_ROLES" | "GUESTS"; groupId: string | null; groupName: string | null; reviewers: string; reviewerIds: string[];
   defaultDecision: "KEEP" | "REMOVE"; createdAt: string; endsAt: string; status: "ACTIVE" | "COMPLETED" | "CANCELLED"; completedAt: string | null; appliedAt: string | null;
   total: number; decided: number; denied: number; removed: number;
 }
@@ -15,7 +15,7 @@ interface ReviewItem {
   id: string; userId: string; userPrincipalName: string | null; displayName: string | null; roleCode: string | null; decision: string | null; decidedBy: string | null;
   decidedAt: string | null; justification: string | null; outcome: string | null;
 }
-interface Draft { name: string; kind: "GROUP_MEMBERS" | "ADMIN_ROLES"; groupId: string | null; reviewers: string; reviewerIds: string[]; defaultDecision: "KEEP" | "REMOVE"; durationDays: number }
+interface Draft { name: string; kind: "GROUP_MEMBERS" | "ADMIN_ROLES" | "GUESTS"; groupId: string | null; reviewers: string; reviewerIds: string[]; defaultDecision: "KEEP" | "REMOVE"; durationDays: number }
 
 const statusColour: Record<string, string> = { ACTIVE: "blue", COMPLETED: "green", CANCELLED: "default" };
 
@@ -48,7 +48,7 @@ export function AccessReviewsCard({ me, prefs }: { me: Me; prefs: DisplayPrefs }
       <Typography.Paragraph type="secondary">{t("reviews.intro")}</Typography.Paragraph>
       <Table<AccessReview> rowKey="id" dataSource={reviews.data ?? []} pagination={false} scroll={{ x: 820 }}
         columns={[
-          { title: t("reviews.name"), render: (_, r) => <><div>{r.name}</div><Typography.Text type="secondary">{r.kind === "ADMIN_ROLES" ? t("reviews.kind_roles") : r.groupName ?? "—"}</Typography.Text></> },
+          { title: t("reviews.name"), render: (_, r) => <><div>{r.name}</div><Typography.Text type="secondary">{r.kind === "ADMIN_ROLES" ? t("reviews.kind_roles") : r.kind === "GUESTS" ? t("reviews.kind_guests") : r.groupName ?? "—"}</Typography.Text></> },
           { title: t("reviews.reviewers"), dataIndex: "reviewers", render: (v: string) => t(`reviews.by_${v.toLowerCase()}`) },
           { title: t("reviews.ends"), dataIndex: "endsAt", render: (v: string) => formatDateTime(v, prefs) },
           { title: t("reviews.progress"), render: (_, r) => t("reviews.progress_value", { decided: r.decided, total: r.total, removed: r.removed }) },
@@ -87,8 +87,8 @@ export function AccessReviewsCard({ me, prefs }: { me: Me; prefs: DisplayPrefs }
           <Form layout="vertical">
             <Form.Item label={t("reviews.name")} htmlFor="ar-name"><Input id="ar-name" maxLength={200} value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /></Form.Item>
             <Form.Item label={t("reviews.kind")} htmlFor="ar-kind">
-              <Select id="ar-kind" value={draft.kind} onChange={(v: Draft["kind"]) => setDraft({ ...draft, kind: v, reviewers: v === "ADMIN_ROLES" && draft.reviewers === "OWNERS" ? "SELECTED" : draft.reviewers })}
-                options={[{ value: "GROUP_MEMBERS", label: t("reviews.kind_group") }, { value: "ADMIN_ROLES", label: t("reviews.kind_roles") }]} />
+              <Select id="ar-kind" value={draft.kind} onChange={(v: Draft["kind"]) => setDraft({ ...draft, kind: v, reviewers: v !== "GROUP_MEMBERS" && draft.reviewers === "OWNERS" ? "SELECTED" : draft.reviewers })}
+                options={[{ value: "GROUP_MEMBERS", label: t("reviews.kind_group") }, { value: "ADMIN_ROLES", label: t("reviews.kind_roles") }, { value: "GUESTS", label: t("reviews.kind_guests") }]} />
             </Form.Item>
             {draft.kind === "GROUP_MEMBERS" && (
               <Form.Item label={t("reviews.group")} htmlFor="ar-group">

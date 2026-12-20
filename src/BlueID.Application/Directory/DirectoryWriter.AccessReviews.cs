@@ -12,6 +12,8 @@ public static class AccessReviewRules
 {
     public const string GroupMembers = "GROUP_MEMBERS";
     public const string AdminRoles = "ADMIN_ROLES";
+    /// <summary>Contract 1.41 (docs/00 D106, docs/13 row 15e): every enabled guest account of the tenant; a removal disables the account.</summary>
+    public const string Guests = "GUESTS";
     public const string Owners = "OWNERS";
     public const string Managers = "MANAGERS";
     public const string Selected = "SELECTED";
@@ -64,7 +66,7 @@ public sealed partial class DirectoryWriter
             errors.Add(new FieldError("name", "access_review_name_invalid"));
         }
 
-        if (input.Kind is not (AccessReviewRules.GroupMembers or AccessReviewRules.AdminRoles))
+        if (input.Kind is not (AccessReviewRules.GroupMembers or AccessReviewRules.AdminRoles or AccessReviewRules.Guests))
         {
             errors.Add(new FieldError("kind", "access_review_kind_invalid"));
         }
@@ -113,6 +115,12 @@ public sealed partial class DirectoryWriter
 
             items = await db.GroupMembers.IgnoreQueryFilters().Where(m => m.GroupId == group.Id && m.MemberUserId != null && m.DeletedAt == null)
                 .Select(m => new AccessReviewItem { TenantId = tenantId, UserId = m.MemberUserId!.Value }).Distinct().ToListAsync(ct);
+        }
+        else if (input.Kind == AccessReviewRules.Guests)
+        {
+            items = await db.Users.IgnoreQueryFilters()
+                .Where(u => u.TenantId == tenantId && u.AccountType == AccountType.Guest && u.Status == UserStatus.Active && u.DeletedAt == null)
+                .Select(u => new AccessReviewItem { TenantId = tenantId, UserId = u.Id }).ToListAsync(ct);
         }
         else
         {
@@ -273,12 +281,17 @@ public sealed partial class DirectoryWriter
                     {
                         await RemoveMemberAsync(review.TenantId, review.GroupId!.Value, item.UserId, actor, ct);
                     }
+                    else if (review.Kind == AccessReviewRules.Guests)
+                    {
+                        // D106: blocked, not deleted — an administrator can turn the guest back on. Event reason "policy" (docs/05 7.5 has no new value).
+                        await SetUserEnabledAsync(review.TenantId, item.UserId, false, "policy", actor, ct);
+                    }
                     else
                     {
                         await RemoveAdminRoleAsync(review.TenantId, item.AssignmentId!.Value, actor, ct);
                     }
 
-                    outcome = "REMOVED";
+                    outcome = review.Kind == AccessReviewRules.Guests ? "DISABLED" : "REMOVED";
                 }
                 catch (AppException e) when (e.Code == "last_global_admin")
                 {

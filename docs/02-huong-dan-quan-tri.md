@@ -59,6 +59,8 @@ thời gian 1–180 ngày. Danh sách được chụp lúc bắt đầu; ngườ
 BlueID gỡ những gì bị từ chối và, nếu chọn "gỡ", cả những gì chưa ai quyết định; quản trị viên toàn cục cố định cuối cùng luôn được giữ.
 **Huỷ** dừng đợt mà không đổi gì. Cần quyền chính sách (`policies.write`) và quyền gỡ bằng tay tương ứng (nhóm: `directory.groups.write`;
 vai trò: `roles.write`). Mọi quyết định và lần gỡ đều vào nhật ký kiểm toán.
+Từ 1.41 có thêm nội dung **Tài khoản khách** (D106): mọi khách đang bật; khách bị từ chối (hoặc chưa ai quyết định khi chọn "gỡ") bị **tắt**
+tài khoản, không bị xoá — bật lại được ở trang người dùng. Cần `directory.users.write`.
 
 **Gói truy cập (từ 1.40)**: Truy cập có điều kiện → "Gói truy cập" → **Gói truy cập mới**: nhóm (gán tay, không đặc quyền) và/hoặc ứng
 dụng, ai được xin (mọi thành viên, hoặc thành viên trực tiếp của vài nhóm; khách không xin được), phê duyệt (người quản lý của người xin —
