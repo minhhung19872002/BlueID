@@ -107,6 +107,10 @@ public sealed partial class DirectoryWriter
                 a.DeletedAt = null;
             }
 
+            // Contract 1.42 (D112): roles of the organisation's own APIs come back with the group like product app roles.
+            await db.ApiRoleAssignments.IgnoreQueryFilters().Where(a => a.GroupId == groupId && a.DeletedAt == deletedAt)
+                .ExecuteUpdateAsync(a => a.SetProperty(x => x.DeletedAt, (DateTimeOffset?)null), ct);
+
             await db.SaveChangesAsync(ct);
             await ChangeAsync(tenantId, "group", groupId, "restored", new { }, ct, "group.restored");
             if (group.Membership == GroupMembership.Dynamic)

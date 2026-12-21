@@ -128,7 +128,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | 9c | Bí mật ứng dụng | Có | D22, D86 (1.40) | Xoay vòng giữ bí mật cũ tối đa 30 ngày (hai bí mật chồng thời gian), dừng sớm được |
 | 9d | Chứng chỉ | Có | D81 | Tối đa 3 |
 | 9e | Quyền API uỷ quyền/ứng dụng | Có | D22, D76 | |
-| 9f | Công bố API (phạm vi, vai trò ứng dụng) | Một phần | D62 | Tổ chức chưa tự định nghĩa phạm vi, vai trò |
+| 9f | Công bố API (phạm vi, vai trò ứng dụng) | Có | D62, D112 (1.42) | Tổ chức định nghĩa vai trò, gán cho người/nhóm, vào `roles` của thẻ tab; phạm vi giữ một cái cố định `access_as_user` (cố ý, D112) |
 | 9g | Manifest | Có | D111 | JSON của cả đăng ký; sửa redirect, trang chủ, claim tuỳ chọn, API tab; phần còn lại chỉ đọc |
 | 9h | Chủ ứng dụng | Có | D105 | Chủ giữ cho ứng dụng chạy (bí mật, địa chỉ, chứng chỉ); không xoá/đổi quyền như Entra (chọn an toàn hơn) |
 | 9i | Claim tuỳ chọn (optional claims) | Có | D108 | Phòng ban, chức danh, mã NV, văn phòng và thuộc tính mở rộng vào ID token của ứng dụng của tổ chức (phạm vi profile) |
@@ -237,7 +237,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 
 ## 13.4. Số liệu và kế hoạch
 
-Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 115**, **Một phần 8**, **Chưa 5**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
+Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 116**, **Một phần 7**, **Chưa 5**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
 
 Các dòng Chưa/Một phần thuộc BlueID được làm theo thứ tự dưới đây; mỗi dòng xong sửa bảng trên (trạng thái + căn cứ) và
 ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồng đi qua docs/05 (MINOR).
@@ -292,5 +292,6 @@ Giao diện quản trị thuộc BlueAdmin (BlueID làm API, BlueAdmin làm màn
 | A-10 | Bộ sưu tập ứng dụng: `/admin/v1/app-collections` (1.41) | 3b |
 | A-11 | Thuộc tính bảo mật: `/admin/v1/security-attributes`, `/admin/v1/users/{id}/security-attributes`, vai trò `ATTRIBUTE_ASSIGNMENT_*` (1.41) | 7k |
 | A-12 | Manifest ứng dụng: `GET\|PUT /admin/v1/applications/{id}/manifest` (1.41) | 9g |
+| A-13 | Vai trò API của ứng dụng: `PUT /admin/v1/applications/{id}/api/roles`, `/admin/v1/applications/{id}/api/role-assignments` (1.42) | 9f |
 
 Mã A-nn được thêm khi các đợt sau mở API mới; mỗi mã ghi ở docs/05 mục 13 khi API có trong hợp đồng.

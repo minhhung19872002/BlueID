@@ -1186,7 +1186,26 @@
   },
   "manifest": {
     "title": "Manifest",
-    "help": "Toàn bộ đăng ký ứng dụng dạng JSON. Sửa được redirectUris, postLogoutRedirectUris, homePageUrl, optionalClaims và api (enabled, preAuthorizedResources); các trường khác chỉ đọc. Lưu tất cả cùng lúc hoặc không lưu gì.",
+    "help": "Toàn bộ đăng ký ứng dụng dạng JSON. Sửa được redirectUris, postLogoutRedirectUris, homePageUrl, optionalClaims và api (enabled, preAuthorizedResources, appRoles); các trường khác chỉ đọc. Lưu tất cả cùng lúc hoặc không lưu gì.",
     "not_json": "Nội dung không phải JSON hợp lệ."
+  },
+  "api_roles": {
+    "title": "Vai trò API",
+    "help": "Vai trò tổ chức định nghĩa cho API của ứng dụng ({{identifier}}). Thẻ sản phẩm Blue xin cho API thay một người mang các vai trò người đó giữ (trực tiếp hoặc qua nhóm) trong \"roles\".",
+    "api_off": "API của ứng dụng đang tắt: vai trò có hiệu lực khi bật (manifest, api.enabled).",
+    "roles": "Vai trò",
+    "value": "Giá trị",
+    "display_name": "Tên hiển thị",
+    "description": "Mô tả",
+    "add": "Thêm vai trò",
+    "none": "Chưa có vai trò",
+    "holders": "Ai đang giữ",
+    "role": "Vai trò",
+    "who": "Người hoặc nhóm",
+    "group": "nhóm",
+    "assign": "Gán",
+    "type_to_search": "Gõ để tìm người và nhóm",
+    "no_holders": "Chưa ai giữ vai trò",
+    "unassign_confirm": "Thu lại vai trò này?"
   }
 }

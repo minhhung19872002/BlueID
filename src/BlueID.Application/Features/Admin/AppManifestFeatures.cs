@@ -18,7 +18,9 @@ public sealed record AppManifest(int ManifestVersion, Guid Id, string ClientId, 
 
 public sealed record AppManifestCertificate(string Thumbprint, DateTimeOffset NotAfter);
 
-public sealed record AppManifestApi(bool Enabled, string Identifier, IReadOnlyList<string> PreAuthorizedResources);
+/// <param name="AppRoles">Contract 1.42 (docs/00 D112): the roles the organisation defines for the API (writable).</param>
+public sealed record AppManifestApi(bool Enabled, string Identifier, IReadOnlyList<string> PreAuthorizedResources,
+    IReadOnlyList<BlueID.Application.Directory.ApiRoleDefinition> AppRoles);
 
 public sealed record GetAppManifest(Guid Id) : IRequest<AppManifest>;
 
@@ -30,6 +32,8 @@ public sealed class AppManifestHandlers(BlueIdDbContext db, ISender mediator)
 {
     public const int Version = 1;
 
+    private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
+
     private static readonly HashSet<string> Writable = new(StringComparer.Ordinal) { "redirectUris", "postLogoutRedirectUris", "homePageUrl", "optionalClaims", "api" };
 
     public async Task<AppManifest> Handle(GetAppManifest r, CancellationToken ct)
@@ -38,7 +42,7 @@ public sealed class AppManifestHandlers(BlueIdDbContext db, ISender mediator)
         var api = await mediator.Send(new GetAppApi(r.Id), ct);
         return new AppManifest(Version, app.Id, app.ClientId, app.Name, app.Kind, app.MultiTenant, app.RequirePar, app.TokenSigningAlgorithm, app.Scopes,
             app.SecretExpiresAt, [.. (app.Certificates ?? []).Select(c => new AppManifestCertificate(c.Thumbprint, c.NotAfter))], app.RedirectUris,
-            app.PostLogoutRedirectUris ?? [], app.HomePageUrl, app.OptionalClaims ?? [], new AppManifestApi(api.Enabled, api.Identifier, api.PreAuthorizedResources));
+            app.PostLogoutRedirectUris ?? [], app.HomePageUrl, app.OptionalClaims ?? [], new AppManifestApi(api.Enabled, api.Identifier, api.PreAuthorizedResources, api.Roles));
     }
 
     public async Task<AppManifest> Handle(SetAppManifest r, CancellationToken ct)
@@ -117,6 +121,20 @@ public sealed class AppManifestHandlers(BlueIdDbContext db, ISender mediator)
             if (enabled != current.Api.Enabled || !pre.Order(StringComparer.Ordinal).SequenceEqual(current.Api.PreAuthorizedResources.Order(StringComparer.Ordinal)))
             {
                 await mediator.Send(new SetAppApi(r.Id, enabled, pre), ct);
+            }
+
+            if (api.TryGetProperty("appRoles", out var roles))
+            {
+                if (roles.ValueKind != JsonValueKind.Array || roles.EnumerateArray().Any(x => x.ValueKind != JsonValueKind.Object))
+                {
+                    throw new ValidationFailedException([new FieldError("api.appRoles", "manifest_invalid")]);
+                }
+
+                var wanted = roles.Deserialize<List<BlueID.Application.Directory.ApiRoleDefinition>>(WebJson) ?? [];
+                if (JsonSerializer.Serialize(wanted) != JsonSerializer.Serialize(current.Api.AppRoles))
+                {
+                    await mediator.Send(new SetAppApiRoles(r.Id, wanted), ct);
+                }
             }
         }
 

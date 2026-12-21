@@ -807,6 +807,77 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.ToTable("resources", "apps");
                 });
 
+            modelBuilder.Entity("BlueID.Domain.ApiRoleAssignment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("application_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<Guid?>("GroupId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("group_id");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("role");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_api_role_assignments");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_api_role_assignments_tenant_id");
+
+                    b.HasIndex("TenantId", "UserId")
+                        .HasDatabaseName("ix_api_role_assignments_tenant_id_user_id");
+
+                    b.HasIndex("ApplicationId", "Role", "GroupId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_api_role_assignments_group")
+                        .HasFilter("group_id IS NOT NULL AND deleted_at IS NULL");
+
+                    b.HasIndex("ApplicationId", "Role", "UserId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_api_role_assignments_user")
+                        .HasFilter("user_id IS NOT NULL AND deleted_at IS NULL");
+
+                    b.ToTable("api_role_assignments", "apps");
+                });
+
             modelBuilder.Entity("BlueID.Domain.AppAssignment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1578,6 +1649,13 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.Property<bool>("ApiEnabled")
                         .HasColumnType("boolean")
                         .HasColumnName("api_enabled");
+
+                    b.Property<string>("ApiRoles")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("api_roles")
+                        .HasDefaultValueSql("'[]'::jsonb");
 
                     b.Property<bool>("AssignmentRequired")
                         .HasColumnType("boolean")

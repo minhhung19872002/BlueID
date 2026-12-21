@@ -27,6 +27,33 @@ public static class TabApis
 
     public static IReadOnlyList<Guid> PreAuthorized(ClientApplication app) => JsonSerializer.Deserialize<Guid[]>(app.PreAuthorizedResources) ?? [];
 
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
+    /// <summary>Contract 1.42 (docs/00 D112): the roles the organisation defined for the application's API.</summary>
+    public static IReadOnlyList<Directory.ApiRoleDefinition> RolesOf(ClientApplication app) =>
+        JsonSerializer.Deserialize<Directory.ApiRoleDefinition[]>(app.ApiRoles, Web) ?? [];
+
+    /// <summary>
+    /// The API roles a person holds — directly or through any live group (nested) — given by their own organisation, the application's
+    /// owner; roles no longer defined do not count. Another organisation's people using a multi-tenant application get none.
+    /// </summary>
+    public static async Task<IReadOnlyList<string>> RolesForUserAsync(BlueIdDbContext db, Directory.GroupGraph graph, ClientApplication app, User user,
+        CancellationToken ct)
+    {
+        var defined = RolesOf(app).Select(r => r.Value).ToList();
+        if (defined.Count == 0 || user.TenantId != app.TenantId)
+        {
+            return [];
+        }
+
+        var groups = await graph.GroupsOfUserAsync(user.Id, ct);
+        var held = await db.ApiRoleAssignments.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => a.ApplicationId == app.Id && a.TenantId == user.TenantId && a.DeletedAt == null &&
+                        (a.UserId == user.Id || (a.GroupId != null && groups.Contains(a.GroupId.Value))))
+            .Select(a => a.Role).Distinct().ToListAsync(ct);
+        return held.Where(defined.Contains).Order(StringComparer.Ordinal).ToList();
+    }
+
     /// <summary>The application behind <c>api://{clientId}</c>, when it exposes its API.</summary>
     public static async Task<ClientApplication?> FindAsync(BlueIdDbContext db, string resource, CancellationToken ct)
     {
@@ -93,4 +120,6 @@ public static class TabApis
     }
 }
 
-public sealed record TabApiDto(bool Enabled, string Identifier, string Scope, IReadOnlyList<string> PreAuthorizedResources);
+/// <param name="Roles">Contract 1.42 (docs/00 D112): the roles the organisation defined for the API.</param>
+public sealed record TabApiDto(bool Enabled, string Identifier, string Scope, IReadOnlyList<string> PreAuthorizedResources,
+    IReadOnlyList<Directory.ApiRoleDefinition> Roles);

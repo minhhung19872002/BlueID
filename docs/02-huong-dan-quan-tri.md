@@ -54,6 +54,10 @@ cuối cùng" — luôn giữ ít nhất một quản trị viên toàn cục c�
 **Manifest (từ 1.41, D111)**: Ứng dụng → **Manifest**: toàn bộ đăng ký dạng JSON; sửa địa chỉ chuyển hướng, trang chủ, claim tuỳ chọn, API rồi Lưu — lưu tất
 cả hoặc không gì; các trường khác chỉ đọc (bí mật và chứng chỉ có nút riêng).
 
+**Vai trò của API (từ 1.42, D112)**: Ứng dụng → **API** → phần **Vai trò**: thêm vai trò (giá trị như `Reports.Read`, tên hiển thị, mô tả), rồi
+**Gán** cho người hoặc nhóm của tổ chức. Thẻ mà sản phẩm Blue xin cho API của ứng dụng (tab) mang `roles` = vai trò người đó giữ (trực tiếp hoặc
+qua nhóm); ứng dụng dùng `roles` để phân quyền. Bỏ một vai trò thì mọi lượt gán của nó mất theo. Giữ vai trò không thay cho gán ứng dụng.
+
 **Thuộc tính bảo mật tuỳ chỉnh (từ 1.41, D110)**: quản trị viên toàn cục gán vai trò `ATTRIBUTE_ASSIGNMENT_ADMIN` (hoặc `…_READER` chỉ đọc) ở trang
 Tổ chức; người có vai trò thấy thẻ "Thuộc tính bảo mật tuỳ chỉnh" ở Cài đặt và tab cùng tên trong ngăn người dùng. Không ai khác thấy giá trị.
 

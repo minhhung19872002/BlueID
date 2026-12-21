@@ -2072,3 +2072,20 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
   giờ so theo thời điểm, không theo chuỗi.
 - Một giao dịch cho cả lần ghi (các lệnh dùng chung DbContext; writer tham gia giao dịch ngoài): lỗi ở trường sau hoàn tác trường trước.
 - Khác Entra: không có thuộc tính tuỳ ý, không đổi tên/loại qua manifest, `manifestVersion` cố định 1 (thêm trường là MINOR).
+
+## D112. Vai trò của API do tổ chức định nghĩa (hợp đồng 1.42, 2026-12-21, docs/13 dòng 9f)
+
+- Ứng dụng của tổ chức bật API (`api://{clientId}`, D62) định nghĩa được **vai trò** (tối đa 50: `value`, `displayName`, `description`), lưu ngay
+  trên ứng dụng (`apps.client_applications.api_roles` jsonb). Không tạo `apps.resources` cho API của tổ chức: tài nguyên ở BlueID là danh mục toàn
+  hệ thống của OpenIddict (phạm vi, quyền tài nguyên), tổ chức không được ghi vào đó.
+- **Phạm vi giữ một cái cố định** `access_as_user` (như D62): tên phạm vi duy nhất toàn hệ thống, và thẻ tab chỉ do sản phẩm Blue đã uỷ quyền trước
+  xin thay người — vai trò là chỗ phân quyền trong API. Khác Entra ở chỗ này (cố ý, chọn an toàn hơn).
+- Gán ở bảng riêng `apps.api_role_assignments` (người hoặc nhóm, duy nhất theo ứng dụng + vai trò + người/nhóm), không trộn với
+  `apps.app_role_assignments` (vai trò trên tài nguyên sản phẩm) hay `apps.assignments` (gán ứng dụng). Giữ vai trò **không** thay cho gán ứng dụng:
+  ứng dụng "chỉ người được gán" vẫn đòi gán (ít luật ngầm hơn).
+- **Chỉ tổ chức sở hữu** định nghĩa và gán, cho người/nhóm của chính mình; người của tổ chức khác dùng ứng dụng nhiều tenant không có `roles` (như D76:
+  vai trò do tổ chức khác gán không tính). Chỉ đường đổi thẻ tab mang `roles`; ứng dụng tự lấy thẻ (client credentials, D76) không tới `api://`.
+- Bỏ vai trò khỏi danh sách → mọi lượt gán của nó bị xoá mềm trong cùng giao dịch. Xoá nhóm xoá mềm lượt gán của nhóm với đúng `DeletedAt` của nhóm,
+  khôi phục nhóm trả lại (như vai trò ứng dụng sản phẩm). Xoá hẳn người, chuyển thành hộp thư dùng chung: xoá lượt gán của người.
+- Không sự kiện: thẻ tab sống tối đa 15 phút và không refresh, đổi vai trò có hiệu lực ở lần đổi sau. Nhật ký: `app.api_roles_changed`,
+  `app.api_role_assigned`, `app.api_role_unassigned`.

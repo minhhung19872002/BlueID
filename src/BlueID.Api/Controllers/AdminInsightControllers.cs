@@ -159,6 +159,35 @@ public sealed class AdminAppsController(ISender mediator) : ControllerBase
 
     public sealed record ApiBody(bool Enabled, IReadOnlyList<string>? PreAuthorizedResources);
 
+    /// <summary>Contract 1.42 (docs/00 D112, docs/13 row 9f): replaces the roles the organisation defines for the application's API.</summary>
+    [HttpPut("applications/{id:guid}/api/roles")]
+    [RequirePermission(Permissions.AppsWrite)]
+    public async Task<ApiResponse<BlueID.Application.OAuth.TabApiDto>> SetApiRoles(Guid id, [FromBody] ApiRolesBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new SetAppApiRoles(id, body.Roles), ct));
+
+    public sealed record ApiRolesBody(IReadOnlyList<BlueID.Application.Directory.ApiRoleDefinition>? Roles);
+
+    /// <summary>Who holds the API's roles (people and groups of the organisation).</summary>
+    [HttpGet("applications/{id:guid}/api/role-assignments")]
+    [RequirePermission(Permissions.AppsRead)]
+    public async Task<ApiResponse<IReadOnlyList<ApiRoleAssignmentDto>>> ApiRoleAssignments(Guid id, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new ListApiRoleAssignments(id), ct));
+
+    [HttpPost("applications/{id:guid}/api/role-assignments")]
+    [RequirePermission(Permissions.AppsWrite)]
+    public async Task<ApiResponse<ApiRoleAssignmentDto>> AssignApiRole(Guid id, [FromBody] ApiRoleAssignmentBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new AssignApiRole(id, body.Role, body.UserId, body.GroupId), ct));
+
+    public sealed record ApiRoleAssignmentBody(string Role, Guid? UserId, Guid? GroupId);
+
+    [HttpDelete("applications/{id:guid}/api/role-assignments/{assignmentId:guid}")]
+    [RequirePermission(Permissions.AppsWrite)]
+    public async Task<ApiResponse<object?>> RemoveApiRoleAssignment(Guid id, Guid assignmentId, CancellationToken ct)
+    {
+        await mediator.Send(new RemoveApiRoleAssignment(id, assignmentId), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
     [HttpPost("applications/{id:guid}/secret")]
     [RequirePermission(Permissions.AppsWrite)]
     public async Task<ApiResponse<RegisteredApp>> Rotate(Guid id, [FromBody] SecretBody body, CancellationToken ct) =>
@@ -174,7 +203,7 @@ public sealed class AdminAppsController(ISender mediator) : ControllerBase
     [RequirePermission(Permissions.AppsRead)]
     public async Task<ApiResponse<AppManifest>> Manifest(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetAppManifest(id), ct));
 
-    /// <summary>Applies a manifest (writable: redirectUris, postLogoutRedirectUris, homePageUrl, optionalClaims, api.enabled, api.preAuthorizedResources).</summary>
+    /// <summary>Applies a manifest (writable: redirectUris, postLogoutRedirectUris, homePageUrl, optionalClaims, api.enabled, api.preAuthorizedResources, api.appRoles).</summary>
     [HttpPut("applications/{id:guid}/manifest")]
     [RequirePermission(Permissions.AppsWrite)]
     public async Task<ApiResponse<AppManifest>> SetManifest(Guid id, [FromBody] System.Text.Json.JsonElement body, CancellationToken ct) =>

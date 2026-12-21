@@ -37,6 +37,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<BlockedApplication> BlockedApplications => Set<BlockedApplication>();
     public DbSet<AppOwner> AppOwners => Set<AppOwner>();
     public DbSet<AppCollection> AppCollections => Set<AppCollection>();
+    public DbSet<ApiRoleAssignment> ApiRoleAssignments => Set<ApiRoleAssignment>();
     public DbSet<CatalogListing> CatalogListings => Set<CatalogListing>();
     public DbSet<SessionClient> SessionClients => Set<SessionClient>();
     public DbSet<LogoutDelivery> LogoutDeliveries => Set<LogoutDelivery>();
@@ -507,6 +508,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.BackchannelLogoutUri).HasMaxLength(2048);
             e.Property(x => x.PreAuthorizedResources).HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb");
             e.Property(x => x.OptionalClaims).HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb");
+            e.Property(x => x.ApiRoles).HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb");
         });
         Owned<AppCertificate>(b, "apps", "app_certificates", e =>
         {
@@ -541,6 +543,16 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
         {
             // One row per (application, person) (contract 1.41, D105).
             e.HasIndex(x => new { x.ApplicationId, x.UserId }).IsUnique().HasDatabaseName("ux_app_owners");
+            e.HasIndex(x => new { x.TenantId, x.UserId });
+        });
+        Owned<ApiRoleAssignment>(b, "apps", "api_role_assignments", e =>
+        {
+            // One live row per (application, role, person or group) (contract 1.42, D112).
+            e.Property(x => x.Role).HasMaxLength(64);
+            e.HasIndex(x => new { x.ApplicationId, x.Role, x.UserId }).IsUnique().HasFilter("user_id IS NOT NULL AND deleted_at IS NULL")
+                .HasDatabaseName("ux_api_role_assignments_user");
+            e.HasIndex(x => new { x.ApplicationId, x.Role, x.GroupId }).IsUnique().HasFilter("group_id IS NOT NULL AND deleted_at IS NULL")
+                .HasDatabaseName("ux_api_role_assignments_group");
             e.HasIndex(x => new { x.TenantId, x.UserId });
         });
         Owned<AppCollection>(b, "apps", "app_collections", e =>

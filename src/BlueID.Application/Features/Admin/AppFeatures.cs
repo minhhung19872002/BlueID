@@ -134,6 +134,70 @@ public sealed record GetAppApi(Guid Id) : IRequest<TabApiDto>;
 
 public sealed record SetAppApi(Guid Id, bool Enabled, IReadOnlyList<string>? PreAuthorizedResources) : IRequest<TabApiDto>;
 
+/// <summary>Contract 1.42 (docs/00 D112, docs/13 row 9f): the roles the organisation defines for its application's API.</summary>
+public sealed record SetAppApiRoles(Guid Id, IReadOnlyList<ApiRoleDefinition>? Roles) : IRequest<TabApiDto>;
+
+public sealed record ListApiRoleAssignments(Guid Id) : IRequest<IReadOnlyList<ApiRoleAssignmentDto>>;
+
+public sealed record AssignApiRole(Guid Id, string Role, Guid? UserId, Guid? GroupId) : IRequest<ApiRoleAssignmentDto>;
+
+public sealed record RemoveApiRoleAssignment(Guid Id, Guid AssignmentId) : IRequest<Unit>;
+
+/// <param name="Kind">USER or GROUP.</param>
+public sealed record ApiRoleAssignmentDto(Guid Id, string Role, string Kind, Guid PrincipalId, string DisplayName, DateTimeOffset CreatedAt);
+
+public sealed class ApiRoleHandlers(BlueIdDbContext db, ICurrentUser me, IDirectoryWriter writer, IMediator mediator)
+    : IRequestHandler<SetAppApiRoles, TabApiDto>, IRequestHandler<ListApiRoleAssignments, IReadOnlyList<ApiRoleAssignmentDto>>,
+      IRequestHandler<AssignApiRole, ApiRoleAssignmentDto>, IRequestHandler<RemoveApiRoleAssignment, Unit>
+{
+    public async Task<TabApiDto> Handle(SetAppApiRoles r, CancellationToken ct)
+    {
+        await writer.SetApiRolesAsync(me.TenantId, r.Id, r.Roles ?? [], me.Actor, ct);
+        return await mediator.Send(new GetAppApi(r.Id), ct);
+    }
+
+    public async Task<IReadOnlyList<ApiRoleAssignmentDto>> Handle(ListApiRoleAssignments r, CancellationToken ct)
+    {
+        await OwnAppAsync(r.Id, ct);
+        var rows = await db.ApiRoleAssignments.AsNoTracking().Where(a => a.ApplicationId == r.Id && a.TenantId == me.TenantId).OrderBy(a => a.Role)
+            .ThenBy(a => a.CreatedAt).ToListAsync(ct);
+        var userIds = rows.Where(a => a.UserId != null).Select(a => a.UserId!.Value).ToList();
+        var groupIds = rows.Where(a => a.GroupId != null).Select(a => a.GroupId!.Value).ToList();
+        var users = await db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
+        var groups = await db.Groups.AsNoTracking().Where(g => groupIds.Contains(g.Id)).ToDictionaryAsync(g => g.Id, g => g.DisplayName, ct);
+        // Rows of a deleted group stay for its restore (D112) but are not shown.
+        return rows.Where(a => a.UserId is { } u ? users.ContainsKey(u) : groups.ContainsKey(a.GroupId!.Value)).Select(Dto(users, groups)).ToList();
+    }
+
+    public async Task<ApiRoleAssignmentDto> Handle(AssignApiRole r, CancellationToken ct)
+    {
+        var row = await writer.AssignApiRoleAsync(me.TenantId, r.Id, r.Role ?? "", r.UserId, r.GroupId, me.Actor, ct);
+        var users = await db.Users.AsNoTracking().Where(u => u.Id == row.UserId).ToDictionaryAsync(u => u.Id, u => u.DisplayName, ct);
+        var groups = await db.Groups.AsNoTracking().Where(g => g.Id == row.GroupId).ToDictionaryAsync(g => g.Id, g => g.DisplayName, ct);
+        return Dto(users, groups)(row);
+    }
+
+    public async Task<Unit> Handle(RemoveApiRoleAssignment r, CancellationToken ct)
+    {
+        await writer.RemoveApiRoleAssignmentAsync(me.TenantId, r.Id, r.AssignmentId, me.Actor, ct);
+        return Unit.Value;
+    }
+
+    private static Func<ApiRoleAssignment, ApiRoleAssignmentDto> Dto(Dictionary<Guid, string> users, Dictionary<Guid, string> groups) => a =>
+        a.UserId is { } u
+            ? new ApiRoleAssignmentDto(a.Id, a.Role, "USER", u, users.GetValueOrDefault(u, ""), a.CreatedAt)
+            : new ApiRoleAssignmentDto(a.Id, a.Role, "GROUP", a.GroupId!.Value, groups.GetValueOrDefault(a.GroupId.Value, ""), a.CreatedAt);
+
+    private async Task OwnAppAsync(Guid id, CancellationToken ct)
+    {
+        if (!await db.ClientApplications.IgnoreQueryFilters().AnyAsync(a => a.Id == id && a.TenantId == me.TenantId && a.DeletedAt == null && !a.FirstParty &&
+                !a.ConformanceTestClient, ct))
+        {
+            throw AppException.NotFound("application_not_found");
+        }
+    }
+}
+
 public sealed class AppApiHandlers(BlueIdDbContext db, ICurrentUser me, IDirectoryWriter writer, Microsoft.Extensions.Configuration.IConfiguration config,
     Infrastructure.Configuration.BidSettings settings)
     : IRequestHandler<GetAppApi, TabApiDto>, IRequestHandler<SetAppApi, TabApiDto>
@@ -170,7 +234,7 @@ public sealed class AppApiHandlers(BlueIdDbContext db, ICurrentUser me, IDirecto
         var ids = TabApis.PreAuthorized(a);
         var identifiers = await db.ApiResources.IgnoreQueryFilters().AsNoTracking().Where(x => ids.Contains(x.Id) && x.DeletedAt == null)
             .OrderBy(x => x.Identifier).Select(x => x.Identifier).ToListAsync(ct);
-        return new TabApiDto(a.ApiEnabled, TabApis.IdentifierOf(a), TabApis.Scope, identifiers);
+        return new TabApiDto(a.ApiEnabled, TabApis.IdentifierOf(a), TabApis.Scope, identifiers, TabApis.RolesOf(a));
     }
 }
 

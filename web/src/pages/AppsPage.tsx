@@ -7,6 +7,7 @@ import { formatDateTime, type DisplayPrefs } from "../format";
 import { OptionalClaimsModal } from "./ExtensionAttributes";
 import { AppCollectionsCard } from "./AppCollections";
 import { AppManifestModal } from "./AppManifest";
+import { ApiRolesModal } from "./ApiRoles";
 
 interface TenantApp {
   id: string;
@@ -122,6 +123,7 @@ export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
   const [ownersAppId, setOwnersAppId] = useState<string | null>(null);
   const [claimsAppId, setClaimsAppId] = useState<string | null>(null);
   const [manifestAppId, setManifestAppId] = useState<string | null>(null);
+  const [apiRolesAppId, setApiRolesAppId] = useState<string | null>(null);
   const ownersApp = (apps.data ?? []).find((a) => a.id === ownersAppId) ?? null;
   const owners = useQuery({
     queryKey: ["app-owners", ownersAppId],
@@ -187,6 +189,7 @@ export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
                   )}
                   <Button size="small" onClick={() => { setQ(""); setOwnersAppId(a.id); }}>{t("apps.owners")}</Button>
                   <Button size="small" onClick={() => setManifestAppId(a.id)}>{t("manifest.title")}</Button>
+                  <Button size="small" onClick={() => setApiRolesAppId(a.id)}>{t("api_roles.title")}</Button>
                   <Button size="small" onClick={() => setClaimsAppId(a.id)}>{t("claims.title")}{a.optionalClaims?.length ? ` (${a.optionalClaims.length})` : ""}</Button>
                   <Button size="small" onClick={() => grant.mutate(a)}>{t("apps.admin_consent")}</Button>
                   <Popconfirm title={t("apps.remove_confirm")} onConfirm={() => remove.mutate(a.id)} okText={t("common.yes")} cancelText={t("common.no")}>
@@ -299,6 +302,7 @@ export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
           </Form>
         )}
       </Modal>
+      <ApiRolesModal app={(apps.data ?? []).find((a) => a.id === apiRolesAppId) ?? null} canWrite={me.permissions.includes("apps.write")} onClose={() => setApiRolesAppId(null)} />
       <AppManifestModal app={(apps.data ?? []).find((a) => a.id === manifestAppId) ?? null} canWrite={me.permissions.includes("apps.write")} onClose={() => setManifestAppId(null)} />
       <OptionalClaimsModal app={(apps.data ?? []).find((a) => a.id === claimsAppId) ?? null} onClose={() => setClaimsAppId(null)} />
       <Modal open={ownersApp !== null} title={ownersApp ? `${t("apps.owners")}: ${ownersApp.name}` : ""} onCancel={() => setOwnersAppId(null)} footer={null} width={640}>

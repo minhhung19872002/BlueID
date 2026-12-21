@@ -1186,7 +1186,26 @@
   },
   "manifest": {
     "title": "Manifest",
-    "help": "The whole registration as JSON. You can change redirectUris, postLogoutRedirectUris, homePageUrl, optionalClaims and api (enabled, preAuthorizedResources); other fields are read-only. Everything is saved together or not at all.",
+    "help": "The whole registration as JSON. You can change redirectUris, postLogoutRedirectUris, homePageUrl, optionalClaims and api (enabled, preAuthorizedResources, appRoles); other fields are read-only. Everything is saved together or not at all.",
     "not_json": "This is not valid JSON."
+  },
+  "api_roles": {
+    "title": "API roles",
+    "help": "Roles your organisation defines for this application's API ({{identifier}}). Tokens a Blue product obtains for the API on behalf of a person carry the roles that person holds, directly or through a group, in \"roles\".",
+    "api_off": "The application's API is turned off: roles take effect once it is on (manifest, api.enabled).",
+    "roles": "Roles",
+    "value": "Value",
+    "display_name": "Display name",
+    "description": "Description",
+    "add": "Add role",
+    "none": "No roles yet",
+    "holders": "Who holds them",
+    "role": "Role",
+    "who": "Person or group",
+    "group": "group",
+    "assign": "Assign",
+    "type_to_search": "Type to search people and groups",
+    "no_holders": "Nobody holds a role yet",
+    "unassign_confirm": "Take this role back?"
   }
 }

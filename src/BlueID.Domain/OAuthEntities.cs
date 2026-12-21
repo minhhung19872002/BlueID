@@ -116,6 +116,20 @@ public sealed class ClientApplication : Entity
     public bool ApiEnabled { get; set; }
     /// <summary>jsonb string[]: ids of the Blue product resources pre-authorized for that API (no consent asked of the person).</summary>
     public string PreAuthorizedResources { get; set; } = "[]";
+    /// <summary>
+    /// Contract 1.42 (docs/00 D112, docs/13 row 9f): jsonb [{ value, displayName, description }] — application roles the organisation defines
+    /// for that API; its own administrators assign them to people and groups (<see cref="ApiRoleAssignment"/>), tab tokens carry them in <c>roles</c>.
+    /// </summary>
+    public string ApiRoles { get; set; } = "[]";
+}
+
+/// <summary>Contract 1.42 (docs/00 D112): a role of an organisation's own API given to a person or a group of the same organisation.</summary>
+public sealed class ApiRoleAssignment : Entity
+{
+    public Guid ApplicationId { get; set; }
+    public string Role { get; set; } = "";
+    public Guid? UserId { get; set; }
+    public Guid? GroupId { get; set; }
 }
 
 /// <summary>Consent of a user (or of an administrator for the whole tenant when UserId is null).</summary>

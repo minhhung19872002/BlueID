@@ -745,8 +745,10 @@ public sealed class OidcController(
             return Fail(Errors.InvalidGrant, "The subject token has expired.");
         }
 
+        // Contract 1.42 (docs/00 D112): the roles the organisation gave the person (or their groups) on its own API.
+        var apiRoles = await TabApis.RolesForUserAsync(db, HttpContext.RequestServices.GetRequiredService<Application.Directory.GroupGraph>(), tab, user, ct);
         var principal = TokenClaims.ForUser(user, new TokenClaims.SessionFacts(session.Id, session.CreatedAt, TokenClaims.AmrOf(session)), [TabApis.Scope], resource,
-            await directoryClaims.ForUserAsync(user, null, ct));
+            (await directoryClaims.ForUserAsync(user, null, ct)) with { Roles = apiRoles });
         return await ExchangedAsync(principal, app, session, lifetime, ct);
     }
 

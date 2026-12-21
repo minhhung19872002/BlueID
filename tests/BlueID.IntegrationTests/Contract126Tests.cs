@@ -156,6 +156,104 @@ public sealed class Contract126Tests(StackFixture stack)
         (await ExchangeAsync(userToken, api)).Error.Should().Be("invalid_target");
     }
 
+    // Contract 1.42 (docs/00 D112, docs/13 row 9f): roles the organisation defines for its own API.
+    [Fact]
+    public async Task An_organisation_defines_roles_for_its_api_and_the_tab_token_carries_the_ones_its_people_hold()
+    {
+        var t = await TenantAsync("r9f");
+        var direct = await PersonAsync(t, "direct");
+        var viaGroup = await PersonAsync(t, "viagroup");
+        var nobody = await PersonAsync(t, "norole");
+        var admin = await stack.CookieOfAsync(t.Admin);
+        var (_, reg) = await stack.ApiAsync(admin, HttpMethod.Post, "/admin/v1/applications",
+            new { name = "Reports tab", kind = "confidential", redirectUris = new[] { "https://reports.example/cb" }, scopes = new[] { "openid" } });
+        var appId = Guid.Parse(reg.GetProperty("data").GetProperty("app").GetProperty("id").GetString()!);
+        var api = "api://" + reg.GetProperty("data").GetProperty("app").GetProperty("clientId").GetString()!;
+        await PutAsync(admin, $"/admin/v1/applications/{appId}/api", new { enabled = true, preAuthorizedResources = new[] { Drive } });
+
+        // Validation: bad value, duplicates.
+        var (badStatus, bad) = await stack.ApiAsync(admin, HttpMethod.Put, $"/admin/v1/applications/{appId}/api/roles",
+            new { roles = new[] { new { value = "1bad", displayName = "Bad" } } });
+        badStatus.Should().Be(HttpStatusCode.BadRequest, bad.ToString());
+        bad.GetProperty("errors")[0].GetProperty("code").GetString().Should().Be("api_role_invalid");
+        var (dupStatus, dup) = await stack.ApiAsync(admin, HttpMethod.Put, $"/admin/v1/applications/{appId}/api/roles",
+            new { roles = new[] { new { value = "Reports.Read", displayName = "A" }, new { value = "reports.read", displayName = "B" } } });
+        dupStatus.Should().Be(HttpStatusCode.BadRequest, dup.ToString());
+        dup.GetProperty("errors")[0].GetProperty("code").GetString().Should().Be("api_role_duplicate");
+
+        var (setStatus, set) = await stack.ApiAsync(admin, HttpMethod.Put, $"/admin/v1/applications/{appId}/api/roles", new
+        {
+            roles = new object[]
+            {
+                new { value = "Reports.Read", displayName = "Read reports", description = "See every report" },
+                new { value = "Reports.Approve", displayName = "Approve reports" },
+            },
+        });
+        setStatus.Should().Be(HttpStatusCode.OK, set.ToString());
+        set.GetProperty("data").GetProperty("roles").EnumerateArray().Select(r => r.GetProperty("value").GetString()).Should().Equal("Reports.Read", "Reports.Approve");
+
+        var group = await WriterAsync(w => w.CreateGroupAsync(t.Id, new NewGroup("Approvers " + Guid.NewGuid().ToString("N")[..6], GroupType.Security), Actor.System, default));
+        await WriterAsync(w => w.AddMemberAsync(t.Id, group.Id, viaGroup.Id, null, Actor.System, default));
+
+        async Task<(HttpStatusCode Status, JsonElement Body)> Assign(object body) =>
+            await stack.ApiAsync(admin, HttpMethod.Post, $"/admin/v1/applications/{appId}/api/role-assignments", body);
+        (await Assign(new { role = "Reports.Read", userId = direct.Id })).Status.Should().Be(HttpStatusCode.OK);
+        (await Assign(new { role = "Reports.Approve", userId = direct.Id })).Status.Should().Be(HttpStatusCode.OK);
+        (await Assign(new { role = "Reports.Approve", groupId = group.Id })).Status.Should().Be(HttpStatusCode.OK);
+        var (againStatus, again) = await Assign(new { role = "Reports.Read", userId = direct.Id });
+        againStatus.Should().Be(HttpStatusCode.Conflict, again.ToString());
+        again.GetProperty("errors")[0].GetProperty("code").GetString().Should().Be("api_role_assignment_exists");
+        (await Assign(new { role = "Reports.Delete", userId = direct.Id })).Body.GetProperty("errors")[0].GetProperty("code").GetString().Should().Be("api_role_unknown");
+        // A person of another organisation is not found in this one.
+        var outsider = await PersonAsync(await TenantAsync("r9fo"), "outsider");
+        (await Assign(new { role = "Reports.Read", userId = outsider.Id })).Status.Should().Be(HttpStatusCode.NotFound);
+
+        var (_, list) = await stack.ApiAsync(admin, HttpMethod.Get, $"/admin/v1/applications/{appId}/api/role-assignments");
+        list.GetProperty("data").GetArrayLength().Should().Be(3);
+        list.GetProperty("data").EnumerateArray().Should().Contain(a => a.GetProperty("kind").GetString() == "GROUP" && a.GetProperty("displayName").GetString() == group.DisplayName);
+
+        async Task<string[]> RolesOf(User person)
+        {
+            var exchanged = await ExchangeAsync(await DriveTokenAsync(person), api);
+            exchanged.Status.Should().Be(HttpStatusCode.OK, exchanged.Body.ToString());
+            var token = OAuthHelper.Read(exchanged.AccessToken!);
+            return token.TryGetPayloadValue<string[]>("roles", out var roles) ? roles : [];
+        }
+
+        (await RolesOf(direct)).Should().Equal("Reports.Approve", "Reports.Read");
+        (await RolesOf(viaGroup)).Should().Equal("Reports.Approve");
+        (await RolesOf(nobody)).Should().BeEmpty();
+
+        // Deleting the group takes its role away; restoring the group brings it back.
+        await WriterAsync(w => w.DeleteGroupAsync(t.Id, group.Id, Actor.System, default));
+        (await RolesOf(viaGroup)).Should().BeEmpty();
+        await WriterAsync(w => w.RestoreGroupAsync(t.Id, group.Id, Actor.System, default));
+        (await RolesOf(viaGroup)).Should().Equal("Reports.Approve");
+
+        // A role dropped from the definitions loses its assignments; the manifest shows and changes the same roles.
+        var (_, manifest) = await stack.ApiAsync(admin, HttpMethod.Get, $"/admin/v1/applications/{appId}/manifest");
+        manifest.GetProperty("data").GetProperty("api").GetProperty("appRoles").GetArrayLength().Should().Be(2);
+        var edited = JsonNodeOf(manifest.GetProperty("data"));
+        edited["api"]!["appRoles"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject
+        {
+            ["value"] = "Reports.Read", ["displayName"] = "Read reports", ["description"] = "See every report",
+        });
+        var (putStatus, put) = await stack.ApiAsync(admin, HttpMethod.Put, $"/admin/v1/applications/{appId}/manifest", edited);
+        putStatus.Should().Be(HttpStatusCode.OK, put.ToString());
+        (await RolesOf(direct)).Should().Equal("Reports.Read");
+        (await RolesOf(viaGroup)).Should().BeEmpty();
+        (await DbAsync(db => db.ApiRoleAssignments.IgnoreQueryFilters().CountAsync(a => a.ApplicationId == appId && a.DeletedAt == null))).Should().Be(1);
+
+        // Taking the last role back.
+        var (_, left) = await stack.ApiAsync(admin, HttpMethod.Get, $"/admin/v1/applications/{appId}/api/role-assignments");
+        var id = left.GetProperty("data")[0].GetProperty("id").GetString();
+        (await stack.ApiAsync(admin, HttpMethod.Delete, $"/admin/v1/applications/{appId}/api/role-assignments/{id}")).Status.Should().Be(HttpStatusCode.OK);
+        (await RolesOf(direct)).Should().BeEmpty();
+        (await stack.ApiAsync(admin, HttpMethod.Delete, $"/admin/v1/applications/{appId}/api/role-assignments/{id}")).Status.Should().Be(HttpStatusCode.NotFound);
+    }
+
+    private static System.Text.Json.Nodes.JsonObject JsonNodeOf(JsonElement e) => System.Text.Json.Nodes.JsonNode.Parse(e.GetRawText())!.AsObject();
+
     // ---- R6: external access, direct connect ----------------------------------------------------------------------------------------
 
     [Fact]
