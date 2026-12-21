@@ -449,6 +449,15 @@ public sealed class AdminTenantController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<Application.Features.Admin.RoleActivationSettingsDto>> SetRoleActivationSettings(
         [FromBody] Application.Features.Admin.SetRoleActivationSettings body, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(body, ct));
 
+    /// <summary>
+    /// Contract 1.42 (BlueAdmin B-32, docs/00 D114): the caller's own live admin roles with scope, org unit (and the units below it) and the
+    /// permissions each opens — so an administrator of some units only can be let in and shown only what they may do.
+    /// </summary>
+    [HttpGet("me/admin-access")]
+    [SelfGuarded("the caller's own roles only")]
+    public async Task<ApiResponse<Application.Features.Admin.MyAdminAccessDto>> MyAdminAccess(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Admin.GetMyAdminAccess(), ct));
+
     [HttpGet("admin-role-assignments")]
     [RequirePermission(Permissions.RolesRead)]
     public async Task<ApiResponse<IReadOnlyList<AdminRoleAssignmentDto>>> AdminRoles(CancellationToken ct) =>

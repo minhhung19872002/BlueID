@@ -2073,6 +2073,19 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Một giao dịch cho cả lần ghi (các lệnh dùng chung DbContext; writer tham gia giao dịch ngoài): lỗi ở trường sau hoàn tác trường trước.
 - Khác Entra: không có thuộc tính tuỳ ý, không đổi tên/loại qua manifest, `manifestVersion` cố định 1 (thêm trường là MINOR).
 
+## D114. Vai trò của chính người gọi cho BlueAdmin (hợp đồng 1.42, 2026-12-21, B-32 của BlueAdmin)
+
+- BlueAdmin cần biết người đăng nhập giữ vai trò theo đơn vị nào để cho họ vào và chỉ hiện phần họ làm được. Chọn **endpoint**
+  `GET /admin/v1/me/admin-access`, **không** thêm claim: `bid_admin_roles` là hợp đồng với mọi sản phẩm (vai trò toàn tenant), thẻ không phình theo
+  số đơn vị và cây con, đổi phạm vi có hiệu lực ngay ở lần gọi sau (thẻ sống tới 15 phút thì không).
+- Câu trả lời tính bằng đúng luật của `RequirePermission`/`AdminReach`: vai trò theo đơn vị chỉ mở `Permissions.OrgUnitScoped` (quản lý người), phạm
+  vi là đơn vị cùng cây con. Không thêm quyền mới, không đổi kiểm tra ở `/admin/v1`: BlueID vẫn tự quyết mọi lần gọi.
+- **Nhóm không theo đơn vị** (khác Entra, nơi đơn vị quản trị chứa cả nhóm): nhóm ở BlueID không thuộc đơn vị tổ chức; cho quản trị viên một đơn vị
+  sửa nhóm có thể đưa người ngoài đơn vị vào nhóm cấp quyền. Giữ quản lý nhóm là việc toàn tenant (an toàn hơn); làm sau nếu cần, bằng quyết định
+  riêng.
+- `SelfGuarded`: ai có phiên cũng đọc được vai trò của chính mình (không có vai trò → danh sách rỗng, không 403), để BlueAdmin phân biệt "không có
+  vai trò" với "lỗi".
+
 ## D113. Tự đăng ký (hợp đồng 1.42, 2026-12-21, docs/13 dòng 15f)
 
 - Entra có hai thứ cùng tên: "tự đăng ký có xác minh thư" (người có thư ở tên miền của tổ chức tự vào tổ chức) và luồng đăng ký của External ID

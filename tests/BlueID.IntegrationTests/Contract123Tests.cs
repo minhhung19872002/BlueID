@@ -460,6 +460,66 @@ public sealed class Contract123Tests(StackFixture stack)
     // ---- B-10, B-11, B-03 additions -----------------------------------------------------------------------------------------------
 
     [Fact]
+    public async Task An_administrator_of_some_units_learns_their_reach_and_manages_only_those_people_through_the_admin_center()
+    {
+        // Contract 1.42 (BlueAdmin B-32, docs/00 D114).
+        await world.TenantAsync();
+        var tag = Guid.NewGuid().ToString("N")[..6];
+        var unit = await world.WriterAsync((w, t) => w.CreateOrgUnitAsync(t, "B32 unit " + tag, null, Application.Directory.Actor.System, default));
+        var child = await world.WriterAsync((w, t) => w.CreateOrgUnitAsync(t, "B32 child " + tag, unit.Id, Application.Directory.Actor.System, default));
+        var other = await world.WriterAsync((w, t) => w.CreateOrgUnitAsync(t, "B32 other " + tag, null, Application.Directory.Actor.System, default));
+        var unitAdmin = await world.UserAsync("b32.admin." + tag);
+        var inUnit = await world.UserAsync("b32.in." + tag);
+        var inChild = await world.UserAsync("b32.child." + tag);
+        var outside = await world.UserAsync("b32.out." + tag);
+        await world.WriterAsync(async (w, t) =>
+        {
+            await w.SetOrgUnitAsync(t, inUnit.Id, unit.Id, Application.Directory.Actor.System, default);
+            await w.SetOrgUnitAsync(t, inChild.Id, child.Id, Application.Directory.Actor.System, default);
+            await w.SetOrgUnitAsync(t, outside.Id, other.Id, Application.Directory.Actor.System, default);
+            await w.AssignAdminRoleAsync(t, unitAdmin.Id, Application.Security.AdminRoles.UserAdmin, AdminScope.OrgUnit, unit.Id, Application.Directory.Actor.System, default);
+        });
+
+        var token = await AdminCenterTokenAsync(await stack.CookieOfAsync(unitAdmin.UserPrincipalName), "openid admin.readwrite", DirectoryResource);
+        token.Status.Should().Be(HttpStatusCode.OK, token.Body.ToString());
+        Payload(token.AccessToken!).TryGetProperty("bid_admin_roles", out _).Should().BeFalse("unit roles stay out of the claim (5.3)");
+
+        var access = await world.CallAsync(token.AccessToken!, HttpMethod.Get, "/admin/v1/me/admin-access");
+        access.Status.Should().Be(HttpStatusCode.OK, access.Body.ToString());
+        var data = access.Body.GetProperty("data");
+        data.GetProperty("tenantPermissions").GetArrayLength().Should().Be(0);
+        data.GetProperty("orgUnitPermissions").EnumerateArray().Select(x => x.GetString()).Should().Contain("directory.users.read").And.Contain("directory.users.write");
+        var role = data.GetProperty("roles").EnumerateArray().Should().ContainSingle().Subject;
+        role.GetProperty("role").GetString().Should().Be(Application.Security.AdminRoles.UserAdmin);
+        role.GetProperty("scope").GetString().Should().Be("ORG_UNIT");
+        role.GetProperty("orgUnitId").GetGuid().Should().Be(unit.Id);
+        role.GetProperty("orgUnitName").GetString().Should().Be("B32 unit " + tag);
+        role.GetProperty("orgUnitIds").EnumerateArray().Select(x => x.GetGuid()).Should().BeEquivalentTo([unit.Id, child.Id]);
+        role.GetProperty("permissions").EnumerateArray().Select(x => x.GetString()!).Should().OnlyContain(p => p.StartsWith("directory.users."));
+
+        // Only the unit's people, the units below included; the rest of the tenant does not exist for them.
+        var list = await world.CallAsync(token.AccessToken!, HttpMethod.Get, "/admin/v1/users?top=100");
+        list.Status.Should().Be(HttpStatusCode.OK, list.Body.ToString());
+        list.Body.GetProperty("data").GetProperty("items").EnumerateArray().Select(u => u.GetProperty("id").GetGuid())
+            .Should().BeEquivalentTo([inUnit.Id, inChild.Id]);
+        (await world.CallAsync(token.AccessToken!, HttpMethod.Get, $"/admin/v1/users/{outside.Id}")).Status.Should().Be(HttpStatusCode.NotFound);
+        var patched = await world.CallAsync(token.AccessToken!, HttpMethod.Patch, $"/admin/v1/users/{inChild.Id}", new { jobTitle = "Changed by the unit admin" });
+        patched.Status.Should().Be(HttpStatusCode.OK, patched.Body.ToString());
+        (await world.CallAsync(token.AccessToken!, HttpMethod.Patch, $"/admin/v1/users/{outside.Id}", new { jobTitle = "No" })).Status.Should().Be(HttpStatusCode.NotFound);
+        (await world.CallAsync(token.AccessToken!, HttpMethod.Get, "/admin/v1/groups")).Status.Should().Be(HttpStatusCode.Forbidden, "groups are tenant-wide work");
+
+        // A tenant-wide administrator sees their roles with every permission; a person without a role gets an empty answer, not a refusal.
+        var global = await AdminCenterTokenAsync(await stack.CookieOfAsync(DirectoryWorld.Admin), "openid admin.read", DirectoryResource);
+        var globalAccess = (await world.CallAsync(global.AccessToken!, HttpMethod.Get, "/admin/v1/me/admin-access")).Body.GetProperty("data");
+        globalAccess.GetProperty("tenantPermissions").EnumerateArray().Select(x => x.GetString()).Should().Contain("roles.write");
+        globalAccess.GetProperty("roles").EnumerateArray().Should().Contain(r => r.GetProperty("scope").GetString() == "TENANT");
+        var plain = await AdminCenterTokenAsync(await stack.CookieOfAsync(outside.UserPrincipalName), "openid admin.read", DirectoryResource);
+        var none = await world.CallAsync(plain.AccessToken!, HttpMethod.Get, "/admin/v1/me/admin-access");
+        none.Status.Should().Be(HttpStatusCode.OK);
+        none.Body.GetProperty("data").GetProperty("roles").GetArrayLength().Should().Be(0);
+    }
+
+    [Fact]
     public async Task Roles_subscriptions_users_domains_passwords_and_the_profile_answer_what_the_admin_center_needs()
     {
         var tenant = await world.TenantAsync();

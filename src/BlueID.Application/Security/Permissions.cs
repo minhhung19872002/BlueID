@@ -181,6 +181,25 @@ public sealed class PermissionService(BlueIdDbContext db, TimeProvider clock)
             .Select(r => r.ScopeId!.Value).Distinct().ToList();
     }
 
+    /// <summary>
+    /// Contract 1.42 (BlueAdmin B-32, docs/00 D114): the user's live role assignments with what each one opens at its scope — an org-unit-scoped
+    /// role opens only the permissions <see cref="Permissions.OrgUnitScoped"/> lets a unit role use (the same rule as RequirePermission).
+    /// </summary>
+    public async Task<IReadOnlyList<(string Role, AdminScope Scope, Guid? ScopeId, DateTimeOffset? ExpiresAt, IReadOnlyList<string> Permissions)>> AssignmentsAsync(
+        Guid userId, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var rows = await db.AdminRoleAssignments.Where(a => a.UserId == userId && (a.ExpiresAt == null || a.ExpiresAt > now))
+            .Select(a => new { a.RoleCode, a.Scope, a.ScopeId, a.ExpiresAt }).ToListAsync(ct);
+        var custom = await CustomAsync(rows.Select(r => r.RoleCode), ct);
+        return [.. rows.Select(r =>
+        {
+            var perms = AdminRoles.BuiltIn.TryGetValue(r.RoleCode, out var p) || custom.TryGetValue(r.RoleCode, out p) ? p : [];
+            IReadOnlyList<string> open = [.. perms.Where(x => r.Scope == AdminScope.Tenant || Permissions.OrgUnitScoped.Contains(x)).Order(StringComparer.Ordinal)];
+            return (r.RoleCode, r.Scope, r.ScopeId, r.ExpiresAt, open);
+        }).OrderBy(r => r.RoleCode, StringComparer.Ordinal).ThenBy(r => r.ScopeId)];
+    }
+
     private async Task<HashSet<string>> ExpandAsync(IReadOnlyCollection<string> codes, CancellationToken ct)
     {
         var set = new HashSet<string>(StringComparer.Ordinal);

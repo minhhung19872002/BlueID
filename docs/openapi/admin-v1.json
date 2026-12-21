@@ -8667,6 +8667,35 @@
         }
       }
     },
+    "/admin/v1/me/admin-access": {
+      "get": {
+        "tags": [
+          "AdminTenant"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfMyAdminAccessDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfMyAdminAccessDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfMyAdminAccessDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1/admin-role-assignments": {
       "get": {
         "tags": [
@@ -14640,6 +14669,28 @@
         },
         "additionalProperties": false
       },
+      "ApiResponseOfMyAdminAccessDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/MyAdminAccessDto"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "ApiResponseOfNamedLocationDto": {
         "type": "object",
         "properties": {
@@ -17777,6 +17828,69 @@
           "registrationNudgeDays": {
             "type": "integer",
             "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MyAdminAccessDto": {
+        "type": "object",
+        "properties": {
+          "tenantPermissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "orgUnitPermissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyAdminRoleDto"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "MyAdminRoleDto": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "orgUnitId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "orgUnitName": {
+            "type": "string",
+            "nullable": true
+          },
+          "orgUnitIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
           }
         },
         "additionalProperties": false
