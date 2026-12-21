@@ -17,7 +17,8 @@ namespace BlueID.Web.Pages;
 /// </summary>
 [EnableRateLimiting(WebRateLimits.SignIn)]
 public sealed class LoginModel(SignInService signIn, WebAuthnService webauthn, PendingPasswordChange pending, PendingSignIn pendingSignIn,
-    SignInFinisher finisher, BlueID.Web.Services.BrandingLookup branding, BlueID.Application.Federation.FederatedSignIn federation) : PageModel
+    SignInFinisher finisher, BlueID.Web.Services.BrandingLookup branding, BlueID.Application.Federation.FederatedSignIn federation,
+    CertificateSignIn certificates) : PageModel
 {
     /// <summary>PROMPT 6.8: once the organisation is known (name typed, or login_hint), the page wears its branding.</summary>
     public override async Task OnPageHandlerExecutionAsync(Microsoft.AspNetCore.Mvc.Filters.PageHandlerExecutingContext context,
@@ -112,7 +113,33 @@ public sealed class LoginModel(SignInService signIn, WebAuthnService webauthn, P
 
         UserName = upn;
         PasswordStep = true;
+        CertificateOffered = await certificates.OfferedForNameAsync(upn, ct) is not null;
         return Page();
+    }
+
+    /// <summary>Contract 1.42 (docs/00 D117): the name's organisation lets people sign in with a certificate.</summary>
+    public bool CertificateOffered { get; private set; }
+
+    /// <summary>
+    /// "Sign in with a certificate": a nonce cookie on this host, a ticket naming the person, then the certauth host, where the browser offers its
+    /// certificate. A link (GET), so the cross-origin redirect is not one that follows a form post (BUG-122).
+    /// </summary>
+    public async Task<IActionResult> OnGetCertificateAsync([FromQuery(Name = "user")] string? user, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(user) || user.Length > 320 || !Identifiers.TryNormalizeAddress(user, out var upn) ||
+            await certificates.OfferedForNameAsync(upn, ct) is not { } tenant)
+        {
+            return Redirect("/login?failed=1");
+        }
+
+        var nonce = Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24));
+        Response.Cookies.Append(CertificateSignIn.NonceCookie, nonce, new CookieOptions
+        {
+            HttpOnly = true, Secure = Request.IsHttps, SameSite = SameSiteMode.Lax, Path = "/login/certificate", MaxAge = CertificateSignIn.TicketLifetime,
+        });
+        var ticket = certificates.IssueTicket(new CertificateSignIn.Ticket(upn, tenant, SafeReturnUrl(), nonce,
+            System.Globalization.CultureInfo.CurrentUICulture.Name));
+        return Redirect(certificates.StartUrl(ticket));
     }
 
     public async Task<IActionResult> OnPostPasswordAsync(CancellationToken ct)

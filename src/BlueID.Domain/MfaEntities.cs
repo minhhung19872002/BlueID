@@ -196,6 +196,36 @@ public sealed class SelfServiceSignUpPolicy : Entity
 }
 
 /// <summary>
+/// A certificate authority a tenant trusts for certificate-based sign-in (contract 1.42, docs/00 D117, docs/13 row 5i). Only the public certificate
+/// is kept. <see cref="CrlUrl"/>: where BlueID fetches the CA's revocation list (through the outbound guard); the last good list is cached here.
+/// </summary>
+public sealed class CertificateAuthority : Entity
+{
+    public string Name { get; set; } = "";
+    public byte[] Certificate { get; set; } = [];
+    /// <summary>SHA-256 of the DER, lowercase hex.</summary>
+    public string Thumbprint { get; set; } = "";
+    public string Subject { get; set; } = "";
+    public bool IsRoot { get; set; }
+    public DateTimeOffset NotAfter { get; set; }
+    public string? CrlUrl { get; set; }
+    public byte[]? Crl { get; set; }
+    public DateTimeOffset? CrlNextUpdate { get; set; }
+    public DateTimeOffset? CrlFetchedAt { get; set; }
+}
+
+/// <summary>
+/// Certificate-based sign-in of a tenant (D117). <see cref="UserBinding"/>: UPN (the certificate's UPN SAN) or EMAIL (its RFC 822 SAN) must equal
+/// the person's sign-in name. <see cref="MultiFactor"/>: the certificate alone counts as two factors (smart card with a PIN); else one.
+/// </summary>
+public sealed class CertificateAuthPolicy : Entity
+{
+    public bool Enabled { get; set; }
+    public string UserBinding { get; set; } = "UPN";
+    public bool MultiFactor { get; set; }
+}
+
+/// <summary>
 /// A lifecycle workflow of a tenant (contract 1.42, docs/00 D115, docs/13 row 18g): JOINER runs <see cref="OffsetDays"/> days around a person's
 /// hire date, LEAVER around their leave date. <see cref="Tasks"/> is a JSON array of <c>{ type, groupIds?, skus? }</c>; the order is kept.
 /// </summary>

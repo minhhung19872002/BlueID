@@ -79,7 +79,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | 5f | Gọi thoại | Ngoài phạm vi | Đặc tả 12 | |
 | 5g | Mã qua thư | Có | D17 | Gửi tới địa chỉ đã xác minh riêng |
 | 5h | Mã truy cập tạm (TAP) | Có | D91 (1.40) | 10 phút–24 giờ, một lần hoặc nhiều lần, `amr` `tap`+`mfa`; chỉ thành viên |
-| 5i | Đăng nhập bằng chứng chỉ người dùng | Chưa | — | Chứng chỉ chỉ cho ứng dụng (D81) |
+| 5i | Đăng nhập bằng chứng chỉ người dùng | Có | D117, hợp đồng 1.42 | CA gốc/trung gian của tổ chức, CRL bắt buộc kiểm khi khai báo, khớp UPN/e-mail, tuỳ chọn tính hai yếu tố; host certauth riêng sau proxy |
 | 5j | Khoá OATH phần cứng | Có | D94 (1.40) | Quản trị viên nhập sê-ri + bí mật (30/60 giây, 6/8 số), chứng minh bằng mã đang hiện |
 | 5k | Mã khôi phục | Có | D17 | 10 mã, dùng một lần |
 
@@ -237,7 +237,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 
 ## 13.4. Số liệu và kế hoạch
 
-Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 119**, **Một phần 7**, **Chưa 2**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
+Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 120**, **Một phần 7**, **Chưa 1**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
 
 Các dòng Chưa/Một phần thuộc BlueID được làm theo thứ tự dưới đây; mỗi dòng xong sửa bảng trên (trạng thái + căn cứ) và
 ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồng đi qua docs/05 (MINOR).
@@ -276,7 +276,7 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 - Lỗi khởi động khi cài mới trên CSDL trống: sửa (BUG-145).
 - Đợt 4: 9h (D105), 15e (D106), 7l (D107), 9i (D108), 3b (D109), 7k (D110), 9g (D111) — hợp đồng 1.41, chưa gắn tag — xong 2026-12-21.
 - Tag `v1.41.0` đã gắn ở 05950fd; bản thật đã nâng lên 1.41 ngày 2026-12-21.
-- Đợt 4: 9f (D112), 15f (D113), 18g (D115), 18j (D116) — hợp đồng 1.42, chưa gắn tag — xong 2026-12-21. Tiếp theo: 5i, 5b.
+- Đợt 4: 9f (D112), 15f (D113), 18g (D115), 18j (D116), 5i (D117) — hợp đồng 1.42, chưa gắn tag — xong 2026-12-21. Tiếp theo: 5b.
 
 Giao diện quản trị thuộc BlueAdmin (BlueID làm API, BlueAdmin làm màn hình). Mã gửi BlueAdmin:
 

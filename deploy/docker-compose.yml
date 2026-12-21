@@ -36,6 +36,9 @@ x-app: &app
     BID_RESOURCE_DRIVE: ${BID_RESOURCE_DRIVE:-}
     BID_RESOURCE_OFFICE: ${BID_RESOURCE_OFFICE:-}
     BID_RESOURCE_ADMIN: ${BID_RESOURCE_ADMIN:-}
+    # Contract 1.42 (docs/00 D117): certificate sign-in; both set or neither (Caddy then serves the certauth site, certauth-on.caddy).
+    BID_CERTAUTH_HOST: ${BID_CERTAUTH_HOST:-}
+    BID_CERTAUTH_PROXY_SECRET: ${BID_CERTAUTH_PROXY_SECRET:-}
     # Contract 1.19: merged into BID_RESOURCE_DRIVE; still passed so an old value is merged at start, not ignored.
     BID_RESOURCE_SITE: ${BID_RESOURCE_SITE:-}
     # First-party applications of the products (docs/00 D36): a JSON file mounted into the web copies; empty = none.
@@ -118,6 +121,9 @@ services:
     environment:
       BID_HOST: ${BID_HOST:?}
       BID_ACME_EMAIL: ${BID_ACME_EMAIL:?}
+      BID_CERTAUTH_MODE: ${BID_CERTAUTH_HOST:+-on}
+      BID_CERTAUTH_HOST: ${BID_CERTAUTH_HOST:-}
+      BID_CERTAUTH_PROXY_SECRET: ${BID_CERTAUTH_PROXY_SECRET:-}
     ports: ["${BID_HTTP_PORT:-80}:80", "${BID_HTTPS_PORT:-443}:443"]
     volumes:
       - ./caddy:/etc/caddy:ro

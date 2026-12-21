@@ -661,6 +661,17 @@ public sealed class AdminPoliciesController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<SelfServiceSignUpPolicyDto>> SetSelfServiceSignUp([FromBody] SetSelfServiceSignUpPolicy body, CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(body, ct));
 
+    /// <summary>Contract 1.42 (docs/00 D117): certificate-based sign-in of the tenant (needs at least one root CA to turn on).</summary>
+    [HttpGet("certificate-auth")]
+    [RequirePermission(Permissions.PoliciesRead)]
+    public async Task<ApiResponse<CertificateAuthPolicyDto>> GetCertificateAuth(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new GetCertificateAuthPolicy(), ct));
+
+    [HttpPut("certificate-auth")]
+    [RequirePermission(Permissions.PoliciesWrite)]
+    public async Task<ApiResponse<CertificateAuthPolicyDto>> SetCertificateAuth([FromBody] SetCertificateAuthPolicy body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(body, ct));
+
     /// <summary>Contract 1.28 (B-22): group naming (prefix, suffix, blocked words) and expiry. ETag; If-Match on PUT is optional.</summary>
     [HttpGet("groups")]
     [RequirePermission(Permissions.PoliciesRead)]

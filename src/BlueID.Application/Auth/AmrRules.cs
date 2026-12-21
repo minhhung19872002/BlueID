@@ -11,7 +11,9 @@ public static class AmrRules
         var possession = all.Contains("otp") || all.Contains("hwk") || all.Contains("swk");
         // A passkey with user verification is two factors in one gesture (possession + PIN or biometric).
         var verifiedKey = all.Contains("hwk") && all.Contains("user");
-        if ((knowledge && possession) || verifiedKey)
+        // Contract 1.42 (docs/00 D117): a certificate (swk) and a second, separate thing the person holds (authenticator code, security key).
+        var certificateAndOther = all.Contains("swk") && (all.Contains("otp") || all.Contains("hwk"));
+        if ((knowledge && possession) || verifiedKey || certificateAndOther)
         {
             all.Add("mfa");
         }

@@ -25,6 +25,13 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d
 - **Dữ liệu mẫu** (thử nghiệm, đào tạo): `BID_SEED_SAMPLE_DATA=true` và `BID_SEED_USER_PASSWORD=…` → tenant `bluemail.test` (en) và
   `acme.test` (vi) với người dùng nhiều nước, phòng ban, quản lý, một người bị khoá (`docs/00` D13).
 - Kiểm: `python scripts/dev-smoke-login.py https://<BID_HOST>` (tài khoản mẫu) hoặc đăng nhập quản trị viên nền tảng.
+- **Đăng nhập bằng chứng chỉ** (thẻ thông minh, chứng chỉ cài sẵn; từ 1.42, D117) — tuỳ chọn: đặt `BID_CERTAUTH_HOST` (một tên **riêng**, vd.
+  `certauth.id.example.com`, DNS trỏ cùng máy) và `BID_CERTAUTH_PROXY_SECRET` (`openssl rand -hex 32`). Compose khi đó cho Caddy nạp
+  `deploy/caddy/certauth-on.caddy`: site đó (và chỉ site đó) hỏi trình duyệt chứng chỉ máy khách rồi chuyển cho BlueID kèm bí mật; site chính
+  luôn xoá hai tiêu đề này khỏi yêu cầu. Host riêng để trình duyệt không hỏi chứng chỉ ở mọi trang. Đứng sau proxy khác (không dùng Caddy của
+  compose): proxy phải làm đúng như `certauth-on.caddy` — TLS hỏi chứng chỉ (không tự kiểm chuỗi), gửi DER base64 ở `X-BlueID-Client-Cert` và
+  bí mật ở `X-BlueID-Certauth-Proxy`, ghi đè giá trị trình duyệt gửi, và xoá cả hai ở host chính. Không đặt thì cách đăng nhập này không có. CRL ở mạng
+  nội bộ (AD CS thường vậy) chỉ tải được khi mạng đó nằm trong `BID_OUTBOUND_ALLOWED_NETWORKS` — không tải được thì đăng nhập bị từ chối.
 
 ## 3. Sẵn sàng cao
 

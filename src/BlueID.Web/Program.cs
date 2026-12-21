@@ -120,6 +120,23 @@ var app = builder.Build();
 await StartupTasks.RunAsync(app.Services, builder.Configuration);
 
 app.UseForwardedHeaders();
+if (settings.CertAuthHost is { } certAuthHost)
+{
+    // Contract 1.42 (docs/00 D117): the host where the proxy asks for client certificates serves one page and the sign-in stylesheet, nothing else.
+    app.Use(async (ctx, next) =>
+    {
+        var path = ctx.Request.Path.Value ?? "";
+        if (string.Equals(ctx.Request.Host.Value, certAuthHost, StringComparison.OrdinalIgnoreCase) &&
+            !(path == "/login/certificate" || path.StartsWith("/css/", StringComparison.Ordinal)))
+        {
+            ctx.Response.StatusCode = StatusCodes.Status404NotFound;
+            return;
+        }
+
+        await next();
+    });
+}
+
 BlueID.Infrastructure.Health.ShutdownDrain.UseShutdownDrain(app);
 if (!settings.ServesHttp)
 {

@@ -56,6 +56,8 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<SignUpRequest> SignUpRequests => Set<SignUpRequest>();
     public DbSet<LifecycleWorkflow> LifecycleWorkflows => Set<LifecycleWorkflow>();
     public DbSet<LifecycleRun> LifecycleRuns => Set<LifecycleRun>();
+    public DbSet<CertificateAuthority> CertificateAuthorities => Set<CertificateAuthority>();
+    public DbSet<CertificateAuthPolicy> CertificateAuthPolicies => Set<CertificateAuthPolicy>();
     public DbSet<ProfileFieldPolicy> ProfileFieldPolicies => Set<ProfileFieldPolicy>();
     public DbSet<ExtensionAttribute> ExtensionAttributes => Set<ExtensionAttribute>();
     public DbSet<GuestInvitationPolicy> GuestInvitationPolicies => Set<GuestInvitationPolicy>();
@@ -438,6 +440,20 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.GroupIds).HasDefaultValueSql("'{}'::uuid[]");
             e.HasIndex(x => x.TenantId, "ux_self_service_signup_policies_tenant").IsUnique().HasFilter("deleted_at IS NULL")
                 .HasDatabaseName("ux_self_service_signup_policies_tenant");
+        });
+        Owned<CertificateAuthority>(b, "directory", "certificate_authorities", e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.Property(x => x.Thumbprint).HasMaxLength(64);
+            e.Property(x => x.Subject).HasMaxLength(1000);
+            e.Property(x => x.CrlUrl).HasMaxLength(2048);
+            e.HasIndex(x => new { x.TenantId, x.Thumbprint }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_certificate_authorities_thumbprint");
+        });
+        Owned<CertificateAuthPolicy>(b, "policy", "certificate_auth_policies", e =>
+        {
+            e.Property(x => x.UserBinding).HasMaxLength(16);
+            e.HasIndex(x => x.TenantId, "ux_certificate_auth_policies_tenant").IsUnique().HasFilter("deleted_at IS NULL")
+                .HasDatabaseName("ux_certificate_auth_policies_tenant");
         });
         Owned<LifecycleWorkflow>(b, "directory", "lifecycle_workflows", e =>
         {

@@ -2165,3 +2165,25 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
   của quản lý (chỉ ghi; không tìm được đúng một người → từ chối, không bỏ qua — BUG-035). Thiếu khối = ngày giữ nguyên, để PUT của IdP cũ không
   xoá ngày quản trị viên đã đặt.
 - Nghỉ việc: nguồn gửi `active: false` và/hoặc `leaveDate`; tắt/xoá/gỡ quyền theo quy trình LEAVER của tổ chức. Không gửi mật khẩu qua SCIM (D25).
+
+## D117. Đăng nhập bằng chứng chỉ người dùng (hợp đồng 1.42, 2026-12-21, docs/13 dòng 5i)
+
+- Như Entra CBA: tổ chức tải CA gốc/trung gian của **chính mình**; chuỗi chỉ được dựng tới CA gốc của tenant (`CustomRootTrust`, không kho tin cậy của
+  máy, không tải chứng chỉ trung gian từ AIA — không để chứng chỉ quyết định BlueID đi đâu). Chỉ chứng chỉ công khai: PEM có khoá riêng bị từ chối
+  để khoá không bao giờ nằm trong CSDL.
+- **Host riêng sau proxy** thay vì hỏi chứng chỉ ở host chính: hỏi chứng chỉ máy khách ở TLS làm trình duyệt bật hộp chọn ở mọi trang, và Kestrel
+  sau proxy không thấy TLS của trình duyệt. Proxy (`mode request`, không tự kiểm) chuyển DER base64 kèm **bí mật dùng chung** (so `FixedTimeEquals`);
+  host chính luôn xoá hai tiêu đề; host certauth chỉ phục vụ một trang (còn lại 404). Không đặt `BID_CERTAUTH_HOST` = không có tính năng.
+- Hai host không chung cookie: vé (Data Protection, 5 phút) mang người, tenant, `ReturnUrl`, ngôn ngữ và nonce; host chính đặt nonce vào cookie
+  `bid_cba` trước khi chuyển. Trở về bằng mã dùng một lần (2 phút, `auth.used_tokens` loại `certauth`) chỉ đổi được khi nonce khớp cookie — mã lộ
+  (Referer, lịch sử) không mở được phiên ở trình duyệt khác.
+- Thu hồi: CRL của từng CA có địa chỉ (http(s) qua HttpClient `blueid-federation` có chặn mạng nội bộ, ≤ 10 MB), kiểm chữ ký và tên CA, giữ tới
+  `nextUpdate` (làm mới sau 4 giờ), không bao giờ thay bằng danh sách cũ hơn. **Không lấy được → từ chối** (fail closed). Không có địa chỉ = không
+  kiểm (giống Entra; giao diện cảnh báo). OCSP chưa làm: CRL đủ cho CA nội bộ, OCSP thêm một đường mạng ra ngoài mỗi lần đăng nhập.
+- Khớp người: UPN (SAN otherName) hoặc e-mail (SAN rfc822Name) phải **bằng** tên đã gõ ở bước tên — không tìm người theo chứng chỉ (không lộ tài
+  khoản, không chiếm tài khoản khác cùng tenant). Liên kết hiện theo tên miền có chính sách bật, không theo người. Tên miền liên kết IdP: từ chối.
+- `amr`: `swk` (RFC 8176, khoá do phần mềm/thẻ giữ). Mặc định là **một** yếu tố (không biết khoá có PIN không); tổ chức bật "hai yếu tố" khi phát
+  thẻ có PIN → `["swk","mfa"]`. `swk` + `otp`/`hwk` ở bước hai = `mfa`. Sau đó đi đúng đường của mọi lần đăng nhập (`SecondStepAfterFederationAsync`,
+  `CompleteAsync`: trạng thái tài khoản, truy cập có điều kiện, nhật ký).
+- Kiểm KU `digitalSignature` (nếu có) và EKU `clientAuth` hoặc đăng nhập thẻ thông minh (nếu có); CA phải là CA, còn hạn, RSA ≥ 2048 hoặc EC; tối đa
+  20 CA mỗi tenant. Gỡ CA gốc cuối cùng → chính sách tự tắt.

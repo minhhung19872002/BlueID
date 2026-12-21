@@ -1581,6 +1581,158 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.ToTable("catalog_listings", "apps");
                 });
 
+            modelBuilder.Entity("BlueID.Domain.CertificateAuthPolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<bool>("MultiFactor")
+                        .HasColumnType("boolean")
+                        .HasColumnName("multi_factor");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<string>("UserBinding")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("user_binding");
+
+                    b.HasKey("Id")
+                        .HasName("pk_certificate_auth_policies");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_certificate_auth_policies_tenant_id");
+
+                    b.HasIndex(new[] { "TenantId" }, "ux_certificate_auth_policies_tenant")
+                        .IsUnique()
+                        .HasDatabaseName("ux_certificate_auth_policies_tenant")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("certificate_auth_policies", "policy");
+                });
+
+            modelBuilder.Entity("BlueID.Domain.CertificateAuthority", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<byte[]>("Certificate")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("certificate");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<byte[]>("Crl")
+                        .HasColumnType("bytea")
+                        .HasColumnName("crl");
+
+                    b.Property<DateTimeOffset?>("CrlFetchedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("crl_fetched_at");
+
+                    b.Property<DateTimeOffset?>("CrlNextUpdate")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("crl_next_update");
+
+                    b.Property<string>("CrlUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)")
+                        .HasColumnName("crl_url");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<bool>("IsRoot")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_root");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<DateTimeOffset>("NotAfter")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("not_after");
+
+                    b.Property<string>("Subject")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("subject");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Thumbprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("thumbprint");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_certificate_authorities");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_certificate_authorities_tenant_id");
+
+                    b.HasIndex("TenantId", "Thumbprint")
+                        .IsUnique()
+                        .HasDatabaseName("ux_certificate_authorities_thumbprint")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("certificate_authorities", "directory");
+                });
+
             modelBuilder.Entity("BlueID.Domain.ChangeLogEntry", b =>
                 {
                     b.Property<long>("Id")

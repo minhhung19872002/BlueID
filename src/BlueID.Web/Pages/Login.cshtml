@@ -62,5 +62,10 @@ else
         <button type="submit" id="login-submit">@T["login.sign_in"]</button>
     </form>
     <p class="links"><a href="/password/forgot" id="login-forgot">@T["login.forgot"]</a></p>
+    @if (Model.CertificateOffered)
+    {
+        @* Contract 1.42 (docs/00 D117): the browser offers its certificate on the certauth host. *@
+        <p class="links"><a id="login-certificate" href="/login?handler=Certificate&amp;user=@Uri.EscapeDataString(Model.UserName ?? "")@(string.IsNullOrEmpty(Model.ReturnUrl) ? "" : "&ReturnUrl=" + Uri.EscapeDataString(Model.ReturnUrl))">@T["login.certificate"]</a></p>
+    }
 }
 <script src="~/js/webauthn.js" asp-append-version="true" defer></script>

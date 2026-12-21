@@ -68,6 +68,12 @@ báo quản lý) hay *Nghỉ việc* (tắt tài khoản, gỡ nhóm tĩnh, gỡ
 vào ngày đó cộng độ lệch (−60..60 ngày), theo múi giờ của tổ chức, trong các đơn vị đã chọn. Người giữ vai trò quản trị không bao giờ bị đụng tới;
 không bước nào gửi mật khẩu. "Lượt chạy" cho thấy từng bước của từng người; "Chạy ngay" chạy cho một người bất kể ngày.
 
+**Đăng nhập bằng chứng chỉ (từ 1.42, D117)**: Cài đặt → **Đăng nhập bằng chứng chỉ** (cần người vận hành bật, docs/04). Thêm CA gốc (và CA trung
+gian nếu có) của tổ chức bằng PEM — không bao giờ dán khoá riêng — kèm địa chỉ danh sách thu hồi (CRL; không có thì chứng chỉ bị thu hồi vẫn dùng
+được, nên luôn khai báo). Chọn khớp tài khoản theo UPN hay e-mail trong chứng chỉ, rồi bật. "Chứng chỉ tính là hai yếu tố" chỉ khi khoá nằm trên thẻ
+thông minh/token có PIN; tắt thì chính sách MFA của tổ chức vẫn hỏi bước hai như sau mật khẩu. Không tải được CRL thì đăng nhập bị từ chối (an toàn
+hơn chấp nhận chứng chỉ có thể đã thu hồi). Gỡ CA gốc cuối cùng sẽ tự tắt.
+
 **Thuộc tính bảo mật tuỳ chỉnh (từ 1.41, D110)**: quản trị viên toàn cục gán vai trò `ATTRIBUTE_ASSIGNMENT_ADMIN` (hoặc `…_READER` chỉ đọc) ở trang
 Tổ chức; người có vai trò thấy thẻ "Thuộc tính bảo mật tuỳ chỉnh" ở Cài đặt và tab cùng tên trong ngăn người dùng. Không ai khác thấy giá trị.
 

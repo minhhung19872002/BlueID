@@ -109,6 +109,9 @@ public sealed class StackFixture : IAsyncLifetime
             ["BID_SMTP_SECURITY"] = "none",
             // Conditional access on every portal request (production: every 5 minutes per cookie, SessionAccessCheck).
             ["BID_ACCESS_RECHECK_SECONDS"] = "0",
+            // Certificate sign-in (docs/00 D117): the proxy's certauth site is simulated by requests with this host and secret.
+            ["BID_CERTAUTH_HOST"] = CertAuthHost,
+            ["BID_CERTAUTH_PROXY_SECRET"] = CertAuthSecret,
         };
         foreach (var (k, v) in env)
         {
@@ -148,6 +151,8 @@ public sealed class StackFixture : IAsyncLifetime
     }
 
     public const string SampleEventToken = "test-event-bearer-0123456789abcdef";
+    public const string CertAuthHost = "certauth.id.test";
+    public const string CertAuthSecret = "test-certauth-proxy-secret-0123456789abcdef";
 
     /// <summary>Tests that need a failing or slow receiver put their handler here (null = the sample product).</summary>
     public HttpMessageHandler? EventTarget { get; set; }

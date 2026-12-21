@@ -1,0 +1,8 @@
+@page "/login/certificate/complete"
+@model LoginCertificateCompleteModel
+@{
+    ViewData["Title"] = T["certificate.title"].Value;
+}
+<h1 id="page-title">@T["certificate.title"]</h1>
+<p class="alert" role="alert" id="certificate-error">@T["certificate.error_expired"]</p>
+<p class="links"><a href="/login" id="certificate-back">@T["certificate.back"]</a></p>

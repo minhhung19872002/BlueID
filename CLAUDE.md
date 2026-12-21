@@ -306,3 +306,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - HR-driven provisioning (1.42, D116): SCIM Bulk `Scim/ScimBulk.cs` (in order, back-references only) + HR extension (`ScimResources.HrSchema`,
   `ScimService.ReadHr`); Bulk POST /Users upserts on the caller's own `externalId` (`UpsertUserAsync`). A new SCIM extension needs
   `ScimFilter.NormalizePath`, `ScimPatch.Resolve`, `ScimResources.Project`/`AllSchemas`/`ResourceTypes` (Schemas count in `Phase10Tests`).
+- Certificate sign-in (1.42, D117): `Auth/CertificateSignIn.cs` (ticket/code, chain to the tenant's own roots, CRL), writer `DirectoryWriter.CertificateAuth.cs`,
+  pages `/login/certificate` (only page of `BID_CERTAUTH_HOST`, needs the proxy secret header) and `/login/certificate/complete` (nonce cookie `bid_cba`).
+  Caddy: `certauth-on.caddy` (prod, opt-in) / `Caddyfile.dev` site `certauth.id.blue.test`; the main site strips both headers — keep that on any new site.

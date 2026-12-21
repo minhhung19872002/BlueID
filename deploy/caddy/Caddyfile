@@ -28,6 +28,9 @@
 
 {$BID_HOST} {
 	encode zstd gzip
+	# Only the certauth site may tell BlueID about a client certificate (docs/00 D117): never believe it from the main host.
+	request_header -X-BlueID-Client-Cert
+	request_header -X-BlueID-Certauth-Proxy
 	@api path /directory /directory/* /admin/v1 /admin/v1/* /me/v1 /me/v1/* /internal/v1/* /scim/* /agent/v1/*
 	handle @api {
 		reverse_proxy {
@@ -40,3 +43,6 @@
 		}
 	}
 }
+
+# Certificate sign-in (contract 1.42, docs/00 D117): certauth-on.caddy when BID_CERTAUTH_HOST is set (compose passes "-on"), else certauth.caddy (off).
+import certauth{$BID_CERTAUTH_MODE}.caddy

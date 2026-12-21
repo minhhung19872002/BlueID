@@ -10,7 +10,9 @@ public sealed record BidSettings(
     string[] TrustedProxies,
     string? OutboundAllowedNetworks = null,
     ProcessRole Role = ProcessRole.All,
-    string? AdminCenterResource = null)
+    string? AdminCenterResource = null,
+    string? CertAuthHost = null,
+    string? CertAuthProxySecret = null)
 {
     public static BidSettings Load(IConfiguration c)
     {
@@ -49,7 +51,38 @@ public sealed record BidSettings(
                 var other => throw new InvalidOperationException($"BID_ROLE must be all, web or worker, not '{other}'."),
             },
             // Contract 1.23 (docs/00 D56): BlueAdmin's resource; its application serves every active tenant (ProductTenants, AdminCenter).
-            c["BID_RESOURCE_ADMIN"] is { Length: > 0 } admin ? admin : null);
+            c["BID_RESOURCE_ADMIN"] is { Length: > 0 } admin ? admin : null,
+            CertAuthHostOf(c),
+            CertAuthSecretOf(c));
+    }
+
+    /// <summary>
+    /// Contract 1.42 (docs/00 D117): the host (with port, no scheme) where the proxy asks browsers for a client certificate, e.g.
+    /// certauth.id.example.com. Certificate sign-in is off without it.
+    /// </summary>
+    private static string? CertAuthHostOf(IConfiguration c)
+    {
+        var host = c["BID_CERTAUTH_HOST"]?.Trim();
+        if (string.IsNullOrEmpty(host))
+        {
+            return null;
+        }
+
+        return Uri.TryCreate("https://" + host, UriKind.Absolute, out var u) && u.Authority.Equals(host, StringComparison.OrdinalIgnoreCase) && u.AbsolutePath == "/"
+            ? host.ToLowerInvariant()
+            : throw new InvalidOperationException("BID_CERTAUTH_HOST must be a host name with an optional port, such as certauth.id.example.com.");
+    }
+
+    /// <summary>D117: the value the proxy adds to every certauth request; without it the certificate header is never believed.</summary>
+    private static string? CertAuthSecretOf(IConfiguration c)
+    {
+        var secret = c["BID_CERTAUTH_PROXY_SECRET"];
+        if (string.IsNullOrEmpty(c["BID_CERTAUTH_HOST"]))
+        {
+            return null;
+        }
+
+        return secret is { Length: >= 32 } ? secret : throw new InvalidOperationException("BID_CERTAUTH_PROXY_SECRET (at least 32 characters) is required with BID_CERTAUTH_HOST.");
     }
 
     /// <summary>Delivery of events, back-channel logout, mail, outbound SCIM and erasure of deleted people run here.</summary>

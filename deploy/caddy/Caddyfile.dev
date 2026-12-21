@@ -9,12 +9,29 @@
 
 id.blue.test:54443 {
 	tls internal
+	# Only the certauth site may tell BlueID about a client certificate (docs/00 D117).
+	request_header -X-BlueID-Client-Cert
+	request_header -X-BlueID-Certauth-Proxy
 	@api path /directory /directory/* /admin/v1 /admin/v1/* /me/v1 /me/v1/* /internal/v1/* /scim/* /agent/v1/*
 	handle @api {
 		reverse_proxy host.docker.internal:5091
 	}
 	handle {
 		reverse_proxy host.docker.internal:5090
+	}
+}
+
+# Certificate sign-in (docs/00 D117): asks the browser for a client certificate and hands it to the dev web with the dev-only secret of
+# deploy/.env.dev (BID_CERTAUTH_PROXY_SECRET; production reads it from its environment, deploy/caddy/certauth-on.caddy).
+certauth.id.blue.test:54443 {
+	tls internal {
+		client_auth {
+			mode request
+		}
+	}
+	reverse_proxy host.docker.internal:5090 {
+		header_up X-BlueID-Client-Cert {http.request.tls.client.certificate_der_base64}
+		header_up X-BlueID-Certauth-Proxy dev-certauth-proxy-secret-not-for-production-0001
 	}
 }
 

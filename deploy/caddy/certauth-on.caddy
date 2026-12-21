@@ -1,0 +1,15 @@
+# Certificate sign-in (contract 1.42, docs/00 D117, docs/04): the only site that asks browsers for a client certificate. "request" lets the
+# browser offer one without Caddy judging it: BlueID checks the chain against the organisation's own CAs and revocation lists.
+# The certificate and the shared secret overwrite whatever the browser sent under the same names.
+{$BID_CERTAUTH_HOST} {
+	tls {
+		client_auth {
+			mode request
+		}
+	}
+	reverse_proxy {
+		import upstreams web
+		header_up X-BlueID-Client-Cert {http.request.tls.client.certificate_der_base64}
+		header_up X-BlueID-Certauth-Proxy {$BID_CERTAUTH_PROXY_SECRET}
+	}
+}
