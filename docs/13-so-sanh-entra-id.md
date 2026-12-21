@@ -203,7 +203,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | 15c | Thiết lập liên tổ chức vào/ra | Có | D21 | |
 | 15d | B2B direct connect | Có | D63 | |
 | 15e | Vòng đời khách, rà soát quyền | Có | D21, D103, D106 | Hết hạn 1–730 ngày; đợt rà soát riêng cho tài khoản khách (`GUESTS`): từ chối → tắt tài khoản |
-| 15f | Tự đăng ký | Chưa | — | |
+| 15f | Tự đăng ký | Có | D113 (1.42) | Người có thư ở tên miền tổ chức bật tự tạo tài khoản thành viên sau khi chứng minh hộp thư; khách vẫn chỉ vào bằng lời mời (cố ý) |
 
 ### Thương hiệu, miền
 | # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú |
@@ -237,7 +237,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 
 ## 13.4. Số liệu và kế hoạch
 
-Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 116**, **Một phần 7**, **Chưa 5**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
+Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 117**, **Một phần 7**, **Chưa 4**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
 
 Các dòng Chưa/Một phần thuộc BlueID được làm theo thứ tự dưới đây; mỗi dòng xong sửa bảng trên (trạng thái + căn cứ) và
 ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồng đi qua docs/05 (MINOR).
@@ -261,7 +261,7 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 | 2 | ~~13b~~ | ✅ 2026-12-15 (hợp đồng 1.40, D90) |
 | 2 | ~~3d~~ | ✅ 2026-12-16 (hợp đồng 1.40, D93) |
 | 3 | ~~11a, 11d~~ ✅ 2026-12-19 (D97); ~~12n~~ ✅ 2026-12-19 (D98); ~~14b~~ ✅ 2026-12-19 (D99); ~~18b~~ ✅ 2026-12-20 (D100); ~~13g~~ ✅ 2026-12-20 (D101) | Mức đồng ý, phân loại quyền, mức xác thực tuỳ chỉnh, người dùng rủi ro, vai trò tuỳ chỉnh, đẩy SIEM |
-| 4 | ~~3b~~ ✅ 2026-12-21 (D109, hợp đồng 1.41), ~~3c~~ ✅, ~~3e~~ ✅, 5b, 5i, ~~7k~~ ✅ 2026-12-21 (D110, hợp đồng 1.41), ~~7l~~ ✅ 2026-12-20 (D107, hợp đồng 1.41), 9f, ~~9g~~ ✅ 2026-12-21 (D111, hợp đồng 1.41), ~~9h~~ ✅ 2026-12-20 (D105, hợp đồng 1.41), ~~9i~~ ✅ 2026-12-21 (D108, hợp đồng 1.41), ~~10g~~ ✅, ~~15e~~ ✅ 2026-12-20 (D106, hợp đồng 1.41), 15f, ~~18d~~ ✅ 2026-12-20 (D102), ~~18e~~ ✅ 2026-12-20 (D103), ~~18f~~ ✅ 2026-12-20 (D104, cùng 3c, 3e, 10g), 18g, 18j | Hệ con lớn: mỗi cái một quyết định riêng trong docs/00 trước khi làm |
+| 4 | ~~3b~~ ✅ 2026-12-21 (D109, hợp đồng 1.41), ~~3c~~ ✅, ~~3e~~ ✅, 5b, 5i, ~~7k~~ ✅ 2026-12-21 (D110, hợp đồng 1.41), ~~7l~~ ✅ 2026-12-20 (D107, hợp đồng 1.41), ~~9f~~ ✅ 2026-12-21 (D112, hợp đồng 1.42), ~~9g~~ ✅ 2026-12-21 (D111, hợp đồng 1.41), ~~9h~~ ✅ 2026-12-20 (D105, hợp đồng 1.41), ~~9i~~ ✅ 2026-12-21 (D108, hợp đồng 1.41), ~~10g~~ ✅, ~~15e~~ ✅ 2026-12-20 (D106, hợp đồng 1.41), ~~15f~~ ✅ 2026-12-21 (D113, hợp đồng 1.42), ~~18d~~ ✅ 2026-12-20 (D102), ~~18e~~ ✅ 2026-12-20 (D103), ~~18f~~ ✅ 2026-12-20 (D104, cùng 3c, 3e, 10g), 18g, 18j | Hệ con lớn: mỗi cái một quyết định riêng trong docs/00 trước khi làm |
 
 **Trạng thái (2026-12-20):**
 
@@ -274,7 +274,9 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 - Đợt 4: 18d (D102), 18e (D103), 18f + 3c + 3e + 10g (D104) xong 2026-12-20.
 - Tag `v1.40.0` đã gắn ở fb47cf1 (gói phát hành xanh); bản thật id.bluestar.com.vn đã nâng lên 1.40 ngày 2026-12-20 (kiểm sau nâng PASS).
 - Lỗi khởi động khi cài mới trên CSDL trống: sửa (BUG-145).
-- Đợt 4: 9h (D105), 15e (D106), 7l (D107), 9i (D108), 3b (D109), 7k (D110), 9g (D111) — hợp đồng 1.41, chưa gắn tag — xong 2026-12-21. Tiếp theo: 5b, 5i, 9f, 15f, 18g, 18j.
+- Đợt 4: 9h (D105), 15e (D106), 7l (D107), 9i (D108), 3b (D109), 7k (D110), 9g (D111) — hợp đồng 1.41, chưa gắn tag — xong 2026-12-21.
+- Tag `v1.41.0` đã gắn ở 05950fd; bản thật đã nâng lên 1.41 ngày 2026-12-21.
+- Đợt 4: 9f (D112), 15f (D113) — hợp đồng 1.42, chưa gắn tag — xong 2026-12-21. Tiếp theo: 18g, 18j, 5i, 5b.
 
 Giao diện quản trị thuộc BlueAdmin (BlueID làm API, BlueAdmin làm màn hình). Mã gửi BlueAdmin:
 
@@ -293,5 +295,6 @@ Giao diện quản trị thuộc BlueAdmin (BlueID làm API, BlueAdmin làm màn
 | A-11 | Thuộc tính bảo mật: `/admin/v1/security-attributes`, `/admin/v1/users/{id}/security-attributes`, vai trò `ATTRIBUTE_ASSIGNMENT_*` (1.41) | 7k |
 | A-12 | Manifest ứng dụng: `GET\|PUT /admin/v1/applications/{id}/manifest` (1.41) | 9g |
 | A-13 | Vai trò API của ứng dụng: `PUT /admin/v1/applications/{id}/api/roles`, `/admin/v1/applications/{id}/api/role-assignments` (1.42) | 9f |
+| A-14 | Chính sách tự đăng ký: `GET\|PUT /admin/v1/policies/self-service-signup` (1.42) | 15f |
 
 Mã A-nn được thêm khi các đợt sau mở API mới; mỗi mã ghi ở docs/05 mục 13 khi API có trong hợp đồng.

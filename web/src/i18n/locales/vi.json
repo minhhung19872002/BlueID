@@ -1207,5 +1207,14 @@
     "type_to_search": "Gõ để tìm người và nhóm",
     "no_holders": "Chưa ai giữ vai trò",
     "unassign_confirm": "Thu lại vai trò này?"
+  },
+  "signup_policy": {
+    "title": "Tự đăng ký",
+    "help": "Người có địa chỉ thuộc các tên miền đã chọn tự tạo được tài khoản thành viên sau khi mở liên kết gửi đến địa chỉ đó. Họ không có giấy phép, không có vai trò.",
+    "enabled": "Cho phép tự đăng ký",
+    "domains": "Tên miền",
+    "domains_help": "Tên miền đã xác minh, không đăng nhập qua nhà cung cấp danh tính khác.",
+    "groups": "Nhóm người mới vào",
+    "groups_help": "Chỉ nhóm tĩnh, tối đa 10; không nhóm cấp vai trò sản phẩm hay có tên trong chính sách truy cập có điều kiện."
   }
 }

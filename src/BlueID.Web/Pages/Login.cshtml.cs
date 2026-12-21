@@ -73,7 +73,7 @@ public sealed class LoginModel(SignInService signIn, WebAuthnService webauthn, P
     };
 
     public IActionResult OnGet([FromQuery] bool reset = false, [FromQuery] bool failed = false, [FromQuery] bool blocked = false,
-        [FromQuery(Name = "federation_failed")] bool federationFailed = false)
+        [FromQuery(Name = "federation_failed")] bool federationFailed = false, [FromQuery] bool signedup = false)
     {
         // A signed-in user coming back from /connect/authorize (prompt=login, max_age, acr) or asked to sign in again
         // must sign in again; others go on.
@@ -82,7 +82,7 @@ public sealed class LoginModel(SignInService signIn, WebAuthnService webauthn, P
             return LocalRedirect(SafeReturnUrl());
         }
 
-        NoticeKey = reset ? "reset.done" : null;
+        NoticeKey = reset ? "reset.done" : signedup ? "signup.done" : null;
         ErrorKey = blocked ? "login.error_blocked_by_policy" : federationFailed ? "login.error_federation" : failed ? "login.error_invalid" : null;
         UserName ??= LoginHint is { Length: <= 320 } h && Identifiers.TryNormalizeAddress(h, out var hint) ? hint : null;
         return Page();

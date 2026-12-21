@@ -295,3 +295,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   only `ATTRIBUTE_ASSIGNMENT_ADMIN/READER` (not GLOBAL_ADMIN); audit names only. A new read path of users must not add that column.
 - API roles (1.42, D112): `ClientApplication.ApiRoles` + `apps.api_role_assignments` (owner tenant only); tab exchange adds `roles` via
   `TabApis.RolesForUserAsync`. Rows go with the group's exact `DeletedAt`; purge and shared-mailbox conversion clear a person's rows.
+- Self-service sign-up (1.42, D113): `policy.self_service_signup_policies` + `auth.signup_requests` (proof before any account), service
+  `Auth/SelfServiceSignUp`, pages `/signup`, `/signup/complete`, writer `SignUpUserAsync` (create + spend + groups in one transaction). No session
+  after sign-up; privileged/dynamic/synced groups never receive self-made people; purge clears the person's rows (by id and address).

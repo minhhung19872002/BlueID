@@ -184,6 +184,31 @@ public sealed class LicenseAutoClaimPolicy : Entity
 }
 
 /// <summary>
+/// Self-service sign-up of a tenant (contract 1.42, docs/00 D113, docs/13 row 15f): a person whose address is in one of the listed verified
+/// domains may create their own member account after proving the mailbox. No row = off. New people join the listed static groups.
+/// </summary>
+public sealed class SelfServiceSignUpPolicy : Entity
+{
+    public bool Enabled { get; set; }
+    /// <summary>Domain names (ASCII form), each a verified, non-federated domain of the tenant.</summary>
+    public List<string> Domains { get; set; } = [];
+    public List<Guid> GroupIds { get; set; } = [];
+}
+
+/// <summary>
+/// A pending self-service sign-up (D113): the mailed link proves the address before any account exists. Only the token's SHA-256 is
+/// stored; <see cref="UserId"/> is the account it created.
+/// </summary>
+public sealed class SignUpRequest : Entity
+{
+    public string Email { get; set; } = "";
+    public byte[] TokenHash { get; set; } = [];
+    public DateTimeOffset ExpiresAt { get; set; }
+    public DateTimeOffset? UsedAt { get; set; }
+    public Guid? UserId { get; set; }
+}
+
+/// <summary>
 /// Optional profile fields of a tenant (contract 1.30, BlueAdmin B-24, docs/00 D69). No row = both off. Turning one off erases its values.
 /// </summary>
 /// <summary>

@@ -2073,6 +2073,28 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Một giao dịch cho cả lần ghi (các lệnh dùng chung DbContext; writer tham gia giao dịch ngoài): lỗi ở trường sau hoàn tác trường trước.
 - Khác Entra: không có thuộc tính tuỳ ý, không đổi tên/loại qua manifest, `manifestVersion` cố định 1 (thêm trường là MINOR).
 
+## D113. Tự đăng ký (hợp đồng 1.42, 2026-12-21, docs/13 dòng 15f)
+
+- Entra có hai thứ cùng tên: "tự đăng ký có xác minh thư" (người có thư ở tên miền của tổ chức tự vào tổ chức) và luồng đăng ký của External ID
+  (khách hàng, khách mời tự đăng ký vào ứng dụng). BlueID làm **cái thứ nhất**, cho người của tổ chức: khách vẫn chỉ vào bằng lời mời (D21, D61),
+  không có luồng khách tự đăng ký (an toàn hơn; tổ chức nào cần thì mời).
+- **Mặc định tắt**, bật theo tenant (`policy.self_service_signup_policies`), chọn **từng tên miền** (đã xác minh, không liên kết IdP — người của tên miền
+  liên kết đăng nhập ở IdP, BlueID không giữ mật khẩu của họ, BUG-093). Tenant nền tảng không bật được (người vận hành không tự tạo).
+- Xác minh địa chỉ **trước khi** có tài khoản: bảng riêng `auth.signup_requests` (thư, SHA-256 của mã 256 bit, hạn 1 giờ, dùng một lần, tối đa 3 lần/giờ
+  mỗi địa chỉ), không dùng `auth.email_tokens` (cột đó gắn với người đã có). Liên kết mới làm liên kết cũ của cùng địa chỉ hết hạn.
+- **Không lộ ai có tài khoản**: trang trả lời giống nhau, cùng thời gian tối thiểu như đăng nhập. Địa chỉ đã có tài khoản (UPN hay địa chỉ phụ, kể cả
+  người đã xoá mềm) không nhận thư nào — không gửi thư "bạn đã có tài khoản" (ít thư lạ hơn; người đó dùng "Quên mật khẩu").
+- Tài khoản tạo ra: thành viên `LOCAL`, UPN = thư = địa chỉ đã chứng minh, **không** giấy phép (tự cấp giấy phép D68 vẫn chạy nếu tổ chức bật),
+  **không** vai trò. Nhóm: chỉ nhóm tĩnh của BlueID, tối đa 10, **không nhóm đặc quyền** (cấp vai trò sản phẩm hoặc có trong chính sách truy cập
+  có điều kiện) — kiểm lúc lưu chính sách và lại lúc tạo (nhóm đổi tính chất sau đó thì bị bỏ qua, không ép). Tạo người, tiêu liên kết, thêm nhóm
+  trong **một giao dịch** của writer (`SignUpUserAsync`): mật khẩu bị từ chối hay địa chỉ vừa bị chiếm thì liên kết vẫn dùng lại được.
+- **Không tạo phiên** sau khi đăng ký: chuyển về trang đăng nhập với tên điền sẵn — mọi kiểm tra của đăng nhập (đăng ký yếu tố thứ hai bắt buộc,
+  truy cập có điều kiện, chính sách khoá) đi một đường như mọi người.
+- Tắt chính sách làm mọi liên kết còn sống hết hạn trong cùng giao dịch; liên kết đang sống còn được kiểm lại lúc mở (tên miền vẫn trong chính sách,
+  chưa liên kết IdP, tenant còn hoạt động, địa chỉ chưa có chủ). Xoá hẳn người xoá dòng đăng ký gắn với người hoặc địa chỉ của họ.
+- Không sự kiện mới: `user.created` (`source = local`) và `group.membership_changed` như thường. Nhật ký `user.signed_up` (người làm = chính người mới,
+  loại `self_signup`), `policy.self_service_signup_changed`. Phê duyệt của quản trị viên trước khi vào (Entra không có ở luồng này): không làm.
+
 ## D112. Vai trò của API do tổ chức định nghĩa (hợp đồng 1.42, 2026-12-21, docs/13 dòng 9f)
 
 - Ứng dụng của tổ chức bật API (`api://{clientId}`, D62) định nghĩa được **vai trò** (tối đa 50: `value`, `displayName`, `description`), lưu ngay

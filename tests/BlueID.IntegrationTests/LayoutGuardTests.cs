@@ -13,6 +13,7 @@ public sealed partial class LayoutGuardTests(StackFixture stack)
     [Theory]
     [InlineData("/login")]
     [InlineData("/password/forgot")]
+    [InlineData("/signup")]
     [InlineData("/device")]
     [InlineData("/oauth-error?error=invalid_request")]
     public async Task Pages_fit_the_device_width(string path)

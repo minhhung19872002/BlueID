@@ -1,0 +1,31 @@
+@page "/signup/complete"
+@model SignUpCompleteModel
+@{
+    ViewData["Title"] = T["signup.complete_title"].Value;
+}
+<h1 id="page-title">@T["signup.complete_title"]</h1>
+@if (Model.ErrorText is not null)
+{
+    <p class="alert" role="alert" id="signup-error">@Model.ErrorText</p>
+}
+@if (Model.Invalid)
+{
+    <p id="signup-invalid">@T["signup.invalid"]</p>
+    <p class="links"><a href="/signup">@T["signup.again"]</a></p>
+}
+else
+{
+    <p>@T["signup.complete_intro", Model.TenantName!]</p>
+    <form method="post" novalidate>
+        <input type="hidden" name="token" value="@Model.SignUpToken">
+        <p class="who"><span class="sr-only">@T["signup.email"] </span><bdi id="signup-account">@Model.Email</bdi></p>
+        <label for="DisplayName">@T["signup.display_name"]</label>
+        <input id="DisplayName" name="DisplayName" type="text" autocomplete="name" maxlength="256" required autofocus value="@Model.DisplayName">
+        <label for="NewPassword">@T["change_password.new"]</label>
+        <input id="NewPassword" name="NewPassword" type="password" autocomplete="new-password" required aria-describedby="pw-hint">
+        <p class="hint" id="pw-hint">@T["change_password.hint"]</p>
+        <label for="ConfirmPassword">@T["change_password.confirm"]</label>
+        <input id="ConfirmPassword" name="ConfirmPassword" type="password" autocomplete="new-password" required>
+        <button type="submit" id="signup-complete-submit">@T["signup.create"]</button>
+    </form>
+}

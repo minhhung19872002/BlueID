@@ -1207,5 +1207,14 @@
     "type_to_search": "Type to search people and groups",
     "no_holders": "Nobody holds a role yet",
     "unassign_confirm": "Take this role back?"
+  },
+  "signup_policy": {
+    "title": "Self-service sign-up",
+    "help": "People with an address in the chosen domains can create their own member account after opening a link sent to that address. They get no licence and no role.",
+    "enabled": "People may sign up",
+    "domains": "Domains",
+    "domains_help": "Verified domains that do not sign in at another identity provider.",
+    "groups": "Groups new people join",
+    "groups_help": "Static groups only, at most 10; not groups that grant product roles or that a conditional access policy names."
   }
 }

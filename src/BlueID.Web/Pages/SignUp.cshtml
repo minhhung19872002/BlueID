@@ -1,0 +1,21 @@
+@page "/signup"
+@model SignUpModel
+@{
+    ViewData["Title"] = T["signup.title"].Value;
+}
+<h1 id="page-title">@T["signup.title"]</h1>
+@if (Model.Sent)
+{
+    <p class="notice" role="status" id="signup-sent">@T["signup.sent"]</p>
+    <p class="links"><a href="/login">@T["forgot.back"]</a></p>
+}
+else
+{
+    <p>@T["signup.intro"]</p>
+    <form method="post" novalidate>
+        <label for="Email">@T["signup.email"]</label>
+        <input id="Email" name="Email" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="320" required autofocus>
+        <button type="submit" id="signup-submit">@T["signup.submit"]</button>
+    </form>
+    <p class="links"><a href="/login">@T["forgot.back"]</a></p>
+}

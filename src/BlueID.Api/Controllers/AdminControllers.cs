@@ -638,6 +638,20 @@ public sealed class AdminPoliciesController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<LicenseAutoClaimPolicyDto>> SetLicenseAutoClaim([FromBody] SetLicenseAutoClaimPolicy body, CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(body, ct));
 
+    /// <summary>
+    /// Contract 1.42 (docs/00 D113): self-service sign-up — people of the listed verified domains may create their own member account after
+    /// proving their mailbox; they join the listed static groups.
+    /// </summary>
+    [HttpGet("self-service-signup")]
+    [RequirePermission(Permissions.PoliciesRead)]
+    public async Task<ApiResponse<SelfServiceSignUpPolicyDto>> GetSelfServiceSignUp(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new GetSelfServiceSignUpPolicy(), ct));
+
+    [HttpPut("self-service-signup")]
+    [RequirePermission(Permissions.PoliciesWrite)]
+    public async Task<ApiResponse<SelfServiceSignUpPolicyDto>> SetSelfServiceSignUp([FromBody] SetSelfServiceSignUpPolicy body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(body, ct));
+
     /// <summary>Contract 1.28 (B-22): group naming (prefix, suffix, blocked words) and expiry. ETag; If-Match on PUT is optional.</summary>
     [HttpGet("groups")]
     [RequirePermission(Permissions.PoliciesRead)]

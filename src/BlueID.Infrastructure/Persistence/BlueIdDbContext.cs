@@ -52,6 +52,8 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<SelfServiceResetPolicy> SelfServiceResetPolicies => Set<SelfServiceResetPolicy>();
     public DbSet<GroupPolicy> GroupPolicies => Set<GroupPolicy>();
     public DbSet<LicenseAutoClaimPolicy> LicenseAutoClaimPolicies => Set<LicenseAutoClaimPolicy>();
+    public DbSet<SelfServiceSignUpPolicy> SelfServiceSignUpPolicies => Set<SelfServiceSignUpPolicy>();
+    public DbSet<SignUpRequest> SignUpRequests => Set<SignUpRequest>();
     public DbSet<ProfileFieldPolicy> ProfileFieldPolicies => Set<ProfileFieldPolicy>();
     public DbSet<ExtensionAttribute> ExtensionAttributes => Set<ExtensionAttribute>();
     public DbSet<GuestInvitationPolicy> GuestInvitationPolicies => Set<GuestInvitationPolicy>();
@@ -427,6 +429,20 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.Skus).HasDefaultValueSql("'{}'::text[]");
             e.HasIndex(x => x.TenantId, "ux_license_auto_claim_policies_tenant").IsUnique().HasFilter("deleted_at IS NULL")
                 .HasDatabaseName("ux_license_auto_claim_policies_tenant");
+        });
+        Owned<SelfServiceSignUpPolicy>(b, "policy", "self_service_signup_policies", e =>
+        {
+            e.Property(x => x.Domains).HasDefaultValueSql("'{}'::text[]");
+            e.Property(x => x.GroupIds).HasDefaultValueSql("'{}'::uuid[]");
+            e.HasIndex(x => x.TenantId, "ux_self_service_signup_policies_tenant").IsUnique().HasFilter("deleted_at IS NULL")
+                .HasDatabaseName("ux_self_service_signup_policies_tenant");
+        });
+        Owned<SignUpRequest>(b, "auth", "signup_requests", e =>
+        {
+            e.Property(x => x.Email).HasColumnType("citext").HasMaxLength(320);
+            e.HasIndex(x => x.TokenHash);
+            e.HasIndex(x => new { x.Email, x.CreatedAt });
+            e.HasIndex(x => x.UserId);
         });
         Owned<ExtensionAttribute>(b, "directory", "extension_attributes", e =>
         {

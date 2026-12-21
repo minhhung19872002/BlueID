@@ -370,6 +370,110 @@ public sealed class Contract126Tests(StackFixture stack)
         ];
     }
 
+    // ---- 15f: self-service sign-up (contract 1.42, docs/00 D113) -------------------------------------------------------------------------
+
+    [Fact]
+    public async Task People_of_a_listed_domain_create_their_own_account_after_proving_the_mailbox()
+    {
+        var t = await TenantAsync("s15f");
+        var admin = await stack.CookieOfAsync(t.Admin);
+        const string path = "/admin/v1/policies/self-service-signup";
+        var team = await WriterAsync(w => w.CreateGroupAsync(t.Id, new NewGroup("Newcomers " + Guid.NewGuid().ToString("N")[..6], GroupType.Security), Actor.System, default));
+        var dynamic = await WriterAsync(w => w.CreateGroupAsync(t.Id, new NewGroup("Dyn " + Guid.NewGuid().ToString("N")[..6], GroupType.Security,
+            Membership: GroupMembership.Dynamic, DynamicRule: "department eq \"Sales\""), Actor.System, default));
+
+        async Task<string?> RefusedAsync(object body)
+        {
+            var (status, json) = await stack.ApiAsync(admin, HttpMethod.Put, path, body);
+            status.Should().Be(HttpStatusCode.BadRequest, json.ToString());
+            return json.GetProperty("errors")[0].GetProperty("code").GetString();
+        }
+
+        (await RefusedAsync(new { enabled = true, domains = Array.Empty<string>() })).Should().Be("signup_domain_invalid");
+        (await RefusedAsync(new { enabled = true, domains = new[] { "not-ours.test" } })).Should().Be("signup_domain_invalid");
+        (await RefusedAsync(new { enabled = true, domains = new[] { t.Domain }, groupIds = new[] { dynamic.Id } })).Should().Be("signup_group_invalid");
+        var (okStatus, ok) = await stack.ApiAsync(admin, HttpMethod.Put, path, new { enabled = true, domains = new[] { t.Domain.ToUpperInvariant() }, groupIds = new[] { team.Id } });
+        okStatus.Should().Be(HttpStatusCode.OK, ok.ToString());
+        ok.GetProperty("data").GetProperty("domains").EnumerateArray().Select(d => d.GetString()).Should().Equal(t.Domain);
+        ok.GetProperty("data").GetProperty("groups")[0].GetProperty("displayName").GetString().Should().Be(team.DisplayName);
+
+        using var b = new Browser(stack);
+        await b.GetAsync("/login?ui_locales=en");
+        b.Html.Should().Contain("id=\"login-signup\"", "an organisation takes sign-ups");
+
+        // The same answer, in the same time, for a new address, a taken one and one of a domain nobody opened.
+        var newcomer = "mai.newcomer@" + t.Domain;
+        async Task<string> AskAsync(string address)
+        {
+            await b.GetAsync("/signup?ui_locales=en");
+            var started = DateTimeOffset.UtcNow;
+            await b.PostAsync("/signup?ui_locales=en", ("Email", address));
+            (DateTimeOffset.UtcNow - started).Should().BeGreaterThanOrEqualTo(TimeSpan.FromMilliseconds(380));
+            return System.Text.RegularExpressions.Regex.Replace(b.Html, "value=\"CfDJ8[^\"]+\"", "");
+        }
+
+        var answer = await AskAsync(newcomer);
+        (await AskAsync(t.Admin)).Should().Be(answer, "the page must not tell whether an account exists");
+        (await AskAsync("someone@closed-" + Guid.NewGuid().ToString("N")[..6] + ".test")).Should().Be(answer);
+        (await stack.MailToAsync(t.Admin)).Should().NotContain(m => m.Subject.StartsWith("Create your account", StringComparison.Ordinal));
+
+        var mail = (await stack.MailToAsync(newcomer)).Last(m => m.Subject == "Create your account at T " + t.Domain[..^5]);
+        var link = System.Text.RegularExpressions.Regex.Match(mail.Body, @"http://id\.test(/signup/complete\?token=[A-Za-z0-9_-]+)").Groups[1].Value;
+        link.Should().NotBeEmpty();
+        await b.GetAsync(link + "&ui_locales=en");
+        b.Html.Should().Contain("Finish creating your account").And.Contain(newcomer);
+        var token = b.Hidden("token");
+        await b.PostAsync("/signup/complete?ui_locales=en", ("token", token), ("DisplayName", "Mai Tran"), ("NewPassword", "Password2026!!"),
+            ("ConfirmPassword", "Password2026!!"));
+        b.Html.Should().Contain("too common", "the tenant's password policy applies; the link stays usable");
+        const string password = "Lantern-Orchid-Nineteen";
+        await b.PostAsync("/signup/complete?ui_locales=en", ("token", token), ("DisplayName", "Mai Tran"), ("NewPassword", password), ("ConfirmPassword", password));
+        b.Status.Should().Be(HttpStatusCode.Redirect, b.Html);
+        b.Location.Should().Be("/login?signedup=true&login_hint=" + Uri.EscapeDataString(newcomer));
+
+        (await stack.SignInAsync(newcomer, password)).Cookie.Should().NotBeNull("the new account signs in like anyone else");
+        Guid userId;
+        await using (var scope = stack.WebScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
+            var user = await db.Users.IgnoreQueryFilters().SingleAsync(u => u.UserPrincipalName == newcomer);
+            userId = user.Id;
+            user.TenantId.Should().Be(t.Id);
+            user.AccountType.Should().Be(AccountType.Member);
+            user.DisplayName.Should().Be("Mai Tran");
+            (await db.GroupMembers.IgnoreQueryFilters().AnyAsync(m => m.GroupId == team.Id && m.MemberUserId == user.Id && m.DeletedAt == null)).Should().BeTrue();
+            (await db.LicenseAssignments.IgnoreQueryFilters().AnyAsync(a => a.UserId == user.Id)).Should().BeFalse();
+            (await db.AdminRoleAssignments.IgnoreQueryFilters().AnyAsync(a => a.UserId == user.Id)).Should().BeFalse();
+            (await db.Outbox.AnyAsync(e => e.SubjectId == user.Id && e.EventType == "user.created")).Should().BeTrue();
+            var idText = user.Id.ToString();
+            (await db.AuditLogs.AnyAsync(a => a.TenantId == t.Id && a.Action == "user.signed_up" && a.EntityId == idText)).Should().BeTrue();
+        }
+
+        await b.GetAsync(link + "&ui_locales=en");
+        b.Html.Should().Contain("id=\"signup-invalid\"", "a link works once");
+        var mails = (await stack.MailToAsync(newcomer)).Count;
+        await AskAsync(newcomer);
+        (await stack.MailToAsync(newcomer)).Count.Should().Be(mails, "an address with an account gets no sign-up link");
+
+        // Closing sign-up kills links already mailed.
+        var second = "second.person@" + t.Domain;
+        await AskAsync(second);
+        var secondLink = System.Text.RegularExpressions.Regex.Match((await stack.MailToAsync(second)).Last().Body,
+            @"http://id\.test(/signup/complete\?token=[A-Za-z0-9_-]+)").Groups[1].Value;
+        (await stack.ApiAsync(admin, HttpMethod.Put, path, new { enabled = false, domains = new[] { t.Domain } })).Status.Should().Be(HttpStatusCode.OK);
+        await b.GetAsync(secondLink + "&ui_locales=en");
+        b.Html.Should().Contain("id=\"signup-invalid\"");
+
+        // Erasure takes the sign-up rows that name the person.
+        await WriterAsync(w => w.DeleteUserAsync(t.Id, userId, Actor.System, default));
+        await WriterAsync(w => w.PurgeUserAsync(t.Id, userId, Actor.System, default));
+        await using (var scope = stack.WebScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
+            (await db.SignUpRequests.IgnoreQueryFilters().AnyAsync(r => r.UserId == userId || r.Email == newcomer)).Should().BeFalse();
+        }
+    }
+
     private async Task<TestTenant> TenantAsync(string tag, string? sku = null)
     {
         var slug = "c126" + tag + "-" + Guid.NewGuid().ToString("N")[..8];

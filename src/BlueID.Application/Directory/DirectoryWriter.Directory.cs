@@ -468,6 +468,10 @@ public sealed partial class DirectoryWriter
             await db.LicenseAssignments.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             await db.AppRoleAssignments.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             await db.ApiRoleAssignments.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            // Contract 1.42 (D113): the sign-up that created the account and any later one at its address.
+            var addresses = new[] { user.UserPrincipalName, user.Mail ?? user.UserPrincipalName };
+            await db.SignUpRequests.IgnoreQueryFilters().Where(x => x.UserId == userId || (x.TenantId == tenantId && addresses.Contains(x.Email)))
+                .ExecuteDeleteAsync(ct);
             await db.AdminRoleAssignments.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             await db.Consents.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             // Contract 1.33: the person's consent requests go; requests they decided keep the decision without naming them.

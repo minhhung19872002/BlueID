@@ -15,6 +15,7 @@ public sealed class SupportPageFilter : IAsyncPageFilter
     public static readonly IReadOnlySet<string> SignInPages = new HashSet<string>(StringComparer.Ordinal)
     {
         "/Accounts", "/Logout", "/Login", "/LoginMfa", "/LoginEnrol", "/ForgotPassword", "/ResetPassword", "/ChangePassword", "/GuestSignIn",
+        "/SignUp", "/SignUpComplete",
     };
 
     /// <summary>Pages whose POST acts for the signed-in person (consent, device approval, accepting an invitation, opening a guest session).</summary>

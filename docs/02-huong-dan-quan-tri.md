@@ -58,6 +58,10 @@ cả hoặc không gì; các trường khác chỉ đọc (bí mật và chứng
 **Gán** cho người hoặc nhóm của tổ chức. Thẻ mà sản phẩm Blue xin cho API của ứng dụng (tab) mang `roles` = vai trò người đó giữ (trực tiếp hoặc
 qua nhóm); ứng dụng dùng `roles` để phân quyền. Bỏ một vai trò thì mọi lượt gán của nó mất theo. Giữ vai trò không thay cho gán ứng dụng.
 
+**Tự đăng ký (từ 1.42, D113)**: Cài đặt → **Tự đăng ký**: bật, chọn tên miền đã xác minh (không liên kết IdP) và nhóm tĩnh người mới vào (không
+nhóm cấp vai trò sản phẩm hay có trong chính sách truy cập có điều kiện). Người có thư ở các tên miền đó tự tạo tài khoản thành viên sau khi mở
+liên kết gửi đến hộp thư; không giấy phép, không vai trò. Tắt thì liên kết đã gửi hết hiệu lực ngay. Nhật ký kiểm toán: `user.signed_up`.
+
 **Thuộc tính bảo mật tuỳ chỉnh (từ 1.41, D110)**: quản trị viên toàn cục gán vai trò `ATTRIBUTE_ASSIGNMENT_ADMIN` (hoặc `…_READER` chỉ đọc) ở trang
 Tổ chức; người có vai trò thấy thẻ "Thuộc tính bảo mật tuỳ chỉnh" ở Cài đặt và tab cùng tên trong ngăn người dùng. Không ai khác thấy giá trị.
 

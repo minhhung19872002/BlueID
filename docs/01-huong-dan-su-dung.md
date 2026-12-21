@@ -29,6 +29,12 @@ Cổng tài khoản → **Bảo mật** → thẻ **Mật khẩu** → **Đổi 
 Trang đăng nhập → **Quên mật khẩu** → gõ tên đăng nhập → mở thư → gõ mã → đặt mật khẩu mới. Với tổ chức dùng hệ thống đăng nhập
 riêng hoặc mật khẩu AD, hãy đổi mật khẩu ở hệ thống đó.
 
+## Tự tạo tài khoản
+
+Nếu tổ chức cho phép, trang đăng nhập có dòng **Chưa có tài khoản?** → gõ địa chỉ thư công việc → mở thư (liên kết dùng trong 1 giờ) → chọn
+tên và mật khẩu → đăng nhập bằng tài khoản mới. Không nhận được thư nghĩa là tổ chức không nhận đăng ký cho địa chỉ đó, hoặc địa chỉ đã có tài
+khoản (dùng **Quên mật khẩu**).
+
 ## Trang "Tài khoản của tôi" (`/portal/`)
 
 | Mục | Việc làm được |

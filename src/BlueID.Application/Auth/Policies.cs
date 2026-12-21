@@ -43,6 +43,11 @@ public sealed class PolicyReader(BlueIdDbContext db)
         await db.LicenseAutoClaimPolicies.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(p => p.TenantId == tenantId && p.DeletedAt == null, ct)
         ?? new LicenseAutoClaimPolicy { TenantId = tenantId };
 
+    /// <summary>Contract 1.42: no row = no self-service sign-up (docs/00 D113).</summary>
+    public async Task<SelfServiceSignUpPolicy> SelfServiceSignUpAsync(Guid tenantId, CancellationToken ct) =>
+        await db.SelfServiceSignUpPolicies.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(p => p.TenantId == tenantId && p.DeletedAt == null, ct)
+        ?? new SelfServiceSignUpPolicy { TenantId = tenantId };
+
     /// <summary>Contract 1.28: no row = no naming rules, no expiry (docs/00 D67).</summary>
     public async Task<GroupPolicy> GroupAsync(Guid tenantId, CancellationToken ct) =>
         await db.GroupPolicies.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(p => p.TenantId == tenantId && p.DeletedAt == null, ct)

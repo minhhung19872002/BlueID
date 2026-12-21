@@ -4804,6 +4804,69 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.ToTable("self_service_reset_policies", "policy");
                 });
 
+            modelBuilder.Entity("BlueID.Domain.SelfServiceSignUpPolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.PrimitiveCollection<List<string>>("Domains")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasColumnName("domains")
+                        .HasDefaultValueSql("'{}'::text[]");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.PrimitiveCollection<List<Guid>>("GroupIds")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("group_ids")
+                        .HasDefaultValueSql("'{}'::uuid[]");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_self_service_signup_policies");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_self_service_signup_policies_tenant_id");
+
+                    b.HasIndex(new[] { "TenantId" }, "ux_self_service_signup_policies_tenant")
+                        .IsUnique()
+                        .HasDatabaseName("ux_self_service_signup_policies_tenant")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("self_service_signup_policies", "policy");
+                });
+
             modelBuilder.Entity("BlueID.Domain.Session", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5025,6 +5088,78 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_sign_in_logs_user_id_occurred_at");
 
                     b.ToTable("sign_in_logs", "auth");
+                });
+
+            modelBuilder.Entity("BlueID.Domain.SignUpRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(320)
+                        .HasColumnType("citext")
+                        .HasColumnName("email");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<byte[]>("TokenHash")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("token_hash");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<DateTimeOffset?>("UsedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("used_at");
+
+                    b.Property<Guid?>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_signup_requests");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_signup_requests_tenant_id");
+
+                    b.HasIndex("TokenHash")
+                        .HasDatabaseName("ix_signup_requests_token_hash");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_signup_requests_user_id");
+
+                    b.HasIndex("Email", "CreatedAt")
+                        .HasDatabaseName("ix_signup_requests_email_created_at");
+
+                    b.ToTable("signup_requests", "auth");
                 });
 
             modelBuilder.Entity("BlueID.Domain.SigningKey", b =>
