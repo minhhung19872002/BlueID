@@ -83,7 +83,7 @@ public static class ScimPatch
     private static bool IsSchemaUrn(string key)
     {
         var k = key.ToLowerInvariant() + ":";
-        return k == ScimFilter.Enterprise || k == ScimFilter.CoreUser || k == ScimFilter.CoreGroup;
+        return k == ScimFilter.Enterprise || k == ScimFilter.Hr || k == ScimFilter.CoreUser || k == ScimFilter.CoreGroup;
     }
 
     private static JsonElement? Prop(JsonElement e, string name)
@@ -111,13 +111,18 @@ public static class ScimPatch
             !lower.StartsWith(ScimFilter.CoreGroup[..^1], StringComparison.Ordinal))
         {
             // The extension object itself ("urn:…:enterprise:2.0:User"): its "2.0" is not a path dot (BUG-034).
-            return new Path(resource, Key(resource, ScimResources.EnterpriseSchema), null, null);
+            return new Path(resource, Key(resource, lower + ":" == ScimFilter.Hr ? ScimResources.HrSchema : ScimResources.EnterpriseSchema), null, null);
         }
 
-        if (lower.StartsWith(ScimFilter.Enterprise, StringComparison.Ordinal))
+        // Extension attributes (enterprise; contract 1.42 the HR extension, docs/00 D116) live in the extension's object.
+        foreach (var (prefix, schema) in new[] { (ScimFilter.Enterprise, ScimResources.EnterpriseSchema), (ScimFilter.Hr, ScimResources.HrSchema) })
         {
-            var key = resource.Select(kv => kv.Key).FirstOrDefault(k => string.Equals(k + ":", ScimFilter.Enterprise, StringComparison.OrdinalIgnoreCase))
-                      ?? ScimResources.EnterpriseSchema;
+            if (!lower.StartsWith(prefix, StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            var key = resource.Select(kv => kv.Key).FirstOrDefault(k => string.Equals(k + ":", prefix, StringComparison.OrdinalIgnoreCase)) ?? schema;
             if (resource[key] is not JsonObject ext)
             {
                 ext = [];
@@ -125,9 +130,12 @@ public static class ScimPatch
             }
 
             container = ext;
-            path = path[ScimFilter.Enterprise.Length..];
+            path = path[prefix.Length..];
+            break;
         }
-        else if (lower.StartsWith(ScimFilter.CoreUser, StringComparison.Ordinal) || lower.StartsWith(ScimFilter.CoreGroup, StringComparison.Ordinal))
+
+        if (container == resource &&
+            (lower.StartsWith(ScimFilter.CoreUser, StringComparison.Ordinal) || lower.StartsWith(ScimFilter.CoreGroup, StringComparison.Ordinal)))
         {
             path = path[ScimFilter.CoreUser.Length..];
         }

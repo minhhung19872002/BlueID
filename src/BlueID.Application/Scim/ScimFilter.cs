@@ -36,6 +36,8 @@ public static class ScimFilter
     public const string CoreUser = "urn:ietf:params:scim:schemas:core:2.0:user:";
     public const string CoreGroup = "urn:ietf:params:scim:schemas:core:2.0:group:";
     public const string Enterprise = "urn:ietf:params:scim:schemas:extension:enterprise:2.0:user:";
+    /// <summary>Contract 1.42 (docs/00 D116): BlueID's HR extension (hire and leave dates, manager by employee number).</summary>
+    public const string Hr = "urn:blueid:params:scim:schemas:extension:hr:1.0:user:";
 
     public static Expression<Func<T, bool>> Parse<T>(string text, IReadOnlyDictionary<string, ScimComparison> attributes)
     {
@@ -62,6 +64,22 @@ public static class ScimFilter
         if (s.StartsWith(Enterprise, StringComparison.Ordinal))
         {
             return "enterprise." + s[Enterprise.Length..];
+        }
+
+        if (s.StartsWith(Hr, StringComparison.Ordinal))
+        {
+            return "hr." + s[Hr.Length..];
+        }
+
+        // The extension object itself: its version ("2.0", "1.0") is not a path dot.
+        if (s + ":" == Enterprise)
+        {
+            return "enterprise";
+        }
+
+        if (s + ":" == Hr)
+        {
+            return "hr";
         }
 
         foreach (var prefix in new[] { CoreUser, CoreGroup })

@@ -16,7 +16,7 @@ namespace BlueID.Api.Controllers;
 [ApiController]
 [Route("scim/v2/{tenantId:guid}")]
 [RequireProvisioningClient("scim/v2")]
-public sealed class ScimController(ScimService scim, BidSettings settings) : ControllerBase
+public sealed class ScimController(ScimService scim, ScimBulk bulk, BidSettings settings) : ControllerBase
 {
     private string BaseUrl(Guid tenantId) => $"{settings.Issuer.TrimEnd('/')}/scim/v2/{tenantId}";
 
@@ -109,6 +109,11 @@ public sealed class ScimController(ScimService scim, BidSettings settings) : Con
             await scim.DeleteGroupAsync(c, Id(id), IfMatch, ct);
             return (204, null);
         });
+
+    /// <summary>RFC 7644 3.7 (contract 1.42, docs/00 D116): the batch an HR source sends; 200 with one result per operation.</summary>
+    [HttpPost("Bulk")]
+    public Task<IActionResult> Bulk(Guid tenantId, CancellationToken ct) =>
+        Run(async (c, body) => (200, await bulk.RunAsync(c, BaseUrl(tenantId), Json(body), ct)));
 
     private string? IfMatch => Request.Headers.IfMatch.Count > 0 ? Request.Headers.IfMatch.ToString() : null;
 

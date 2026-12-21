@@ -2147,3 +2147,21 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
   trên người đó. Xoá quy trình là xoá mềm, lượt chạy giữ làm lịch sử; xoá hẳn người xoá các lượt chạy của họ.
 - Quyền riêng `lifecycle.read|write` và vai trò `LIFECYCLE_WORKFLOWS_ADMIN` (kèm đọc người dùng, nhóm, giấy phép), quản trị viên toàn cục có sẵn;
   không mở cho vai trò theo đơn vị.
+
+## D116. Cấp phát từ hệ thống nhân sự (hợp đồng 1.42, 2026-12-21, docs/13 dòng 18j)
+
+- Entra có hai đường: kết nối dựng sẵn với Workday/SuccessFactors, và "API-driven inbound provisioning" (hệ thống nhân sự bất kỳ gửi lô SCIM).
+  Chọn **đường thứ hai, trên SCIM sẵn có**: không gắn BlueID với một phần mềm nhân sự cụ thể (ở Việt Nam mỗi nơi một phần mềm, nhiều nơi chỉ có
+  Excel), nguồn nhân sự là một client cấp phát kiểu token như IdP (token, phạm vi `source = SCIM`, nhật ký, phiên bản), không thêm loại client
+  hay nguồn mới. Một kịch bản nhỏ đọc tệp xuất của phần mềm nhân sự rồi gửi lô là đủ.
+- **SCIM Bulk** (RFC 7644 3.7): tối đa 100 thao tác, thân ≤ 1 MB (giới hạn sẵn có của cấp phát), chạy theo thứ tự, mỗi thao tác riêng (RFC không
+  đòi tất cả hoặc không gì; khoá tenant và phiên bản của từng tài nguyên vẫn áp dụng). `bulkId` chỉ trỏ ngược (thao tác trước): không sắp xếp
+  lại, không vòng — đơn giản và đoán trước được; nguồn tự xếp quản lý trước nhân viên.
+- **Khớp theo `externalId`** chỉ trong Bulk: POST một người mà client đã có `externalId` đó → thay (200). `externalId` theo RFC là mã phía client,
+  đúng là mã nhân viên của nguồn. Chỉ khớp trong người của **chính client** (không bao giờ chiếm người tạo tay hay của nguồn khác). POST lẻ giữ
+  nghĩa cũ (409) để không đổi hành vi với IdP sẵn có.
+- **Mở rộng HR** riêng của BlueID (`urn:blueid:params:scim:schemas:extension:hr:1.0:User`) thay vì nhét vào Enterprise: `hireDate`, `leaveDate`
+  nuôi quy trình vòng đời (D115) — nguồn nhân sự đặt ngày, quy trình làm phần còn lại; `managerEmployeeNumber` vì nguồn không biết mã BlueID
+  của quản lý (chỉ ghi; không tìm được đúng một người → từ chối, không bỏ qua — BUG-035). Thiếu khối = ngày giữ nguyên, để PUT của IdP cũ không
+  xoá ngày quản trị viên đã đặt.
+- Nghỉ việc: nguồn gửi `active: false` và/hoặc `leaveDate`; tắt/xoá/gỡ quyền theo quy trình LEAVER của tổ chức. Không gửi mật khẩu qua SCIM (D25).

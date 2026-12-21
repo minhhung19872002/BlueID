@@ -117,6 +117,9 @@ Tên đăng nhập lấy từ IdP OIDC theo mặc định: `email` khi IdP báo 
 ## Cấp phát (đưa người dùng vào từ hệ thống của bạn)
 
 - **SCIM** (Entra ID, Okta, Google…): Cấp phát → thêm client kiểu token → sao chép token (hiện một lần) và địa chỉ SCIM vào IdP.
+- **Hệ thống nhân sự** (từ 1.42, D116): tạo một client kiểu token riêng cho nguồn nhân sự; kịch bản của nguồn gửi lô `POST …/Bulk` (tối đa 100
+  người mỗi lô), mỗi người mang `externalId` = mã nhân viên, `hireDate`/`leaveDate` và `managerEmployeeNumber` trong mở rộng HR. Gửi lại cả hồ sơ là
+  cập nhật (khớp theo `externalId`). Ngày vào làm/nghỉ việc chạy các quy trình vòng đời (Cài đặt → Quy trình vòng đời).
 - **BlueID Connect** (AD/LDAP): trên máy trong mạng công ty chạy `blueid-connect keygen agent.pem`, dán khoá công khai vào
   Cấp phát → thêm tác tử; cấu hình theo `README.md` (mục BlueID Connect); chạy thử `blueid-connect sync`, rồi `blueid-connect install` (cửa sổ quản trị trên Windows, `sudo` trên
   Linux) để chạy như dịch vụ. Bật **xác thực chuyển tiếp** để

@@ -9,6 +9,8 @@ public static class ScimResources
 {
     public const string UserSchema = "urn:ietf:params:scim:schemas:core:2.0:User";
     public const string EnterpriseSchema = "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User";
+    /// <summary>Contract 1.42 (docs/00 D116): hire and leave dates for HR-driven provisioning; <c>managerEmployeeNumber</c> is write-only.</summary>
+    public const string HrSchema = "urn:blueid:params:scim:schemas:extension:hr:1.0:User";
     public const string GroupSchema = "urn:ietf:params:scim:schemas:core:2.0:Group";
     public const string ListSchema = "urn:ietf:params:scim:api:messages:2.0:ListResponse";
     public const string ErrorSchema = "urn:ietf:params:scim:api:messages:2.0:Error";
@@ -102,6 +104,23 @@ public static class ScimResources
             o[EnterpriseSchema] = ext;
             o["schemas"]!.AsArray().Add(EnterpriseSchema);
         }
+
+        if (u.EmployeeHireDate is not null || u.EmployeeLeaveDate is not null)
+        {
+            var hr = new JsonObject();
+            if (u.EmployeeHireDate is { } hire)
+            {
+                hr["hireDate"] = hire.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            if (u.EmployeeLeaveDate is { } leave)
+            {
+                hr["leaveDate"] = leave.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            o[HrSchema] = hr;
+            o["schemas"]!.AsArray().Add(HrSchema);
+        }
         if (groups is not null)
         {
             o["groups"] = new JsonArray([.. groups.Select(g => (JsonNode)new JsonObject
@@ -189,7 +208,8 @@ public static class ScimResources
             return resource;
         }
 
-        static string TopOf(string key) => key.Equals(EnterpriseSchema, StringComparison.OrdinalIgnoreCase) ? "enterprise" : key.ToLowerInvariant();
+        static string TopOf(string key) => key.Equals(EnterpriseSchema, StringComparison.OrdinalIgnoreCase) ? "enterprise"
+            : key.Equals(HrSchema, StringComparison.OrdinalIgnoreCase) ? "hr" : key.ToLowerInvariant();
 
         static void OnlySubs(JsonNode? node, HashSet<string> subs)
         {
@@ -259,7 +279,8 @@ public static class ScimResources
         ["schemas"] = new JsonArray("urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig"),
         ["documentationUri"] = baseUrl,
         ["patch"] = new JsonObject { ["supported"] = true },
-        ["bulk"] = new JsonObject { ["supported"] = false, ["maxOperations"] = 0, ["maxPayloadSize"] = 0 },
+        // Contract 1.42 (docs/00 D116): RFC 7644 3.7, operations run in order, references only to earlier bulkIds.
+        ["bulk"] = new JsonObject { ["supported"] = true, ["maxOperations"] = ScimBulk.MaxOperations, ["maxPayloadSize"] = Provisioning.ProvisioningAuth.MaxBody },
         ["filter"] = new JsonObject { ["supported"] = true, ["maxResults"] = MaxPage },
         ["changePassword"] = new JsonObject { ["supported"] = false },
         ["sort"] = new JsonObject { ["supported"] = true },
@@ -275,11 +296,11 @@ public static class ScimResources
 
     public static JsonObject ResourceTypes(string baseUrl) => List(
     [
-        ResourceType("User", "/Users", UserSchema, baseUrl, EnterpriseSchema),
-        ResourceType("Group", "/Groups", GroupSchema, baseUrl, null),
+        ResourceType("User", "/Users", UserSchema, baseUrl, EnterpriseSchema, HrSchema),
+        ResourceType("Group", "/Groups", GroupSchema, baseUrl),
     ], 2, 1);
 
-    public static JsonObject ResourceType(string name, string endpoint, string schema, string baseUrl, string? extension)
+    public static JsonObject ResourceType(string name, string endpoint, string schema, string baseUrl, params string[] extensions)
     {
         var o = new JsonObject
         {
@@ -287,15 +308,15 @@ public static class ScimResources
             ["id"] = name, ["name"] = name, ["endpoint"] = endpoint, ["schema"] = schema,
             ["meta"] = new JsonObject { ["resourceType"] = "ResourceType", ["location"] = $"{baseUrl}/ResourceTypes/{name}" },
         };
-        if (extension is not null)
+        if (extensions.Length > 0)
         {
-            o["schemaExtensions"] = new JsonArray(new JsonObject { ["schema"] = extension, ["required"] = false });
+            o["schemaExtensions"] = new JsonArray([.. extensions.Select(x => (JsonNode)new JsonObject { ["schema"] = x, ["required"] = false })]);
         }
 
         return o;
     }
 
-    public static JsonObject Schemas(string baseUrl) => List([.. AllSchemas(baseUrl)], 3, 1);
+    public static JsonObject Schemas(string baseUrl) => List([.. AllSchemas(baseUrl)], 4, 1);
 
     public static IEnumerable<JsonObject> AllSchemas(string baseUrl)
     {
@@ -315,6 +336,11 @@ public static class ScimResources
             Attr("employeeNumber"), Attr("department"),
             Attr("manager", type: "complex", sub: [Attr("value"), Attr("$ref", type: "reference")]),
         ]);
+        yield return Schema(HrSchema, "HrUser", baseUrl,
+        [
+            Attr("hireDate"), Attr("leaveDate"), // yyyy-MM-dd: a calendar day, not a dateTime
+            Attr("managerEmployeeNumber", mutability: "writeOnly", returned: "never"),
+        ]);
         yield return Schema(GroupSchema, "Group", baseUrl,
         [
             Attr("displayName", required: true),
@@ -330,12 +356,12 @@ public static class ScimResources
     };
 
     private static JsonObject Attr(string name, string type = "string", bool multi = false, bool required = false, string mutability = "readWrite",
-        string uniqueness = "none", JsonObject[]? sub = null)
+        string uniqueness = "none", JsonObject[]? sub = null, string returned = "default")
     {
         var o = new JsonObject
         {
             ["name"] = name, ["type"] = type, ["multiValued"] = multi, ["required"] = required, ["caseExact"] = false, ["mutability"] = mutability,
-            ["returned"] = "default", ["uniqueness"] = uniqueness,
+            ["returned"] = returned, ["uniqueness"] = uniqueness,
         };
         if (sub is not null)
         {

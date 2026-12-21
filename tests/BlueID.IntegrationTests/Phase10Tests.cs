@@ -147,7 +147,7 @@ public sealed partial class Phase10Tests(StackFixture stack)
         var (ok, cfg, _) = await ScimAsync(HttpMethod.Get, Base + "/ServiceProviderConfig");
         ok.Should().Be(HttpStatusCode.OK);
         cfg.GetProperty("patch").GetProperty("supported").GetBoolean().Should().BeTrue();
-        (await ScimAsync(HttpMethod.Get, Base + "/Schemas")).Body.GetProperty("totalResults").GetInt32().Should().Be(3);
+        (await ScimAsync(HttpMethod.Get, Base + "/Schemas")).Body.GetProperty("totalResults").GetInt32().Should().Be(4, "core User, enterprise, HR (1.42), Group");
         (await ScimAsync(HttpMethod.Get, Base + "/ResourceTypes/User")).Body.GetProperty("endpoint").GetString().Should().Be("/Users");
 
         (await ScimAsync(HttpMethod.Get, Base + "/Users", token: "bidp_wrong")).Status.Should().Be(HttpStatusCode.Unauthorized);

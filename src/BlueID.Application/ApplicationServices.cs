@@ -50,6 +50,7 @@ public static class ApplicationServices
         services.AddScoped<Access.SessionAccessCheck>();
         services.AddScoped<Federation.FederatedSignIn>();
         services.AddScoped<Scim.ScimService>();
+        services.AddScoped<Scim.ScimBulk>();
         services.AddScoped<Provisioning.ProvisioningAuth>();
         services.AddScoped<Provisioning.PassThrough>();
         services.AddScoped<Apps.SamlCertificates>();

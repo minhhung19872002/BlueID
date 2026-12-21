@@ -142,15 +142,18 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
     public async Task<(JsonObject Body, string Version)> CreateUserAsync(ScimCaller c, string baseUrl, JsonElement body, CancellationToken ct)
     {
         var input = ReadUser(body.ValueKind == JsonValueKind.Object ? JsonNode.Parse(body.GetRawText())!.AsObject() : throw ScimException.InvalidValue("A JSON object is expected."));
+        // Resolved before the account exists: a manager that cannot be found refuses the whole create.
+        var manager = input.Hr?.ManagerEmployeeNumber is { Length: > 0 } number ? await ManagerByNumberAsync(c, number, Guid.Empty, ct)
+            : input.Manager is { } m && await Users(c).AnyAsync(u => u.Id == m, ct) ? m : (Guid?)null;
         var user = await Translate(() => writer.CreateUserAsync(c.TenantId, new NewUser(input.UserName, input.DisplayName, input.GivenName, input.FamilyName,
             input.Title, input.Department, input.Locale, input.TimeZone, Source: c.Source, ExternalId: input.ExternalId), c.Actor, ct));
         await Translate(async () =>
         {
             await writer.UpdateUserAsync(c.TenantId, user.Id, new UserPatch(MobilePhone: input.Mobile ?? "", BusinessPhone: input.WorkPhone ?? "",
-                EmployeeId: input.EmployeeNumber ?? ""), c.Actor, ct);
-            if (input.Manager is { } m && await Users(c).AnyAsync(u => u.Id == m, ct))
+                EmployeeId: input.EmployeeNumber ?? "", EmployeeHireDate: input.Hr?.HireDate, EmployeeLeaveDate: input.Hr?.LeaveDate), c.Actor, ct);
+            if (manager is { } mid)
             {
-                await writer.SetManagerAsync(c.TenantId, user.Id, m, c.Actor, ct);
+                await writer.SetManagerAsync(c.TenantId, user.Id, mid, c.Actor, ct);
             }
 
             if (input.Active == false)
@@ -206,6 +209,53 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
         }), ct);
     }
 
+    /// <summary>
+    /// Bulk POST /Users (contract 1.42, docs/00 D116): when one of the caller's own users already has this <c>externalId</c>, the POST replaces it
+    /// (200) instead of failing with 409 — an HR source sends its whole worker record without knowing BlueID ids. Outside Bulk a POST stays a create.
+    /// </summary>
+    public async Task<(JsonObject Body, string Version, bool Created)> UpsertUserAsync(ScimCaller c, string baseUrl, JsonElement body, string? ifMatch,
+        CancellationToken ct)
+    {
+        var externalId = body.ValueKind == JsonValueKind.Object && Prop(body, "externalId") is { ValueKind: JsonValueKind.String } e ? e.GetString() : null;
+        if (!string.IsNullOrEmpty(externalId))
+        {
+            var ids = await Users(c).Where(u => u.ExternalId == externalId).Select(u => u.Id).Take(2).ToListAsync(ct);
+            if (ids.Count == 1)
+            {
+                var (b, v) = await ReplaceUserAsync(c, baseUrl, ids[0], body, ifMatch, ct);
+                return (b, v, false);
+            }
+        }
+
+        var (cb, cv) = await CreateUserAsync(c, baseUrl, body, ct);
+        return (cb, cv, true);
+    }
+
+    private static JsonElement? Prop(JsonElement e, string name)
+    {
+        foreach (var p in e.EnumerateObject())
+        {
+            if (string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))
+            {
+                return p.Value;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>The caller's own person with this employee number (HR extension); exactly one, never the person themselves.</summary>
+    private async Task<Guid?> ManagerByNumberAsync(ScimCaller c, string number, Guid self, CancellationToken ct)
+    {
+        if (number.Length == 0)
+        {
+            return null;
+        }
+
+        var ids = await Users(c).Where(u => u.EmployeeId == number && u.Id != self).Select(u => u.Id).Take(2).ToListAsync(ct);
+        return ids.Count == 1 ? ids[0] : throw ScimException.InvalidValue($"managerEmployeeNumber {number} does not name exactly one person of this source.");
+    }
+
     private async Task<User> UserAsync(ScimCaller c, Guid id, CancellationToken ct) =>
         await Users(c).AsNoTracking().FirstOrDefaultAsync(u => u.Id == id, ct) ?? throw ScimException.NotFound($"User {id} not found.");
 
@@ -220,7 +270,38 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
     }
 
     private sealed record UserInput(string UserName, string DisplayName, string? GivenName, string? FamilyName, string? Title, string? Department, string? Locale,
-        string? TimeZone, string? ExternalId, bool? Active, string? Mobile, string? WorkPhone, string? EmployeeNumber, Guid? Manager);
+        string? TimeZone, string? ExternalId, bool? Active, string? Mobile, string? WorkPhone, string? EmployeeNumber, Guid? Manager, HrInput? Hr = null);
+
+    /// <summary>
+    /// The HR extension when the resource carries it (docs/00 D116): dates as "yyyy-MM-dd" or "" (cleared); absent extension = dates untouched,
+    /// so identity providers that never send it keep working as before.
+    /// </summary>
+    private sealed record HrInput(string HireDate, string LeaveDate, string? ManagerEmployeeNumber);
+
+    private static HrInput? ReadHr(JsonObject o)
+    {
+        if (o.FirstOrDefault(kv => string.Equals(kv.Key, ScimResources.HrSchema, StringComparison.OrdinalIgnoreCase)).Value is not JsonObject hr)
+        {
+            return null;
+        }
+
+        string Date(string name)
+        {
+            var v = Str(hr, name);
+            if (string.IsNullOrEmpty(v))
+            {
+                return "";
+            }
+
+            // A full dateTime is accepted too; only its calendar day is kept.
+            var day = v.Length > 10 && v[10] == 'T' ? v[..10] : v;
+            return DateOnly.TryParseExact(day, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _)
+                ? day
+                : throw ScimException.InvalidValue($"{name} must be a date such as 2027-01-31.");
+        }
+
+        return new HrInput(Date("hireDate"), Date("leaveDate"), Str(hr, "managerEmployeeNumber")?.Trim());
+    }
 
     private static UserInput ReadUser(JsonObject o, bool patching = false)
     {
@@ -288,7 +369,7 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
         return new UserInput(userName.Trim(), display.Trim(), given, family, Str(o, "title"), ext is null ? null : Str(ext, "department"),
             locale, tz, Str(o, "externalId"),
             // Absent "active" leaves the account as it is (BUG-079): a PUT of other attributes never re-enables a disabled person.
-            Bool(Get(o, "active")), mobile, work, ext is null ? null : Str(ext, "employeeNumber"), manager);
+            Bool(Get(o, "active")), mobile, work, ext is null ? null : Str(ext, "employeeNumber"), manager, ReadHr(o));
     }
 
     private async Task SaveUserAsync(ScimCaller c, User user, UserInput input, CancellationToken ct)
@@ -307,9 +388,11 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
 
             await writer.UpdateUserAsync(c.TenantId, user.Id, new UserPatch(input.DisplayName, input.GivenName ?? "", input.FamilyName ?? "", input.Title ?? "",
                 input.Department ?? "", MobilePhone: input.Mobile ?? "", BusinessPhone: input.WorkPhone ?? "", Locale: input.Locale ?? "",
-                TimeZone: input.TimeZone ?? "", EmployeeId: input.EmployeeNumber ?? ""), c.Actor, ct);
+                TimeZone: input.TimeZone ?? "", EmployeeId: input.EmployeeNumber ?? "", EmployeeHireDate: input.Hr?.HireDate,
+                EmployeeLeaveDate: input.Hr?.LeaveDate), c.Actor, ct);
             await writer.SetExternalIdAsync(c.TenantId, "user", user.Id, input.ExternalId, c.Actor, ct);
-            Guid? manager = input.Manager is { } m && m != user.Id && await Users(c).AnyAsync(u => u.Id == m, ct) ? m : null;
+            Guid? manager = input.Hr?.ManagerEmployeeNumber is { Length: > 0 } number ? await ManagerByNumberAsync(c, number, user.Id, ct)
+                : input.Manager is { } m && m != user.Id && await Users(c).AnyAsync(u => u.Id == m, ct) ? m : null;
             if (manager != user.ManagerId)
             {
                 await writer.SetManagerAsync(c.TenantId, user.Id, manager, c.Actor, ct);

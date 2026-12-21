@@ -303,3 +303,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Lifecycle workflows (1.42, D115): `Directory/LifecycleWorkflows.cs` (runner + hourly `LifecycleWorkflowMonitor`, tests call `RunDueAsync`), writer
   `DirectoryWriter.Lifecycle.cs`; dates `users.employee_hire_date/leave_date`. A new task type goes into `LifecycleTasks.ByKind` and must go through the
   writer, never hand out a credential, and keep skipping admin-role holders. Scheduled runs are claimed by `ux_lifecycle_runs_scheduled`.
+- HR-driven provisioning (1.42, D116): SCIM Bulk `Scim/ScimBulk.cs` (in order, back-references only) + HR extension (`ScimResources.HrSchema`,
+  `ScimService.ReadHr`); Bulk POST /Users upserts on the caller's own `externalId` (`UpsertUserAsync`). A new SCIM extension needs
+  `ScimFilter.NormalizePath`, `ScimPatch.Resolve`, `ScimResources.Project`/`AllSchemas`/`ResourceTypes` (Schemas count in `Phase10Tests`).
