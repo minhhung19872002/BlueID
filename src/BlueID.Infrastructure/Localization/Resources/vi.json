@@ -657,6 +657,7 @@
   "error.lifecycle_group_privileged": "Nhóm này cấp vai trò sản phẩm hoặc có tên trong chính sách truy cập có điều kiện: quy trình không thêm người vào được.",
   "error.lifecycle_workflow_name_taken": "Đã có quy trình khác mang tên này.",
   "error.lifecycle_workflow_not_found": "Quy trình này không tồn tại.",
+  "error.lifecycle_run_exists": "Lượt chạy này đã bắt đầu.",
   "error.lifecycle_workflows_too_many": "Mỗi tổ chức có tối đa 50 quy trình.",
   "mail.lifecycle_welcome.subject": "Chào mừng đến với {organisation}",
   "mail.lifecycle_welcome.body": "Chào {name},\n\nChào mừng bạn đến với {organisation}. Tài khoản của bạn là {account}. Ứng dụng và cài đặt tài khoản ở:\n\n{link}\n\nNếu chưa nhận được mật khẩu, hãy hỏi quản lý hoặc quản trị viên.",

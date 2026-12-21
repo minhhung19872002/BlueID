@@ -657,6 +657,7 @@
   "error.lifecycle_group_privileged": "This group grants product roles or is named in a conditional access policy: a workflow cannot add people to it.",
   "error.lifecycle_workflow_name_taken": "Another workflow has this name.",
   "error.lifecycle_workflow_not_found": "This workflow does not exist.",
+  "error.lifecycle_run_exists": "This run has already started.",
   "error.lifecycle_workflows_too_many": "An organisation has at most 50 workflows.",
   "mail.lifecycle_welcome.subject": "Welcome to {organisation}",
   "mail.lifecycle_welcome.body": "Hello {name},\n\nWelcome to {organisation}. Your account is {account}. Your apps and account settings are at:\n\n{link}\n\nIf you have not received your password, ask your manager or your administrator.",
