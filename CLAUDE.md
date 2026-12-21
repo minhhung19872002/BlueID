@@ -300,3 +300,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   after sign-up; privileged/dynamic/synced groups never receive self-made people; purge clears the person's rows (by id and address).
 - Caller's own roles (1.42, B-32, D114): `GET /admin/v1/me/admin-access` from `PermissionService.AssignmentsAsync` — same rule as RequirePermission
   (unit roles open only `Permissions.OrgUnitScoped`, reach = unit subtree). A change to what unit roles may do changes this answer too.
+- Lifecycle workflows (1.42, D115): `Directory/LifecycleWorkflows.cs` (runner + hourly `LifecycleWorkflowMonitor`, tests call `RunDueAsync`), writer
+  `DirectoryWriter.Lifecycle.cs`; dates `users.employee_hire_date/leave_date`. A new task type goes into `LifecycleTasks.ByKind` and must go through the
+  writer, never hand out a credential, and keep skipping admin-role holders. Scheduled runs are claimed by `ux_lifecycle_runs_scheduled`.

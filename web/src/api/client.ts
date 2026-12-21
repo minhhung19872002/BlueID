@@ -180,6 +180,8 @@ export interface DirectoryUser extends User {
   mobilePhone: string | null;
   businessPhone: string | null;
   employeeId: string | null;
+  employeeHireDate?: string | null;
+  employeeLeaveDate?: string | null;
   managerId: string | null;
   orgUnitId: string | null;
   usageLocation: string | null;

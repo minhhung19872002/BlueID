@@ -15,6 +15,8 @@ interface ProfileForm {
   businessPhone: string;
   employeeId: string;
   usageLocation: string;
+  employeeHireDate: string;
+  employeeLeaveDate: string;
 }
 
 /** One person: profile, addresses, place in the organisation, groups, licences, security actions. */
@@ -94,6 +96,12 @@ export function UserDrawer({ id, me, prefs, onClose }: { id: string; me: Me; pre
                   {(["displayName", "jobTitle", "department", "office", "mobilePhone", "businessPhone", "employeeId", "usageLocation"] as const).map((f) => (
                     <Form.Item key={f} name={f} label={t(`user.${f}`)}>
                       <Input maxLength={f === "usageLocation" ? 2 : 256} />
+                    </Form.Item>
+                  ))}
+                  {/* docs/00 D115: the dates joiner and leaver lifecycle workflows count from. */}
+                  {(["employeeHireDate", "employeeLeaveDate"] as const).map((f) => (
+                    <Form.Item key={f} name={f} label={t(`user.${f}`)}>
+                      <Input type="date" />
                     </Form.Item>
                   ))}
                   <Button type="primary" htmlType="submit" loading={call.isPending}>{t("common.save")}</Button>

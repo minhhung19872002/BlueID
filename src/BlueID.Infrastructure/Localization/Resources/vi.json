@@ -650,5 +650,18 @@
   "error.signup_group_privileged": "Nhóm này cấp vai trò sản phẩm hoặc có tên trong chính sách truy cập có điều kiện: người tự tạo tài khoản không vào được.",
   "error.signup_link_invalid": "Liên kết này không còn dùng được. Hãy xin liên kết mới.",
   "mail.signup_link.subject": "Tạo tài khoản tại {tenant}",
-  "mail.signup_link.body": "Có người yêu cầu tạo tài khoản tại {tenant} cho {account}. Để chọn tên và mật khẩu, hãy mở liên kết này trong vòng {minutes} phút:\n\n{link}\n\nNếu không phải bạn, hãy bỏ qua thư này: sẽ không có tài khoản nào được tạo."
+  "mail.signup_link.body": "Có người yêu cầu tạo tài khoản tại {tenant} cho {account}. Để chọn tên và mật khẩu, hãy mở liên kết này trong vòng {minutes} phút:\n\n{link}\n\nNếu không phải bạn, hãy bỏ qua thư này: sẽ không có tài khoản nào được tạo.",
+  "error.employee_date_invalid": "Dùng ngày dạng 2027-01-31.",
+  "error.lifecycle_workflow_invalid": "Kiểm lại quy trình: tên (1–100 ký tự), loại JOINER hoặc LEAVER, độ lệch từ -60 đến 60 ngày, đơn vị tổ chức có thật.",
+  "error.lifecycle_task_invalid": "Kiểm lại các bước: 1–10 bước khác nhau của loại này, bước xoá tài khoản đặt cuối, 1–10 nhóm tĩnh hoặc giấy phép có thật ở chỗ cần.",
+  "error.lifecycle_group_privileged": "Nhóm này cấp vai trò sản phẩm hoặc có tên trong chính sách truy cập có điều kiện: quy trình không thêm người vào được.",
+  "error.lifecycle_workflow_name_taken": "Đã có quy trình khác mang tên này.",
+  "error.lifecycle_workflow_not_found": "Quy trình này không tồn tại.",
+  "error.lifecycle_workflows_too_many": "Mỗi tổ chức có tối đa 50 quy trình.",
+  "mail.lifecycle_welcome.subject": "Chào mừng đến với {organisation}",
+  "mail.lifecycle_welcome.body": "Chào {name},\n\nChào mừng bạn đến với {organisation}. Tài khoản của bạn là {account}. Ứng dụng và cài đặt tài khoản ở:\n\n{link}\n\nNếu chưa nhận được mật khẩu, hãy hỏi quản lý hoặc quản trị viên.",
+  "mail.lifecycle_manager_joiner.subject": "{person} vào {organisation}",
+  "mail.lifecycle_manager_joiner.body": "Chào {name},\n\n{person} ({account}) bắt đầu làm việc ngày {date}. Tài khoản đã sẵn sàng; nhóm và giấy phép đang được thiết lập.",
+  "mail.lifecycle_manager_leaver.subject": "{person} rời {organisation}",
+  "mail.lifecycle_manager_leaver.body": "Chào {name},\n\n{person} ({account}) nghỉ việc ngày {date}. Các bước nghỉ việc của tổ chức đang chạy cho tài khoản này. Nếu tệp hay thư cần người giữ mới, hãy trao đổi với quản trị viên."
 }

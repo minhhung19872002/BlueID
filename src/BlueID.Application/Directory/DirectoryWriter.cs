@@ -55,7 +55,10 @@ public sealed record UserPatch(
     string? Pronouns = null,
     string? NamePronunciation = null,
     /// <summary>Contract 1.41 (docs/00 D107): extension attribute values to set (null removes one); attributes not named are kept.</summary>
-    IReadOnlyDictionary<string, System.Text.Json.JsonElement>? Extensions = null);
+    IReadOnlyDictionary<string, System.Text.Json.JsonElement>? Extensions = null,
+    /// <summary>Contract 1.42 (docs/00 D115): yyyy-MM-dd; empty clears.</summary>
+    string? EmployeeHireDate = null,
+    string? EmployeeLeaveDate = null);
 
 /// <summary>
 /// The only path that writes the directory (PROMPT 11). Every change writes directory.change_log and events.outbox in
@@ -380,6 +383,34 @@ public sealed partial class DirectoryWriter(
         }
 
         Set("usageLocation", patch.UsageLocation, () => user.UsageLocation, v => user.UsageLocation = v);
+        // Contract 1.42 (D115): the dates lifecycle workflows count from.
+        void SetDate(string name, string? value, Func<DateOnly?> get, Action<DateOnly?> set)
+        {
+            if (value is null)
+            {
+                return;
+            }
+
+            DateOnly? v = null;
+            if (value.Length > 0)
+            {
+                if (!DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) || d.Year is < 1900 or > 2200)
+                {
+                    throw new ValidationFailedException([new FieldError(name, "employee_date_invalid")]);
+                }
+
+                v = d;
+            }
+
+            if (get() != v)
+            {
+                set(v);
+                changed.Add(name);
+            }
+        }
+
+        SetDate("employeeHireDate", patch.EmployeeHireDate, () => user.EmployeeHireDate, v => user.EmployeeHireDate = v);
+        SetDate("employeeLeaveDate", patch.EmployeeLeaveDate, () => user.EmployeeLeaveDate, v => user.EmployeeLeaveDate = v);
         if (patch.Pronouns is not null || patch.NamePronunciation is not null)
         {
             // Contract 1.30 (B-24): only fields the tenant turned on; refused, not ignored, so a client learns it.
@@ -1162,7 +1193,7 @@ public sealed partial class DirectoryWriter(
     private static object Snapshot(User u) => new
     {
         u.DisplayName, u.GivenName, u.FamilyName, u.JobTitle, u.Department, u.Office, u.MobilePhone, u.BusinessPhone, u.Locale, u.TimeZone, u.HourCycle,
-        u.EmployeeId, u.UsageLocation, u.Pronouns, u.NamePronunciation, u.Extensions,
+        u.EmployeeId, u.UsageLocation, u.Pronouns, u.NamePronunciation, u.Extensions, u.EmployeeHireDate, u.EmployeeLeaveDate,
     };
 
     private static AuditEntry Audit(Actor a, Guid tenantId, string action, string entity, Guid id, object? oldValue, object? newValue) =>

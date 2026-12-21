@@ -474,6 +474,134 @@ public sealed class Contract126Tests(StackFixture stack)
         }
     }
 
+    // ---- 18g: lifecycle workflows (contract 1.42, docs/00 D115) -----------------------------------------------------------------------------
+
+    [Fact]
+    public async Task Joiner_and_leaver_workflows_run_once_on_peoples_dates_and_never_touch_administrators()
+    {
+        var t = await TenantAsync("w18g", "drive.standard");
+        var admin = await stack.CookieOfAsync(t.Admin);
+        const string path = "/admin/v1/lifecycle-workflows";
+        var team = await WriterAsync(w => w.CreateGroupAsync(t.Id, new NewGroup("Joiners " + Guid.NewGuid().ToString("N")[..6], GroupType.Security), Actor.System, default));
+        var manager = await PersonAsync(t, "boss");
+        var newbie = await PersonAsync(t, "newbie");
+        var later = await PersonAsync(t, "later");
+        var old = await PersonAsync(t, "old");
+        var leaver = await PersonAsync(t, "leaver");
+        var adminLeaver = await PersonAsync(t, "admleaver");
+        await WriterAsync(async w =>
+        {
+            await w.SetUserEnabledAsync(t.Id, newbie.Id, false, "admin_action", Actor.System, default);
+            await w.SetManagerAsync(t.Id, newbie.Id, manager.Id, Actor.System, default);
+            await w.AddMemberAsync(t.Id, team.Id, leaver.Id, null, Actor.System, default);
+            await w.AssignLicenseAsync(t.Id, leaver.Id, null, "drive.standard", Actor.System, default);
+            await w.AssignAdminRoleAsync(t.Id, adminLeaver.Id, AdminRoles.HelpdeskAdmin, AdminScope.Tenant, null, Actor.System, default);
+        });
+
+        var today = DateOnly.FromDateTime(DateTime.UtcNow); // the test tenant's time zone is UTC
+        async Task SetDateAsync(User u, string field, DateOnly d)
+        {
+            var (s, body) = await stack.ApiAsync(admin, HttpMethod.Patch, $"/admin/v1/users/{u.Id}", new Dictionary<string, string> { [field] = d.ToString("yyyy-MM-dd") });
+            s.Should().Be(HttpStatusCode.OK, body.ToString());
+            body.GetProperty("data").GetProperty(field).GetString().Should().Be(d.ToString("yyyy-MM-dd"));
+        }
+
+        var (badDate, badDateBody) = await stack.ApiAsync(admin, HttpMethod.Patch, $"/admin/v1/users/{newbie.Id}", new { employeeHireDate = "31/01/2027" });
+        badDate.Should().Be(HttpStatusCode.BadRequest);
+        badDateBody.GetProperty("errors")[0].GetProperty("code").GetString().Should().Be("employee_date_invalid");
+        await SetDateAsync(newbie, "employeeHireDate", today);
+        await SetDateAsync(later, "employeeHireDate", today.AddDays(10));
+        await SetDateAsync(old, "employeeHireDate", today.AddDays(-20));
+        await SetDateAsync(leaver, "employeeLeaveDate", today.AddDays(-1));
+        await SetDateAsync(adminLeaver, "employeeLeaveDate", today);
+
+        async Task<string?> RefusedAsync(object body)
+        {
+            var (status, json) = await stack.ApiAsync(admin, HttpMethod.Post, path, body);
+            status.Should().Be(HttpStatusCode.BadRequest, json.ToString());
+            return json.GetProperty("errors")[0].GetProperty("code").GetString();
+        }
+
+        (await RefusedAsync(new { name = "x", kind = "MOVER", enabled = true, offsetDays = 0, tasks = new[] { new { type = "DISABLE_ACCOUNT" } } }))
+            .Should().Be("lifecycle_workflow_invalid");
+        (await RefusedAsync(new { name = "x", kind = "JOINER", enabled = true, offsetDays = 0, tasks = new[] { new { type = "DELETE_ACCOUNT" } } }))
+            .Should().Be("lifecycle_task_invalid", "a joiner never deletes");
+        (await RefusedAsync(new { name = "x", kind = "LEAVER", enabled = true, offsetDays = 0, tasks = new[] { new { type = "DELETE_ACCOUNT" }, new { type = "DISABLE_ACCOUNT" } } }))
+            .Should().Be("lifecycle_task_invalid", "deleting comes last");
+
+        var (jStatus, joiner) = await stack.ApiAsync(admin, HttpMethod.Post, path, new
+        {
+            name = "New starters", kind = "JOINER", enabled = true, offsetDays = 0,
+            tasks = new object[]
+            {
+                new { type = "ENABLE_ACCOUNT" }, new { type = "ADD_TO_GROUPS", groupIds = new[] { team.Id } }, new { type = "SEND_WELCOME_MAIL" },
+                new { type = "NOTIFY_MANAGER" },
+            },
+        });
+        jStatus.Should().Be(HttpStatusCode.OK, joiner.ToString());
+        var joinerId = joiner.GetProperty("data").GetProperty("id").GetGuid();
+        var (lStatus, leaverWf) = await stack.ApiAsync(admin, HttpMethod.Post, path, new
+        {
+            name = "Leavers", kind = "LEAVER", enabled = true, offsetDays = 0,
+            tasks = new object[] { new { type = "DISABLE_ACCOUNT" }, new { type = "REMOVE_FROM_GROUPS" }, new { type = "REMOVE_LICENSES" }, new { type = "DELETE_ACCOUNT" } },
+        });
+        lStatus.Should().Be(HttpStatusCode.OK, leaverWf.ToString());
+        var leaverId = leaverWf.GetProperty("data").GetProperty("id").GetGuid();
+        (await stack.ApiAsync(admin, HttpMethod.Post, path, new { name = "Leavers", kind = "LEAVER", enabled = false, offsetDays = 0, tasks = new[] { new { type = "DISABLE_ACCOUNT" } } }))
+            .Status.Should().Be(HttpStatusCode.Conflict);
+
+        async Task<int> RunDueAsync()
+        {
+            await using var scope = stack.WebScope();
+            return await scope.ServiceProvider.GetRequiredService<BlueID.Application.Directory.LifecycleWorkflows>().RunDueAsync(default);
+        }
+
+        await RunDueAsync();
+        (await RunDueAsync()).Should().Be(0, "a scheduled run happens once per workflow, person and date");
+
+        await using (var scope = stack.WebScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
+            var n = await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Id == newbie.Id);
+            n.Status.Should().Be(UserStatus.Active, "the joiner workflow enabled the new starter");
+            (await db.GroupMembers.IgnoreQueryFilters().AnyAsync(m => m.GroupId == team.Id && m.MemberUserId == newbie.Id && m.DeletedAt == null)).Should().BeTrue();
+            var runs = await db.LifecycleRuns.IgnoreQueryFilters().Where(r => r.WorkflowId == joinerId).ToListAsync();
+            runs.Select(r => r.UserId).Should().Equal([newbie.Id], "the date ten days ahead is not due and the one twenty days ago is past the catch-up window");
+            runs[0].Status.Should().Be("COMPLETED", runs[0].Results);
+
+            var l = await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Id == leaver.Id);
+            l.Status.Should().Be(UserStatus.Deleted);
+            l.DeletedAt.Should().NotBeNull("the leaver workflow ends with a (restorable) deletion");
+            (await db.GroupMembers.IgnoreQueryFilters().AnyAsync(m => m.GroupId == team.Id && m.MemberUserId == leaver.Id && m.DeletedAt == null)).Should().BeFalse();
+            (await db.LicenseAssignments.IgnoreQueryFilters().AnyAsync(a => a.UserId == leaver.Id && a.DeletedAt == null)).Should().BeFalse();
+
+            var a = await db.Users.IgnoreQueryFilters().SingleAsync(u => u.Id == adminLeaver.Id);
+            a.Status.Should().Be(UserStatus.Active, "an administrator is never touched by a workflow");
+            a.DeletedAt.Should().BeNull();
+            (await db.LifecycleRuns.IgnoreQueryFilters().SingleAsync(r => r.WorkflowId == leaverId && r.UserId == adminLeaver.Id)).Status.Should().Be("SKIPPED");
+            (await db.Outbox.AnyAsync(e => e.SubjectId == leaver.Id && e.EventType == "user.disabled")).Should().BeTrue("tasks go through the writer");
+        }
+
+        var welcome = "Welcome to T " + t.Domain[..^5];
+        (await stack.MailToAsync(newbie.UserPrincipalName)).Select(m => m.Subject).Should().Contain(welcome);
+        (await stack.MailToAsync(manager.UserPrincipalName)).Should().Contain(m => m.Subject.StartsWith("Person newbie joins", StringComparison.Ordinal));
+
+        // Run on demand, whatever the dates; then the runs list shows both kinds.
+        var (runStatus, run) = await stack.ApiAsync(admin, HttpMethod.Post, $"{path}/{joinerId}/run", new { userId = later.Id });
+        runStatus.Should().Be(HttpStatusCode.OK, run.ToString());
+        run.GetProperty("data").GetProperty("onDemand").GetBoolean().Should().BeTrue();
+        run.GetProperty("data").GetProperty("results").EnumerateArray().Select(r => r.GetProperty("type").GetString())
+            .Should().Equal("ENABLE_ACCOUNT", "ADD_TO_GROUPS", "SEND_WELCOME_MAIL", "NOTIFY_MANAGER");
+        var (_, list) = await stack.ApiAsync(admin, HttpMethod.Get, $"{path}/{joinerId}/runs");
+        list.GetProperty("data").EnumerateArray().Select(r => r.GetProperty("userId").GetGuid()).Should().BeEquivalentTo([newbie.Id, later.Id]);
+
+        // A person without the permission gets nothing.
+        var plain = await stack.CookieOfAsync(later.UserPrincipalName);
+        (await stack.ApiAsync(plain, HttpMethod.Get, path)).Status.Should().Be(HttpStatusCode.Forbidden);
+        (await stack.ApiAsync(admin, HttpMethod.Delete, $"{path}/{joinerId}")).Status.Should().Be(HttpStatusCode.OK);
+        (await stack.ApiAsync(admin, HttpMethod.Get, path)).Body.GetProperty("data").EnumerateArray().Should().ContainSingle();
+    }
+
     private async Task<TestTenant> TenantAsync(string tag, string? sku = null)
     {
         var slug = "c126" + tag + "-" + Guid.NewGuid().ToString("N")[..8];

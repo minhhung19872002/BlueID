@@ -650,5 +650,18 @@
   "error.signup_group_privileged": "This group grants product roles or is named in a conditional access policy: people who create their own account cannot join it.",
   "error.signup_link_invalid": "This link is no longer valid. Ask for a new one.",
   "mail.signup_link.subject": "Create your account at {tenant}",
-  "mail.signup_link.body": "Someone asked to create an account at {tenant} for {account}. To choose your name and password, open this link within {minutes} minutes:\n\n{link}\n\nIf it was not you, ignore this message: no account is created."
+  "mail.signup_link.body": "Someone asked to create an account at {tenant} for {account}. To choose your name and password, open this link within {minutes} minutes:\n\n{link}\n\nIf it was not you, ignore this message: no account is created.",
+  "error.employee_date_invalid": "Use a date like 2027-01-31.",
+  "error.lifecycle_workflow_invalid": "Check the workflow: name (1–100 characters), kind JOINER or LEAVER, offset between -60 and 60 days, existing org units.",
+  "error.lifecycle_task_invalid": "Check the tasks: 1–10 different tasks of this kind, deleting the account last, 1–10 static groups or known licences where needed.",
+  "error.lifecycle_group_privileged": "This group grants product roles or is named in a conditional access policy: a workflow cannot add people to it.",
+  "error.lifecycle_workflow_name_taken": "Another workflow has this name.",
+  "error.lifecycle_workflow_not_found": "This workflow does not exist.",
+  "error.lifecycle_workflows_too_many": "An organisation has at most 50 workflows.",
+  "mail.lifecycle_welcome.subject": "Welcome to {organisation}",
+  "mail.lifecycle_welcome.body": "Hello {name},\n\nWelcome to {organisation}. Your account is {account}. Your apps and account settings are at:\n\n{link}\n\nIf you have not received your password, ask your manager or your administrator.",
+  "mail.lifecycle_manager_joiner.subject": "{person} joins {organisation}",
+  "mail.lifecycle_manager_joiner.body": "Hello {name},\n\n{person} ({account}) starts on {date}. Their account is ready; their groups and licences are being set up.",
+  "mail.lifecycle_manager_leaver.subject": "{person} leaves {organisation}",
+  "mail.lifecycle_manager_leaver.body": "Hello {name},\n\n{person} ({account}) leaves on {date}. The organisation's leaver tasks are running for their account. If files or mail need a new owner, arrange it with your administrator."
 }

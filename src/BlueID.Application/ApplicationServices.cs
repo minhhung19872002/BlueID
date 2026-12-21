@@ -33,6 +33,7 @@ public static class ApplicationServices
         services.AddScoped<WebAuthnService>();
         services.AddScoped<PasswordResetService>();
         services.AddScoped<SelfServiceSignUp>();
+        services.AddScoped<Directory.LifecycleWorkflows>();
         services.AddScoped<Mail.MailQueue>();
         services.AddScoped<Mail.SecurityNotices>();
         services.AddScoped<Features.Me.RecentSignIn>();

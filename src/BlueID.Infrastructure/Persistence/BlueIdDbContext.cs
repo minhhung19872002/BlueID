@@ -54,6 +54,8 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<LicenseAutoClaimPolicy> LicenseAutoClaimPolicies => Set<LicenseAutoClaimPolicy>();
     public DbSet<SelfServiceSignUpPolicy> SelfServiceSignUpPolicies => Set<SelfServiceSignUpPolicy>();
     public DbSet<SignUpRequest> SignUpRequests => Set<SignUpRequest>();
+    public DbSet<LifecycleWorkflow> LifecycleWorkflows => Set<LifecycleWorkflow>();
+    public DbSet<LifecycleRun> LifecycleRuns => Set<LifecycleRun>();
     public DbSet<ProfileFieldPolicy> ProfileFieldPolicies => Set<ProfileFieldPolicy>();
     public DbSet<ExtensionAttribute> ExtensionAttributes => Set<ExtensionAttribute>();
     public DbSet<GuestInvitationPolicy> GuestInvitationPolicies => Set<GuestInvitationPolicy>();
@@ -436,6 +438,25 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.GroupIds).HasDefaultValueSql("'{}'::uuid[]");
             e.HasIndex(x => x.TenantId, "ux_self_service_signup_policies_tenant").IsUnique().HasFilter("deleted_at IS NULL")
                 .HasDatabaseName("ux_self_service_signup_policies_tenant");
+        });
+        Owned<LifecycleWorkflow>(b, "directory", "lifecycle_workflows", e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(100);
+            e.Property(x => x.Description).HasMaxLength(500);
+            e.Property(x => x.Kind).HasMaxLength(16);
+            e.Property(x => x.OrgUnitIds).HasDefaultValueSql("'{}'::uuid[]");
+            e.Property(x => x.Tasks).HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb");
+            e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_lifecycle_workflows_name");
+        });
+        Owned<LifecycleRun>(b, "directory", "lifecycle_runs", e =>
+        {
+            e.Property(x => x.Status).HasMaxLength(16);
+            e.Property(x => x.Results).HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb");
+            // One scheduled run per workflow, person and date: a second node (or a second pass) cannot run the same tasks again.
+            e.HasIndex(x => new { x.WorkflowId, x.UserId, x.TriggerDate }).IsUnique().HasFilter("on_demand = false")
+                .HasDatabaseName("ux_lifecycle_runs_scheduled");
+            e.HasIndex(x => new { x.WorkflowId, x.CreatedAt });
+            e.HasIndex(x => x.UserId);
         });
         Owned<SignUpRequest>(b, "auth", "signup_requests", e =>
         {

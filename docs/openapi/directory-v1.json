@@ -1062,6 +1062,14 @@
             "type": "object",
             "additionalProperties": {},
             "nullable": true
+          },
+          "employeeHireDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "employeeLeaveDate": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false

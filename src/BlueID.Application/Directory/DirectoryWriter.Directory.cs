@@ -468,6 +468,8 @@ public sealed partial class DirectoryWriter
             await db.LicenseAssignments.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             await db.AppRoleAssignments.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             await db.ApiRoleAssignments.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            // Contract 1.42 (D115): runs of lifecycle workflows name the person.
+            await db.LifecycleRuns.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             // Contract 1.42 (D113): the sign-up that created the account and any later one at its address.
             var addresses = new[] { user.UserPrincipalName, user.Mail ?? user.UserPrincipalName };
             await db.SignUpRequests.IgnoreQueryFilters().Where(x => x.UserId == userId || (x.TenantId == tenantId && addresses.Contains(x.Email)))
@@ -528,6 +530,7 @@ public sealed partial class DirectoryWriter
                     .SetProperty(v => v.DeletedRestoreUntil, (DateTimeOffset?)null).SetProperty(v => v.GivenName, (string?)null).SetProperty(v => v.FamilyName, (string?)null)
                     .SetProperty(v => v.JobTitle, (string?)null).SetProperty(v => v.Department, (string?)null).SetProperty(v => v.Office, (string?)null)
                     .SetProperty(v => v.MobilePhone, (string?)null).SetProperty(v => v.BusinessPhone, (string?)null).SetProperty(v => v.EmployeeId, (string?)null)
+                    .SetProperty(v => v.EmployeeHireDate, (DateOnly?)null).SetProperty(v => v.EmployeeLeaveDate, (DateOnly?)null)
                     .SetProperty(v => v.PhotoKey, (string?)null).SetProperty(v => v.ManagerId, (Guid?)null).SetProperty(v => v.OrgUnitId, (Guid?)null)
                     .SetProperty(v => v.ExternalId, (string?)null)
                     .SetProperty(v => v.Pronouns, (string?)null).SetProperty(v => v.NamePronunciation, (string?)null).SetProperty(v => v.Extensions, "{}").SetProperty(v => v.SecurityAttributes, "{}"), ct);

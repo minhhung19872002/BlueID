@@ -112,6 +112,10 @@ public sealed class User : Entity
     public Guid? ManagerId { get; set; }
     public Guid? OrgUnitId { get; set; }
     public string? EmployeeId { get; set; }
+    /// <summary>Contract 1.42 (docs/00 D115): first working day; joiner lifecycle workflows count from it.</summary>
+    public DateOnly? EmployeeHireDate { get; set; }
+    /// <summary>Contract 1.42 (docs/00 D115): last working day; leaver lifecycle workflows count from it.</summary>
+    public DateOnly? EmployeeLeaveDate { get; set; }
     public string? PhotoKey { get; set; }
     public AccountType AccountType { get; set; } = AccountType.Member;
     public Guid? HomeTenantId { get; set; }

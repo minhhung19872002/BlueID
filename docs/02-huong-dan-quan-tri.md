@@ -62,6 +62,12 @@ qua nhóm); ứng dụng dùng `roles` để phân quyền. Bỏ một vai trò 
 nhóm cấp vai trò sản phẩm hay có trong chính sách truy cập có điều kiện). Người có thư ở các tên miền đó tự tạo tài khoản thành viên sau khi mở
 liên kết gửi đến hộp thư; không giấy phép, không vai trò. Tắt thì liên kết đã gửi hết hiệu lực ngay. Nhật ký kiểm toán: `user.signed_up`.
 
+**Quy trình vòng đời (từ 1.42, D115)**: Cài đặt → **Quy trình vòng đời** (vai trò `LIFECYCLE_WORKFLOWS_ADMIN` hoặc quản trị viên toàn cục). Đặt
+"Ngày vào làm" / "Ngày nghỉ việc" trên tab hồ sơ của người; quy trình *Vào làm* (bật tài khoản, thêm vào nhóm tĩnh, gán giấy phép, thư chào mừng,
+báo quản lý) hay *Nghỉ việc* (tắt tài khoản, gỡ nhóm tĩnh, gỡ giấy phép gán trực tiếp, báo quản lý, xoá — khôi phục được 30 ngày) chạy một lần
+vào ngày đó cộng độ lệch (−60..60 ngày), theo múi giờ của tổ chức, trong các đơn vị đã chọn. Người giữ vai trò quản trị không bao giờ bị đụng tới;
+không bước nào gửi mật khẩu. "Lượt chạy" cho thấy từng bước của từng người; "Chạy ngay" chạy cho một người bất kể ngày.
+
 **Thuộc tính bảo mật tuỳ chỉnh (từ 1.41, D110)**: quản trị viên toàn cục gán vai trò `ATTRIBUTE_ASSIGNMENT_ADMIN` (hoặc `…_READER` chỉ đọc) ở trang
 Tổ chức; người có vai trò thấy thẻ "Thuộc tính bảo mật tuỳ chỉnh" ở Cài đặt và tab cùng tên trong ngăn người dùng. Không ai khác thấy giá trị.
 

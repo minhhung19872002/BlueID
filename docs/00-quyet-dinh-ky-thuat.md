@@ -2124,3 +2124,26 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
   khôi phục nhóm trả lại (như vai trò ứng dụng sản phẩm). Xoá hẳn người, chuyển thành hộp thư dùng chung: xoá lượt gán của người.
 - Không sự kiện: thẻ tab sống tối đa 15 phút và không refresh, đổi vai trò có hiệu lực ở lần đổi sau. Nhật ký: `app.api_roles_changed`,
   `app.api_role_assigned`, `app.api_role_unassigned`.
+
+## D115. Quy trình vòng đời vào làm / nghỉ việc (hợp đồng 1.42, 2026-12-21, docs/13 dòng 18g)
+
+- Mốc là hai trường mới của người: `employeeHireDate`, `employeeLeaveDate` (kiểu ngày, không giờ). Chúng nằm trên User, ghi bằng `PATCH`
+  như các trường hồ sơ khác, để nguồn nhân sự (sau này 18j, hôm nay quản trị viên hay sản phẩm có quyền ghi người dùng) chỉ cần đặt ngày.
+  Không đưa vào thẻ, SCIM hay bộ lọc ở bản này (thêm sau là việc MINOR).
+- Quy trình gồm loại (JOINER/LEAVER), độ lệch −60..60 ngày, phạm vi đơn vị (cả cây con, rỗng = mọi thành viên), và danh sách bước cố định. Chọn
+  **danh sách bước đóng**, không phải bước tuỳ ý (gọi URL ngoài, chạy kịch bản): mỗi bước đi qua `IDirectoryWriter` như thao tác tay, nên có sự
+  kiện, nhật ký, khoá tenant, quy tắc nhóm/giấy phép sẵn có. Gọi ra ngoài sẽ làm cùng `events` (sản phẩm đã nhận `user.*`).
+- **Không bước nào trao thông tin đăng nhập** (không gửi mật khẩu hay mã truy cập tạm qua thư, D56): thư chào mừng chỉ có tên tài khoản và đường
+  dẫn cổng. Mã truy cập tạm vẫn do quản trị viên tạo và chuyển tận tay.
+- **Người giữ vai trò quản trị bất kỳ bị bỏ qua** (lượt `SKIPPED`, `admin_role_holder`): quy trình chạy dưới tên hệ thống, không được tắt, xoá
+  hay đổi nhóm của quản trị viên (cùng lý do BUG-094). Nhóm đặc quyền (cấp vai trò sản phẩm, có trong truy cập có điều kiện) không là đích của
+  `ADD_TO_GROUPS` — kiểm khi lưu và lại khi chạy. `REMOVE_FROM_GROUPS` chỉ gỡ nhóm tĩnh quản lý trong BlueID (nhóm động tự tính lại, nhóm
+  SCIM/LDAP thuộc nguồn của chúng). `DELETE_ACCOUNT` là xoá mềm (30 ngày khôi phục) và luôn là bước cuối.
+- Chạy **một lần cho mỗi quy trình, người và mốc**: chỉ mục duy nhất `ux_lifecycle_runs_scheduled` là chỗ "giành" lượt, nên nhiều worker hay
+  hai vòng liền nhau không chạy lặp; đổi mốc thì là mốc mới, chạy lại. Ngày tính theo múi giờ mặc định của tenant (ngày vào làm là ngày lịch
+  ở nơi tổ chức). Worker dừng thì chạy bù trong 7 ngày; quá 7 ngày thì không chạy (an toàn hơn: một quy trình vừa bật không xoá hàng loạt
+  người nghỉ việc từ năm trước). Chạy tay (`run`) không xét mốc và không chiếm lượt theo lịch.
+- Bước lỗi không dừng bước sau; kết quả từng bước (`DONE|SKIPPED|FAILED` + mã) lưu ở `directory.lifecycle_runs`, nhật ký `lifecycle.run_completed`
+  trên người đó. Xoá quy trình là xoá mềm, lượt chạy giữ làm lịch sử; xoá hẳn người xoá các lượt chạy của họ.
+- Quyền riêng `lifecycle.read|write` và vai trò `LIFECYCLE_WORKFLOWS_ADMIN` (kèm đọc người dùng, nhóm, giấy phép), quản trị viên toàn cục có sẵn;
+  không mở cho vai trò theo đơn vị.

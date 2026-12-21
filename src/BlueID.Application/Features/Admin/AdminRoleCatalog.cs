@@ -35,6 +35,7 @@ public sealed class AdminRoleCatalogHandler(BlueIdDbContext db, Web.ICurrentUser
         [AdminRoles.BillingAdmin] = ("Billing administrator", "Reads subscriptions and licences."),
         [AdminRoles.AuditReader] = ("Audit reader", "Reads the audit log."),
         [AdminRoles.GuestInviter] = ("Guest inviter", "Invites guests."),
+        [AdminRoles.LifecycleWorkflowsAdmin] = ("Lifecycle workflows administrator", "Joiner and leaver workflows and their runs."),
     };
 
     private static readonly string[] TenantOnly = ["TENANT"];

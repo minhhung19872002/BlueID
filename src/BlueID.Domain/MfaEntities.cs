@@ -196,6 +196,40 @@ public sealed class SelfServiceSignUpPolicy : Entity
 }
 
 /// <summary>
+/// A lifecycle workflow of a tenant (contract 1.42, docs/00 D115, docs/13 row 18g): JOINER runs <see cref="OffsetDays"/> days around a person's
+/// hire date, LEAVER around their leave date. <see cref="Tasks"/> is a JSON array of <c>{ type, groupIds?, skus? }</c>; the order is kept.
+/// </summary>
+public sealed class LifecycleWorkflow : Entity
+{
+    public string Name { get; set; } = "";
+    public string? Description { get; set; }
+    /// <summary>JOINER or LEAVER.</summary>
+    public string Kind { get; set; } = "JOINER";
+    public bool Enabled { get; set; }
+    /// <summary>-60..60: negative = before the date.</summary>
+    public int OffsetDays { get; set; }
+    /// <summary>Org units (with the units below them) the workflow covers; empty = every member.</summary>
+    public List<Guid> OrgUnitIds { get; set; } = [];
+    public string Tasks { get; set; } = "[]";
+}
+
+/// <summary>
+/// One run of a lifecycle workflow for one person (D115). Scheduled runs are unique per workflow, person and trigger date (the claim against a
+/// second node); runs started by hand have no trigger date. <see cref="Results"/>: JSON array of <c>{ type, status, code? }</c>.
+/// </summary>
+public sealed class LifecycleRun : Entity
+{
+    public Guid WorkflowId { get; set; }
+    public Guid UserId { get; set; }
+    public DateOnly? TriggerDate { get; set; }
+    public bool OnDemand { get; set; }
+    /// <summary>RUNNING, COMPLETED, FAILED (a task failed), SKIPPED (the person is out of reach).</summary>
+    public string Status { get; set; } = "RUNNING";
+    public string Results { get; set; } = "[]";
+    public DateTimeOffset? CompletedAt { get; set; }
+}
+
+/// <summary>
 /// A pending self-service sign-up (D113): the mailed link proves the address before any account exists. Only the token's SHA-256 is
 /// stored; <see cref="UserId"/> is the account it created.
 /// </summary>

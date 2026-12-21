@@ -6,6 +6,7 @@ import { api, ApiFailure, type Me } from "../api/client";
 import { timeZones } from "../format";
 import { ExtensionAttributesCard } from "./ExtensionAttributes";
 import { SignUpPolicyCard } from "./SignUpPolicy";
+import { LifecycleWorkflowsCard } from "./LifecycleWorkflows";
 
 interface TenantSettings {
   id: string;
@@ -298,6 +299,7 @@ export function SettingsPage({ me }: { me: Me }) {
         )}
       </Modal>
       {can("policies.read") && <SignUpPolicyCard canWrite={can("policies.write")} />}
+      {can("lifecycle.read") && <LifecycleWorkflowsCard canWrite={can("lifecycle.write")} />}
       {can("directory.users.read") && <ExtensionAttributesCard canWrite={can("tenant.settings.write")} />}
       {can("directory.security_attributes.read") && <ExtensionAttributesCard security canWrite={can("directory.security_attributes.write")} />}
     </Space>
