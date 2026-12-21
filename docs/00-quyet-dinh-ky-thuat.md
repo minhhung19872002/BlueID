@@ -2187,3 +2187,13 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
   `CompleteAsync`: trạng thái tài khoản, truy cập có điều kiện, nhật ký).
 - Kiểm KU `digitalSignature` (nếu có) và EKU `clientAuth` hoặc đăng nhập thẻ thông minh (nếu có); CA phải là CA, còn hạn, RSA ≥ 2048 hoặc EC; tối đa
   20 CA mỗi tenant. Gỡ CA gốc cuối cùng → chính sách tự tắt.
+
+## D118. Không làm thông báo đẩy/khớp số; duyệt trên điện thoại bằng passkey (2026-12-21, docs/13 dòng 5b)
+
+- Thông báo đẩy kiểu Microsoft Authenticator cần một ứng dụng xác thực di động của Blue (đặc tả không có), khoá đăng ký thiết bị, và dịch vụ đẩy
+  của Google/Apple (FCM/APNs: tài khoản nhà phát triển, khoá bên ngoài, dữ liệu đi qua bên thứ ba). Làm nửa vời (không ứng dụng) là stub — không làm.
+- Lý do chọn khác, không chỉ vì thiếu ứng dụng: thông báo đẩy kể cả có khớp số vẫn **lừa được** (trang giả chuyển tiếp số cho người dùng gõ); passkey
+  gắn với tên miền nên không lừa được. Nhu cầu "duyệt trên điện thoại" đã có: passkey nằm trên điện thoại, đăng nhập trên máy tính bằng mã QR +
+  Bluetooth (FIDO hybrid, CTAP 2.2) — BlueID không giới hạn `authenticatorAttachment`, nên mọi trình duyệt hiện hành đều cho cách này mà không cần
+  thêm mã. Entra cũng đang đưa passkey vào chính Authenticator.
+- Mở lại khi có ứng dụng di động của Blue cần yếu tố này: khi đó làm theo hướng passkey trong ứng dụng (chống lừa đảo), không theo hướng đẩy/duyệt.

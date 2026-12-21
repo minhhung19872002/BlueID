@@ -72,7 +72,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú |
 |---|---|---|---|---|
 | 5a | Ứng dụng TOTP | Có | D17; `Totp.cs` | |
-| 5b | Thông báo đẩy, khớp số | Chưa | — | Cần ứng dụng di động của Blue; đặc tả không có |
+| 5b | Thông báo đẩy, khớp số | Cố ý khác | D118 | Duyệt trên điện thoại = passkey trên điện thoại qua mã QR (hybrid, chống lừa đảo); không làm ứng dụng xác thực riêng |
 | 5c | Passkey FIDO2 (nền tảng, khoá rời) | Có | D17, D31 | Danh sách AAGUID cho phép |
 | 5d | Windows Hello | Có | D17 | Là passkey nền tảng |
 | 5e | SMS | Ngoài phạm vi | Đặc tả 6.1, 12 | |
@@ -237,7 +237,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 
 ## 13.4. Số liệu và kế hoạch
 
-Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 120**, **Một phần 7**, **Chưa 1**, **Cố ý khác 3**, **Ngoài phạm vi 7**.
+Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 120**, **Một phần 7**, **Chưa 0**, **Cố ý khác 4**, **Ngoài phạm vi 7**.
 
 Các dòng Chưa/Một phần thuộc BlueID được làm theo thứ tự dưới đây; mỗi dòng xong sửa bảng trên (trạng thái + căn cứ) và
 ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồng đi qua docs/05 (MINOR).
@@ -276,7 +276,8 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 - Lỗi khởi động khi cài mới trên CSDL trống: sửa (BUG-145).
 - Đợt 4: 9h (D105), 15e (D106), 7l (D107), 9i (D108), 3b (D109), 7k (D110), 9g (D111) — hợp đồng 1.41, chưa gắn tag — xong 2026-12-21.
 - Tag `v1.41.0` đã gắn ở 05950fd; bản thật đã nâng lên 1.41 ngày 2026-12-21.
-- Đợt 4: 9f (D112), 15f (D113), 18g (D115), 18j (D116), 5i (D117) — hợp đồng 1.42, chưa gắn tag — xong 2026-12-21. Tiếp theo: 5b.
+- Đợt 4: 9f (D112), 15f (D113), 18g (D115), 18j (D116), 5i (D117) — hợp đồng 1.42, chưa gắn tag — xong 2026-12-21; 5b quyết định không làm (D118).
+  Không còn dòng "Chưa".
 
 Giao diện quản trị thuộc BlueAdmin (BlueID làm API, BlueAdmin làm màn hình). Mã gửi BlueAdmin:
 
