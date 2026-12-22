@@ -38,7 +38,8 @@ const LIGHT_TOKENS = {
 };
 const DARK_TOKENS = {
   colorPrimary: "#8ab4f8", colorLink: "#8ab4f8", colorError: "#f28b82", colorSuccess: "#81c995", colorWarning: "#fdd663",
-  colorTextLightSolid: "#0b1f44",
+  // Tooltips use the same dark text: antd's dark grey behind it (#424242) made them unreadable (BUG-150).
+  colorTextLightSolid: "#0b1f44", colorBgSpotlight: "#e8eaed",
   colorTextDescription: "rgba(255, 255, 255, 0.7)", colorTextTertiary: "rgba(255, 255, 255, 0.7)", colorTextPlaceholder: "rgba(255, 255, 255, 0.6)",
 };
 
@@ -90,7 +91,8 @@ function Shell({ me }: { me: Me }) {
           BlueID
         </Typography.Title>
         <nav id="main-menu" aria-label={t("nav.main")}>
-          <Menu mode="inline" selectedKeys={[location.pathname]} items={items} />
+          {/* title "": no tooltip of a menu row while the menu folds away under the pointer (BUG-150). */}
+          <Menu mode="inline" selectedKeys={[location.pathname]} items={items.map((item) => ({ ...item, title: "" }))} />
         </nav>
       </Sider>
       <Layout>
