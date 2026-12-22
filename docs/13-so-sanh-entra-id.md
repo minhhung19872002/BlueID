@@ -276,10 +276,11 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 - Lỗi khởi động khi cài mới trên CSDL trống: sửa (BUG-145).
 - Đợt 4: 9h (D105), 15e (D106), 7l (D107), 9i (D108), 3b (D109), 7k (D110), 9g (D111) — hợp đồng 1.41, chưa gắn tag — xong 2026-12-21.
 - Tag `v1.41.0` đã gắn ở 05950fd; bản thật đã nâng lên 1.41 ngày 2026-12-21.
-- Đợt 4: 9f (D112), 15f (D113), 18g (D115), 18j (D116), 5i (D117) — hợp đồng 1.42, chưa gắn tag — xong 2026-12-21; 5b quyết định không làm (D118).
+- Đợt 4: 9f (D112), 15f (D113), 18g (D115), 18j (D116), 5i (D117) — hợp đồng 1.42 — xong 2026-12-21; 5b quyết định không làm (D118).
   Không còn dòng "Chưa".
 - 14e (D119, hợp đồng 1.42) xong 2026-12-22. Sáu dòng Một phần còn lại (8a, 12b, 12e, 13h, 14a, 14d) là giới hạn đã quyết (D22, D23, D17: không GeoIP,
   không học máy, không nguồn ngoài) hoặc thuộc sản phẩm khác.
+- Tag `v1.42.0` đã gắn ở 91f84bf (gói phát hành xanh); bản thật đã nâng lên 1.42 ngày 2026-12-22 (kiểm sau nâng PASS).
 
 Giao diện quản trị thuộc BlueAdmin (BlueID làm API, BlueAdmin làm màn hình). Mã gửi BlueAdmin:
 
