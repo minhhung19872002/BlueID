@@ -1,3 +1,12 @@
+/* The browser's default 8 px margin: while a dialog or drawer is open antd makes the body 100% wide, and with a margin the whole page moved
+   and scrolled sideways (BUG-148). */
+body {
+  margin: 0;
+}
+/* The collapsed menu lies behind the page: its links must not take the keyboard focus or be read out (BUG-149). */
+.ant-layout-sider-collapsed .ant-layout-sider-children {
+  visibility: hidden;
+}
 /* AntD vertical Space wraps each child in a flex item with min-width: auto: a wide table then widens the page instead of
    scrolling inside its own box (375 px check, Phase 7). */
 .ant-space-vertical > .ant-space-item {

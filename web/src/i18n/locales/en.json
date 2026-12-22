@@ -1,5 +1,6 @@
 {
   "nav": {
+    "menu": "Menu",
     "main": "Main",
     "account": "My account",
     "users": "Users",
@@ -812,6 +813,9 @@
     "terms_when": "Accepted",
     "require_terms": "Require terms of use",
     "require_terms_named": "Terms: {{name}}",
+    "require_password_change": "Require password change",
+    "require_password_change_help": "For people at risk: needs a user risk condition and two-step or phishing-resistant sign-in. Changing the password clears the risk.",
+    "r_passwordChangeRequired": "Password change required",
     "r_termsRequired": "Terms required",
     "platforms": "Device platforms",
     "platforms_help": "Read from the browser or app's User-Agent, which the device states itself: use it to narrow a policy, and block unknown platforms rather than trust one.",

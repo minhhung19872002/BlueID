@@ -37,6 +37,10 @@ public sealed class ChangePasswordModel(PendingPasswordChange pending, IDirector
     [BindProperty(SupportsGet = true)]
     public string? ReturnUrl { get; set; }
 
+    /// <summary>A conditional access policy sent the person here because their account is at risk (docs/00 D119): only changes the text.</summary>
+    [BindProperty(SupportsGet = true)]
+    public bool Risk { get; set; }
+
     public string? ErrorText { get; private set; }
 
     /// <summary>The signed-in person changes their password by choice (no pending ticket).</summary>

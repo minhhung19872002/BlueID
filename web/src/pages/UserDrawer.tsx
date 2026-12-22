@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, App, Button, Checkbox, Descriptions, Drawer, Form, Input, List, Popconfirm, Select, Space, Tabs, Tag, Typography } from "antd";
+import { Alert, App, Button, Checkbox, Descriptions, Drawer, Form, Input, List, Popconfirm, Select, Space, Tag, Typography } from "antd";
+import { PageTabs } from "../PageTabs";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type DirectoryUser, type Group, type License, type Me, type OrgUnit, type Page, type Subscription } from "../api/client";
 import { formatDateTime, type DisplayPrefs } from "../format";
@@ -81,7 +82,7 @@ export function UserDrawer({ id, me, prefs, onClose }: { id: string; me: Me; pre
   return (
     <Drawer open width={640} onClose={onClose} title={u?.displayName ?? "…"} destroyOnClose>
       {u && (
-        <Tabs
+        <PageTabs
           items={[
             {
               key: "profile",

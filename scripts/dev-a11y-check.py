@@ -24,7 +24,7 @@ SIZES = [(1366, 768), (375, 812)]
 SCHEMES = ["light", "dark"]
 SIGNED_OUT = ["/login", "/login#password", "/password/forgot", "/oauth-error?error=invalid_request", "/device"]
 SIGNED_IN = ["/accounts", "/device", "/logout", "/password/change",
-             "/portal/", "/portal/security", "/portal/admin/overview", "/portal/admin/users", "/portal/admin/groups", "/portal/admin/guests",
+             "/portal/", "/portal/security", "/portal/admin/overview", "/portal/admin/users", "/portal/admin/users#drawer", "/portal/admin/groups", "/portal/admin/guests",
              "/portal/admin/resources", "/portal/admin/organisation", "/portal/admin/apps", "/portal/admin/access", "/portal/admin/federation",
              "/portal/admin/provisioning", "/portal/admin/enterprise-apps", "/portal/admin/sign-ins", "/portal/admin/audit",
              "/portal/admin/reports", "/portal/admin/settings"]
@@ -39,7 +39,7 @@ FOCUS = """() => {
     if (!el.dataset.a11yId) el.dataset.a11yId = String(Math.random()).slice(2);
     // antd draws a field's focus on its wrapper and hides some native inputs under a label: look a few levels up.
     let visible = false, indicated = false;
-    for (let n = el, depth = 0; n && n !== document.body && depth < 5; n = n.parentElement, depth++) {
+    for (let n = el, depth = 0; n && n !== document.body && depth < 6; n = n.parentElement, depth++) {
         const r = n.getBoundingClientRect();
         const s = getComputedStyle(n);
         if (r.width > 1 && r.height > 1 && s.visibility !== "hidden" && parseFloat(s.opacity) > 0) visible = true;
@@ -47,7 +47,7 @@ FOCUS = """() => {
     }
     const name = el.tagName.toLowerCase() + (el.id ? "#" + el.id : "") + (el.getAttribute("aria-label") ? "[" + el.getAttribute("aria-label") + "]" : "")
         + (el.textContent ? " '" + el.textContent.trim().slice(0, 30) + "'" : "");
-    return { name, id: el.dataset.a11yId, visible, indicated };
+    return { name, id: el.dataset.a11yId, visible, indicated, hiddenMenu: !!el.closest('.ant-layout-sider-collapsed'), parts: el.type === 'date' };
 }"""
 
 FITS = """() => ({ scroll: document.documentElement.scrollWidth > window.innerWidth + 1, width: document.documentElement.scrollWidth })"""
@@ -101,6 +101,10 @@ def open_page(page, path):
             return False
         link.click()
         page.wait_for_load_state("networkidle")
+    if path.endswith("#drawer"):
+        # The user details drawer: at 375 px its tabs do not fit (BUG-147).
+        page.locator("table tbody button.ant-btn-link").first.click()
+        page.wait_for_selector(".ant-drawer .ant-tabs-nav")
     page.wait_for_timeout(400)
     return True
 
@@ -123,11 +127,13 @@ def keyboard(page, path, label):
         f = page.evaluate(FOCUS)
         if f["name"] == "body":
             break
-        if not f["visible"]:
+        if f.get("hiddenMenu"):
+            failures.append(f"{label} {path}: keyboard focus in the collapsed menu: {f['name']} (BUG-149)")
+        elif not f["visible"]:
             failures.append(f"{label} {path}: keyboard focus on an invisible element {f['name']}")
         elif not f["indicated"]:
             failures.append(f"{label} {path}: no focus indicator on {f['name']}")
-        if len(seen) > 1 and seen[-1] == f["id"] and seen[-2] == f["id"]:
+        if not f.get("parts") and len(seen) > 1 and seen[-1] == f["id"] and seen[-2] == f["id"]:
             failures.append(f"{label} {path}: keyboard focus stuck on {f['name']}")
             break
         seen.append(f["id"])

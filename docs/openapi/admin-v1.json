@@ -11980,6 +11980,9 @@
               "format": "uuid"
             }
           },
+          "passwordChangeRequired": {
+            "type": "boolean"
+          },
           "neverPersistentBrowser": {
             "type": "boolean"
           }
@@ -19497,6 +19500,9 @@
             "type": "string",
             "format": "uuid",
             "nullable": true
+          },
+          "requirePasswordChange": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false

@@ -51,6 +51,9 @@ public sealed class SignInService(
 
     /// <summary>Why the last CompleteAsync of this request returned null ("blocked_by_policy" is shown as such; the rest stay generic).</summary>
     public string? LastRefusal { get; private set; }
+
+    /// <summary>The completed sign-in owes a password change (docs/00 D119): send the person to <c>/password/change</c> with their session.</summary>
+    public bool PasswordChangeRequired { get; private set; }
     /// <summary>Failures from unknown devices, all IPs together, before the account-wide delay starts.</summary>
     public const int FreeAccountFailures = 20;
     /// <summary>Distinct accounts failed from one IP within <see cref="MassGuessWindow"/> that make the IP suspicious.</summary>
@@ -443,7 +446,7 @@ public sealed class SignInService(
         var decision = await access.EvaluateAsync(new Access.AccessContext(fresh, clientId, ip, Access.ClientTypes.Browser, amr), ct);
         // Guests (BUG-087): the guest pages have no step-up, so a policy asking for MFA or a phishing-resistant method the methods used do
         // not meet refuses the guest session instead of letting it through (members are stepped up before they get here).
-        if (decision.Block || (fresh.AccountType == AccountType.Guest && !decision.SatisfiedExceptTerms))
+        if (decision.Block || (fresh.AccountType == AccountType.Guest && (!decision.SatisfiedExceptTerms || decision.PasswordChangeRequired)))
         {
             await LogAsync(user.UserPrincipalName, clientId, null, ip, userAgent, fresh, tenant, Domain.SignInResult.Blocked, "blocked_by_policy", mfaUsed, ct,
                 decision.ToLogJson());
@@ -457,6 +460,7 @@ public sealed class SignInService(
             return null;
         }
 
+        PasswordChangeRequired = decision.PasswordChangeRequired;
         var firstSignIn = fresh.LastSignInAt is null;
         await db.Users.IgnoreQueryFilters().Where(u => u.Id == user.Id).ExecuteUpdateAsync(u => u.SetProperty(x => x.LastSignInAt, now), ct);
         user.LastSignInAt = now;

@@ -193,7 +193,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | 14b | Người dùng rủi ro, xử lý | Có | D99 (1.40) | Phát hiện cơ bản (đúng mật khẩu sau chuỗi sai), xác nhận bị lộ, bỏ qua, tự xử lý bằng đổi mật khẩu |
 | 14c | Di chuyển bất khả thi, IP ẩn danh, vị trí lạ | Ngoài phạm vi | Đặc tả 12; D32 | Có thư "mạng mới" (D32) |
 | 14d | Lộ thông tin đăng nhập | Một phần | D17 | Danh sách chặn khi đặt mật khẩu; không có nguồn rò rỉ liên tục (không gọi ra ngoài) |
-| 14e | Chính sách theo rủi ro | Một phần | D23, D99 | Điều kiện rủi ro đăng nhập + rủi ro người dùng; chưa có quyền "đòi đổi mật khẩu" trong chính sách |
+| 14e | Chính sách theo rủi ro | Có | D23, D99, D119 | Điều kiện rủi ro đăng nhập + rủi ro người dùng; chính sách đòi MFA rồi đổi mật khẩu, đổi xong hết rủi ro (1.42) |
 
 ### Định danh bên ngoài (B2B)
 | # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú |
@@ -237,7 +237,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 
 ## 13.4. Số liệu và kế hoạch
 
-Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 120**, **Một phần 7**, **Chưa 0**, **Cố ý khác 4**, **Ngoài phạm vi 7**.
+Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 121**, **Một phần 6**, **Chưa 0**, **Cố ý khác 4**, **Ngoài phạm vi 7**.
 
 Các dòng Chưa/Một phần thuộc BlueID được làm theo thứ tự dưới đây; mỗi dòng xong sửa bảng trên (trạng thái + căn cứ) và
 ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồng đi qua docs/05 (MINOR).
@@ -278,6 +278,8 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
 - Tag `v1.41.0` đã gắn ở 05950fd; bản thật đã nâng lên 1.41 ngày 2026-12-21.
 - Đợt 4: 9f (D112), 15f (D113), 18g (D115), 18j (D116), 5i (D117) — hợp đồng 1.42, chưa gắn tag — xong 2026-12-21; 5b quyết định không làm (D118).
   Không còn dòng "Chưa".
+- 14e (D119, hợp đồng 1.42) xong 2026-12-22. Sáu dòng Một phần còn lại (8a, 12b, 12e, 13h, 14a, 14d) là giới hạn đã quyết (D22, D23, D17: không GeoIP,
+  không học máy, không nguồn ngoài) hoặc thuộc sản phẩm khác.
 
 Giao diện quản trị thuộc BlueAdmin (BlueID làm API, BlueAdmin làm màn hình). Mã gửi BlueAdmin:
 
@@ -296,6 +298,7 @@ Giao diện quản trị thuộc BlueAdmin (BlueID làm API, BlueAdmin làm màn
 | A-11 | Thuộc tính bảo mật: `/admin/v1/security-attributes`, `/admin/v1/users/{id}/security-attributes`, vai trò `ATTRIBUTE_ASSIGNMENT_*` (1.41) | 7k |
 | A-12 | Manifest ứng dụng: `GET\|PUT /admin/v1/applications/{id}/manifest` (1.41) | 9g |
 | A-13 | Vai trò API của ứng dụng: `PUT /admin/v1/applications/{id}/api/roles`, `/admin/v1/applications/{id}/api/role-assignments` (1.42) | 9f |
+| A-15 | Ô "đòi đổi mật khẩu" (`grant.requirePasswordChange`, cần `userRisk` và MFA) và kết quả what-if `passwordChangeRequired` trong màn hình chính sách truy cập (1.42) | 14e |
 | A-14 | Chính sách tự đăng ký: `GET\|PUT /admin/v1/policies/self-service-signup` (1.42) | 15f |
 
 Mã A-nn được thêm khi các đợt sau mở API mới; mỗi mã ghi ở docs/05 mục 13 khi API có trong hợp đồng.

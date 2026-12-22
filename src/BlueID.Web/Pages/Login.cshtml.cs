@@ -180,8 +180,14 @@ public sealed class LoginModel(SignInService signIn, WebAuthnService webauthn, P
             return PendingPasswordChange.Hand(HttpContext, token);
         }
 
-        await HttpContext.SignInAsync(SessionCookie.Scheme, SessionCookie.Principal(user, outcome.Session!),
+        await HttpContext.SignInAsync(SessionCookie.Scheme, SessionCookie.Principal(user, outcome.Session!, !signIn.PasswordChangeRequired),
             new AuthenticationProperties { IsPersistent = outcome.Session!.Persistent, IssuedUtc = DateTimeOffset.UtcNow });
+        if (signIn.PasswordChangeRequired)
+        {
+            // docs/00 D119: a risky person changes the password first.
+            return LocalRedirect(SignInFinisher.ChangePasswordUrl(SafeReturnUrl()));
+        }
+
         // docs/00 D92: the tenant's registration campaign asks people without a second factor to add one (they may put it off).
         return outcome.RegistrationNudge
             ? RedirectToPage("/LoginNudge", new { ReturnUrl = SafeReturnUrl() })

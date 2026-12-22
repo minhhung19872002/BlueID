@@ -1,5 +1,6 @@
 {
   "nav": {
+    "menu": "Menu",
     "main": "Chính",
     "account": "Tài khoản của tôi",
     "users": "Người dùng",
@@ -812,6 +813,9 @@
     "terms_when": "Chấp nhận lúc",
     "require_terms": "Đòi chấp nhận điều khoản",
     "require_terms_named": "Điều khoản: {{name}}",
+    "require_password_change": "Đòi đổi mật khẩu",
+    "require_password_change_help": "Dành cho người dùng rủi ro: cần điều kiện rủi ro người dùng và đăng nhập hai bước hoặc chống lừa đảo. Đổi mật khẩu xong thì hết rủi ro.",
+    "r_passwordChangeRequired": "Cần đổi mật khẩu",
     "r_termsRequired": "Cần chấp nhận điều khoản",
     "platforms": "Nền tảng thiết bị",
     "platforms_help": "Đọc từ User-Agent do trình duyệt hay ứng dụng tự khai: dùng để thu hẹp chính sách, và nên chặn nền tảng lạ hơn là tin một nền tảng.",

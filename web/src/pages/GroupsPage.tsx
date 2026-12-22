@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Drawer, Form, Input, List, Modal, Popconfirm, Radio, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import { App, Button, Drawer, Form, Input, List, Modal, Popconfirm, Radio, Select, Space, Table, Tag, Typography } from "antd";
+import { PageTabs } from "../PageTabs";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type DirectoryUser, type Group, type GroupType, type Me, type Member, type Page, type Subscription } from "../api/client";
 
@@ -133,7 +134,7 @@ function GroupDrawer({ group, me, onClose }: { group: Group; me: Me; onClose: ()
   return (
     <Drawer open width={640} onClose={onClose} title={group.displayName}>
       {dynamic && <Typography.Paragraph><Tag color="purple">{t("groups.membership_dynamic")}</Tag> <code>{group.dynamicRule}</code></Typography.Paragraph>}
-      <Tabs
+      <PageTabs
         items={[
           {
             key: "members",

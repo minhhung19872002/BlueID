@@ -174,7 +174,9 @@ tạm), lần truy cập bị chặn. Không xoá được mức đang được 
 một giờ (có thể mật khẩu đã bị đoán). Thẻ "Người dùng rủi ro" liệt kê họ; **Xác nhận bị lộ** nâng lên **cao**, đăng xuất người đó khỏi mọi nơi,
 thu hồi mật khẩu ứng dụng và bắt đặt mật khẩu mới ở lần đăng nhập tới; **Bỏ qua** khi chắc là chính họ. Người đó tự đặt mật khẩu mới (đổi
 hoặc quên mật khẩu) là **đã xử lý**; mật khẩu tạm do quản trị viên đặt thì chưa. Chính sách có điều kiện **Rủi ro người dùng** (không rủi ro,
-thấp, trung bình, cao) để chặn hoặc đòi MFA trong lúc chờ. Người đồng bộ từ thư mục của khách hàng đổi mật khẩu ở đó, nên quản trị viên bấm Bỏ qua.
+thấp, trung bình, cao) để chặn hoặc đòi MFA trong lúc chờ. **Đòi đổi mật khẩu** (từ 1.42): chọn cùng điều kiện rủi ro người dùng (thấp, trung bình
+hoặc cao) và đăng nhập hai bước — người đó qua bước hai, đổi mật khẩu rồi đi tiếp, rủi ro tự hết. Chính sách cho **mọi ứng dụng** thì cổng tài khoản
+cũng đóng tới khi đổi xong. Người không có mật khẩu ở BlueID được báo nhờ quản trị viên. Người đồng bộ từ thư mục của khách hàng đổi mật khẩu ở đó, nên quản trị viên bấm Bỏ qua.
 
 ## Khách và liên tenant
 

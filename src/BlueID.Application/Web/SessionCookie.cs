@@ -89,8 +89,14 @@ public static class SessionCookie
                     return;
                 }
 
-                if (!await check.AllowedAsync(uid, sid, ctx.HttpContext.Connection.RemoteIpAddress?.ToString(),
-                        ctx.HttpContext.Request.Headers.UserAgent.ToString(), ctx.HttpContext.RequestAborted))
+                var access = await check.CheckAsync(uid, sid, ctx.HttpContext.Request.Path, ctx.HttpContext.Connection.RemoteIpAddress?.ToString(),
+                    ctx.HttpContext.Request.Headers.UserAgent.ToString(), ctx.HttpContext.RequestAborted);
+                if (access == Access.SessionAccess.AllowedForPasswordChange)
+                {
+                    return;
+                }
+
+                if (access == Access.SessionAccess.Refused)
                 {
                     ctx.RejectPrincipal();
                     await ctx.HttpContext.SignOutAsync(Scheme);
@@ -150,15 +156,22 @@ public static class SessionCookie
         !HttpMethods.IsGet(http.Request.Method) && !HttpMethods.IsHead(http.Request.Method) && http.User.FindFirstValue(BidClaims.Support) is not null &&
         http.GetEndpoint()?.Metadata.GetMetadata<ReadOnlyPostAttribute>() is null;
 
-    public static ClaimsPrincipal Principal(User user, Session session)
+    /// <param name="accessChecked">
+    /// The sign-in itself evaluated conditional access; false when it left a password change owed (docs/00 D119), so the very next request
+    /// is evaluated instead of the one after <see cref="Access.SessionAccessCheck.Interval"/>.
+    /// </param>
+    public static ClaimsPrincipal Principal(User user, Session session, bool accessChecked = true)
     {
         var id = new ClaimsIdentity(Scheme, BidClaims.Subject, null);
         id.AddClaim(new Claim(BidClaims.Subject, user.Id.ToString("D")));
         id.AddClaim(new Claim(BidClaims.Tenant, user.TenantId.ToString("D")));
         id.AddClaim(new Claim(BidClaims.Session, session.Id.ToString("D")));
         id.AddClaim(new Claim(BidClaims.Stamp, user.SecurityStamp));
-        // The sign-in itself evaluated conditional access.
-        id.AddClaim(new Claim(BidClaims.AccessCheckedAt, DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        if (accessChecked)
+        {
+            id.AddClaim(new Claim(BidClaims.AccessCheckedAt, DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
         return new ClaimsPrincipal(id);
     }
 }

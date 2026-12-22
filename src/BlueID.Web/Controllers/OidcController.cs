@@ -104,6 +104,7 @@ public sealed class OidcController(
         string? policyAcr = null;
         var policyReauth = false;
         IReadOnlyList<Guid> pendingTerms = [];
+        var changePassword = false;
         if (session is not null)
         {
             var sessionUser = await db.Users.IgnoreQueryFilters().AsNoTracking().FirstAsync(u => u.Id == session.UserId, ct);
@@ -120,6 +121,7 @@ public sealed class OidcController(
             policyAcr = decision.RequiredAcr;
             policyReauth = decision.ReauthenticationRequired;
             pendingTerms = decision.PendingTerms;
+            changePassword = decision.PasswordChangeRequired;
         }
 
         // OIDC Core 3.1.2.1 prompt=select_account (docs/00 D33): the account picker first, once; it comes back with the marker.
@@ -168,6 +170,17 @@ public sealed class OidcController(
         if (app.AssignmentRequired && !await appAccess.AllowedAsync(app.Id, true, user.Id, ct))
         {
             return Fail(Errors.AccessDenied, "The person is not assigned to this application.");
+        }
+
+        // docs/00 D119: a risky person changes the password first (with this session), then the request continues.
+        if (changePassword)
+        {
+            if (request.HasPromptValue(PromptValues.None))
+            {
+                return Fail(Errors.InteractionRequired, "The person must change their password.");
+            }
+
+            return Redirect("/password/change?risk=true&ReturnUrl=" + Uri.EscapeDataString(AuthorizeUrlWithout(PromptValues.Login)));
         }
 
         // docs/00 D96: terms of use a policy requires are accepted on /terms with this session, then the request continues.

@@ -143,6 +143,11 @@ public sealed record PolicyGrant
     public Guid? RequireTermsOfUse { get; init; }
     /// <summary>(1.40, docs/00 D98) A custom authentication strength of the tenant the session's methods must meet.</summary>
     public Guid? RequireAuthenticationStrength { get; init; }
+    /// <summary>
+    /// (1.42, docs/00 D119) A person whose user risk the policy targets changes their password before going on; the change remediates the
+    /// risk (D99), so the policy no longer applies. Only together with a user risk condition and a second factor.
+    /// </summary>
+    public bool RequirePasswordChange { get; init; }
 }
 
 public sealed record PolicySession
@@ -158,7 +163,7 @@ public sealed record PolicySession
 public sealed record AccessContext(User User, string? ClientId, string? Ip, string ClientType, IReadOnlyList<string>? SessionAmr = null,
     DateTimeOffset? SessionCreatedAt = null, string? Platform = null);
 
-/// <summary>One policy's verdict: notApplied, granted, blocked, mfaRequired, phishingResistantRequired, authenticationStrengthRequired, reauthenticationRequired, termsRequired.</summary>
+/// <summary>One policy's verdict: notApplied, granted, blocked, mfaRequired, phishingResistantRequired, authenticationStrengthRequired, reauthenticationRequired, passwordChangeRequired, termsRequired.</summary>
 public sealed record PolicyResult(Guid Id, string Name, string State, string Result);
 
 public sealed record AccessDecision(
@@ -169,13 +174,19 @@ public sealed record AccessDecision(
     public string ToLogJson() => JsonSerializer.Serialize(new { risk = Risk, emergencyAccount = EmergencyAccount, policies = Policies }, ConditionalAccess.Json);
 
     /// <summary>Whether the enforced policies are satisfied by the methods of the session (and accepted terms of use).</summary>
-    public bool Satisfied => SatisfiedExceptTerms && PendingTerms.Count == 0;
+    public bool Satisfied => SatisfiedExceptTerms && !PasswordChangeRequired && PendingTerms.Count == 0;
 
-    /// <summary>Satisfied but for terms of use, which the person accepts on <c>/terms</c> with a session (docs/00 D96).</summary>
+    /// <summary>
+    /// Satisfied but for what the person does with a session: a password change on <c>/password/change</c> (docs/00 D119,
+    /// <see cref="PasswordChangeRequired"/>) and terms of use on <c>/terms</c> (docs/00 D96).
+    /// </summary>
     public bool SatisfiedExceptTerms => !Block && RequiredAcr is null && !ReauthenticationRequired;
 
     /// <summary>Terms of use enforced policies require and the person has not accepted in their current version (docs/00 D96).</summary>
     public IReadOnlyList<Guid> PendingTerms { get; init; } = [];
+
+    /// <summary>An enforced policy wants a risky person's password changed first (docs/00 D119).</summary>
+    public bool PasswordChangeRequired { get; init; }
 
     /// <summary>An enforced policy says the browser must not keep the session after it closes (docs/00 D84).</summary>
     public bool NeverPersistentBrowser { get; init; }
@@ -231,7 +242,7 @@ public sealed class ConditionalAccess(BlueIdDbContext db, GroupGraph graph, Time
         var platform = c.Platform ?? DevicePlatforms.Of(http.HttpContext?.Request.Headers.UserAgent.ToString());
 
         var results = new List<PolicyResult>();
-        bool block = false, disableRemember = false, reauth = false, neverPersistent = false;
+        bool block = false, disableRemember = false, reauth = false, neverPersistent = false, changePassword = false;
         var pending = new List<Guid>();
         string? acr = null;
         TimeSpan? frequency = null;
@@ -265,12 +276,13 @@ public sealed class ConditionalAccess(BlueIdDbContext db, GroupGraph graph, Time
             // docs/00 D96: terms are accepted in a browser; legacy protocols cannot show them, so they are blocked like an MFA requirement.
             var needsTerms = grant.RequireTermsOfUse is { } termsId && !await TermsAcceptedAsync(termsId, c.User.Id, ct);
             var result = grant.Block || strengthUnreachable ||
-                         (c.ClientType == ClientTypes.Legacy && (grant.RequireMfa || grant.RequirePhishingResistant || needsTerms || strength is not null))
+                         (c.ClientType == ClientTypes.Legacy && (grant.RequireMfa || grant.RequirePhishingResistant || needsTerms || strength is not null || grant.RequirePasswordChange))
                     ? "blocked"
                 : needsPhr ? "phishingResistantRequired"
                 : needsMfa ? "mfaRequired"
                 : needsStrength ? "authenticationStrengthRequired"
                 : tooOld ? "reauthenticationRequired"
+                : grant.RequirePasswordChange ? "passwordChangeRequired"
                 : needsTerms ? "termsRequired"
                 : "granted";
             results.Add(new PolicyResult(p.Id, p.Name, State(p), result));
@@ -282,6 +294,7 @@ public sealed class ConditionalAccess(BlueIdDbContext db, GroupGraph graph, Time
             block |= result == "blocked";
             acr = needsPhr || strengthPhr ? "phr" : acr ?? (needsMfa || needsStrength ? "mfa" : null);
             reauth |= tooOld;
+            changePassword |= grant.RequirePasswordChange;
             if (needsTerms && !pending.Contains(grant.RequireTermsOfUse!.Value))
             {
                 pending.Add(grant.RequireTermsOfUse.Value);
@@ -296,6 +309,7 @@ public sealed class ConditionalAccess(BlueIdDbContext db, GroupGraph graph, Time
         {
             NeverPersistentBrowser = neverPersistent,
             PendingTerms = block ? [] : pending,
+            PasswordChangeRequired = changePassword && !block,
         };
     }
 

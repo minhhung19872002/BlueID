@@ -157,10 +157,15 @@ public sealed class SamlIdpController(
             }
 
             acr = decision.RequiredAcr;
-            if (acr is null && !decision.ReauthenticationRequired && decision.PendingTerms.Count > 0)
+            if (acr is null && !decision.ReauthenticationRequired && (decision.PasswordChangeRequired || decision.PendingTerms.Count > 0))
             {
-                // docs/00 D96: accepted on /terms with this session, then the same SAML request continues.
+                // docs/00 D119, D96: the password changed, or the terms accepted, with this session; then the same SAML request continues.
                 var back = $"/saml/{tenantId}/continue?p=" + Uri.EscapeDataString(Protector.Protect(JsonSerializer.Serialize(pending), clock.GetUtcNow().AddMinutes(10)));
+                if (decision.PasswordChangeRequired)
+                {
+                    return Redirect("/password/change?risk=true&ReturnUrl=" + Uri.EscapeDataString(back));
+                }
+
                 return Redirect("/terms?id=" + decision.PendingTerms[0].ToString("D") + "&ReturnUrl=" + Uri.EscapeDataString(back));
             }
 

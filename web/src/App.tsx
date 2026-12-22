@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { App as AntApp, ConfigProvider, Empty, Layout, Menu, Result, Spin, Typography, theme } from "antd";
+import { App as AntApp, Button, ConfigProvider, Empty, Layout, Menu, Result, Spin, Typography, theme } from "antd";
 import enUS from "antd/locale/en_US";
 import viVN from "antd/locale/vi_VN";
 import { useTranslation } from "react-i18next";
@@ -85,11 +85,11 @@ function Shell({ me }: { me: Me }) {
   ];
   return (
     <Layout style={{ minHeight: "100vh" }}>
-      <Sider breakpoint="lg" collapsedWidth={0} collapsible collapsed={collapsed} onCollapse={setCollapsed} theme="light" width={220}>
+      <Sider breakpoint="lg" collapsedWidth={0} collapsible trigger={null} collapsed={collapsed} onCollapse={setCollapsed} theme="light" width={220}>
         <Typography.Title level={4} style={{ margin: 16 }}>
           BlueID
         </Typography.Title>
-        <nav aria-label={t("nav.main")}>
+        <nav id="main-menu" aria-label={t("nav.main")}>
           <Menu mode="inline" selectedKeys={[location.pathname]} items={items} />
         </nav>
       </Sider>
@@ -105,10 +105,14 @@ function Shell({ me }: { me: Me }) {
             borderBlockEnd: `1px solid ${token.colorBorderSecondary}`,
           }}
         >
-          <Typography.Text strong ellipsis>
+          {/* antd's own trigger is a span without a name that the keyboard cannot reach (BUG-149). */}
+          <Button type="text" aria-label={t("nav.menu")} aria-expanded={!collapsed} aria-controls="main-menu" onClick={() => setCollapsed(!collapsed)}>
+            <span aria-hidden="true">☰</span>
+          </Button>
+          <Typography.Text strong ellipsis style={{ flex: 1 }}>
             {me.tenantName}
           </Typography.Text>
-          <a href="/logout">{t("nav.sign_out")}</a>
+          <a href="/logout" style={{ whiteSpace: "nowrap" }}>{t("nav.sign_out")}</a>
         </Header>
         <Content style={{ padding: 16 }}>
           <main>

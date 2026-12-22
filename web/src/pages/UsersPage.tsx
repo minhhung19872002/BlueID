@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Input, Modal, Popconfirm, Space, Table, Tabs, Tag, Typography } from "antd";
+import { App, Button, Input, Modal, Popconfirm, Space, Table, Tag, Typography } from "antd";
+import { PageTabs } from "../PageTabs";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, download, type BulkResult, type DirectoryUser, type ImportResult, type Me, type Page, type RowError } from "../api/client";
 import { formatDateTime, type DisplayPrefs } from "../format";
@@ -102,7 +103,7 @@ export function UsersPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
   return (
     <Space direction="vertical" size="large" style={{ width: "100%" }}>
       <Typography.Title level={2}>{t("users.title")}</Typography.Title>
-      <Tabs
+      <PageTabs
         items={[
           {
             key: "active",

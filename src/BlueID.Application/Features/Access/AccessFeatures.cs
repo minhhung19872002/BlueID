@@ -237,9 +237,17 @@ public sealed class AccessHandlers(BlueIdDbContext db, ICurrentUser me, IDirecto
             errors.Add(new FieldError("grant.requireAuthenticationStrength", "strength_not_found"));
         }
 
-        if (!g.Block && !g.RequireMfa && !g.RequirePhishingResistant && g.RequireTermsOfUse is null && g.RequireAuthenticationStrength is null && s.SignInFrequencyHours is null && !s.DisableRememberDevice && !s.NeverPersistentBrowser)
+        if (!g.Block && !g.RequireMfa && !g.RequirePhishingResistant && g.RequireTermsOfUse is null && g.RequireAuthenticationStrength is null && !g.RequirePasswordChange && s.SignInFrequencyHours is null && !s.DisableRememberDevice && !s.NeverPersistentBrowser)
         {
             errors.Add(new FieldError("grant", "policy_does_nothing"));
+        }
+
+        // docs/00 D119: without a live user risk to remediate the change would be asked for ever; without a second factor whoever guessed the
+        // password would clear the risk with it.
+        if (g.RequirePasswordChange && (g.Block || (c.UserRisk?.Length ?? 0) == 0 || c.UserRisk!.Contains(UserRiskLevels.None, StringComparer.Ordinal) ||
+                                        !(g.RequireMfa || g.RequirePhishingResistant)))
+        {
+            errors.Add(new FieldError("grant.requirePasswordChange", "policy_password_change_invalid"));
         }
 
         if (s.SignInFrequencyHours is { } h && h is < 1 or > 8760)

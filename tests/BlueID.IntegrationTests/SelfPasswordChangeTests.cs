@@ -64,6 +64,16 @@ public sealed class SelfPasswordChangeTests(StackFixture stack)
             b.Status.Should().Be(HttpStatusCode.OK);
         }
 
+        // The guesses set a lock. The first one lasts about a second, which a busy machine outlives: make it longer, then try the right password.
+        await using (var locks = stack.WebScope())
+        {
+            var key = user.Id.ToString("N");
+            var extended = DateTimeOffset.UtcNow.AddMinutes(5);
+            (await locks.ServiceProvider.GetRequiredService<BlueID.Infrastructure.Persistence.BlueIdDbContext>().Lockouts
+                    .Where(l => l.Key.Contains(key) && l.Until != null).ExecuteUpdateAsync(l => l.SetProperty(x => x.Until, extended)))
+                .Should().BeGreaterThan(0, "the guesses lock the account for this address");
+        }
+
         // Locked: even the right current password is refused for now, and so is the sign-in page from this browser's address.
         await b.GetAsync("/password/change?ui_locales=en");
         await b.PostAsync("/password/change?ui_locales=en", ("CurrentPassword", StackFixture.UserPassword), ("NewPassword", "Copper-Harbour-Lantern-78"),

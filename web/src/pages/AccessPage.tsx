@@ -25,7 +25,7 @@ interface Policy {
   name: string;
   state: string;
   conditions: Conditions;
-  grant: { block: boolean; requireMfa: boolean; requirePhishingResistant: boolean; requireTermsOfUse?: string | null; requireAuthenticationStrength?: string | null };
+  grant: { block: boolean; requireMfa: boolean; requirePhishingResistant: boolean; requireTermsOfUse?: string | null; requireAuthenticationStrength?: string | null; requirePasswordChange?: boolean };
   session: { signInFrequencyHours?: number | null; disableRememberDevice: boolean; neverPersistentBrowser?: boolean };
 }
 interface Location { id: string; name: string; ipRanges: string[]; trusted: boolean }
@@ -90,6 +90,7 @@ export function AccessPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
   const stateTag = (s: string) => <Tag color={s === "ON" ? "green" : s === "REPORT_ONLY" ? "blue" : "default"}>{t(`access.state_${s.toLowerCase()}`)}</Tag>;
   const effect = (p: Policy) => [
     p.grant.block && t("access.block"), p.grant.requireMfa && t("access.require_mfa"), p.grant.requirePhishingResistant && t("access.require_phr"),
+    p.grant.requirePasswordChange && t("access.require_password_change"),
     p.grant.requireAuthenticationStrength && t("access.require_strength_named", { name: strengths.data?.strengths.find((x) => x.id === p.grant.requireAuthenticationStrength)?.name ?? "?" }),
     p.grant.requireTermsOfUse && t("access.require_terms_named", { name: terms.data?.find((x) => x.id === p.grant.requireTermsOfUse)?.name ?? "?" }),
     p.session.signInFrequencyHours && t("access.frequency_n", { hours: p.session.signInFrequencyHours }), p.session.disableRememberDevice && t("access.no_remember"), p.session.neverPersistentBrowser && t("access.never_persistent"),
@@ -299,6 +300,9 @@ export function AccessPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
                 <Checkbox checked={draft.grant.block} onChange={(e) => setDraft({ ...draft, grant: { ...draft.grant, block: e.target.checked } })}>{t("access.block")}</Checkbox>
                 <Checkbox checked={draft.grant.requireMfa} onChange={(e) => setDraft({ ...draft, grant: { ...draft.grant, requireMfa: e.target.checked } })}>{t("access.require_mfa")}</Checkbox>
                 <Checkbox checked={draft.grant.requirePhishingResistant} onChange={(e) => setDraft({ ...draft, grant: { ...draft.grant, requirePhishingResistant: e.target.checked } })}>{t("access.require_phr")}</Checkbox>
+                {/* docs/00 D119: only with a user risk condition and a second factor; the server says so too. */}
+                <Checkbox checked={!!draft.grant.requirePasswordChange} aria-describedby="p-pwchange-help" onChange={(e) => setDraft({ ...draft, grant: { ...draft.grant, requirePasswordChange: e.target.checked } })}>{t("access.require_password_change")}</Checkbox>
+                <Typography.Text type="secondary" id="p-pwchange-help">{t("access.require_password_change_help")}</Typography.Text>
                 <Select allowClear style={{ minWidth: 240 }} placeholder={t("access.require_strength")} aria-label={t("access.require_strength")}
                   options={(strengths.data?.strengths ?? []).map((x) => ({ value: x.id, label: x.name }))} value={draft.grant.requireAuthenticationStrength ?? undefined}
                   onChange={(v?: string) => setDraft({ ...draft, grant: { ...draft.grant, requireAuthenticationStrength: v ?? null } })} />

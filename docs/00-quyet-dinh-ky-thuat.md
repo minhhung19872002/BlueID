@@ -2197,3 +2197,19 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
   Bluetooth (FIDO hybrid, CTAP 2.2) — BlueID không giới hạn `authenticatorAttachment`, nên mọi trình duyệt hiện hành đều cho cách này mà không cần
   thêm mã. Entra cũng đang đưa passkey vào chính Authenticator.
 - Mở lại khi có ứng dụng di động của Blue cần yếu tố này: khi đó làm theo hướng passkey trong ứng dụng (chống lừa đảo), không theo hướng đẩy/duyệt.
+
+## D119. Đòi đổi mật khẩu trong chính sách truy cập (hợp đồng 1.42, 2026-12-22, docs/13 dòng 14e)
+
+- Bổ sung D99: `grant.requirePasswordChange`. Người mà điều kiện `userRisk` của chính sách nhắm tới phải đổi mật khẩu rồi mới đi tiếp; đổi xong thì rủi ro
+  thành REMEDIATED (D99) nên chính sách hết áp dụng — không có trạng thái "đã đổi" riêng phải lưu.
+- Chỉ lưu được khi có điều kiện `userRisk` không gồm `none` (nếu không sẽ đòi mãi), có `requireMfa` hoặc `requirePhishingResistant`, và không kèm
+  `block` → sai thì `policy_password_change_invalid`. Entra cũng buộc đi cùng MFA: ai đoán được mật khẩu mà không có yếu tố thứ hai thì không được
+  tự xoá rủi ro bằng chính mật khẩu đó. Bộ đánh giá hỏi MFA trước, đổi mật khẩu sau.
+- Nơi đổi: trang `/password/change` sẵn có, bằng phiên của người đó, **vẫn hỏi mật khẩu hiện tại** (có đếm lần sai, BUG-143); phiên mới giữ `amr` cũ.
+  Authorize, SAML, trang thiết bị chuyển tới đó rồi quay lại đúng yêu cầu (như điều khoản, D96). `prompt=none` → `interaction_required`; làm mới
+  thẻ, đổi thẻ → `invalid_grant`; mật khẩu ứng dụng và phiên khách bị chặn.
+- Khác D96 ở **trang của chính BlueID**: chính sách phủ cả "blueid" thì cổng và API của nó đóng tới khi đổi xong (`SessionAccessCheck` trả
+  `AllowedForPasswordChange` chỉ cho trang đổi mật khẩu, đăng xuất và các đường giao thức). Đăng nhập xong được đưa thẳng tới trang đổi; cookie đó chưa
+  được đánh dấu "đã kiểm" nên yêu cầu kế tiếp bị kiểm ngay, không đợi 5 phút.
+- Người không có mật khẩu ở BlueID (liên kết IdP, LDAP pass-through, chỉ dùng passkey): không đổi được ở đây, trang nói nhờ quản trị viên; quản trị
+  viên xử lý ở nguồn rồi bỏ qua rủi ro. Không tự cho qua: rủi ro chưa được xử lý.

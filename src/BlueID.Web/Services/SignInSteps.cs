@@ -147,10 +147,13 @@ public sealed class SignInFinisher(SignInService signIn, PendingPasswordChange p
             return PendingPasswordChange.Hand(http, token);
         }
 
-        await http.SignInAsync(SessionCookie.Scheme, SessionCookie.Principal(user, session),
+        await http.SignInAsync(SessionCookie.Scheme, SessionCookie.Principal(user, session, !signIn.PasswordChangeRequired),
             new AuthenticationProperties { IsPersistent = session.Persistent, IssuedUtc = DateTimeOffset.UtcNow });
-        return new LocalRedirectResult(back);
+        // docs/00 D119: a risky person goes to the password page first; until then the session opens nothing the policy covers.
+        return new LocalRedirectResult(signIn.PasswordChangeRequired ? ChangePasswordUrl(back) : back);
     }
+
+    public static string ChangePasswordUrl(string back) => "/password/change?risk=true&ReturnUrl=" + Uri.EscapeDataString(back);
 
     /// <summary>Only local paths: an open redirect from the sign-in pages would be a phishing tool (PROMPT 7).</summary>
     public static string SafeReturnUrl(PageContextLike page, string? returnUrl) =>

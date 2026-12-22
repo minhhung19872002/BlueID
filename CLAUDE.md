@@ -309,3 +309,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Certificate sign-in (1.42, D117): `Auth/CertificateSignIn.cs` (ticket/code, chain to the tenant's own roots, CRL), writer `DirectoryWriter.CertificateAuth.cs`,
   pages `/login/certificate` (only page of `BID_CERTAUTH_HOST`, needs the proxy secret header) and `/login/certificate/complete` (nonce cookie `bid_cba`).
   Caddy: `certauth-on.caddy` (prod, opt-in) / `Caddyfile.dev` site `certauth.id.blue.test`; the main site strips both headers — keep that on any new site.
+- Password change grant (1.42, D119): `grant.requirePasswordChange` → `AccessDecision.PasswordChangeRequired` (part of `Satisfied`, not of
+  `SatisfiedExceptTerms`). A new interactive way in sends the person to `SignInFinisher.ChangePasswordUrl`; one without a page refuses.
+- Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

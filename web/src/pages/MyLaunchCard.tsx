@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
-import { Button, Card, List, Tabs } from "antd";
+import { Button, Card, List } from "antd";
+import { PageTabs } from "../PageTabs";
 import { useTranslation } from "react-i18next";
 import { api } from "../api/client";
 import type { AppCollection } from "./AppCollections";
@@ -36,7 +37,7 @@ export function MyLaunchCard() {
   return (
     <Card title={t("account.my_apps")}>
       {collections.data?.length ? (
-        <Tabs items={[
+        <PageTabs items={[
           { key: "all", label: t("collections.all"), children: listOf(apps.data) },
           ...collections.data.map((c) => ({ key: c.id, label: c.name, children: listOf(c.applicationIds.flatMap((id) => byId.get(id) ?? [])) })),
         ]} />
