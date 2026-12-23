@@ -1236,6 +1236,8 @@ người đã xoá (không hoàn tác được). Muốn khôi phục dưới tê
   `employeeLeaveDate`. `displayName` không xoá được (`""` → 400 `display_name_invalid`); `capacity` chỉ đổi được.
 - `POST users` với `orgUnitId`: người chỉ có `USER_ADMIN` theo đơn vị tạo được người trong đơn vị của mình và mọi đơn vị con; thiếu `orgUnitId`, đơn vị
   ngoài phạm vi hoặc không có → 403 `org_unit_outside_scope`. Vai trò toàn tenant: đơn vị không có → 404 `org_unit_not_found`. Cả hai: không tạo ai.
+  Để hiện biểu mẫu, người đó đọc được `GET domains` (mọi tên miền, có `verified`) và `GET org-units` (**cả cây** của tổ chức, có tên) — lọc theo
+  `orgUnitIds` của `me/admin-access`.
 
 **Ảnh của người dùng (1.43, ghi rõ, B-34, docs/00 D120).** `PUT users/{id}/photo` (`directory.users.write`, người trong phạm vi của người gọi; dùng được
 cả cho khách và tài khoản tài nguyên; người dùng tự đổi ảnh của mình bằng `PUT /me/v1/photo` cùng thân):

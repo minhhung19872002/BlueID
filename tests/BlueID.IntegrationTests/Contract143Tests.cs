@@ -222,6 +222,12 @@ public sealed class Contract143Tests(StackFixture stack)
             body.GetProperty("data").GetProperty("orgUnitId").GetGuid().Should().Be(unit);
         }
 
+        // What the form needs: the verified domains and the names of the units.
+        (await stack.ApiAsync(cookie, HttpMethod.Get, "/admin/v1/domains")).Body.GetProperty("data").EnumerateArray()
+            .Should().Contain(d => d.GetProperty("name").GetString() == t.Domain && d.GetProperty("verified").GetBoolean());
+        (await stack.ApiAsync(cookie, HttpMethod.Get, "/admin/v1/org-units")).Body.GetProperty("data").EnumerateArray().Select(u => u.GetProperty("id").GetGuid())
+            .Should().Contain([north, hanoi, south]);
+
         foreach (var unit in new Guid?[] { null, south, Guid.NewGuid() })
         {
             (await CodeAsync(cookie, HttpMethod.Post, "/admin/v1/users", NewPerson(Name(), unit))).Should().Be((HttpStatusCode.Forbidden, "org_unit_outside_scope", null));
