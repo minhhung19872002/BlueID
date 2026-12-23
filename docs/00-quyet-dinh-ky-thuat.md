@@ -2234,3 +2234,11 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Đổi địa chỉ chính vẫn thả địa chỉ cũ như trước 1.44 (Microsoft 365 giữ nó làm địa chỉ phụ): đổi nghĩa của `PATCH mail` đã phát hành là thay đổi phá vỡ.
   Ai muốn giữ thì thêm lại một lần gọi; địa chỉ phụ có sẵn không bị mất khi đổi.
 - Địa chỉ phụ của nhóm không vào SCIM hay LDAP: hai nguồn đó không có khái niệm này cho nhóm.
+
+## D123. Lỗi giấy phép tính tại chỗ, không lưu (hợp đồng 1.45, 2026-12-23, B-37 của BlueAdmin)
+
+- Microsoft 365 cho người vào nhóm rồi ghi lỗi "hết ghế" từng người. BlueID từ chối cả thao tác khi vượt ghế (mục Giấy phép ở trên), nên không có người chờ
+  ghế; đổi sang kiểu Microsoft là đổi nghĩa của 409 đã phát hành và làm người mất sản phẩm âm thầm → giữ nguyên.
+- Vẫn có người được gán mà không có giấy phép: gói hết hạn, ngưng, chưa mua (thêm người vào nhóm của SKU chưa có gói không bị từ chối vì không tốn ghế nào),
+  và tài khoản tài nguyên trong nhóm. `GET license-errors` tính từ cùng dữ liệu với `Licensing.EffectiveAsync` — không bảng mới, không bao giờ cũ, không cần
+  "thử lại". Phép thử so danh sách với giấy phép thật của từng người để hai chỗ không lệch nhau.

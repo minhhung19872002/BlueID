@@ -411,6 +411,7 @@ public sealed class TenantStructureHandlers(IDirectoryWriter writer, ICurrentUse
 public sealed record SubscriptionDto(string Sku, string? Resource, int Seats, int Used, DateTimeOffset? ValidTo, SubscriptionStatus Status, bool IsTrial = false,
     bool ExpiresSoon = false, IReadOnlyDictionary<string, long>? Limits = null, DateTimeOffset? ValidFrom = null);
 public sealed record ListSubscriptions : IRequest<IReadOnlyList<SubscriptionDto>>;
+public sealed record ListLicenseErrors(string? Sku, Guid? UserId, Guid? GroupId, int Top, string? Cursor, bool Count) : IRequest<Page<LicenseErrorDto>>;
 public sealed record SetTenantSubscription(Guid TenantId, string Sku, int Seats, DateTimeOffset? ValidTo, bool IsTrial = false,
     Dictionary<string, long>? Limits = null) : IRequest<SubscriptionDto>;
 
@@ -430,12 +431,15 @@ public sealed record AssignAdminRole(Guid UserId, string Role, AdminScope Scope,
 public sealed record RemoveAdminRole(Guid Id) : IRequest<Unit>;
 
 public sealed class EntitlementHandlers(IDirectoryWriter writer, ICurrentUser me, BlueIdDbContext db, Licensing licensing, TimeProvider clock) :
-    IRequestHandler<ListSubscriptions, IReadOnlyList<SubscriptionDto>>, IRequestHandler<SetTenantSubscription, SubscriptionDto>,
+    IRequestHandler<ListSubscriptions, IReadOnlyList<SubscriptionDto>>, IRequestHandler<ListLicenseErrors, Page<LicenseErrorDto>>, IRequestHandler<SetTenantSubscription, SubscriptionDto>,
     IRequestHandler<ListResources, IReadOnlyList<ResourceDto>>, IRequestHandler<ListAppRoleAssignments, IReadOnlyList<AppRoleAssignmentDto>>,
     IRequestHandler<AssignAppRole, Unit>, IRequestHandler<RemoveAppRole, Unit>, IRequestHandler<ListAdminRoleAssignments, IReadOnlyList<AdminRoleAssignmentDto>>,
     IRequestHandler<AssignAdminRole, Unit>, IRequestHandler<RemoveAdminRole, Unit>
 {
     public async Task<IReadOnlyList<SubscriptionDto>> Handle(ListSubscriptions r, CancellationToken ct) => await SubscriptionsAsync(me.TenantId, ct);
+
+    public Task<Page<LicenseErrorDto>> Handle(ListLicenseErrors r, CancellationToken ct) =>
+        licensing.ErrorsAsync(me.TenantId, string.IsNullOrWhiteSpace(r.Sku) ? null : r.Sku.Trim(), r.UserId, r.GroupId, r.Top, r.Cursor, r.Count, ct);
 
     public async Task<SubscriptionDto> Handle(SetTenantSubscription r, CancellationToken ct)
     {

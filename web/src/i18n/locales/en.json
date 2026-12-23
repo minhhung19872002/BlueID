@@ -354,6 +354,19 @@
     "license_help": "People who are direct members of this group get these licences."
   },
   "org": {
+    "license_errors": "Assigned but without a licence",
+    "license_errors_help": "These people are assigned a licence they do not get now. A row goes away by itself when its cause is gone.",
+    "license_error_via": "Assigned through",
+    "license_error_direct": "Directly",
+    "license_error_since": "Since",
+    "license_error_reason": "Reason",
+    "license_error": {
+      "license_subscription_missing": "No subscription",
+      "license_subscription_expired": "Subscription expired",
+      "license_subscription_suspended": "Subscription suspended",
+      "license_subscription_not_started": "Subscription not started yet",
+      "resource_account_unlicensed": "Resource account: takes no licence"
+    },
     "title": "Organisation",
     "domains": "Domains",
     "domain": "Domain",

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, App, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Switch, Table, Tag, Tooltip, Tree, Typography } from "antd";
 import { formatDateTime, type DisplayPrefs } from "../format";
 import { useTranslation } from "react-i18next";
@@ -14,6 +14,9 @@ interface RoleDefinition { code: string; source: string; displayName: string; de
 /** docs/00 D102: a person who may activate an admin role just in time. */
 interface RoleEligibility { id: string; role: string; userId: string; userPrincipalName: string | null; scope: "TENANT" | "ORG_UNIT"; orgUnitId: string | null; expiresAt: string | null }
 interface ActivationSettings { maxHours: number; requireMfa: boolean; requireJustification: boolean }
+
+/** Contract 1.45: an assignment that gives its person nothing now. */
+interface LicenseError { userId: string; userPrincipalName: string; displayName: string; sku: string; groupId: string | null; groupName: string | null; code: string; since: string }
 
 interface TreeNode {
   key: string;
@@ -41,6 +44,14 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
   const domains = useQuery({ queryKey: ["domains"], queryFn: () => api<Domain[]>("/admin/v1/domains") });
   const units = useQuery({ queryKey: ["org-units"], queryFn: () => api<OrgUnit[]>("/admin/v1/org-units") });
   const subs = useQuery({ queryKey: ["subscriptions"], queryFn: () => api<Subscription[]>("/admin/v1/subscriptions"), enabled: can("licenses.read") });
+  const licenseErrors = useInfiniteQuery({
+    queryKey: ["license-errors"],
+    queryFn: ({ pageParam }) => api<Page<LicenseError>>(`/admin/v1/license-errors?top=20&count=true${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ""}`),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+    enabled: can("licenses.read"),
+  });
+  const failing = licenseErrors.data?.pages.flatMap((p) => p.items) ?? [];
   const roles = useQuery({ queryKey: ["admin-roles"], queryFn: () => api<AdminRoleAssignment[]>("/admin/v1/admin-role-assignments"), enabled: can("roles.read") });
   const resources = useQuery({ queryKey: ["resources"], queryFn: () => api<Resource[]>("/admin/v1/resources"), enabled: can("directory.groups.read") });
   const appRoles = useQuery({ queryKey: ["app-roles"], queryFn: () => api<AppRoleAssignment[]>("/admin/v1/app-role-assignments"), enabled: can("directory.groups.read") });
@@ -152,6 +163,21 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
               },
               { title: t("org.status"), dataIndex: "status" },
             ]} />
+          {failing.length > 0 && (
+            <Space direction="vertical" style={{ width: "100%", marginBlockStart: 16 }}>
+              <Typography.Title level={4} style={{ margin: 0 }}>{t("org.license_errors")} ({licenseErrors.data?.pages[0]?.count})</Typography.Title>
+              <Typography.Text type="secondary">{t("org.license_errors_help")}</Typography.Text>
+              <Table<LicenseError> rowKey={(e) => `${e.userId} ${e.sku} ${e.groupId}`} dataSource={failing} pagination={false} style={{ overflowX: "auto" }}
+                columns={[
+                  { title: t("user.upn"), dataIndex: "userPrincipalName", render: (v: string) => <bdi>{v}</bdi> },
+                  { title: "SKU", dataIndex: "sku", render: (v: string) => <Tag>{v}</Tag> },
+                  { title: t("org.license_error_via"), render: (_, e) => e.groupName ?? t("org.license_error_direct") },
+                  { title: t("org.license_error_reason"), dataIndex: "code", render: (v: string) => t(`org.license_error.${v}`) },
+                  { title: t("org.license_error_since"), dataIndex: "since", render: (v: string) => formatDateTime(v, prefs) },
+                ]} />
+              {licenseErrors.hasNextPage && <Button loading={licenseErrors.isFetchingNextPage} onClick={() => void licenseErrors.fetchNextPage()}>{t("common.load_more")}</Button>}
+            </Space>
+          )}
         </Card>
       )}
 

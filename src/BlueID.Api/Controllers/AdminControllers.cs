@@ -389,6 +389,13 @@ public sealed class AdminTenantController(ISender mediator) : ControllerBase
     [RequirePermission(Permissions.LicensesRead)]
     public async Task<ApiResponse<IReadOnlyList<SubscriptionDto>>> Subscriptions(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListSubscriptions(), ct));
 
+    /// <summary>Contract 1.45 (B-37, docs/00 D123): people assigned a licence who do not get it, with the reason.</summary>
+    [HttpGet("license-errors")]
+    [RequirePermission(Permissions.LicensesRead)]
+    public async Task<ApiResponse<Page<LicenseErrorDto>>> LicenseErrors([FromQuery] string? sku, [FromQuery] Guid? userId, [FromQuery] Guid? groupId,
+        [FromQuery] string? cursor, CancellationToken ct, [FromQuery] int top = 50, [FromQuery] bool count = false) =>
+        ApiResponses.Ok(await mediator.Send(new ListLicenseErrors(sku, userId, groupId, top, cursor, count), ct));
+
     [HttpGet("resources")]
     [RequirePermission(Permissions.GroupsRead)]
     public async Task<ApiResponse<IReadOnlyList<ResourceDto>>> Resources(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListResources(), ct));

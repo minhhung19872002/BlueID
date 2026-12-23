@@ -315,4 +315,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   (`ImageProbe`), never decodes. Tests: `Contract143Tests`.
 - Group addresses (1.44, D122, B-36): `user_addresses` rows with `group_id`; a Group answer comes only from `DirectoryQueries.GroupDtoAsync|GroupDtosAsync`
   (they load `addresses`). A primary change releases only the primary address. Tests: `Contract144Tests`.
+- Licence errors (1.45, D123, B-37): `Licensing.ErrorsAsync` is computed, never stored; a new reason why an assignment gives nothing goes into
+  `EffectiveAsync` and there together. Seats are never overdrawn (409), so "no seat" is not in the list. Tests: `Contract145Tests`.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).
