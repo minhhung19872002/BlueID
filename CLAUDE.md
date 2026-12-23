@@ -313,4 +313,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   `SatisfiedExceptTerms`). A new interactive way in sends the person to `SignInFinisher.ChangePasswordUrl`; one without a page refuses.
 - Photos (1.43, D120, B-34): the sender crops and scales (exactly 48/96/240 px, PNG/JPEG, ≤ 256 KB each); BlueID only probes the header
   (`ImageProbe`), never decodes. Tests: `Contract143Tests`.
+- Group addresses (1.44, D122, B-36): `user_addresses` rows with `group_id`; a Group answer comes only from `DirectoryQueries.GroupDtoAsync|GroupDtosAsync`
+  (they load `addresses`). A primary change releases only the primary address. Tests: `Contract144Tests`.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

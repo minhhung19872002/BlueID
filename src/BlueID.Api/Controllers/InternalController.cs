@@ -50,7 +50,7 @@ public sealed class InternalController(BlueIdDbContext db, AppPasswords appPassw
         {
             var g = await db.Groups.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(x => x.Id == groupId && x.DeletedAt == null, ct);
             return g is null ? Error(HttpStatusCode.NotFound, "address_not_found")
-                : Ok(ApiResponses.Ok(new { groupId, tid = g.TenantId, primary = g.Mail, isAlias = false }));
+                : Ok(ApiResponses.Ok(new { groupId, tid = g.TenantId, primary = g.Mail, isAlias = row.Type == AddressType.Alias }));
         }
 
         var user = row?.UserId is { } uid

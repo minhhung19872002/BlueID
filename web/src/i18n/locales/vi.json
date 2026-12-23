@@ -324,6 +324,7 @@
     "codes_saved": "Tôi đã lưu"
   },
   "groups": {
+    "alias_help": "Thư gửi tới địa chỉ nào ở đây cũng đến nhóm.",
     "title": "Nhóm",
     "search": "Tìm nhóm",
     "create": "Nhóm mới",

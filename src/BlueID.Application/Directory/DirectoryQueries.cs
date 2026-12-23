@@ -35,9 +35,10 @@ public sealed record DirectoryUserDto(
 }
 
 /// <summary>The Group object of docs/05 8.3.</summary>
+/// <param name="Addresses">Contract 1.44 (B-36): every address of the group, the primary one (= <c>mail</c>) first; empty without mail.</param>
 public sealed record DirectoryGroupDto(
     Guid Id, string DisplayName, string? Description, string? Mail, GroupType Type, GroupMembership Membership, string? DynamicRule,
-    GroupVisibility Visibility, UserSource Source, string? ExternalId, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+    GroupVisibility Visibility, UserSource Source, string? ExternalId, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, IReadOnlyList<AddressDto> Addresses);
 
 /// <summary>Contract 1.25 (B-19): a deleted group that can still be restored (until <paramref name="RestoreUntil"/>).</summary>
 public sealed record DeletedGroupDto(Guid Id, string DisplayName, string? Description, string? Mail, GroupType Type, GroupMembership Membership,
@@ -220,14 +221,25 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
         var ids = transitive
             ? await graph.GroupsOfUserAsync(user.Id, ct)
             : await db.GroupMembers.IgnoreQueryFilters().Where(m => m.MemberUserId == user.Id && m.DeletedAt == null).Select(m => m.GroupId).ToListAsync(ct);
-        return (await db.Groups.IgnoreQueryFilters().AsNoTracking().Where(g => ids.Contains(g.Id) && g.DeletedAt == null)
-            .OrderBy(g => g.DisplayName).ThenBy(g => g.Id).ToListAsync(ct)).Select(GroupDto).ToList();
+        return await GroupDtosAsync(await db.Groups.IgnoreQueryFilters().AsNoTracking().Where(g => ids.Contains(g.Id) && g.DeletedAt == null)
+            .OrderBy(g => g.DisplayName).ThenBy(g => g.Id).ToListAsync(ct), ct);
     }
 
     // ---------------- Groups ----------------
 
-    public static DirectoryGroupDto GroupDto(Group g) =>
-        new(g.Id, g.DisplayName, g.Description, g.Mail, g.Type, g.Membership, g.DynamicRule, g.Visibility, g.Source, g.ExternalId, g.CreatedAt, g.UpdatedAt);
+    public async Task<DirectoryGroupDto> GroupDtoAsync(Group group, CancellationToken ct) => (await GroupDtosAsync([group], ct))[0];
+
+    public async Task<IReadOnlyList<DirectoryGroupDto>> GroupDtosAsync(IReadOnlyList<Group> groups, CancellationToken ct)
+    {
+        var ids = groups.Where(g => g.Mail != null).Select(g => g.Id).ToList();
+        var addresses = (ids.Count == 0 ? [] : await db.UserAddresses.IgnoreQueryFilters().AsNoTracking()
+                .Where(a => a.GroupId != null && ids.Contains(a.GroupId.Value) && a.DeletedAt == null).ToListAsync(ct))
+            .ToLookup(a => a.GroupId!.Value);
+        return groups.Select(g => new DirectoryGroupDto(g.Id, g.DisplayName, g.Description, g.Mail, g.Type, g.Membership, g.DynamicRule, g.Visibility, g.Source,
+            g.ExternalId, g.CreatedAt, g.UpdatedAt,
+            addresses[g.Id].OrderByDescending(a => a.Type == AddressType.Primary).ThenBy(a => a.Address, StringComparer.Ordinal)
+                .Select(a => new AddressDto(a.Address, a.Type)).ToList())).ToList();
+    }
 
     public async Task<Page<DirectoryGroupDto>> GroupsAsync(Guid tenantId, string? filter, string? search, int top, string? cursor, bool count,
         Expression<Func<Group, bool>>? scope, CancellationToken ct)
@@ -260,7 +272,7 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
 
         var rows = await q.OrderBy(g => g.DisplayName).ThenBy(g => g.Id).Take(top + 1).ToListAsync(ct);
         var next = rows.Count > top ? Cursor.Encode(rows[top - 1].DisplayName, rows[top - 1].Id) : null;
-        return new Page<DirectoryGroupDto>(rows.Take(top).Select(GroupDto).ToList(), next, total);
+        return new Page<DirectoryGroupDto>(await GroupDtosAsync(rows.Take(top).ToList(), ct), next, total);
     }
 
     public Task<Group?> FindGroupAsync(Guid tenantId, Guid id, CancellationToken ct) =>
@@ -451,6 +463,7 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
                             c.ChangeSeq > state.From && c.ChangeSeq <= state.To)
                 .OrderBy(c => c.ChangeSeq).Select(c => new { c.ObjectId, c.Payload }).ToListAsync(ct))
             .ToLookup(c => c.ObjectId, c => c.Payload!);
+        var dtos = (await GroupDtosAsync(groups.Values.Where(g => g.DeletedAt == null).ToList(), ct)).ToDictionary(d => d.Id);
         var result = new List<JsonElement>();
         foreach (var id in ids)
         {
@@ -461,7 +474,7 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
                 continue;
             }
 
-            var node = JsonSerializer.SerializeToNode(GroupDto(g), Web.WebJson.Options)!.AsObject();
+            var node = JsonSerializer.SerializeToNode(dtos[id], Web.WebJson.Options)!.AsObject();
             if (state.From < 0)
             {
                 // Initial round: the full member list as "added".

@@ -102,6 +102,9 @@ function GroupDrawer({ group, me, onClose }: { group: Group; me: Me; onClose: ()
   const owners = useQuery({ queryKey: ["group", group.id, "owners"], queryFn: () => api<Member[]>(`/admin/v1/groups/${group.id}/owners`) });
   const licenses = useQuery({ queryKey: ["group", group.id, "licenses"], queryFn: () => api<string[]>(`/admin/v1/groups/${group.id}/licenses`) });
   const subs = useQuery({ queryKey: ["subscriptions"], queryFn: () => api<Subscription[]>("/admin/v1/subscriptions"), enabled: canLicenses });
+  const [alias, setAlias] = useState("");
+  // Read again after a change: the row the drawer was opened from does not follow.
+  const detail = useQuery({ queryKey: ["group", group.id, "detail"], queryFn: () => api<Group>(`/admin/v1/groups/${group.id}`), enabled: group.mail !== null });
   const [q, setQ] = useState("");
   const users = useQuery({ queryKey: ["users", "pick", q], queryFn: () => api<Page<DirectoryUser>>(`/admin/v1/users?top=20&search=${encodeURIComponent(q)}`), enabled: q.length > 0 });
   const groups = useQuery({ queryKey: ["groups", "pick", q], queryFn: () => api<Page<Group>>(`/admin/v1/groups?top=20&search=${encodeURIComponent(q)}`), enabled: q.length > 0 });
@@ -174,6 +177,28 @@ function GroupDrawer({ group, me, onClose }: { group: Group; me: Me; onClose: ()
               </Space>
             ),
           },
+          ...(group.mail === null ? [] : [{
+            key: "addresses",
+            label: t("user.tab_addresses"),
+            children: (
+              <Space direction="vertical" style={{ width: "100%" }}>
+                <Typography.Text type="secondary">{t("groups.alias_help")}</Typography.Text>
+                <List dataSource={detail.data?.addresses ?? group.addresses} renderItem={(a) => (
+                  <List.Item actions={a.type === "ALIAS" && canWrite ? [
+                    <Button key="rm" size="small" danger onClick={() => call.mutate({ path: `/aliases/${encodeURIComponent(a.address)}`, method: "DELETE" })}>{t("common.remove")}</Button>,
+                  ] : []}>
+                    <bdi>{a.address}</bdi> {a.type === "PRIMARY" && <Tag color="blue">{t("user.primary")}</Tag>}
+                  </List.Item>
+                )} />
+                {canWrite && (
+                  <Space.Compact style={{ width: "100%" }}>
+                    <Input aria-label={t("user.add_alias")} placeholder={t("user.add_alias")} value={alias} onChange={(e) => setAlias(e.target.value)} />
+                    <Button disabled={alias.trim() === ""} onClick={() => call.mutate({ path: "/aliases", method: "POST", body: { address: alias.trim() } }, { onSuccess: () => setAlias("") })}>{t("common.add")}</Button>
+                  </Space.Compact>
+                )}
+              </Space>
+            ),
+          }]),
           {
             key: "licenses",
             label: t("user.licenses"),

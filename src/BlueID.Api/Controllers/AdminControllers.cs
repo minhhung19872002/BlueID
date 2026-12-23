@@ -272,6 +272,17 @@ public sealed class AdminGroupsController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<DirectoryGroupDto>> Update(Guid id, [FromBody] GroupPatch body, CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(new UpdateGroup(id, body), ct));
 
+    /// <summary>Contract 1.44 (B-36): another address of a group with mail; the primary one is changed with PATCH mail.</summary>
+    [HttpPost("{id:guid}/aliases")]
+    [RequirePermission(Permissions.GroupsWrite)]
+    public async Task<ApiResponse<DirectoryGroupDto>> AddAlias(Guid id, [FromBody] AdminUsersController.AddressBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new AddGroupAlias(id, body.Address), ct));
+
+    [HttpDelete("{id:guid}/aliases/{address}")]
+    [RequirePermission(Permissions.GroupsWrite)]
+    public async Task<ApiResponse<DirectoryGroupDto>> RemoveAlias(Guid id, string address, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new RemoveGroupAlias(id, address), ct));
+
     [HttpDelete("{id:guid}")]
     [RequirePermission(Permissions.GroupsWrite)]
     public async Task<ApiResponse<object?>> Delete(Guid id, CancellationToken ct) => Done(await mediator.Send(new DeleteGroup(id), ct));

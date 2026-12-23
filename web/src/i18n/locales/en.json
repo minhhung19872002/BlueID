@@ -324,6 +324,7 @@
     "codes_saved": "I have saved them"
   },
   "groups": {
+    "alias_help": "Mail to any of these addresses reaches the group.",
     "title": "Groups",
     "search": "Search groups",
     "create": "New group",

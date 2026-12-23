@@ -56,6 +56,10 @@ public partial interface IDirectoryWriter
     // Groups
     Task<Group> CreateGroupAsync(Guid tenantId, NewGroup input, Actor actor, CancellationToken ct);
     Task<Group> UpdateGroupAsync(Guid tenantId, Guid groupId, GroupPatch patch, Actor actor, CancellationToken ct);
+
+    /// <summary>Contract 1.44 (B-36): another address mail to the group may use; only groups with mail.</summary>
+    Task<Group> AddGroupAliasAsync(Guid tenantId, Guid groupId, string address, Actor actor, CancellationToken ct);
+    Task<Group> RemoveGroupAliasAsync(Guid tenantId, Guid groupId, string address, Actor actor, CancellationToken ct);
     /// <param name="reason">Contract 1.28: "expired" when the group expiry policy deletes it (group.deleted.reason); null otherwise.</param>
     Task DeleteGroupAsync(Guid tenantId, Guid groupId, Actor actor, CancellationToken ct, string? reason = null);
     Task AddMemberAsync(Guid tenantId, Guid groupId, Guid? userId, Guid? memberGroupId, Actor actor, CancellationToken ct);
@@ -751,10 +755,17 @@ public sealed partial class DirectoryWriter
         {
             if (changed.Contains("mail"))
             {
-                await db.UserAddresses.IgnoreQueryFilters().Where(a => a.GroupId == groupId && a.DeletedAt == null)
+                // The old primary address is given up; aliases stay (contract 1.44). An alias chosen as the new address becomes the primary one.
+                await db.UserAddresses.IgnoreQueryFilters().Where(a => a.GroupId == groupId && a.DeletedAt == null && a.Type == AddressType.Primary)
                     .ExecuteUpdateAsync(a => a.SetProperty(x => x.DeletedAt, clock.GetUtcNow()), ct);
                 group.Mail = newMail;
-                if (newMail is not null)
+                var alias = await db.UserAddresses.IgnoreQueryFilters()
+                    .FirstOrDefaultAsync(a => a.GroupId == groupId && a.DeletedAt == null && a.Type == AddressType.Alias && a.Address == newMail, ct);
+                if (alias is not null)
+                {
+                    alias.Type = AddressType.Primary;
+                }
+                else if (newMail is not null)
                 {
                     db.UserAddresses.Add(new UserAddress { TenantId = tenantId, GroupId = groupId, Address = newMail, Type = AddressType.Primary });
                 }
@@ -768,6 +779,46 @@ public sealed partial class DirectoryWriter
                 await RecomputeDynamicGroupAsync(group, actor, ct);
             }
 
+            return group;
+        }, ct);
+    }
+
+    public async Task<Group> AddGroupAliasAsync(Guid tenantId, Guid groupId, string address, Actor actor, CancellationToken ct)
+    {
+        var group = await FindGroupAsync(tenantId, groupId, ct);
+        if (group.Mail is null)
+        {
+            throw new ValidationFailedException([new FieldError("address", "group_mail_not_allowed")]);
+        }
+
+        var a = await AddressInTenantAsync(tenantId, address, "address", ct);
+        return await InTransactionAsync(async () =>
+        {
+            db.UserAddresses.Add(new UserAddress { TenantId = tenantId, GroupId = groupId, Address = a, Type = AddressType.Alias });
+            await SaveUniqueAsync(ct, ("ux_user_addresses_address", "address_taken"));
+            await ChangeAsync(tenantId, "group", groupId, "updated", new { changed = ChangedAddresses }, ct, "group.updated");
+            await audit.WriteAsync(Audit(actor, tenantId, "group.alias_added", "group", groupId, null, new { address = a }), ct);
+            return group;
+        }, ct);
+    }
+
+    public async Task<Group> RemoveGroupAliasAsync(Guid tenantId, Guid groupId, string address, Actor actor, CancellationToken ct)
+    {
+        var group = await FindGroupAsync(tenantId, groupId, ct);
+        _ = Identifiers.TryNormalizeAddress(address, out var a);
+        var row = await db.UserAddresses.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.GroupId == groupId && x.Address == a && x.DeletedAt == null, ct)
+                  ?? throw AppException.NotFound("address_not_found");
+        if (row.Type == AddressType.Primary)
+        {
+            throw AppException.Unprocessable("address_is_primary");
+        }
+
+        return await InTransactionAsync(async () =>
+        {
+            row.DeletedAt = clock.GetUtcNow();
+            await db.SaveChangesAsync(ct);
+            await ChangeAsync(tenantId, "group", groupId, "updated", new { changed = ChangedAddresses }, ct, "group.updated");
+            await audit.WriteAsync(Audit(actor, tenantId, "group.alias_removed", "group", groupId, new { address = a }, null), ct);
             return group;
         }, ct);
     }

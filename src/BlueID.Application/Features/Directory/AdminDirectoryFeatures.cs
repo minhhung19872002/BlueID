@@ -185,6 +185,8 @@ public sealed record GetGroup(Guid Id) : IRequest<DirectoryGroupDto>;
 public sealed record CreateGroup(string DisplayName, GroupType Type, string? Description, string? Mail, GroupMembership Membership, string? DynamicRule,
     GroupVisibility Visibility) : IRequest<DirectoryGroupDto>;
 public sealed record UpdateGroup(Guid Id, GroupPatch Patch) : IRequest<DirectoryGroupDto>;
+public sealed record AddGroupAlias(Guid Id, string Address) : IRequest<DirectoryGroupDto>;
+public sealed record RemoveGroupAlias(Guid Id, string Address) : IRequest<DirectoryGroupDto>;
 public sealed record DeleteGroup(Guid Id) : IRequest<Unit>;
 public sealed record ListDeletedGroups : IRequest<IReadOnlyList<DeletedGroupDto>>;
 /// <param name="SkippedNestings">Contract 1.25: groups whose nesting with this one did not come back (it would now close a cycle or go too deep).</param>
@@ -207,7 +209,8 @@ public sealed class GroupHandlers(IDirectoryWriter writer, ICurrentUser me, Dire
     IRequestHandler<AddGroupMember, Unit>, IRequestHandler<RemoveGroupMember, Unit>, IRequestHandler<GroupOwners, IReadOnlyList<MemberDto>>,
     IRequestHandler<AddGroupOwner, Unit>, IRequestHandler<RemoveGroupOwner, Unit>, IRequestHandler<GroupLicenses, IReadOnlyList<string>>,
     IRequestHandler<AssignGroupLicense, Unit>, IRequestHandler<RemoveGroupLicense, Unit>, IRequestHandler<ListDeletedGroups, IReadOnlyList<DeletedGroupDto>>,
-    IRequestHandler<RestoreGroup, RestoredGroupDto>, IRequestHandler<PurgeGroup, Unit>
+    IRequestHandler<RestoreGroup, RestoredGroupDto>, IRequestHandler<PurgeGroup, Unit>, IRequestHandler<AddGroupAlias, DirectoryGroupDto>,
+    IRequestHandler<RemoveGroupAlias, DirectoryGroupDto>
 {
     public Task<IReadOnlyList<DeletedGroupDto>> Handle(ListDeletedGroups r, CancellationToken ct) => queries.DeletedGroupsAsync(me.TenantId, ct);
 
@@ -216,7 +219,7 @@ public sealed class GroupHandlers(IDirectoryWriter writer, ICurrentUser me, Dire
         // Bringing back product roles, or a place in a privileged group or policy, gives rights back: global administrators only (BUG-095).
         await privileged.EnsureMayRestoreAsync(me.TenantId, r.Id, me.UserId, ct);
         var (group, skipped) = await writer.RestoreGroupAsync(me.TenantId, r.Id, me.Actor, ct);
-        return new RestoredGroupDto(DirectoryQueries.GroupDto(group), skipped);
+        return new RestoredGroupDto(await queries.GroupDtoAsync(group, ct), skipped);
     }
 
     public async Task<Unit> Handle(PurgeGroup r, CancellationToken ct)
@@ -228,16 +231,28 @@ public sealed class GroupHandlers(IDirectoryWriter writer, ICurrentUser me, Dire
     public Task<Page<DirectoryGroupDto>> Handle(ListGroups r, CancellationToken ct) =>
         queries.GroupsAsync(me.TenantId, r.Filter, r.Search, r.Top, r.Cursor, r.Count, null, ct);
 
-    public async Task<DirectoryGroupDto> Handle(GetGroup r, CancellationToken ct) => DirectoryQueries.GroupDto(await Find(r.Id, ct));
+    public async Task<DirectoryGroupDto> Handle(GetGroup r, CancellationToken ct) => await queries.GroupDtoAsync(await Find(r.Id, ct), ct);
 
     public async Task<DirectoryGroupDto> Handle(CreateGroup r, CancellationToken ct) =>
-        DirectoryQueries.GroupDto(await writer.CreateGroupAsync(me.TenantId,
-            new NewGroup(r.DisplayName ?? "", r.Type, r.Description, r.Mail, r.Membership, r.DynamicRule, r.Visibility), me.Actor, ct));
+        await queries.GroupDtoAsync(await writer.CreateGroupAsync(me.TenantId,
+            new NewGroup(r.DisplayName ?? "", r.Type, r.Description, r.Mail, r.Membership, r.DynamicRule, r.Visibility), me.Actor, ct), ct);
 
     public async Task<DirectoryGroupDto> Handle(UpdateGroup r, CancellationToken ct)
     {
         await privileged.EnsureMayChangeAsync(me.TenantId, r.Id, me.UserId, ct);
-        return DirectoryQueries.GroupDto(await writer.UpdateGroupAsync(me.TenantId, r.Id, r.Patch, me.Actor, ct));
+        return await queries.GroupDtoAsync(await writer.UpdateGroupAsync(me.TenantId, r.Id, r.Patch, me.Actor, ct), ct);
+    }
+
+    public async Task<DirectoryGroupDto> Handle(AddGroupAlias r, CancellationToken ct)
+    {
+        await privileged.EnsureMayChangeAsync(me.TenantId, r.Id, me.UserId, ct);
+        return await queries.GroupDtoAsync(await writer.AddGroupAliasAsync(me.TenantId, r.Id, r.Address, me.Actor, ct), ct);
+    }
+
+    public async Task<DirectoryGroupDto> Handle(RemoveGroupAlias r, CancellationToken ct)
+    {
+        await privileged.EnsureMayChangeAsync(me.TenantId, r.Id, me.UserId, ct);
+        return await queries.GroupDtoAsync(await writer.RemoveGroupAliasAsync(me.TenantId, r.Id, r.Address, me.Actor, ct), ct);
     }
 
     public async Task<Unit> Handle(DeleteGroup r, CancellationToken ct)

@@ -3554,6 +3554,12 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AddressDto"
+            }
           }
         },
         "additionalProperties": false

@@ -328,7 +328,7 @@
   "error.reset_link_invalid": "Liên kết này không còn dùng được. Hãy xin liên kết mới.",
   "error.recent_sign_in_required": "Vì an toàn, hãy đăng nhập lại trước khi thay đổi phương thức đăng nhập.",
   "error.passkey_invalid": "Không đăng ký được khoá truy cập. Hãy thử lại.",
-  "error.address_is_primary": "Không thể xoá địa chỉ chính; hãy đổi tên đăng nhập.",
+  "error.address_is_primary": "Không thể xoá địa chỉ chính; hãy đổi nó trước (đổi tên đăng nhập của người dùng, hoặc đổi địa chỉ của nhóm).",
   "error.address_not_found": "Không tìm thấy địa chỉ.",
   "error.address_invalid": "Hãy nhập địa chỉ hợp lệ, ví dụ ten@congty.vn.",
   "error.admin_role_unknown": "Vai trò quản trị không tồn tại.",

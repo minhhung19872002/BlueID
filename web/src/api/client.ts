@@ -205,6 +205,7 @@ export interface Group {
   source: string;
   createdAt: string;
   updatedAt: string;
+  addresses: Address[];
 }
 
 export interface Member {

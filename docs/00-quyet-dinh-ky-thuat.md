@@ -2227,3 +2227,10 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
   gì để hỏi. Giữ cách này: thư gửi tới người vừa nghỉ không rơi vào tay người mới trùng tên, và khôi phục luôn trả lại đúng như cũ.
 - Ai cần tên ngay thì xoá hẳn người cũ — một quyết định rõ ràng, có nhật ký — thay vì mất dần địa chỉ mà không biết.
 - Đơn vị bị xoá trong lúc chờ: người trở lại không thuộc đơn vị nào (BUG-153), không tự dựng lại đơn vị.
+
+## D122. Địa chỉ phụ của nhóm (hợp đồng 1.44, 2026-12-23, B-36 của BlueAdmin)
+
+- Dùng chung bảng `user_addresses` (đã có `group_id`, `type`) và chỉ mục duy nhất toàn hệ thống: không migration, không chỗ thứ hai để trùng địa chỉ.
+- Đổi địa chỉ chính vẫn thả địa chỉ cũ như trước 1.44 (Microsoft 365 giữ nó làm địa chỉ phụ): đổi nghĩa của `PATCH mail` đã phát hành là thay đổi phá vỡ.
+  Ai muốn giữ thì thêm lại một lần gọi; địa chỉ phụ có sẵn không bị mất khi đổi.
+- Địa chỉ phụ của nhóm không vào SCIM hay LDAP: hai nguồn đó không có khái niệm này cho nhóm.

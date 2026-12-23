@@ -217,7 +217,7 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
     [HttpGet("groups/{id:guid}")]
     [RequireScope(Read, ReadAll, ReadWrite, ReadWriteAll)]
     public async Task<IActionResult> Group(Guid id, [FromQuery] string? select, CancellationToken ct) =>
-        Ok(ApiResponses.Ok(Select(DirectoryQueries.GroupDto(await FindGroupAsync(id, ct)), select)));
+        Ok(ApiResponses.Ok(Select(await queries.GroupDtoAsync(await FindGroupAsync(id, ct), ct), select)));
 
     [HttpGet("groups/{id:guid}/members")]
     [RequireScope(Read, ReadAll, ReadWrite, ReadWriteAll)]

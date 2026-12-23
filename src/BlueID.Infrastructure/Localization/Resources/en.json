@@ -328,7 +328,7 @@
   "error.reset_link_invalid": "This link is no longer valid. Ask for a new one.",
   "error.recent_sign_in_required": "For your security, sign in again before changing your sign-in methods.",
   "error.passkey_invalid": "The passkey could not be registered. Try again.",
-  "error.address_is_primary": "The primary address cannot be removed; rename the user instead.",
+  "error.address_is_primary": "The primary address cannot be removed; change it first (rename the user, or change the group's address).",
   "error.address_not_found": "Address not found.",
   "error.address_invalid": "Enter a valid address, for example name@company.com.",
   "error.admin_role_unknown": "Unknown administrator role.",
