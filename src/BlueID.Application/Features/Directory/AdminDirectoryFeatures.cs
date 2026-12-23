@@ -532,9 +532,15 @@ public sealed class PhotoHandlers(IDirectoryWriter writer, ICurrentUser me, Admi
             sizes = [];
             foreach (var (k, v) in r.Sizes)
             {
+                // Only the exact keys of the contract (docs/05 8.7): "+48", "048" or a number too long for an int is not a size.
+                if (Array.Find(DirectoryWriter.PhotoSizes, x => x.ToString(System.Globalization.CultureInfo.InvariantCulture) == k) is not (> 0 and var size))
+                {
+                    throw new ValidationFailedException([new FieldError("sizes", "photo_sizes_required")]);
+                }
+
                 try
                 {
-                    sizes[int.Parse(k, System.Globalization.CultureInfo.InvariantCulture)] = Convert.FromBase64String(v ?? "");
+                    sizes[size] = Convert.FromBase64String(v ?? "");
                 }
                 catch (FormatException)
                 {

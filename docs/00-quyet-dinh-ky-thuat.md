@@ -2213,3 +2213,10 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
   được đánh dấu "đã kiểm" nên yêu cầu kế tiếp bị kiểm ngay, không đợi 5 phút.
 - Người không có mật khẩu ở BlueID (liên kết IdP, LDAP pass-through, chỉ dùng passkey): không đổi được ở đây, trang nói nhờ quản trị viên; quản trị
   viên xử lý ở nguồn rồi bỏ qua rủi ro. Không tự cho qua: rủi ro chưa được xử lý.
+
+## D120. Ảnh người dùng: phía gửi thu nhỏ, BlueID chỉ kiểm (hợp đồng 1.43, 2026-12-23, B-34 của BlueAdmin)
+
+- Giữ cách có sẵn (ba ảnh 48/96/240 đã cắt) và ghi vào hợp đồng, thay vì nhận một ảnh gốc rồi tự thu nhỏ: giải mã ảnh do người ngoài gửi trên máy chủ
+  cần thêm một thư viện ảnh (bề mặt tấn công, "bom" giải nén) chỉ để làm việc trình duyệt làm sẵn. BlueID chỉ đọc phần đầu tệp (`ImageProbe`).
+- Hệ quả: siêu dữ liệu của ảnh (EXIF) do phía gửi bỏ — hợp đồng ghi rõ; cổng BlueID vẽ lại qua canvas nên đã bỏ.
+- `PUT` không có `sizes` = gỡ ảnh giữ nguyên (hành vi đã phát hành), ghi thành lưu ý trong hợp đồng.
