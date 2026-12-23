@@ -5,6 +5,7 @@ using System.Text;
 using BlueID.Application.Common;
 using BlueID.Domain;
 using BlueID.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 
 namespace BlueID.Application.Directory;
 
@@ -41,6 +42,9 @@ public static class Filter
 
     public static AppException Invalid(string why) =>
         new(HttpStatusCode.BadRequest, "filter_invalid", new Dictionary<string, object?> { ["reason"] = why });
+
+    /// <summary>True when the expression names <paramref name="attribute"/> (a word, not a piece of a quoted value).</summary>
+    public static bool Mentions(string text, string attribute) => Tokenize(text).Any(t => t.Kind == Kind.Word && t.Text == attribute);
 
     private enum Kind { Word, String, LParen, RParen, Comma }
 
@@ -246,7 +250,8 @@ public static class Filter
     }
 }
 
-public enum FilterKind { Text, Id, Flag, Date, Choice }
+/// <remarks>Number, Day and TextFlag: values kept as text (extension attributes, docs/00 D137).</remarks>
+public enum FilterKind { Text, Id, Flag, Date, Choice, Number, Day, TextFlag }
 
 /// <summary>One filterable attribute: its member access and value type.</summary>
 public sealed class FilterAttribute<T>(FilterKind kind, Expression<Func<T, object?>> member, Type? enumType = null)
@@ -255,6 +260,7 @@ public sealed class FilterAttribute<T>(FilterKind kind, Expression<Func<T, objec
 
     private static readonly System.Reflection.MethodInfo ToLower = typeof(string).GetMethod(nameof(string.ToLower), Type.EmptyTypes)!;
     private static readonly System.Reflection.MethodInfo StartsWith = typeof(string).GetMethod(nameof(string.StartsWith), [typeof(string)])!;
+    private static readonly System.Reflection.MethodInfo ToInt64 = typeof(Convert).GetMethod(nameof(Convert.ToInt64), [typeof(string)])!;
     private static readonly System.Reflection.MethodInfo Contains = typeof(string).GetMethod(nameof(string.Contains), [typeof(string)])!;
 
     public Expression Compare(ParameterExpression p, string op, string? raw)
@@ -277,6 +283,40 @@ public sealed class FilterAttribute<T>(FilterKind kind, Expression<Func<T, objec
 
         switch (Kind)
         {
+            case FilterKind.Number:
+            {
+                if (!long.TryParse(raw, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var n))
+                {
+                    throw Filter.Invalid($"'{raw}' is not a whole number");
+                }
+
+                var number = Expression.Call(ToInt64, body);
+                var value = Expression.Constant(n);
+                return OrMissing(op, body, op switch
+                {
+                    "eq" => Expression.Equal(number, value),
+                    "ne" => Expression.NotEqual(number, value),
+                    "gt" => Expression.GreaterThan(number, value),
+                    "ge" => Expression.GreaterThanOrEqual(number, value),
+                    "lt" => Expression.LessThan(number, value),
+                    "le" => Expression.LessThanOrEqual(number, value),
+                    _ => throw Filter.Invalid("operator not allowed for numbers"),
+                });
+            }
+
+            case FilterKind.TextFlag:
+                if (!bool.TryParse(raw, out var flag))
+                {
+                    throw Filter.Invalid($"'{raw}' is not true or false");
+                }
+
+                return OrMissing(op, body, Equality(op, body, Expression.Constant(flag ? "true" : "false")));
+            case FilterKind.Day when op is "sw" or "co":
+                throw Filter.Invalid("operator not allowed for dates");
+            case FilterKind.Day when !DateOnly.TryParseExact(raw, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _):
+                throw Filter.Invalid($"'{raw}' is not a date (yyyy-MM-dd)");
+            // yyyy-MM-dd sorts as text.
+            case FilterKind.Day:
             case FilterKind.Text:
             {
                 var lowered = Expression.Call(body, ToLower);
@@ -293,10 +333,7 @@ public sealed class FilterAttribute<T>(FilterKind kind, Expression<Func<T, objec
                     "le" => Expression.LessThanOrEqual(Expression.Call(typeof(string), nameof(string.Compare), null, lowered, value), Expression.Constant(0)),
                     _ => throw Filter.Invalid("operator not allowed"),
                 };
-                // "ne" also matches a missing value (Graph semantics); everything else needs a value.
-                return op == "ne"
-                    ? Expression.OrElse(Expression.Equal(body, Expression.Constant(null, typeof(string))), test)
-                    : Expression.AndAlso(Expression.NotEqual(body, Expression.Constant(null, typeof(string))), test);
+                return OrMissing(op, body, test);
             }
 
             case FilterKind.Id:
@@ -342,6 +379,11 @@ public sealed class FilterAttribute<T>(FilterKind kind, Expression<Func<T, objec
                 throw Filter.Invalid("unsupported attribute");
         }
     }
+
+    /// <summary>"ne" also matches a missing value (Graph semantics); everything else needs a value.</summary>
+    private static Expression OrMissing(string op, Expression body, Expression test) => op == "ne"
+        ? Expression.OrElse(Expression.Equal(body, Expression.Constant(null, typeof(string))), test)
+        : Expression.AndAlso(Expression.NotEqual(body, Expression.Constant(null, typeof(string))), test);
 
     private static string UpperName(Enum v) => System.Text.Json.JsonNamingPolicy.SnakeCaseUpper.ConvertName(v.ToString());
 
@@ -405,4 +447,33 @@ public static class FilterAttributes
     /// <summary>Attributes a dynamic group rule may use: what a person is, not who they are (no id, no dates).</summary>
     public static readonly IReadOnlyDictionary<string, FilterAttribute<User>> DynamicRule =
         Users.Where(kv => kv.Key is not ("id" or "createdAt" or "updatedAt")).ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
+
+    /// <summary>
+    /// Contract 1.59 (docs/00 D137): the attributes plus the tenant's extension attributes as <c>extensions.&lt;name&gt;</c>, typed by their
+    /// definition. Never the custom security attributes (D110): a filter would tell their values to people who may not see them.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<string, FilterAttribute<User>>> WithExtensionsAsync(this BlueIdDbContext db, Guid tenantId,
+        IReadOnlyDictionary<string, FilterAttribute<User>> attributes, string text, CancellationToken ct)
+    {
+        if (!text.Contains(ExtensionAttributes.FilterPrefix, StringComparison.Ordinal))
+        {
+            return attributes;
+        }
+
+        var all = new Dictionary<string, FilterAttribute<User>>(attributes, StringComparer.Ordinal);
+        foreach (var x in await db.ExtensionAttributes.IgnoreQueryFilters().AsNoTracking().Where(x => x.TenantId == tenantId && !x.Security)
+                     .Select(x => new { x.Name, x.Type }).ToListAsync(ct))
+        {
+            var name = x.Name;
+            all[ExtensionAttributes.FilterPrefix + name] = new(x.Type switch
+            {
+                "INTEGER" => FilterKind.Number,
+                "BOOLEAN" => FilterKind.TextFlag,
+                "DATE" => FilterKind.Day,
+                _ => FilterKind.Text,
+            }, u => JsonText.Of(u.Extensions, name));
+        }
+
+        return all;
+    }
 }

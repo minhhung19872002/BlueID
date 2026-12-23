@@ -2372,3 +2372,13 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Vẫn là `NON_INTERACTIVE`, không phải loại mới: danh sách "Đăng nhập của tôi", mạng quen và tổng quan chỉ đọc `INTERACTIVE` nên không đổi.
 - Báo số **người**, không báo số lần: dòng gộp mỗi giờ nên số lần không đúng. Ứng dụng của tổ chức không ai dùng cũng hiện, vì đó là thứ cần dọn.
 - Mật khẩu không có trong báo cáo phương thức: hầu như ai cũng có, và lần dùng không được ghi riêng.
+
+## D137. Lọc và luật nhóm động theo thuộc tính mở rộng (hợp đồng 1.59, 2026-12-24, docs/13 dòng 7l)
+
+- D107 để lại phần này. Viết `extensions.<tên>`: không trùng được với trường có sẵn, và đúng đường dẫn trong JSON trả về.
+- Kiểu lấy từ định nghĩa, không đoán theo cách viết: `level gt 9` phải so theo số (10 > 9), không theo chữ. SQL dùng `jsonb_extract_path_text` rồi đổi sang số;
+  trong bộ nhớ `JsonText.Of` cho cùng kết quả — một biểu thức cho cả hai như mọi trường khác.
+- Không mở cho thuộc tính bảo mật (D110): lọc được là đoán được giá trị.
+- Xoá định nghĩa đang có trong luật của nhóm chưa xoá: từ chối (409, nêu tên nhóm). Nếu cho xoá, người rời nhóm mất giấy phép mà không ai báo, và luật không đọc được
+  nữa. Nhóm đã xoá không giữ chân định nghĩa; khôi phục nhóm đó sau khi thuộc tính mất thì báo `filter_invalid`, nhóm vẫn ở thùng rác.
+- Không lập chỉ mục cho jsonb: lọc luôn nằm trong một tổ chức. SCIM chưa có thuộc tính mở rộng.

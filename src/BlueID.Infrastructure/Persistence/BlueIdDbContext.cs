@@ -114,6 +114,11 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.HasPostgresExtension("citext");
+        b.HasDbFunction(typeof(JsonText).GetMethod(nameof(JsonText.Of))!, f =>
+        {
+            f.HasName("jsonb_extract_path_text").IsBuiltIn();
+            f.HasParameter("json").HasStoreType("jsonb");
+        });
 
         Owned<Tenant>(b, "tenant", "tenants", e =>
         {

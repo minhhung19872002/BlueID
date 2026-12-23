@@ -106,7 +106,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | 7i | Đơn vị tổ chức / đơn vị quản trị | Có | D18 | Phạm vi vai trò theo đơn vị (quản lý người dùng) | |
 | 7j | Giấy phép, cấp phép theo nhóm | Có | D18, D68 | Giới hạn chỗ | B-12, B-23 |
 | 7k | Thuộc tính bảo mật tuỳ chỉnh | Có | D110 | Chỉ 2 vai trò thuộc tính (quản trị toàn cục cũng không); không bộ thuộc tính, không ABAC | A-11 |
-| 7l | Thuộc tính mở rộng / lược đồ tuỳ chỉnh | Có | D107 | Tối đa 50 thuộc tính có kiểu cho người (chuỗi, số, đúng/sai, ngày); chỉ ID token qua claim tuỳ chọn (9i); chưa SCIM/bộ lọc | B-24 |
+| 7l | Thuộc tính mở rộng / lược đồ tuỳ chỉnh | Có | D107, D137 (1.59) | Tối đa 50 thuộc tính có kiểu cho người (chuỗi, số, đúng/sai, ngày); ID token qua claim tuỳ chọn (9i), bộ lọc và luật nhóm động; chưa SCIM | B-24 |
 
 ### Nhóm
 | # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú | Admin |

@@ -628,6 +628,7 @@
   "error.extension_display_name_invalid": "Enter a display name (up to 100 characters) and a description of up to 500.",
   "error.extension_name_taken": "An extension attribute with this name already exists.",
   "error.extension_attributes_too_many": "An organisation has at most 50 extension attributes.",
+  "error.extension_in_use": "The rule of a dynamic group uses this attribute: {groups}. Change the rule first.",
   "error.extension_not_found": "There is no extension attribute with this name.",
   "error.extension_value_invalid": "This value does not fit the attribute's type.",
   "error.optional_claim_unknown": "Choose a supported claim or an extension attribute that exists.",

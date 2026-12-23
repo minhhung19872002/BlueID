@@ -685,7 +685,7 @@ public sealed partial class DirectoryWriter
         }
 
         var mail = await GroupMailAsync(tenantId, input.Type, input.Mail, ct);
-        var rule = input.Membership == GroupMembership.Dynamic ? ValidateRule(input.DynamicRule) : input.DynamicRule is null ? null
+        var rule = input.Membership == GroupMembership.Dynamic ? await ValidateRuleAsync(tenantId, input.DynamicRule, ct) : input.DynamicRule is null ? null
             : throw new ValidationFailedException([new FieldError("dynamicRule", "group_rule_only_dynamic")]);
         if (input.OrgUnitId is { } ou)
         {
@@ -772,7 +772,7 @@ public sealed partial class DirectoryWriter
                 throw new ValidationFailedException([new FieldError("dynamicRule", "group_rule_only_dynamic")]);
             }
 
-            var rule = ValidateRule(r);
+            var rule = await ValidateRuleAsync(tenantId, r, ct);
             if (rule != group.DynamicRule)
             {
                 group.DynamicRule = rule;
@@ -1043,7 +1043,7 @@ public sealed partial class DirectoryWriter
             : await AddressInTenantAsync(tenantId, mail, "mail", ct);
     }
 
-    private static string ValidateRule(string? rule)
+    private async Task<string> ValidateRuleAsync(Guid tenantId, string? rule, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(rule))
         {
@@ -1052,7 +1052,7 @@ public sealed partial class DirectoryWriter
 
         try
         {
-            Filter.Parse(rule, FilterAttributes.DynamicRule);
+            Filter.Parse(rule, await db.WithExtensionsAsync(tenantId, FilterAttributes.DynamicRule, rule, ct));
         }
         catch (AppException ex)
         {
@@ -1099,9 +1099,14 @@ public sealed partial class DirectoryWriter
             .Select(m => m.GroupId).ToListAsync(ct)).ToHashSet();
         var before = await licensing.EffectiveAsync([user.Id], ct);
         var changes = new List<(Guid Group, bool Added)>();
+        var attributes = await db.WithExtensionsAsync(user.TenantId, FilterAttributes.DynamicRule, string.Join('\n', groups.Select(g => g.DynamicRule)), ct);
+        // The same rule text means the same test only where the extension attributes have the same types.
+        var types = string.Join(',', attributes.Where(a => a.Key.StartsWith(ExtensionAttributes.FilterPrefix, StringComparison.Ordinal))
+            .OrderBy(a => a.Key, StringComparer.Ordinal).Select(a => $"{a.Key}:{a.Value.Kind}"));
         foreach (var g in groups)
         {
-            var match = user.DeletedAt is null && CompiledRules.GetOrAdd(g.DynamicRule!, r => Filter.Parse(r, FilterAttributes.DynamicRule).Compile())(user);
+            var key = g.DynamicRule!.Contains(ExtensionAttributes.FilterPrefix, StringComparison.Ordinal) ? g.DynamicRule + "\n" + types : g.DynamicRule;
+            var match = user.DeletedAt is null && CompiledRules.GetOrAdd(key, _ => Filter.Parse(g.DynamicRule, attributes).Compile())(user);
             if (match && !current.Contains(g.Id))
             {
                 db.GroupMembers.Add(new GroupMember { TenantId = user.TenantId, GroupId = g.Id, MemberUserId = user.Id });
@@ -1137,7 +1142,7 @@ public sealed partial class DirectoryWriter
     private async Task RecomputeDynamicGroupAsync(Group group, Actor actor, CancellationToken ct)
     {
         await LockTenantAsync(group.TenantId, ct);
-        var rule = Filter.Parse(group.DynamicRule!, FilterAttributes.DynamicRule);
+        var rule = Filter.Parse(group.DynamicRule!, await db.WithExtensionsAsync(group.TenantId, FilterAttributes.DynamicRule, group.DynamicRule!, ct));
         var matching = (await db.Users.IgnoreQueryFilters().Where(u => u.TenantId == group.TenantId && u.DeletedAt == null).Where(rule)
             .Select(u => u.Id).ToListAsync(ct)).ToHashSet();
         var current = (await DirectUsersAsync(group.Id, ct)).ToHashSet();

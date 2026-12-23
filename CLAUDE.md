@@ -343,4 +343,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Own licence request process (1.57, D135, B-49): `policy.license_request_policies`; refused in `RequestLicenseAsync` itself, waiting requests are still decided. Tests: `Contract157Tests`.
 - Use reports (1.58, D136): every way that opens an application logs `LogTokenIssuedAsync` with its client id (authorize, device code, refresh, SAML); a new way in must too. The
   sign-in page's own row never names an application. Tests: `Contract158Tests`.
+- Filter by extension attributes (1.59, D137): `extensions.<name>` through `db.WithExtensionsAsync` before every `Filter.Parse` on users; never the security attributes.
+  `JsonText.Of` is one meaning for SQL and memory. Tests: `Contract159Tests`.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

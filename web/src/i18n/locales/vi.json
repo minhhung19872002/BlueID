@@ -366,7 +366,7 @@
     "membership_assigned": "Chỉ định",
     "membership_dynamic": "Động",
     "rule": "Luật thành viên",
-    "rule_help": "Ví dụ: department eq \"Kinh doanh\" and accountEnabled eq true. Thành viên tự cập nhật theo luật.",
+    "rule_help": "Ví dụ: department eq \"Kinh doanh\" and accountEnabled eq true. Thành viên tự cập nhật theo luật. Thuộc tính mở rộng của tổ chức: extensions.costCenter eq \"CC-42\".",
     "visibility": "Hiển thị",
     "visibility_public": "Công khai",
     "visibility_private": "Riêng tư",

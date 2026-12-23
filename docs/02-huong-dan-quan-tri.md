@@ -89,6 +89,9 @@ một tab; mỗi người chỉ thấy ứng dụng mình mở được.
 **Claim tuỳ chọn (từ 1.41, D108)**: Ứng dụng → **Claim tuỳ chọn** của ứng dụng của tổ chức → chọn phòng ban, chức danh, mã nhân viên, văn phòng
 hay thuộc tính mở rộng; chúng vào ID token khi ứng dụng xin phạm vi `profile` (chỉ với người của tổ chức).
 
+**Nhóm động theo thuộc tính mở rộng (từ 1.59)**: trong luật viết `extensions.<tên>`, ví dụ `extensions.costCenter eq "CC-42"`. Thuộc tính đang có
+trong luật thì phải sửa luật trước khi xoá.
+
 **Thuộc tính mở rộng (từ 1.41, D107)**: Cài đặt → "Thuộc tính mở rộng" → **Thuộc tính mới** (tên camelCase không đổi được, kiểu: văn bản,
 số nguyên, có/không, ngày; tối đa 50). Giá trị của từng người: Người dùng → mở người đó → tab "Thuộc tính mở rộng" (để trống = xoá). Sản phẩm
 đọc chúng trong danh bạ (`extensions`). Xoá một thuộc tính xoá giá trị của mọi người. Định nghĩa cần `tenant.settings.write`.

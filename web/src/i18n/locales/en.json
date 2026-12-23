@@ -366,7 +366,7 @@
     "membership_assigned": "Assigned",
     "membership_dynamic": "Dynamic",
     "rule": "Membership rule",
-    "rule_help": "Example: department eq \"Sales\" and accountEnabled eq true. Members follow the rule automatically.",
+    "rule_help": "Example: department eq \"Sales\" and accountEnabled eq true. Members follow the rule automatically. Your extension attributes: extensions.costCenter eq \"CC-42\".",
     "visibility": "Visibility",
     "visibility_public": "Public",
     "visibility_private": "Private",

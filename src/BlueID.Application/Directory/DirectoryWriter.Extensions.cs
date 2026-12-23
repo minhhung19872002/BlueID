@@ -13,6 +13,9 @@ public static partial class ExtensionAttributes
 {
     public const int MaxPerTenant = 50;
     public const int MaxStringLength = 1000;
+
+    /// <summary>Contract 1.59: how a filter or a dynamic group rule names one.</summary>
+    public const string FilterPrefix = "extensions.";
     public static readonly IReadOnlyList<string> Types = ["STRING", "INTEGER", "BOOLEAN", "DATE"];
 
     /// <summary>camelCase, 1–40 characters, starting with a letter (the same key in JSON, events and the portal).</summary>
@@ -63,7 +66,7 @@ public partial interface IDirectoryWriter
 
     /// <summary>
     /// Deletes an attribute and erases its value from everybody (products get <c>user.updated</c> per person; security attributes: no event).
-    /// 404 <c>extension_not_found</c>.
+    /// 404 <c>extension_not_found</c>; 409 <c>extension_in_use</c> while the rule of a dynamic group names it (contract 1.59).
     /// </summary>
     Task DeleteExtensionAttributeAsync(Guid tenantId, string name, Actor actor, CancellationToken ct, bool security = false);
 
@@ -142,6 +145,18 @@ public sealed partial class DirectoryWriter
             await LockTenantAsync(tenantId, ct);
             var row = await db.ExtensionAttributes.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.TenantId == tenantId && x.Name == name && x.Security == security, ct)
                       ?? throw AppException.NotFound("extension_not_found");
+            if (!security)
+            {
+                // Its members would silently leave, and the rule could not be read any more.
+                var rules = await db.Groups.IgnoreQueryFilters().Where(g => g.TenantId == tenantId && g.DeletedAt == null && g.DynamicRule != null)
+                    .OrderBy(g => g.DisplayName).Select(g => new { g.DisplayName, g.DynamicRule }).ToListAsync(ct);
+                if (rules.Where(g => Filter.Mentions(g.DynamicRule!, ExtensionAttributes.FilterPrefix + name)).Select(g => g.DisplayName).ToList() is { Count: > 0 } used)
+                {
+                    throw new AppException(System.Net.HttpStatusCode.Conflict, "extension_in_use",
+                        new Dictionary<string, object?> { ["groups"] = string.Join(", ", used.Take(5)) + (used.Count > 5 ? ", …" : "") });
+                }
+            }
+
             db.ExtensionAttributes.Remove(row);
             await db.SaveChangesAsync(ct);
             if (security)

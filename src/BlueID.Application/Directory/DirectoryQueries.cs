@@ -113,7 +113,7 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
 
         if (!string.IsNullOrWhiteSpace(filter))
         {
-            q = q.Where(Filter.Parse(filter, FilterAttributes.Users));
+            q = q.Where(Filter.Parse(filter, await db.WithExtensionsAsync(tenantId, FilterAttributes.Users, filter, ct)));
         }
 
         if (!string.IsNullOrWhiteSpace(search))

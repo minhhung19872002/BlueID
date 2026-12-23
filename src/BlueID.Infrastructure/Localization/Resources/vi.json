@@ -628,6 +628,7 @@
   "error.extension_display_name_invalid": "Nhập tên hiển thị (tối đa 100 ký tự) và mô tả tối đa 500 ký tự.",
   "error.extension_name_taken": "Đã có thuộc tính mở rộng mang tên này.",
   "error.extension_attributes_too_many": "Một tổ chức có tối đa 50 thuộc tính mở rộng.",
+  "error.extension_in_use": "Luật của nhóm động đang dùng thuộc tính này: {groups}. Hãy sửa luật trước.",
   "error.extension_not_found": "Không có thuộc tính mở rộng mang tên này.",
   "error.extension_value_invalid": "Giá trị không đúng kiểu của thuộc tính.",
   "error.optional_claim_unknown": "Chọn claim được hỗ trợ hoặc thuộc tính mở rộng đang có.",
