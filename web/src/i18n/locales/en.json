@@ -1437,5 +1437,9 @@
     "done_decline": "Thank you. You will not be asked about {{name}} again soon.",
     "taken": "{{name}} already has an owner. Nothing more to do.",
     "home": "My account"
+  },
+  "service_plans": {
+    "title": "Apps in {{sku}}",
+    "via_group": "on through a group"
   }
 }

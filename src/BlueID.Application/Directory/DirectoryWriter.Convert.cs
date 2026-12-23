@@ -111,7 +111,7 @@ public sealed partial class DirectoryWriter
             }
 
             // A resource account holds no licence (contract 1.19): group licences stop applying too.
-            await LicenseEventsAsync(tenantId, licencesBefore, new Dictionary<Guid, HashSet<string>> { [userId] = [] }, ct);
+            await LicenseEventsAsync(tenantId, licencesBefore, new Dictionary<Guid, LicenseSet> { [userId] = [] }, ct);
             await audit.WriteAsync(Audit(actor, tenantId, "user.converted", "user", userId, new { accountType = "MEMBER" },
                 new { accountType = "RESOURCE", resourceKind = "SHARED_MAILBOX", ownerId = user.ManagerId, adminRoles, appRoles = appRoles.Select(r => new { r.ResourceId, r.Role }) }), ct);
             await RecomputeDynamicForUserAsync(user, actor, ct);

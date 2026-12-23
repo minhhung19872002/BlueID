@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, App, Button, Checkbox, Descriptions, Drawer, Form, Input, List, Popconfirm, Select, Space, Tag, Typography } from "antd";
+import { ServicePlanChoices } from "../ServicePlanChoices";
 import { PageTabs } from "../PageTabs";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type DirectoryUser, type Group, type License, type Me, type OrgUnit, type Page, type Subscription } from "../api/client";
@@ -202,9 +203,14 @@ export function UserDrawer({ id, me, prefs, onClose }: { id: string; me: Me; pre
                       <List.Item actions={canLicenses && l.assignedVia.includes("direct") ? [
                         <Button key="rm" size="small" danger onClick={() => send(`/licenses/${encodeURIComponent(l.sku)}`, "DELETE")}>{t("common.remove")}</Button>,
                       ] : []}>
-                        <Space wrap>
-                          <Tag>{l.sku}</Tag>
-                          <Typography.Text type="secondary">{l.assignedVia.map((v) => (v === "direct" ? t("user.direct") : t("user.via_group"))).join(", ")}</Typography.Text>
+                        <Space direction="vertical" size="small">
+                          <Space wrap>
+                            <Tag>{l.sku}</Tag>
+                            <Typography.Text type="secondary">{l.assignedVia.map((v) => (v === "direct" ? t("user.direct") : t("user.via_group"))).join(", ")}</Typography.Text>
+                          </Space>
+                          <ServicePlanChoices sku={l.sku} plans={l.plans} disabled={l.disabledPlans ?? l.plans.filter((p) => !p.enabled).map((p) => p.id)}
+                            readOnly={!canLicenses || l.disabledPlans === null || call.isPending}
+                            onChange={(disabledPlans) => send(`/licenses/${encodeURIComponent(l.sku)}`, "PUT", { disabledPlans })} />
                         </Space>
                       </List.Item>
                     )}

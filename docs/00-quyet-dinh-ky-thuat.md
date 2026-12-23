@@ -2319,3 +2319,13 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Nhóm đặc quyền, động, đồng bộ không nhận được (luật D93): chủ nhóm đặc quyền tự thêm được người vào vai trò.
 - Từ chối có hiệu lực 90 ngày, để thư nhắc hằng tuần không hỏi mãi một người đã nói không.
 - Đặt chủ (`AddOwnerAsync`) nay cũng lấy khoá tenant: quản trị viên đặt chủ đúng lúc thành viên đồng ý thì không thành hai chủ ngoài ý muốn.
+
+## D132. Ứng dụng con của SKU (hợp đồng 1.54, 2026-12-23, B-46 của BlueAdmin)
+
+- Sản phẩm khai và tự chặn: BlueID không biết "Webmail" là gì. SKU chưa khai thì `servicePlans` rỗng và BlueAdmin không hiện công tắc, nên không có công tắc nào bấm mà vô tác dụng.
+- Lượt gán chỉ lưu phần **tắt** (`tenant.license_assignments.disabled_plans`, null = bật hết): sản phẩm thêm ứng dụng con thì người đang có giấy phép dùng được ngay, đúng như gói
+  trước đây. Thẻ thì mang phần **bật** (`plans`): sản phẩm cũ hay lỗi đọc thiếu sẽ chặn thừa chứ không mở thừa.
+- Nhiều lượt gán: bật thắng tắt (như `lic`, giấy phép cộng dồn). Muốn tắt hẳn thì tắt ở mọi lượt gán; cổng ghi rõ "đang bật nhờ nhóm".
+- `GET groups/{id}/licenses` trả danh sách chuỗi, không thêm trường được nên có `license-plans` riêng.
+- `EffectiveAsync` trả `LicenseSet` (SKU + phần tắt chung) từ cùng một câu truy vấn: phát thẻ không tốn thêm lượt gọi cơ sở dữ liệu.
+- Cột mới có mặc định, không sửa dữ liệu cũ (migration `ServicePlans`).

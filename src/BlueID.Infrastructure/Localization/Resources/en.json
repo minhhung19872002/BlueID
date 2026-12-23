@@ -734,5 +734,6 @@
   "error.owner_claim_invalid": "This link is not valid for your account: it expired, was used, or belongs to someone else.",
   "error.group_has_owner": "This group already has an owner.",
   "error.owner_claim_people_invalid": "Choose one to 100 members.",
-  "error.owner_claim_days_invalid": "A link holds 1 to 30 days."
+  "error.owner_claim_days_invalid": "A link holds 1 to 30 days.",
+  "error.service_plan_unknown": "This app is not part of the licence."
 }

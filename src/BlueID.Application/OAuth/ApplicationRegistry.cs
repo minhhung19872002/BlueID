@@ -19,7 +19,9 @@ public sealed record ResourceDefinition(string Identifier, string Name, IReadOnl
     string? EventEndpoint = null, IReadOnlyList<AppRoleDefinition>? AppRoles = null, GroupClaims GroupClaims = GroupClaims.None,
     bool EventsEnabled = false, IReadOnlyList<string>? EventTypes = null, string? EventBearerToken = null,
     int? AccessTokenMinutes = null, int? RefreshTokenDays = null, int? PublicClientRefreshTokenDays = null, string? StatusBaseUrl = null,
-    IReadOnlyDictionary<string, IReadOnlyDictionary<string, long>>? SkuLimits = null);
+    IReadOnlyDictionary<string, IReadOnlyDictionary<string, long>>? SkuLimits = null,
+    /// <summary>Contract 1.54 (B-46): the service plans of each SKU.</summary>
+    IReadOnlyDictionary<string, IReadOnlyList<Directory.ServicePlan>>? ServicePlans = null);
 
 public sealed record ClientDefinition(
     string ClientId,
@@ -89,6 +91,12 @@ public sealed class ApplicationRegistry(
         }
 
         row.SkuLimits = JsonSerializer.Serialize(d.SkuLimits ?? new Dictionary<string, IReadOnlyDictionary<string, long>>());
+        if (d.ServicePlans?.Keys.FirstOrDefault(k => !(d.LicenseSkus ?? []).Contains(k, StringComparer.Ordinal)) is { } other)
+        {
+            throw new InvalidOperationException($"Resource {d.Identifier}: servicePlans names {other}, which is not one of its SKUs.");
+        }
+
+        row.ServicePlans = Directory.ServicePlans.Store(d.ServicePlans);
         row.EventsEnabled = d.EventsEnabled || d.EventEndpoint is not null;
         row.EventTypes = JsonSerializer.Serialize(d.EventTypes ?? []);
         // docs/05 5.4: the resource may shorten token lifetimes (TokenLifetimes takes the shorter of tenant and resource).

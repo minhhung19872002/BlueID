@@ -68,7 +68,7 @@ public sealed class Contract148Tests(StackFixture stack)
         var g = $"{Groups}/{await CreateAsync(admin, "Elsewhere", t.Other)}";
         foreach (var (method, path, body) in new (HttpMethod, string, object?)[]
                  {
-                     (HttpMethod.Get, "", null), (HttpMethod.Get, "/members", null), (HttpMethod.Get, "/owners", null), (HttpMethod.Get, "/licenses", null),
+                     (HttpMethod.Get, "", null), (HttpMethod.Get, "/members", null), (HttpMethod.Get, "/owners", null), (HttpMethod.Get, "/licenses", null), (HttpMethod.Get, "/license-plans", null),
                      (HttpMethod.Get, "/expiration", null), (HttpMethod.Post, "/renew", null), (HttpMethod.Patch, "", new { displayName = "Taken" }),
                      (HttpMethod.Post, "/aliases", new { address = "x@" + t.Domain }), (HttpMethod.Delete, "/aliases/x@" + t.Domain, null),
                      (HttpMethod.Post, "/members", new { userId = t.Inside }), (HttpMethod.Delete, $"/members/{t.Inside}", null),
@@ -91,7 +91,7 @@ public sealed class Contract148Tests(StackFixture stack)
         // A new group endpoint opened to units must be added to this list (and its handler must check the group).
         typeof(BlueID.Api.Controllers.AdminGroupsController).Assembly.GetTypes().SelectMany(c => c.GetMethods())
             .Count(m => m.GetCustomAttributes(typeof(BlueID.Application.Web.RequirePermissionAttribute), false).OfType<BlueID.Application.Web.RequirePermissionAttribute>().Any(a => a.Units))
-            .Should().Be(21);
+            .Should().Be(22);
     }
 
     [Fact]

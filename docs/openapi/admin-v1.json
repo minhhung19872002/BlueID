@@ -6378,7 +6378,112 @@
         }
       }
     },
+    "/admin/v1/groups/{id}/license-plans": {
+      "get": {
+        "tags": [
+          "AdminGroups"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfIReadOnlyListOfGroupLicenseDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfIReadOnlyListOfGroupLicenseDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfIReadOnlyListOfGroupLicenseDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1/groups/{id}/licenses/{sku}": {
+      "put": {
+        "tags": [
+          "AdminGroups"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "sku",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUsersController.LicensePlansBody"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUsersController.LicensePlansBody"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUsersController.LicensePlansBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfIReadOnlyListOfGroupLicenseDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfIReadOnlyListOfGroupLicenseDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfIReadOnlyListOfGroupLicenseDto"
+                }
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "tags": [
           "AdminGroups"
@@ -12008,6 +12113,71 @@
       }
     },
     "/admin/v1/users/{id}/licenses/{sku}": {
+      "put": {
+        "tags": [
+          "AdminUsers"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "sku",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUsersController.LicensePlansBody"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUsersController.LicensePlansBody"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUsersController.LicensePlansBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfIReadOnlyListOfLicenseDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfIReadOnlyListOfLicenseDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfIReadOnlyListOfLicenseDto"
+                }
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "tags": [
           "AdminUsers"
@@ -14445,6 +14615,19 @@
         },
         "additionalProperties": false
       },
+      "AdminUsersController.LicensePlansBody": {
+        "type": "object",
+        "properties": {
+          "disabledPlans": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "AdminUsersController.ManagerBody": {
         "type": "object",
         "properties": {
@@ -14507,6 +14690,13 @@
         "properties": {
           "sku": {
             "type": "string"
+          },
+          "disabledPlans": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -16103,6 +16293,32 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/FailedSignInsDto"
+            },
+            "nullable": true
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ApiResponseOfIReadOnlyListOfGroupLicenseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GroupLicenseDto"
             },
             "nullable": true
           },
@@ -19855,6 +20071,27 @@
         },
         "additionalProperties": false
       },
+      "GroupLicenseDto": {
+        "type": "object",
+        "properties": {
+          "sku": {
+            "type": "string"
+          },
+          "plans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServicePlan"
+            }
+          },
+          "disabledPlans": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "GroupMembership": {
         "enum": [
           "ASSIGNED",
@@ -20217,6 +20454,19 @@
             "items": {
               "type": "string"
             }
+          },
+          "plans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LicensePlanDto"
+            }
+          },
+          "disabledPlans": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -20252,6 +20502,21 @@
           "since": {
             "type": "string",
             "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "LicensePlanDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -22444,6 +22709,18 @@
         },
         "additionalProperties": false
       },
+      "ServicePlan": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "ServiceProviderInfo": {
         "type": "object",
         "properties": {
@@ -22995,6 +23272,13 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ScheduledSubscriptionChangeDto"
+            },
+            "nullable": true
+          },
+          "servicePlans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServicePlan"
             },
             "nullable": true
           }

@@ -32,7 +32,9 @@ public sealed record ProductClient(
     string? TenantStatusBaseUrl = null,
     IReadOnlyDictionary<string, IReadOnlyDictionary<string, long>>? SkuLimits = null,
     /// <summary>Contract 1.31 (B-26, docs/00 D70): a public client that may use the device authorization grant (RFC 8628), e.g. a CLI.</summary>
-    bool DeviceCode = false)
+    bool DeviceCode = false,
+    /// <summary>Contract 1.54 (B-46): the apps inside each SKU that administrators may turn off.</summary>
+    IReadOnlyDictionary<string, IReadOnlyList<Directory.ServicePlan>>? ServicePlans = null)
 {
     /// <summary>An event type of docs/05 7.2 ("user.disabled") or a prefix pattern of whole segments ("user.*").</summary>
     private static readonly System.Text.RegularExpressions.Regex EventTypePattern =
@@ -85,7 +87,7 @@ public sealed record ProductClient(
                     ("eventEndpoint", e.EventEndpoint is not null), ("eventBearerToken", e.EventBearerToken is not null), ("eventTypes", e.EventTypes is not null),
                     ("accessTokenMinutes", e.AccessTokenMinutes is not null), ("refreshTokenDays", e.RefreshTokenDays is not null),
                     ("publicClientRefreshTokenDays", e.PublicClientRefreshTokenDays is not null),
-                    ("tenantStatusBaseUrl", e.TenantStatusBaseUrl is not null), ("skuLimits", e.SkuLimits is not null),
+                    ("tenantStatusBaseUrl", e.TenantStatusBaseUrl is not null), ("skuLimits", e.SkuLimits is not null), ("servicePlans", e.ServicePlans is not null),
                 }.FirstOrDefault(f => f.Set).Field;
                 if (refused is not null)
                 {
@@ -154,6 +156,14 @@ public sealed record ProductClient(
                 }
             }
 
+            foreach (var (sku, plans) in e.ServicePlans ?? [])
+            {
+                if (Directory.ServicePlans.Problem(plans) is { } problem)
+                {
+                    throw new InvalidOperationException($"BID_PRODUCT_CLIENTS_FILE: {clientId} has invalid servicePlans for {sku}: {problem}.");
+                }
+            }
+
             if (e.TokenSigningAlgorithm is not (null or "RS256" or "ES256"))
             {
                 throw new InvalidOperationException($"BID_PRODUCT_CLIENTS_FILE: {clientId} has tokenSigningAlgorithm \"{e.TokenSigningAlgorithm}\" (RS256 or ES256).");
@@ -169,7 +179,8 @@ public sealed record ProductClient(
                 e.AccessTokenMinutes, e.RefreshTokenDays, e.RequirePar ?? false,
                 // D46: Blue products' applications sign with ES256 unless the file says RS256 (products accept both since contract 1.5).
                 e.TokenSigningAlgorithm ?? "ES256", e.PublicClientRefreshTokenDays,
-                e.TenantStatusBaseUrl, e.SkuLimits?.ToDictionary(k => k.Key, k => (IReadOnlyDictionary<string, long>)k.Value), e.DeviceCode == true));
+                e.TenantStatusBaseUrl, e.SkuLimits?.ToDictionary(k => k.Key, k => (IReadOnlyDictionary<string, long>)k.Value), e.DeviceCode == true,
+                e.ServicePlans?.ToDictionary(k => k.Key, k => (IReadOnlyList<Directory.ServicePlan>)k.Value)));
         }
 
         var duplicate = result.GroupBy(c => c.ClientId, StringComparer.Ordinal).FirstOrDefault(g => g.Count() > 1)
@@ -229,5 +240,6 @@ public sealed record ProductClient(
         int? PublicClientRefreshTokenDays,
         string? TenantStatusBaseUrl,
         Dictionary<string, Dictionary<string, long>>? SkuLimits,
-        bool? DeviceCode);
+        bool? DeviceCode,
+        Dictionary<string, List<Directory.ServicePlan>>? ServicePlans);
 }

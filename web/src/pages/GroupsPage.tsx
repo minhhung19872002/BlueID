@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Drawer, Form, Input, List, Modal, Popconfirm, Radio, Select, Space, Table, Tag, Typography } from "antd";
+import { ServicePlanChoices, type ServicePlan } from "../ServicePlanChoices";
 import { PageTabs } from "../PageTabs";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type DirectoryUser, type Group, type GroupType, type Me, type Member, type OrgUnit, type Page, type Subscription } from "../api/client";
@@ -100,6 +101,12 @@ export function GroupsPage({ me }: { me: Me }) {
   );
 }
 
+interface GroupLicense {
+  sku: string;
+  plans: ServicePlan[];
+  disabledPlans: string[];
+}
+
 function GroupDrawer({ group, me, onClose }: { group: Group; me: Me; onClose: () => void }) {
   const { t } = useTranslation();
   const { message } = App.useApp();
@@ -109,7 +116,7 @@ function GroupDrawer({ group, me, onClose }: { group: Group; me: Me; onClose: ()
   const [transitive, setTransitive] = useState(false);
   const members = useQuery({ queryKey: ["group", group.id, "members", transitive], queryFn: () => api<Member[]>(`/admin/v1/groups/${group.id}/members?transitive=${transitive}`) });
   const owners = useQuery({ queryKey: ["group", group.id, "owners"], queryFn: () => api<Member[]>(`/admin/v1/groups/${group.id}/owners`) });
-  const licenses = useQuery({ queryKey: ["group", group.id, "licenses"], queryFn: () => api<string[]>(`/admin/v1/groups/${group.id}/licenses`) });
+  const licenses = useQuery({ queryKey: ["group", group.id, "licenses"], queryFn: () => api<GroupLicense[]>(`/admin/v1/groups/${group.id}/license-plans`) });
   const subs = useQuery({ queryKey: ["subscriptions"], queryFn: () => api<Subscription[]>("/admin/v1/subscriptions"), enabled: canLicenses });
   const [alias, setAlias] = useState("");
   // Read again after a change: the row the drawer was opened from does not follow.
@@ -224,9 +231,13 @@ function GroupDrawer({ group, me, onClose }: { group: Group; me: Me; onClose: ()
             children: (
               <Space direction="vertical" style={{ width: "100%" }}>
                 <Typography.Text type="secondary">{t("groups.license_help")}</Typography.Text>
-                <List dataSource={licenses.data ?? []} renderItem={(s) => (
+                <List dataSource={licenses.data ?? []} renderItem={({ sku: s, plans, disabledPlans }) => (
                   <List.Item actions={canLicenses ? [<Button key="rm" size="small" danger onClick={() => call.mutate({ path: `/licenses/${encodeURIComponent(s)}`, method: "DELETE" })}>{t("common.remove")}</Button>] : []}>
-                    <Tag>{s}</Tag>
+                    <Space direction="vertical" size="small">
+                      <Tag>{s}</Tag>
+                      <ServicePlanChoices sku={s} plans={plans} disabled={disabledPlans} readOnly={!canLicenses || call.isPending}
+                        onChange={(off) => call.mutate({ path: `/licenses/${encodeURIComponent(s)}`, method: "PUT", body: { disabledPlans: off } })} />
+                    </Space>
                   </List.Item>
                 )} />
                 {canLicenses && (

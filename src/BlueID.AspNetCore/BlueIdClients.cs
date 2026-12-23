@@ -330,6 +330,13 @@ public sealed class RequireRoleAttribute(params string[] roles) : BlueIdRequirem
 [AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true)]
 public sealed class RequireLicenseAttribute(params string[] skus) : BlueIdRequirementAttribute("lic", skus);
 
+/// <summary>
+/// Requires one of the service plans (<c>plans</c>, contract 1.54), for example <c>[RequireServicePlan("mail.webmail")]</c>. Only for products that
+/// declare <c>servicePlans</c>: without the declaration no token carries the claim and every request is refused.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method, AllowMultiple = true)]
+public sealed class RequireServicePlanAttribute(params string[] plans) : BlueIdRequirementAttribute("plans", plans);
+
 /// <summary>The same guards for minimal APIs.</summary>
 public static class BlueIdEndpointFilters
 {

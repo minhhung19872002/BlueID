@@ -766,6 +766,11 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("scopes");
 
+                    b.Property<string>("ServicePlans")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("service_plans");
+
                     b.Property<string>("SkuLimits")
                         .IsRequired()
                         .HasColumnType("jsonb")
@@ -3346,6 +3351,10 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deleted_at");
+
+                    b.PrimitiveCollection<List<string>>("DisabledPlans")
+                        .HasColumnType("text[]")
+                        .HasColumnName("disabled_plans");
 
                     b.Property<Guid?>("GroupId")
                         .HasColumnType("uuid")

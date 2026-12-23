@@ -24,6 +24,8 @@ public static class TokenClaims
     public const string HourCycle = "hour_cycle";
     public const string Version = "ver";
     public const string Licenses = "lic";
+    /// <summary>Contract 1.54 (B-46): service plans that are on; absent when the resource declares none for the SKUs held, [] when all are off.</summary>
+    public const string Plans = "plans";
     public const string ResourceScopes = "scp";
     public const string Roles = "roles";
     public const string Groups = "groups";
@@ -126,6 +128,11 @@ public static class TokenClaims
                 SetArray(id, Licenses, [.. facts.Licenses]);
             }
 
+            if (facts.Plans is not null)
+            {
+                SetArray(id, Plans, [.. facts.Plans]);
+            }
+
             if (facts.Groups is { Count: > 0 } groups)
             {
                 SetArray(id, Groups, [.. groups]);
@@ -217,7 +224,7 @@ public static class TokenClaims
                 yield return Destinations.AccessToken;
                 yield return Destinations.IdentityToken;
                 break;
-            case IdentityType or ResourceScopes or Licenses or ClientCapabilities or Actor:
+            case IdentityType or ResourceScopes or Licenses or Plans or ClientCapabilities or Actor:
                 yield return Destinations.AccessToken;
                 break;
             case Roles or Groups or HasGroups or AdminRoleCodes:

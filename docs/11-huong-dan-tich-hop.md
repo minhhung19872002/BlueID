@@ -358,13 +358,14 @@ máy khách. Không được dựa vào: danh sách `Reason` là đủ (giá tr�
 Trả lời câu hỏi tình trạng tenant của người điều hành nền tảng (hợp đồng 7.7) qua `MapBlueIdTenantStatus`. Đảm bảo: chỉ được gọi sau
 khi câu hỏi của BlueID đã được kiểm; BlueID chờ 5 giây. Không được dựa vào: tần suất hỏi.
 
-### `RequireScope`, `RequireRole`, `RequireLicense`, `RequireBlueId`
+### `RequireScope`, `RequireRole`, `RequireLicense`, `RequireServicePlan`, `RequireBlueId`
 
 Canh endpoint. Đảm bảo: không có/sai thẻ → 401 `WWW-Authenticate: Bearer`; thẻ bị thu hồi → 401 `insufficient_claims`; trong **một**
 danh sách, **một** giá trị là đủ; nhiều thuộc tính (MVC) hay nhiều danh sách (`RequireBlueId(scopes:…, roles:…)`) thì **tất cả** phải
 đạt, thiếu → 403 (`RequireScope` kèm `insufficient_scope`)
 (`Guards_answer_401_without_a_token_403_without_the_value_and_insufficient_claims_once_revoked`). `RequireScope` đọc cả `scp` lẫn
-`scope`. So khớp phân biệt hoa thường.
+`scope`. So khớp phân biệt hoa thường. (1.54) `RequireServicePlan("mail.webmail")` đọc claim `plans`; chỉ dùng khi sản phẩm đã khai `servicePlans` (hợp đồng 3.1), nếu
+không mọi yêu cầu bị từ chối.
 
 ### `BlueIdTokenClient` và metadata của BlueID
 

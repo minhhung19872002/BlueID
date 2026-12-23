@@ -241,7 +241,9 @@ public sealed class StackFixture : IAsyncLifetime
                 postLogoutRedirectUris = new[] { "https://drive.test/signout-callback-oidc" }, jwksFile = "bluedrive.jwks.json",
                 publicClientRefreshTokenDays = (int?)45,
                 // Contract 1.20: named limits of the product's SKUs (Contract120Tests).
-                skuLimits = new Dictionary<string, Dictionary<string, long>> { ["drive.standard"] = new() { ["storageBytesPerSeat"] = 1_000, ["sitesPerTenant"] = 7 } } },
+                skuLimits = new Dictionary<string, Dictionary<string, long>> { ["drive.standard"] = new() { ["storageBytesPerSeat"] = 1_000, ["sitesPerTenant"] = 7 } },
+                // Contract 1.54: the apps inside a SKU (Contract154Tests).
+                servicePlans = new Dictionary<string, object[]> { ["drive.standard"] = [new { id = "drive.sync", name = "Sync" }, new { id = "drive.sites", name = "Sites" }] } },
         }).TrimEnd(']') + "," + JsonSerializer.Serialize(new object[]
         {
             // Contract 1.19: the product's desktop (loopback, any port) and mobile (private-use scheme, https) applications.

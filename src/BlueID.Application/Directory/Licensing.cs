@@ -14,9 +14,9 @@ public sealed record LicenseErrorDto(Guid UserId, string UserPrincipalName, stri
 /// </summary>
 public sealed class Licensing(BlueIdDbContext db, TimeProvider clock)
 {
-    public async Task<Dictionary<Guid, HashSet<string>>> EffectiveAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct)
+    public async Task<Dictionary<Guid, LicenseSet>> EffectiveAsync(IReadOnlyCollection<Guid> userIds, CancellationToken ct)
     {
-        var result = userIds.Distinct().ToDictionary(id => id, _ => new HashSet<string>(StringComparer.Ordinal));
+        var result = userIds.Distinct().ToDictionary(id => id, _ => new LicenseSet());
         if (result.Count == 0)
         {
             return result;
@@ -26,15 +26,15 @@ public sealed class Licensing(BlueIdDbContext db, TimeProvider clock)
         // Direct and group licences in one round trip (UNION ALL; this runs at every token issue, P12-08).
         var direct = db.LicenseAssignments.IgnoreQueryFilters()
             .Where(a => a.UserId != null && ids.Contains(a.UserId.Value) && a.DeletedAt == null)
-            .Select(a => new { User = a.UserId!.Value, a.ProductSku });
+            .Select(a => new { User = a.UserId!.Value, a.ProductSku, a.DisabledPlans });
         var viaGroups = from m in db.GroupMembers.IgnoreQueryFilters()
                         join a in db.LicenseAssignments.IgnoreQueryFilters() on m.GroupId equals a.GroupId
                         join g in db.Groups.IgnoreQueryFilters() on m.GroupId equals g.Id
                         where m.MemberUserId != null && ids.Contains(m.MemberUserId.Value) && m.DeletedAt == null && a.DeletedAt == null && g.DeletedAt == null
-                        select new { User = m.MemberUserId!.Value, a.ProductSku };
+                        select new { User = m.MemberUserId!.Value, a.ProductSku, a.DisabledPlans };
         foreach (var x in await direct.Concat(viaGroups).ToListAsync(ct))
         {
-            result[x.User].Add(x.ProductSku);
+            result[x.User].Grant(x.ProductSku, x.DisabledPlans);
         }
 
         // A licence counts only while its tenant has a live subscription of the SKU (active, within its dates): an expired or
@@ -155,16 +155,16 @@ public sealed class Licensing(BlueIdDbContext db, TimeProvider clock)
         s.DeletedAt == null && s.Status == Domain.SubscriptionStatus.Active && s.ValidFrom <= now && (s.ValidTo == null || s.ValidTo > now);
 
     /// <summary>Where each SKU of a user's licences came from: "direct" or a group id (docs/05 8.3 License).</summary>
-    public async Task<List<(string Sku, string Via)>> SourcesAsync(Guid userId, CancellationToken ct)
+    public async Task<List<(string Sku, string Via, List<string>? DisabledPlans)>> SourcesAsync(Guid userId, CancellationToken ct)
     {
         var direct = await db.LicenseAssignments.IgnoreQueryFilters().Where(a => a.UserId == userId && a.DeletedAt == null)
-            .Select(a => a.ProductSku).ToListAsync(ct);
+            .Select(a => new { a.ProductSku, a.DisabledPlans }).ToListAsync(ct);
         var viaGroups = await (from m in db.GroupMembers.IgnoreQueryFilters()
                                join a in db.LicenseAssignments.IgnoreQueryFilters() on m.GroupId equals a.GroupId
                                join g in db.Groups.IgnoreQueryFilters() on m.GroupId equals g.Id
                                where m.MemberUserId == userId && m.DeletedAt == null && a.DeletedAt == null && g.DeletedAt == null
-                               select new { a.ProductSku, m.GroupId }).ToListAsync(ct);
-        return [.. direct.Select(s => (s, "direct")), .. viaGroups.Select(v => (v.ProductSku, v.GroupId.ToString("D")))];
+                               select new { a.ProductSku, m.GroupId, a.DisabledPlans }).ToListAsync(ct);
+        return [.. direct.Select(s => (s.ProductSku, "direct", s.DisabledPlans)), .. viaGroups.Select(v => (v.ProductSku, v.GroupId.ToString("D"), v.DisabledPlans))];
     }
 
     /// <summary>Live users of the tenant holding the SKU (directly or through a group). Starts from the assignments, not from everyone (BUG-156).</summary>

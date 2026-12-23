@@ -91,7 +91,18 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
     {
         await EnsureCanWriteAsync(Permissions.LicensesWrite, ct);
         var user = await FindUserAsync(id, ct);
-        await writer.AssignLicenseAsync(Caller.TenantId, user.Id, null, body.Sku ?? "", Actor, ct);
+        await writer.AssignLicenseAsync(Caller.TenantId, user.Id, null, body.Sku ?? "", Actor, ct, disabledPlans: body.DisabledPlans);
+        return Ok(ApiResponses.Ok(new { items = await queries.LicensesAsync(user, ct), nextCursor = (string?)null }));
+    }
+
+    /// <summary>Contract 1.54 (B-46): the service plans the person's own assignment does not give; [] = all on.</summary>
+    [HttpPut("users/{id}/licenses/{sku}")]
+    [RequireScope(ReadWrite, ReadWriteAll)]
+    public async Task<IActionResult> SetLicensePlans(string id, string sku, [FromBody] LicensePlansBody body, CancellationToken ct)
+    {
+        await EnsureCanWriteAsync(Permissions.LicensesWrite, ct);
+        var user = await FindUserAsync(id, ct);
+        await writer.SetLicensePlansAsync(Caller.TenantId, user.Id, null, sku, body.DisabledPlans ?? [], Actor, ct);
         return Ok(ApiResponses.Ok(new { items = await queries.LicensesAsync(user, ct), nextCursor = (string?)null }));
     }
 
@@ -566,7 +577,9 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
 
     public sealed record DirectoryMember(string Type, Guid Id);
 
-    public sealed record LicenseBody(string? Sku);
+    public sealed record LicenseBody(string? Sku, IReadOnlyList<string>? DisabledPlans = null);
+
+    public sealed record LicensePlansBody(IReadOnlyList<string>? DisabledPlans);
 
     /// <summary><c>groupId</c> (contract 1.49): a group the person owns; the guest becomes a member of it with the invitation.</summary>
     public sealed record GuestInvitationBody(string? Email, string? DisplayName, int? ExpiresInDays, Guid? GroupId = null);

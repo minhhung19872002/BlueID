@@ -49,7 +49,12 @@ public sealed record DeletedGroupDto(Guid Id, string DisplayName, string? Descri
 public sealed record DomainDto(Guid Id, string Name, string UnicodeName, bool Verified, DateTimeOffset? VerifiedAt, bool IsDefault, bool Federated,
     string VerificationRecord, IReadOnlyList<string> SupportedServices);
 
-public sealed record LicenseDto(string Sku, string? Resource, IReadOnlyList<string> AssignedVia);
+/// <param name="Plans">Contract 1.54 (B-46): the SKU's service plans; empty when the product declares none.</param>
+/// <param name="DisabledPlans">What the direct assignment turns off; null when the licence comes through groups only.</param>
+public sealed record LicenseDto(string Sku, string? Resource, IReadOnlyList<string> AssignedVia, IReadOnlyList<LicensePlanDto> Plans, IReadOnlyList<string>? DisabledPlans);
+
+/// <summary>Contract 1.54 (B-46): a licence of a group and the service plans it does not give.</summary>
+public sealed record GroupLicenseDto(string Sku, IReadOnlyList<ServicePlan> Plans, IReadOnlyList<string> DisabledPlans);
 
 /// <summary>A member of a group: a user or a group, with the few fields a list needs.</summary>
 public sealed record MemberDto(string Type, Guid Id, string DisplayName, string? Mail);
@@ -212,10 +217,29 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
     public async Task<IReadOnlyList<LicenseDto>> LicensesAsync(User user, CancellationToken ct)
     {
         var owners = await licensing.SkuOwnersAsync(ct);
-        var resources = await db.ApiResources.IgnoreQueryFilters().AsNoTracking().ToDictionaryAsync(r => r.Id, r => r.Identifier, ct);
+        var resources = await db.ApiResources.IgnoreQueryFilters().AsNoTracking().Select(r => new { r.Id, r.Identifier, r.ServicePlans }).ToDictionaryAsync(r => r.Id, ct);
         return (await licensing.SourcesAsync(user.Id, ct)).GroupBy(x => x.Sku, StringComparer.Ordinal).OrderBy(g => g.Key, StringComparer.Ordinal)
-            .Select(g => new LicenseDto(g.Key, owners.TryGetValue(g.Key, out var r) ? resources.GetValueOrDefault(r) : null, g.Select(x => x.Via).Distinct().ToList()))
-            .ToList();
+            .Select(g =>
+            {
+                var resource = owners.TryGetValue(g.Key, out var r) ? resources.GetValueOrDefault(r) : null;
+                var plans = ServicePlans.Of(resource?.ServicePlans, g.Key);
+                var direct = g.Where(x => x.Via == "direct").ToList();
+                return new LicenseDto(g.Key, resource?.Identifier, g.Select(x => x.Via).Distinct().ToList(),
+                    [.. plans.Select(p => new LicensePlanDto(p.Id, p.Name, g.Any(x => x.DisabledPlans?.Contains(p.Id) != true)))],
+                    direct.Count == 0 ? null : [.. plans.Select(p => p.Id).Where(id => direct[0].DisabledPlans?.Contains(id) == true)]);
+            }).ToList();
+    }
+
+    public async Task<IReadOnlyList<GroupLicenseDto>> GroupLicensesAsync(Group group, CancellationToken ct)
+    {
+        var owners = await licensing.SkuOwnersAsync(ct);
+        var plans = await db.ApiResources.IgnoreQueryFilters().AsNoTracking().Select(r => new { r.Id, r.ServicePlans }).ToDictionaryAsync(r => r.Id, r => r.ServicePlans, ct);
+        return (await db.LicenseAssignments.IgnoreQueryFilters().AsNoTracking().Where(a => a.GroupId == group.Id && a.DeletedAt == null).OrderBy(a => a.ProductSku).ToListAsync(ct))
+            .Select(a =>
+            {
+                var of = ServicePlans.Of(owners.TryGetValue(a.ProductSku, out var r) ? plans.GetValueOrDefault(r) : null, a.ProductSku);
+                return new GroupLicenseDto(a.ProductSku, of, [.. of.Select(p => p.Id).Where(id => a.DisabledPlans?.Contains(id) == true)]);
+            }).ToList();
     }
 
     public async Task<IReadOnlyList<DirectoryGroupDto>> MemberOfAsync(User user, bool transitive, CancellationToken ct)

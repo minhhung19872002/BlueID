@@ -98,6 +98,8 @@ public sealed class LicenseAssignment : Entity
     public Guid? UserId { get; set; }
     public Guid? GroupId { get; set; }
     public string ProductSku { get; set; } = "";
+    /// <summary>Contract 1.54 (BlueAdmin B-46, docs/00 D132): service plans of the SKU this assignment does not give; null = gives them all.</summary>
+    public List<string>? DisabledPlans { get; set; }
 }
 
 public enum LicenseRequestStatus { Pending, Approved, Denied }

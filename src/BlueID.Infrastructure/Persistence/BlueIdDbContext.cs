@@ -586,6 +586,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.TokenLifetimeOverrides).HasColumnType("jsonb");
             e.Property(x => x.StatusBaseUrl).HasMaxLength(2048);
             e.Property(x => x.SkuLimits).HasColumnType("jsonb");
+            e.Property(x => x.ServicePlans).HasColumnType("jsonb");
             e.Property(x => x.GroupClaims).UpperEnum().HasMaxLength(16);
         });
         Owned<ClientApplication>(b, "apps", "applications", e =>

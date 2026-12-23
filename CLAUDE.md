@@ -333,4 +333,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   `profile_card.field_<name>`. Never security attributes or the leave date. Tests: `Contract152Tests`.
 - Ownerless groups (1.53, D131, B-45): `directory.group_owner_claims`, rules in `Directory/OwnerClaims.cs`, writer `DirectoryWriter.OwnerClaims.cs`; a new way to give a group an
   owner takes the tenant lock. App scope `AdminCenter.OwnerClaimsScope` is reserved for BlueAdmin. Tests: `Contract153Tests`.
+- Service plans (1.54, D132, B-46): declared per SKU in the product file (`servicePlans`, `apps.resources.service_plans`), an assignment stores only what is off; all rules in
+  `Directory/ServicePlans.cs` (`LicenseSet` from `EffectiveAsync`). A new place that copies or creates an assignment must keep `DisabledPlans`. Tests: `Contract154Tests`.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

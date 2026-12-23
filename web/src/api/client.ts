@@ -240,6 +240,10 @@ export interface License {
   sku: string;
   resource: string | null;
   assignedVia: string[];
+  /** Contract 1.54: the apps inside the SKU. */
+  plans: { id: string; name: string; enabled: boolean }[];
+  /** What the direct assignment turns off; null = through groups only. */
+  disabledPlans: string[] | null;
 }
 
 export interface Subscription {

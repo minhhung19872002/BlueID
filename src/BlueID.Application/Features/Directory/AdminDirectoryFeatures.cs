@@ -29,7 +29,9 @@ public sealed record ResetUserPassword(Guid Id, string? Password, bool MustChang
 public sealed record ResetPasswordResult(string? Password);
 public sealed record UserMemberOf(Guid Id) : IRequest<IReadOnlyList<DirectoryGroupDto>>;
 public sealed record UserLicenses(Guid Id) : IRequest<IReadOnlyList<LicenseDto>>;
-public sealed record AssignUserLicense(Guid Id, string Sku) : IRequest<IReadOnlyList<LicenseDto>>;
+/// <summary>Contract 1.54 (B-46): the plans a licence does not give, replaced as a whole.</summary>
+public sealed record SetUserLicensePlans(Guid Id, string Sku, IReadOnlyList<string>? DisabledPlans) : IRequest<IReadOnlyList<LicenseDto>>;
+public sealed record AssignUserLicense(Guid Id, string Sku, IReadOnlyList<string>? DisabledPlans = null) : IRequest<IReadOnlyList<LicenseDto>>;
 public sealed record RemoveUserLicense(Guid Id, string Sku) : IRequest<IReadOnlyList<LicenseDto>>;
 
 public sealed class PeopleHandlers(IDirectoryWriter writer, ICurrentUser me, AdminReach reach, DirectoryQueries queries, BlueIdDbContext db) :
@@ -38,7 +40,7 @@ public sealed class PeopleHandlers(IDirectoryWriter writer, ICurrentUser me, Adm
     IRequestHandler<ListDeletedUsers, IReadOnlyList<DirectoryUserDto>>, IRequestHandler<RestoreUser, DirectoryUserDto>, IRequestHandler<PurgeUser, Unit>,
     IRequestHandler<ResetUserMfa, Unit>, IRequestHandler<ResetUserPassword, ResetPasswordResult>, IRequestHandler<UserMemberOf, IReadOnlyList<DirectoryGroupDto>>,
     IRequestHandler<UserLicenses, IReadOnlyList<LicenseDto>>, IRequestHandler<AssignUserLicense, IReadOnlyList<LicenseDto>>,
-    IRequestHandler<RemoveUserLicense, IReadOnlyList<LicenseDto>>
+    IRequestHandler<RemoveUserLicense, IReadOnlyList<LicenseDto>>, IRequestHandler<SetUserLicensePlans, IReadOnlyList<LicenseDto>>
 {
     public async Task<DirectoryUserDto> Handle(RenameUser r, CancellationToken ct)
     {
@@ -151,7 +153,14 @@ public sealed class PeopleHandlers(IDirectoryWriter writer, ICurrentUser me, Adm
     public async Task<IReadOnlyList<LicenseDto>> Handle(AssignUserLicense r, CancellationToken ct)
     {
         var u = await reach.UserAsync(Permissions.UsersRead, r.Id, ct);
-        await writer.AssignLicenseAsync(me.TenantId, r.Id, null, r.Sku ?? "", me.Actor, ct);
+        await writer.AssignLicenseAsync(me.TenantId, r.Id, null, r.Sku ?? "", me.Actor, ct, disabledPlans: r.DisabledPlans);
+        return await queries.LicensesAsync(u, ct);
+    }
+
+    public async Task<IReadOnlyList<LicenseDto>> Handle(SetUserLicensePlans r, CancellationToken ct)
+    {
+        var u = await reach.UserAsync(Permissions.UsersRead, r.Id, ct);
+        await writer.SetLicensePlansAsync(me.TenantId, r.Id, null, r.Sku, r.DisabledPlans ?? [], me.Actor, ct);
         return await queries.LicensesAsync(u, ct);
     }
 
@@ -202,7 +211,10 @@ public sealed record GroupOwners(Guid Id) : IRequest<IReadOnlyList<MemberDto>>;
 public sealed record AddGroupOwner(Guid Id, Guid UserId) : IRequest<Unit>;
 public sealed record RemoveGroupOwner(Guid Id, Guid UserId) : IRequest<Unit>;
 public sealed record GroupLicenses(Guid Id) : IRequest<IReadOnlyList<string>>;
-public sealed record AssignGroupLicense(Guid Id, string Sku) : IRequest<Unit>;
+/// <summary>Contract 1.54 (B-46): the group's licences with their service plans.</summary>
+public sealed record GroupLicensePlans(Guid Id) : IRequest<IReadOnlyList<GroupLicenseDto>>;
+public sealed record SetGroupLicensePlans(Guid Id, string Sku, IReadOnlyList<string>? DisabledPlans) : IRequest<IReadOnlyList<GroupLicenseDto>>;
+public sealed record AssignGroupLicense(Guid Id, string Sku, IReadOnlyList<string>? DisabledPlans = null) : IRequest<Unit>;
 public sealed record RemoveGroupLicense(Guid Id, string Sku) : IRequest<Unit>;
 
 public sealed class GroupHandlers(IDirectoryWriter writer, ICurrentUser me, DirectoryQueries queries, BlueIdDbContext db, Security.PrivilegedGroups privileged, AdminReach reach) :
@@ -210,6 +222,7 @@ public sealed class GroupHandlers(IDirectoryWriter writer, ICurrentUser me, Dire
     IRequestHandler<UpdateGroup, DirectoryGroupDto>, IRequestHandler<DeleteGroup, Unit>, IRequestHandler<GroupMembers, IReadOnlyList<MemberDto>>,
     IRequestHandler<AddGroupMember, Unit>, IRequestHandler<RemoveGroupMember, Unit>, IRequestHandler<GroupOwners, IReadOnlyList<MemberDto>>,
     IRequestHandler<AddGroupOwner, Unit>, IRequestHandler<RemoveGroupOwner, Unit>, IRequestHandler<GroupLicenses, IReadOnlyList<string>>,
+    IRequestHandler<GroupLicensePlans, IReadOnlyList<GroupLicenseDto>>, IRequestHandler<SetGroupLicensePlans, IReadOnlyList<GroupLicenseDto>>,
     IRequestHandler<AssignGroupLicense, Unit>, IRequestHandler<RemoveGroupLicense, Unit>, IRequestHandler<ListDeletedGroups, IReadOnlyList<DeletedGroupDto>>,
     IRequestHandler<RestoreGroup, RestoredGroupDto>, IRequestHandler<PurgeGroup, Unit>, IRequestHandler<AddGroupAlias, DirectoryGroupDto>,
     IRequestHandler<RemoveGroupAlias, DirectoryGroupDto>, IRequestHandler<SetGroupOrgUnit, DirectoryGroupDto>
@@ -337,9 +350,18 @@ public sealed class GroupHandlers(IDirectoryWriter writer, ICurrentUser me, Dire
         return await db.LicenseAssignments.Where(a => a.GroupId == r.Id).Select(a => a.ProductSku).OrderBy(s => s).ToListAsync(ct);
     }
 
+    public async Task<IReadOnlyList<GroupLicenseDto>> Handle(GroupLicensePlans r, CancellationToken ct) => await queries.GroupLicensesAsync(await Find(r.Id, ct), ct);
+
+    public async Task<IReadOnlyList<GroupLicenseDto>> Handle(SetGroupLicensePlans r, CancellationToken ct)
+    {
+        var group = await Find(r.Id, ct);
+        await writer.SetLicensePlansAsync(me.TenantId, null, r.Id, r.Sku, r.DisabledPlans ?? [], me.Actor, ct);
+        return await queries.GroupLicensesAsync(group, ct);
+    }
+
     public async Task<Unit> Handle(AssignGroupLicense r, CancellationToken ct)
     {
-        await writer.AssignLicenseAsync(me.TenantId, null, r.Id, r.Sku ?? "", me.Actor, ct);
+        await writer.AssignLicenseAsync(me.TenantId, null, r.Id, r.Sku ?? "", me.Actor, ct, disabledPlans: r.DisabledPlans);
         return Unit.Value;
     }
 
@@ -454,7 +476,7 @@ public sealed class TenantStructureHandlers(IDirectoryWriter writer, ICurrentUse
 
 public sealed record SubscriptionDto(string Sku, string? Resource, int Seats, int Used, DateTimeOffset? ValidTo, SubscriptionStatus Status, bool IsTrial = false,
     bool ExpiresSoon = false, IReadOnlyDictionary<string, long>? Limits = null, DateTimeOffset? ValidFrom = null,
-    IReadOnlyList<ScheduledSubscriptionChangeDto>? ScheduledChanges = null);
+    IReadOnlyList<ScheduledSubscriptionChangeDto>? ScheduledChanges = null, IReadOnlyList<ServicePlan>? ServicePlans = null);
 
 /// <summary>
 /// Contract 1.50 (B-41): what happens to a subscription later. <c>kind</c> SEATS (<c>seats</c>), SKU (<c>toSku</c>, <c>seats</c> null =
@@ -532,9 +554,10 @@ public sealed class EntitlementHandlers(IDirectoryWriter writer, ICurrentUser me
     {
         var now = clock.GetUtcNow();
         var owners = await licensing.SkuOwnersAsync(ct);
-        var resourceRows = await db.ApiResources.IgnoreQueryFilters().AsNoTracking().Select(x => new { x.Id, x.Identifier, x.SkuLimits }).ToListAsync(ct);
+        var resourceRows = await db.ApiResources.IgnoreQueryFilters().AsNoTracking().Select(x => new { x.Id, x.Identifier, x.SkuLimits, x.ServicePlans }).ToListAsync(ct);
         var resources = resourceRows.ToDictionary(x => x.Id, x => x.Identifier);
         var skuLimits = resourceRows.ToDictionary(x => x.Id, x => x.SkuLimits);
+        var plans = resourceRows.ToDictionary(x => x.Id, x => x.ServicePlans);
         var rows = await db.Subscriptions.IgnoreQueryFilters().AsNoTracking().Where(s => s.TenantId == tenantId && s.DeletedAt == null)
             .OrderBy(s => s.ProductSku).ToListAsync(ct);
         var changes = (await db.SubscriptionChanges.IgnoreQueryFilters().AsNoTracking().Where(c => c.TenantId == tenantId && c.DeletedAt == null &&
@@ -550,7 +573,7 @@ public sealed class EntitlementHandlers(IDirectoryWriter writer, ICurrentUser me
                 SkuLimits.Effective(rid != Guid.Empty ? skuLimits.GetValueOrDefault(rid) : null, s.ProductSku, s.Limits), s.ValidFrom,
                 [.. changes[s.ProductSku].Concat(s.Status == SubscriptionStatus.Active && s.ValidTo is { } last && last > now
                     ? [new ScheduledSubscriptionChangeDto(null, "END", last, null, null, "PENDING", null)] : Array.Empty<ScheduledSubscriptionChangeDto>())
-                    .OrderBy(c => c.EffectiveAt)]));
+                    .OrderBy(c => c.EffectiveAt)], ServicePlans.Of(rid != Guid.Empty ? plans.GetValueOrDefault(rid) : null, s.ProductSku)));
         }
 
         return result;

@@ -82,7 +82,10 @@ public partial interface IDirectoryWriter
     /// <summary>Marks subscriptions past their end EXPIRED and tells the products (user.license_changed); returns how many ended.</summary>
     Task<int> ExpireSubscriptionsAsync(CancellationToken ct);
     /// <param name="reason">Contract 1.29: "auto_claim" when the licence auto-claim policy assigns it (recorded in the audit); null otherwise.</param>
-    Task AssignLicenseAsync(Guid tenantId, Guid? userId, Guid? groupId, string sku, Actor actor, CancellationToken ct, string? reason = null);
+    Task AssignLicenseAsync(Guid tenantId, Guid? userId, Guid? groupId, string sku, Actor actor, CancellationToken ct, string? reason = null,
+        IReadOnlyList<string>? disabledPlans = null);
+    /// <summary>Contract 1.54 (B-46, docs/00 D132): the service plans this assignment does not give (the whole list). No seat changes hands.</summary>
+    Task SetLicensePlansAsync(Guid tenantId, Guid? userId, Guid? groupId, string sku, IReadOnlyList<string> disabledPlans, Actor actor, CancellationToken ct);
     Task RemoveLicenseAsync(Guid tenantId, Guid? userId, Guid? groupId, string sku, Actor actor, CancellationToken ct);
     Task AssignAppRoleAsync(Guid tenantId, Guid resourceId, string role, RoleHolder holder, Actor actor, CancellationToken ct);
     Task RemoveAppRoleAsync(Guid tenantId, Guid resourceId, string role, RoleHolder holder, Actor actor, CancellationToken ct);
@@ -410,7 +413,7 @@ public sealed partial class DirectoryWriter
             await db.SaveChangesAsync(ct);
             await EndSessionsAsync(userId, null, "user_deleted", ct);
             await ChangeAsync(tenantId, "user", userId, "deleted", new { restoreUntil = user.DeletedRestoreUntil, permanent = false }, ct, "user.deleted");
-            await LicenseEventsAsync(tenantId, before, new Dictionary<Guid, HashSet<string>> { [userId] = [] }, ct);
+            await LicenseEventsAsync(tenantId, before, new Dictionary<Guid, LicenseSet> { [userId] = [] }, ct);
             await audit.WriteAsync(Audit(actor, tenantId, "user.deleted", "user", userId, null, new { restoreUntil = user.DeletedRestoreUntil }), ct);
             return true;
         }, ct);
@@ -441,7 +444,7 @@ public sealed partial class DirectoryWriter
             var after = await licensing.EffectiveAsync([userId], ct);
             await EnsureSeatsAsync(tenantId, after[userId], ct);
             await ChangeAsync(tenantId, "user", userId, "restored", new { }, ct, "user.restored");
-            await LicenseEventsAsync(tenantId, new Dictionary<Guid, HashSet<string>> { [userId] = [] }, after, ct);
+            await LicenseEventsAsync(tenantId, new Dictionary<Guid, LicenseSet> { [userId] = [] }, after, ct);
             await audit.WriteAsync(Audit(actor, tenantId, "user.restored", "user", userId, null, null), ct);
             return user;
         }, ct);
@@ -1323,7 +1326,8 @@ public sealed partial class DirectoryWriter
         }, ct);
     }
 
-    public async Task AssignLicenseAsync(Guid tenantId, Guid? userId, Guid? groupId, string sku, Actor actor, CancellationToken ct, string? reason = null)
+    public async Task AssignLicenseAsync(Guid tenantId, Guid? userId, Guid? groupId, string sku, Actor actor, CancellationToken ct, string? reason = null,
+        IReadOnlyList<string>? disabledPlans = null)
     {
         // Contract 1.19: a resource account takes no seat and holds no licence (group licences pass it by, Licensing).
         if (userId is { } holder && await db.Users.IgnoreQueryFilters().AnyAsync(u => u.Id == holder && u.AccountType == AccountType.Resource, ct))
@@ -1337,18 +1341,60 @@ public sealed partial class DirectoryWriter
             throw new ValidationFailedException([new FieldError("sku", "license_sku_unknown")]);
         }
 
+        var off = await CheckPlansAsync(sku, disabledPlans ?? [], ct);
         await InTransactionAsync(async () =>
         {
             await LockTenantAsync(tenantId, ct);
             var before = await licensing.EffectiveAsync(users, ct);
-            db.LicenseAssignments.Add(new LicenseAssignment { TenantId = tenantId, UserId = userId, GroupId = groupId, ProductSku = sku });
+            db.LicenseAssignments.Add(new LicenseAssignment { TenantId = tenantId, UserId = userId, GroupId = groupId, ProductSku = sku, DisabledPlans = off });
             await SaveUniqueAsync(ct, ("ux_license_assignments_user", "license_already_assigned"), ("ux_license_assignments_group", "license_already_assigned"));
             await EnsureSeatsAsync(tenantId, new HashSet<string>(StringComparer.Ordinal) { sku }, ct);
             await LicenseEventsAsync(tenantId, before, await licensing.EffectiveAsync(users, ct), ct);
             await audit.WriteAsync(Audit(actor, tenantId, "license.assigned", userId is null ? "group" : "user", userId ?? groupId!.Value, null,
-                reason is null ? new { sku } : (object)new { sku, reason }), ct);
+                off is not null ? new { sku, reason, disabledPlans = off } : reason is null ? new { sku } : (object)new { sku, reason }), ct);
             return true;
         }, ct);
+    }
+
+    public async Task SetLicensePlansAsync(Guid tenantId, Guid? userId, Guid? groupId, string sku, IReadOnlyList<string> disabledPlans, Actor actor, CancellationToken ct)
+    {
+        var users = await LicenseHoldersAsync(tenantId, userId, groupId, ct);
+        var off = await CheckPlansAsync(sku, disabledPlans, ct);
+        await InTransactionAsync(async () =>
+        {
+            await LockTenantAsync(tenantId, ct);
+            var row = await db.LicenseAssignments.IgnoreQueryFilters()
+                          .FirstOrDefaultAsync(a => a.TenantId == tenantId && a.UserId == userId && a.GroupId == groupId && a.ProductSku == sku && a.DeletedAt == null, ct)
+                      ?? throw AppException.NotFound("license_not_assigned");
+            var was = row.DisabledPlans;
+            if ((was ?? []).ToHashSet(StringComparer.Ordinal).SetEquals(off ?? []))
+            {
+                return true;
+            }
+
+            var before = await licensing.EffectiveAsync(users, ct);
+            row.DisabledPlans = off;
+            await db.SaveChangesAsync(ct);
+            await LicenseEventsAsync(tenantId, before, await licensing.EffectiveAsync(users, ct), ct);
+            await audit.WriteAsync(Audit(actor, tenantId, "license.plans_changed", userId is null ? "group" : "user", userId ?? groupId!.Value,
+                new { sku, disabledPlans = was ?? [] }, new { sku, disabledPlans = off ?? [] }), ct);
+            return true;
+        }, ct);
+    }
+
+    /// <summary>The list to store (sorted, once each); null = nothing off. Only plans the product declares for the SKU.</summary>
+    private async Task<List<string>?> CheckPlansAsync(string sku, IReadOnlyList<string> disabled, CancellationToken ct)
+    {
+        if (disabled.Count == 0)
+        {
+            return null;
+        }
+
+        var owner = (await licensing.SkuOwnersAsync(ct)).TryGetValue(sku, out var id) ? id : Guid.Empty;
+        var declared = ServicePlans.Of(await db.ApiResources.IgnoreQueryFilters().Where(r => r.Id == owner).Select(r => r.ServicePlans).FirstOrDefaultAsync(ct), sku)
+            .Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+        return disabled.All(p => p is not null && declared.Contains(p)) ? disabled.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList()
+            : throw new ValidationFailedException([new FieldError("disabledPlans", "service_plan_unknown")]);
     }
 
     public async Task RemoveLicenseAsync(Guid tenantId, Guid? userId, Guid? groupId, string sku, Actor actor, CancellationToken ct)
@@ -1455,32 +1501,58 @@ public sealed partial class DirectoryWriter
         }
 
         var holders = await licensing.HoldersAsync(tenantId, sku, ct);
-        HashSet<string> With() => new(StringComparer.Ordinal) { sku };
-        HashSet<string> Without() => new(StringComparer.Ordinal);
-        await LicenseEventsAsync(tenantId, holders.ToDictionary(h => h, _ => wasLive ? With() : Without()),
-            holders.ToDictionary(h => h, _ => isLive ? With() : Without()), ct);
+        // What the holders have now is read (the event names their service plans, contract 1.54); what they had differs by this SKU only.
+        var after = await licensing.EffectiveAsync(holders, ct);
+        var before = new Dictionary<Guid, LicenseSet>();
+        foreach (var (user, held) in after)
+        {
+            var was = held.Copy();
+            Set(held, isLive);
+            Set(was, wasLive);
+            before[user] = was;
+        }
+
+        await LicenseEventsAsync(tenantId, before, after, ct);
+
+        void Set(LicenseSet of, bool live)
+        {
+            if (!live)
+            {
+                of.Remove(sku);
+            }
+            else if (!of.Contains(sku))
+            {
+                of.Grant(sku, null);
+            }
+        }
     }
 
     /// <summary>user.license_changed per user and per product (only the SKUs of the receiving resource, docs/05 7.2).</summary>
-    private async Task LicenseEventsAsync(Guid tenantId, Dictionary<Guid, HashSet<string>> before, Dictionary<Guid, HashSet<string>> after, CancellationToken ct)
+    private async Task LicenseEventsAsync(Guid tenantId, Dictionary<Guid, LicenseSet> before, Dictionary<Guid, LicenseSet> after, CancellationToken ct)
     {
         Dictionary<string, Guid>? owners = null;
+        Dictionary<Guid, string>? plans = null;
         foreach (var (user, now) in after)
         {
             var was = before.TryGetValue(user, out var b) ? b : [];
             var added = now.Except(was).ToList();
             var removed = was.Except(now).ToList();
-            if (added.Count == 0 && removed.Count == 0)
+            // Contract 1.54: the same SKU with other service plans.
+            var changed = now.Intersect(was).Where(s => !now.SamePlans(s, was)).ToList();
+            if (added.Count == 0 && removed.Count == 0 && changed.Count == 0)
             {
                 continue;
             }
 
             owners ??= await licensing.SkuOwnersAsync(ct);
             await ChangeAsync(tenantId, "user", user, "updated", null, ct);
-            foreach (var resource in added.Concat(removed).Where(owners.ContainsKey).Select(s => owners[s]).Distinct())
+            plans ??= await db.ApiResources.IgnoreQueryFilters().Where(r => r.ServicePlans != "{}").Select(r => new { r.Id, r.ServicePlans }).ToDictionaryAsync(r => r.Id, r => r.ServicePlans, ct);
+            foreach (var resource in added.Concat(removed).Concat(changed).Where(owners.ContainsKey).Select(s => owners[s]).Distinct())
             {
+                var (plus, minus) = (added.Where(s => owners.GetValueOrDefault(s) == resource).Order(StringComparer.Ordinal), removed.Where(s => owners.GetValueOrDefault(s) == resource).Order(StringComparer.Ordinal));
+                // Contract 1.54: a product that declares service plans also learns which are on now.
                 await ChangeAsync(tenantId, "user", user, "licenses",
-                    new { added = added.Where(s => owners.GetValueOrDefault(s) == resource).Order(StringComparer.Ordinal), removed = removed.Where(s => owners.GetValueOrDefault(s) == resource).Order(StringComparer.Ordinal) },
+                    plans.TryGetValue(resource, out var declared) ? new { added = plus, removed = minus, plans = ServicePlans.Enabled(declared, now) ?? [] } : (object)new { added = plus, removed = minus },
                     ct, "user.license_changed", resource);
             }
         }

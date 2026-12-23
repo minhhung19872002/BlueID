@@ -734,5 +734,6 @@
   "error.owner_claim_invalid": "Đường dẫn không dùng được với tài khoản của bạn: đã hết hạn, đã dùng, hoặc của người khác.",
   "error.group_has_owner": "Nhóm này đã có chủ sở hữu.",
   "error.owner_claim_people_invalid": "Chọn từ một tới 100 thành viên.",
-  "error.owner_claim_days_invalid": "Đường dẫn có hạn từ 1 tới 30 ngày."
+  "error.owner_claim_days_invalid": "Đường dẫn có hạn từ 1 tới 30 ngày.",
+  "error.service_plan_unknown": "Ứng dụng này không thuộc giấy phép đó."
 }

@@ -9,7 +9,7 @@ namespace BlueID.Application.OAuth;
 /// <summary>What the directory adds to a token for one resource (docs/05 5.3): roles, lic, groups / hasgroups.</summary>
 /// <param name="AdminRoles">Contract 1.22: the person's tenant-wide BlueID admin role codes (claim <c>bid_admin_roles</c>), whatever the resource.</param>
 public sealed record ResourceFacts(IReadOnlyList<string> Roles, IReadOnlyList<string> Licenses, IReadOnlyList<string>? Groups, bool HasGroups,
-    string? LifetimeOverrides = null, IReadOnlyList<string>? AdminRoles = null)
+    string? LifetimeOverrides = null, IReadOnlyList<string>? AdminRoles = null, IReadOnlyList<string>? Plans = null)
 {
     public static readonly ResourceFacts None = new([], [], null, false);
 }
@@ -37,13 +37,13 @@ public sealed class DirectoryClaims(BlueIdDbContext db, GroupGraph graph, Licens
         var (groups, roles, adminRoles) = await graph.GroupsAndRolesOfUserAsync(user.Id, user.TenantId, resource.Id, ct);
         var skus = (JsonSerializer.Deserialize<string[]>(resource.LicenseSkus) ?? []).ToHashSet(StringComparer.Ordinal);
         // A resource without SKUs carries an empty lic whatever the user holds: no need to read the licences.
-        var lic = skus.Count == 0
-            ? []
-            : (await licensing.EffectiveAsync([user.Id], ct))[user.Id].Where(skus.Contains).Order(StringComparer.Ordinal).ToList();
+        var held = skus.Count == 0 ? [] : (await licensing.EffectiveAsync([user.Id], ct))[user.Id];
+        var lic = held.Where(skus.Contains).Order(StringComparer.Ordinal).ToList();
         if (skus.Count > 0 && lic.Count == 0 && await autoClaim.TryAsync(user, skus, ct) is { } claimed)
         {
             // Contract 1.29 (B-23): the tenant's auto-claim policy gave the SKU just now; this very token carries it.
             lic = [claimed];
+            held.Grant(claimed, null);
         }
 
         IReadOnlyList<string>? groupClaim = null;
@@ -64,7 +64,7 @@ public sealed class DirectoryClaims(BlueIdDbContext db, GroupGraph graph, Licens
             }
         }
 
-        return new ResourceFacts(roles, lic, groupClaim, hasGroups, resource.TokenLifetimeOverrides, adminRoles);
+        return new ResourceFacts(roles, lic, groupClaim, hasGroups, resource.TokenLifetimeOverrides, adminRoles, ServicePlans.Enabled(resource.ServicePlans, held));
     }
 
     /// <summary>

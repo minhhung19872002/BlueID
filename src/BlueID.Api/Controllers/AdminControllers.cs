@@ -186,7 +186,13 @@ public sealed class AdminUsersController(ISender mediator) : ControllerBase
     [HttpPost("{id:guid}/licenses")]
     [RequirePermission(Permissions.LicensesWrite)]
     public async Task<ApiResponse<IReadOnlyList<LicenseDto>>> AssignLicense(Guid id, [FromBody] SkuBody body, CancellationToken ct) =>
-        ApiResponses.Ok(await mediator.Send(new AssignUserLicense(id, body.Sku), ct));
+        ApiResponses.Ok(await mediator.Send(new AssignUserLicense(id, body.Sku, body.DisabledPlans), ct));
+
+    /// <summary>Contract 1.54 (B-46, docs/00 D132): the service plans this person's own assignment does not give (the whole list; [] = all on).</summary>
+    [HttpPut("{id:guid}/licenses/{sku}")]
+    [RequirePermission(Permissions.LicensesWrite)]
+    public async Task<ApiResponse<IReadOnlyList<LicenseDto>>> SetLicensePlans(Guid id, string sku, [FromBody] LicensePlansBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new SetUserLicensePlans(id, sku, body.DisabledPlans), ct));
 
     [HttpDelete("{id:guid}/licenses/{sku}")]
     [RequirePermission(Permissions.LicensesWrite)]
@@ -217,7 +223,10 @@ public sealed class AdminUsersController(ISender mediator) : ControllerBase
     public sealed record OrgUnitBody(Guid? OrgUnitId);
     /// <param name="Password">Contract 1.23: left out → BlueID makes one and answers it once.</param>
     public sealed record PasswordBody(string? Password, bool MustChange = true);
-    public sealed record SkuBody(string Sku);
+    /// <param name="DisabledPlans">Contract 1.54: service plans to leave off; left out = all on.</param>
+    public sealed record SkuBody(string Sku, IReadOnlyList<string>? DisabledPlans = null);
+
+    public sealed record LicensePlansBody(IReadOnlyList<string>? DisabledPlans);
 }
 
 [ApiController]
@@ -332,7 +341,17 @@ public sealed class AdminGroupsController(ISender mediator) : ControllerBase
     [HttpPost("{id:guid}/licenses")]
     [RequirePermission(Permissions.LicensesWrite)]
     public async Task<ApiResponse<object?>> AssignLicense(Guid id, [FromBody] AdminUsersController.SkuBody body, CancellationToken ct) =>
-        Done(await mediator.Send(new AssignGroupLicense(id, body.Sku), ct));
+        Done(await mediator.Send(new AssignGroupLicense(id, body.Sku, body.DisabledPlans), ct));
+
+    /// <summary>Contract 1.54 (B-46, docs/00 D132): the group's licences, their service plans and which of them it does not give.</summary>
+    [HttpGet("{id:guid}/license-plans")]
+    [RequirePermission(Permissions.GroupsRead, Units = true)]
+    public async Task<ApiResponse<IReadOnlyList<GroupLicenseDto>>> LicensePlans(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GroupLicensePlans(id), ct));
+
+    [HttpPut("{id:guid}/licenses/{sku}")]
+    [RequirePermission(Permissions.LicensesWrite)]
+    public async Task<ApiResponse<IReadOnlyList<GroupLicenseDto>>> SetLicensePlans(Guid id, string sku, [FromBody] AdminUsersController.LicensePlansBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new SetGroupLicensePlans(id, sku, body.DisabledPlans), ct));
 
     [HttpDelete("{id:guid}/licenses/{sku}")]
     [RequirePermission(Permissions.LicensesWrite)]

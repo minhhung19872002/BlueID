@@ -65,7 +65,8 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
             var api = sample + "/api";
             await registry.EnsureResourceAsync(platform.Id, new ResourceDefinition(api, "Sample product", [new("sample.read", "Read sample data")], ["sample.standard"],
                 EventEndpoint: sample + "/blueid/events", AppRoles: [new("Sample.Admin", "Sample administrator")], GroupClaims: GroupClaims.Security,
-                EventBearerToken: config["BID_SAMPLE_EVENT_TOKEN"]), ct);
+                EventBearerToken: config["BID_SAMPLE_EVENT_TOKEN"],
+                ServicePlans: new Dictionary<string, IReadOnlyList<Directory.ServicePlan>> { ["sample.standard"] = [new("sample.reports", "Reports"), new("sample.export", "Export")] }), ct);
             await registry.EnsureClientAsync(platform.Id, new ClientDefinition(
                 "sample-product", "Sample product", ApplicationKind.Confidential,
                 [sample + "/signin-oidc"], [sample + "/signout-callback-oidc"],
@@ -217,7 +218,7 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
                         EventEndpoint = owner.EventEndpoint, EventBearerToken = owner.EventBearerToken, EventTypes = owner.EventTypes,
                         AccessTokenMinutes = owner.AccessTokenMinutes, RefreshTokenDays = owner.RefreshTokenDays,
                         PublicClientRefreshTokenDays = owner.PublicClientRefreshTokenDays, StatusBaseUrl = owner.TenantStatusBaseUrl,
-                        SkuLimits = owner.SkuLimits,
+                        SkuLimits = owner.SkuLimits, ServicePlans = owner.ServicePlans,
                     };
                 }
 

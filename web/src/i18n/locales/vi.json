@@ -1437,5 +1437,9 @@
     "done_decline": "Cảm ơn bạn. Trong thời gian tới bạn sẽ không được hỏi lại về {{name}}.",
     "taken": "{{name}} đã có chủ sở hữu. Bạn không cần làm gì thêm.",
     "home": "Tài khoản của tôi"
+  },
+  "service_plans": {
+    "title": "Ứng dụng trong {{sku}}",
+    "via_group": "đang bật nhờ nhóm"
   }
 }
