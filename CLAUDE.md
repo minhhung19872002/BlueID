@@ -331,4 +331,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   (never the sign-in pages: they know no person yet). Pictures go through `EnsureLogo`/`ReplaceLogoAsync`. Tests: `Contract151Tests`.
 - Profile card (1.52, D130, B-44): `profile_field_policies.card_fields`, all in `Directory/ProfileCards.cs`; a new field = one entry in `BuiltIn` + its value there + portal text
   `profile_card.field_<name>`. Never security attributes or the leave date. Tests: `Contract152Tests`.
+- Ownerless groups (1.53, D131, B-45): `directory.group_owner_claims`, rules in `Directory/OwnerClaims.cs`, writer `DirectoryWriter.OwnerClaims.cs`; a new way to give a group an
+  owner takes the tenant lock. App scope `AdminCenter.OwnerClaimsScope` is reserved for BlueAdmin. Tests: `Contract153Tests`.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

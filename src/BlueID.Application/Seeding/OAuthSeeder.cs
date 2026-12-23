@@ -31,6 +31,8 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
         new("directory.delta", "Follow changes of the directory (application)", true),
         // Contract 1.26 (BlueChat R1, docs/00 D61): invite guests on your behalf; the organisation's guest invitation policy still decides.
         new("directory.guests.invite", "Invite guests to your organisation on your behalf", true),
+        // Contract 1.53 (B-45): the admin center's application only.
+        new(AdminCenter.OwnerClaimsScope, "Let members take over groups without an owner (admin center only, application)", true),
         new("internal.app_passwords.verify", "Check app passwords (Blue products only)", true),
         new("internal.users.lookup", "Look up users by address (Blue products only)", true),
         new("internal.sessions.read", "Read the state of sign-in sessions (Blue products only)", true),
@@ -260,7 +262,7 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
                 [GrantTypes.AuthorizationCode, GrantTypes.RefreshToken, GrantTypes.ClientCredentials, GrantTypes.TokenExchange],
                 [c.Resource, directory, .. adminCenter ? products.Select(p => p.Identifier) : []],
                 [.. ApplicationRegistry.OidcScopes, .. OwnScopes(resource), .. ProductClientDirectoryScopes,
-                    .. adminCenter ? [.. AdminCenter.DirectoryScopes, .. products.Select(p => p.Scope)] : Array.Empty<string>()],
+                    .. adminCenter ? [.. AdminCenter.DirectoryScopes, AdminCenter.OwnerClaimsScope, .. products.Select(p => p.Scope)] : Array.Empty<string>()],
                 Jwks: c.Jwks, FirstParty: true, MultiTenant: true, BackchannelLogoutUri: c.BackchannelLogoutUri, ResourceIdentifier: c.Resource,
                 RequirePar: c.RequirePar, TokenSigningAlgorithm: c.TokenSigningAlgorithm), ct);
         }

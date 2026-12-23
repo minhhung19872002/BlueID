@@ -730,5 +730,9 @@
   "error.theme_limit": "Mỗi tổ chức có tối đa năm chủ đề cho nhóm.",
   "error.theme_not_found": "Không có chủ đề này.",
   "error.theme_order_invalid": "Liệt kê mỗi chủ đề đúng một lần.",
-  "error.profile_card_field_invalid": "Chọn các trường trong danh sách, mỗi trường một lần."
+  "error.profile_card_field_invalid": "Chọn các trường trong danh sách, mỗi trường một lần.",
+  "error.owner_claim_invalid": "Đường dẫn không dùng được với tài khoản của bạn: đã hết hạn, đã dùng, hoặc của người khác.",
+  "error.group_has_owner": "Nhóm này đã có chủ sở hữu.",
+  "error.owner_claim_people_invalid": "Chọn từ một tới 100 thành viên.",
+  "error.owner_claim_days_invalid": "Đường dẫn có hạn từ 1 tới 30 ngày."
 }

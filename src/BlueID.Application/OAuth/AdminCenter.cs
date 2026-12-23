@@ -38,9 +38,15 @@ public static class AdminCenter
     /// </summary>
     public const string LauncherScope = "launcher.read";
 
+    /// <summary>
+    /// Contract 1.53 (BlueAdmin B-45, docs/00 D131): application scope of <c>{issuer}/directory</c>: links that let members take over groups without
+    /// an owner, from the admin center's weekly reminders (nobody signed in). Its application only, with <c>tenant</c>.
+    /// </summary>
+    public const string OwnerClaimsScope = "directory.groups.owner_claims";
+
     /// <summary>A scope no other application is given (seeding) nor may ask for (tenant applications: <see cref="AdminConsentScopes.ProductOnly"/>).</summary>
     public static bool Reserved(string scope) => DirectoryScopes.Contains(scope, StringComparer.Ordinal) || ProductScopes.Values.Contains(scope, StringComparer.Ordinal) ||
-        scope == LauncherScope;
+        scope is LauncherScope or OwnerClaimsScope;
 
     /// <summary>
     /// Contract 1.38 (B-31): whether <paramref name="app"/> (the exchanging application, already a confidential product application) may trade its

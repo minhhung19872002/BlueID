@@ -2307,3 +2307,15 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - BlueID trả sẵn thẻ (`/users/{id}/card`) thay vì chỉ trả danh sách tên trường: năm sản phẩm không phải mỗi nơi tự ghép quản lý, đơn vị, nhãn thuộc tính mở rộng.
 - Là lựa chọn hiển thị, không phải kiểm soát truy cập: đối tượng User giữ nguyên, nếu không sẽ là thay đổi phá vỡ. Tài liệu nói rõ để không ai hiểu nhầm.
 - Thuộc tính bảo mật tuỳ chỉnh (D110) không bao giờ chọn được. Ngày nghỉ việc không nằm trong danh sách: đồng nghiệp không nên biết từ thẻ hồ sơ.
+
+## D131. Thành viên nhận làm chủ nhóm không chủ (hợp đồng 1.53, 2026-12-23, B-45 của BlueAdmin)
+
+- Bảng `directory.group_owner_claims` (migration `GroupOwnerClaims`, chỉ thêm), chỉ giữ hàm băm của mã. Đường dẫn gắn với một người: thư bị chuyển tiếp thì người khác không dùng
+  được, và người nhận vẫn phải đăng nhập (kể cả MFA, truy cập có điều kiện).
+- Phạm vi ứng dụng riêng `directory.groups.owner_claims` thay vì cho BlueAdmin `directory.readwrite.all`: việc nền hằng tuần chỉ cần đúng một việc, lộ khoá thì kẻ xấu cũng chỉ mời
+  được thành viên sẵn có của nhóm.
+- BlueID không gửi thư: BlueAdmin đã có lịch nhắc, lời nhắn và số lần (D25 bên đó); hai nơi cùng gửi sẽ trùng.
+- "Có chủ" = còn một chủ có tài khoản chưa xoá, đúng như danh sách chủ mà API trả. Chủ bị khoá vẫn là chủ: khoá thường là tạm thời, đổi chủ thì không.
+- Nhóm đặc quyền, động, đồng bộ không nhận được (luật D93): chủ nhóm đặc quyền tự thêm được người vào vai trò.
+- Từ chối có hiệu lực 90 ngày, để thư nhắc hằng tuần không hỏi mãi một người đã nói không.
+- Đặt chủ (`AddOwnerAsync`) nay cũng lấy khoá tenant: quản trị viên đặt chủ đúng lúc thành viên đồng ý thì không thành hai chủ ngoài ý muốn.

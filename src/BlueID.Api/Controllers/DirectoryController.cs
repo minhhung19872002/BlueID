@@ -340,6 +340,22 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
     }
 
     /// <summary>
+    /// Contract 1.53 (B-45, docs/00 D131): links that let members take over a group without an owner — the admin center's application, nobody signed
+    /// in (administrators: /admin/v1/groups/{id}/owner-claims).
+    /// </summary>
+    [HttpPost("groups/{id:guid}/ownerClaims")]
+    [RequireScope(BlueID.Application.OAuth.AdminCenter.OwnerClaimsScope)]
+    public async Task<IActionResult> OwnerClaims(Guid id, [FromBody] OwnerClaimsBody body, CancellationToken ct)
+    {
+        if (Caller.Delegated)
+        {
+            throw AppException.Forbidden();
+        }
+
+        return Ok(ApiResponses.Ok(await HttpContext.RequestServices.GetRequiredService<OwnerClaims>().IssueAsync(Caller.TenantId, id, body, null, Actor, ct)));
+    }
+
+    /// <summary>
     /// What this tenant and another organisation (its id, or one of its verified domains) allow together (docs/00 D63): external access and
     /// direct connect, each way. Products check it before people of the two meet, and again on <c>tenant.cross_tenant_changed</c>.
     /// </summary>

@@ -137,6 +137,21 @@ public sealed class UserPhoto : Entity
 }
 
 /// <summary>
+/// Contract 1.53 (BlueAdmin B-45, docs/00 D131): a single-use link that lets one member take over a group without an owner. One waiting link per
+/// group and person: a new one replaces it. Only the hash is kept.
+/// </summary>
+public sealed class GroupOwnerClaim : Entity
+{
+    public Guid GroupId { get; set; }
+    public Guid UserId { get; set; }
+    public byte[] TokenHash { get; set; } = [];
+    public DateTimeOffset ExpiresAt { get; set; }
+    public DateTimeOffset? DecidedAt { get; set; }
+    /// <summary>Once decided: became an owner, or said no.</summary>
+    public bool Accepted { get; set; }
+}
+
+/// <summary>
 /// Contract 1.51 (BlueAdmin B-43, docs/00 D129): the look of the products for the people of some groups, instead of the organisation's
 /// branding. At most <c>MaxThemes</c> per tenant; a person in groups of several themes gets the first by <see cref="Position"/>.
 /// </summary>

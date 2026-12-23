@@ -73,6 +73,7 @@ public sealed class Contract148Tests(StackFixture stack)
                      (HttpMethod.Post, "/aliases", new { address = "x@" + t.Domain }), (HttpMethod.Delete, "/aliases/x@" + t.Domain, null),
                      (HttpMethod.Post, "/members", new { userId = t.Inside }), (HttpMethod.Delete, $"/members/{t.Inside}", null),
                      (HttpMethod.Post, "/owners", new { userId = t.Inside }), (HttpMethod.Delete, $"/owners/{t.Inside}", null),
+                     (HttpMethod.Post, "/owner-claims", new { userIds = new[] { t.Inside } }),
                      (HttpMethod.Put, "/org-unit", new { orgUnitId = t.Unit }), (HttpMethod.Delete, "", null),
                  })
         {
@@ -90,7 +91,7 @@ public sealed class Contract148Tests(StackFixture stack)
         // A new group endpoint opened to units must be added to this list (and its handler must check the group).
         typeof(BlueID.Api.Controllers.AdminGroupsController).Assembly.GetTypes().SelectMany(c => c.GetMethods())
             .Count(m => m.GetCustomAttributes(typeof(BlueID.Application.Web.RequirePermissionAttribute), false).OfType<BlueID.Application.Web.RequirePermissionAttribute>().Any(a => a.Units))
-            .Should().Be(20);
+            .Should().Be(21);
     }
 
     [Fact]

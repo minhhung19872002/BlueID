@@ -278,6 +278,12 @@ public sealed class AdminGroupsController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<DirectoryGroupDto>> SetOrgUnit(Guid id, [FromBody] AdminUsersController.OrgUnitBody body, CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(new SetGroupOrgUnit(id, body.OrgUnitId), ct));
 
+    /// <summary>Contract 1.53 (B-45, docs/00 D131): single-use links for members to take over this group, which has no owner. BlueID sends no mail.</summary>
+    [HttpPost("{id:guid}/owner-claims")]
+    [RequirePermission(Permissions.GroupsWrite, Units = true)]
+    public async Task<ApiResponse<OwnerClaimLinks>> OwnerClaims(Guid id, [FromBody] OwnerClaimsBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new IssueOwnerClaims(id, body), ct));
+
     /// <summary>Contract 1.44 (B-36): another address of a group with mail; the primary one is changed with PATCH mail.</summary>
     [HttpPost("{id:guid}/aliases")]
     [RequirePermission(Permissions.GroupsWrite, Units = true)]

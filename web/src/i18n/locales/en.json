@@ -1426,5 +1426,16 @@
     "field_namePronunciation": "Name pronunciation",
     "field_employeeId": "Employee ID",
     "field_employeeHireDate": "Hire date"
+  },
+  "claim_group": {
+    "title": "Become the owner of {{name}}?",
+    "help": "This group has no owner. An owner adds and removes its members and keeps it from expiring. The first member who says yes becomes the owner.",
+    "until": "This link works until {{date}}.",
+    "accept": "Yes, make me the owner",
+    "decline": "No, thanks",
+    "done_accept": "You are now the owner of {{name}}.",
+    "done_decline": "Thank you. You will not be asked about {{name}} again soon.",
+    "taken": "{{name}} already has an owner. Nothing more to do.",
+    "home": "My account"
   }
 }

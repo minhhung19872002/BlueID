@@ -81,6 +81,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<ExchangeRule> ExchangeRules => Set<ExchangeRule>();
     public DbSet<CrossTenantPolicy> CrossTenantPolicies => Set<CrossTenantPolicy>();
     public DbSet<TenantLogo> TenantLogos => Set<TenantLogo>();
+    public DbSet<GroupOwnerClaim> GroupOwnerClaims => Set<GroupOwnerClaim>();
     public DbSet<TenantTheme> TenantThemes => Set<TenantTheme>();
     public DbSet<AccessPolicy> AccessPolicies => Set<AccessPolicy>();
     public DbSet<NamedLocation> NamedLocations => Set<NamedLocation>();
@@ -885,6 +886,12 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.Purpose).HasMaxLength(16);
             e.HasIndex(x => new { x.TenantId, x.Purpose, x.ThemeId }).IsUnique().HasFilter("deleted_at IS NULL").AreNullsDistinct(false)
                 .HasDatabaseName("ux_logos_tenant_purpose_theme");
+        });
+        Owned<GroupOwnerClaim>(b, "directory", "group_owner_claims", e =>
+        {
+            e.HasIndex(x => x.TokenHash).IsUnique().HasDatabaseName("ux_group_owner_claims_token");
+            e.HasIndex(x => new { x.GroupId, x.UserId }).IsUnique().HasFilter("decided_at IS NULL AND deleted_at IS NULL").HasDatabaseName("ux_group_owner_claims_waiting");
+            e.HasIndex(x => x.UserId);
         });
         Owned<TenantTheme>(b, "tenant", "themes", e =>
         {

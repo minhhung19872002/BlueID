@@ -492,7 +492,8 @@ public sealed class OidcController(
                 var bid = HttpContext.RequestServices.GetRequiredService<BlueID.Infrastructure.Configuration.BidSettings>();
                 var adminCenter = await AdminCenter.IsApplicationAsync(db, app, bid.AdminCenterResource, ct);
                 var directoryResource = bid.Issuer + Application.Seeding.OAuthSeeder.DirectoryResourceSuffix;
-                var directoryRead = resource == directoryResource && scopes.Count > 0 && scopes.All(s => s is "directory.read.all" or "directory.delta");
+                var directoryRead = resource == directoryResource && scopes.Count > 0 && scopes.All(s => s is "directory.read.all" or "directory.delta" ||
+                    (adminCenter && s == AdminCenter.OwnerClaimsScope));
                 // Contract 1.23 (B-06 b): the admin center's own token for a Blue product's resource, for one tenant — no scope, the app
                 // role AdminCenter.Read (the product decides what it lets the admin center read). Its application may name only the Blue
                 // products' resources besides its own and the directory (seeded resource permissions, checked by OpenIddict before here).
@@ -500,7 +501,7 @@ public sealed class OidcController(
                 if (!directoryRead && !productRead)
                 {
                     return Fail(Errors.InvalidRequest, adminCenter
-                        ? "tenant is for the directory resource with directory.read.all and directory.delta, or a Blue product's resource without scopes."
+                        ? "tenant is for the directory resource with directory.read.all, directory.delta and directory.groups.owner_claims, or a Blue product's resource without scopes."
                         : "tenant is only for the directory resource with directory.read.all and directory.delta.");
                 }
 

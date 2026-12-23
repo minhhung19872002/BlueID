@@ -225,6 +225,28 @@ public sealed class MeController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<Application.Directory.GroupExpirationDto>> RenewGroup(Guid id, CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(new Application.Features.Policies.RenewMyGroup(id), ct));
 
+    public sealed record OwnerClaimBody(string? Code);
+
+    /// <summary>Contract 1.53 (B-45): the group my link lets me take over (the code travels in the body, not in the address).</summary>
+    [HttpPost("owner-claims/view")]
+    public async Task<ApiResponse<Application.Directory.OwnerClaimView>> ViewOwnerClaim([FromBody] OwnerClaimBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Directory.ViewMyOwnerClaim(body.Code), ct));
+
+    /// <summary>Yes: I become the owner of the group.</summary>
+    [HttpPost("owner-claims/accept")]
+    public async Task<ApiResponse<object?>> AcceptOwnerClaim([FromBody] OwnerClaimBody body, CancellationToken ct)
+    {
+        await mediator.Send(new Application.Features.Directory.DecideMyOwnerClaim(body.Code, true), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
+    [HttpPost("owner-claims/decline")]
+    public async Task<ApiResponse<object?>> DeclineOwnerClaim([FromBody] OwnerClaimBody body, CancellationToken ct)
+    {
+        await mediator.Send(new Application.Features.Directory.DecideMyOwnerClaim(body.Code, false), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
     /// <summary>docs/00 D93 (docs/13 row 3d): public groups the member may join (contract 1.40).</summary>
     [HttpGet("groups/joinable")]
     public async Task<ApiResponse<IReadOnlyList<JoinableGroupDto>>> JoinableGroups([FromQuery] string? search, CancellationToken ct) =>

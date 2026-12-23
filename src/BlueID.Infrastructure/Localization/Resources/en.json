@@ -730,5 +730,9 @@
   "error.theme_limit": "An organisation has at most five themes for groups.",
   "error.theme_not_found": "This theme does not exist.",
   "error.theme_order_invalid": "List every theme exactly once.",
-  "error.profile_card_field_invalid": "Choose fields from the list, each once."
+  "error.profile_card_field_invalid": "Choose fields from the list, each once.",
+  "error.owner_claim_invalid": "This link is not valid for your account: it expired, was used, or belongs to someone else.",
+  "error.group_has_owner": "This group already has an owner.",
+  "error.owner_claim_people_invalid": "Choose one to 100 members.",
+  "error.owner_claim_days_invalid": "A link holds 1 to 30 days."
 }

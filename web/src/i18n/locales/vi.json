@@ -1426,5 +1426,16 @@
     "field_namePronunciation": "Cách đọc tên",
     "field_employeeId": "Mã nhân viên",
     "field_employeeHireDate": "Ngày vào làm"
+  },
+  "claim_group": {
+    "title": "Nhận làm chủ nhóm {{name}}?",
+    "help": "Nhóm này chưa có chủ sở hữu. Chủ sở hữu thêm, bớt thành viên và gia hạn nhóm. Thành viên đồng ý đầu tiên sẽ là chủ sở hữu.",
+    "until": "Đường dẫn dùng được tới {{date}}.",
+    "accept": "Đồng ý làm chủ nhóm",
+    "decline": "Không, cảm ơn",
+    "done_accept": "Bạn đã là chủ sở hữu của {{name}}.",
+    "done_decline": "Cảm ơn bạn. Trong thời gian tới bạn sẽ không được hỏi lại về {{name}}.",
+    "taken": "{{name}} đã có chủ sở hữu. Bạn không cần làm gì thêm.",
+    "home": "Tài khoản của tôi"
   }
 }

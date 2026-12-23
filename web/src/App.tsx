@@ -10,6 +10,7 @@ import i18n, { isRtl, pickLanguage } from "./i18n";
 import { cspNonce } from "./cspNonce";
 import { AccountPage } from "./pages/AccountPage";
 import { SecurityPage } from "./pages/SecurityPage";
+import { ClaimGroupPage } from "./pages/ClaimGroupPage";
 import { GroupsPage } from "./pages/GroupsPage";
 import { OrganisationPage } from "./pages/OrganisationPage";
 import { UsersPage } from "./pages/UsersPage";
@@ -120,6 +121,7 @@ function Shell({ me }: { me: Me }) {
           <main>
             <Routes>
               <Route path="/" element={<AccountPage me={me} prefs={prefs} />} />
+              <Route path="/claim-group" element={<ClaimGroupPage prefs={prefs} />} />
               <Route path="/security" element={<SecurityPage prefs={prefs} />} />
               {canUsers && <Route path="/admin/users" element={<UsersPage me={me} prefs={prefs} />} />}
               {canGroups && <Route path="/admin/groups" element={<GroupsPage me={me} />} />}

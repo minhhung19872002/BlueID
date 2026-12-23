@@ -486,6 +486,10 @@ public sealed partial class DirectoryWriter
             await db.LicenseRequests.IgnoreQueryFilters().Where(x => x.DecidedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.DecidedBy, (Guid?)null), ct);
             await db.LicenseRequests.IgnoreQueryFilters().Where(x => x.CreatedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.CreatedBy, (Guid?)null), ct);
             await db.LicenseRequests.IgnoreQueryFilters().Where(x => x.UpdatedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedBy, (Guid?)null), ct);
+            // Contract 1.53 (D131): links to take over a group.
+            await db.GroupOwnerClaims.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            await db.GroupOwnerClaims.IgnoreQueryFilters().Where(x => x.CreatedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.CreatedBy, (Guid?)null), ct);
+            await db.GroupOwnerClaims.IgnoreQueryFilters().Where(x => x.UpdatedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedBy, (Guid?)null), ct);
             // Contract 1.42 (D115): runs of lifecycle workflows name the person.
             await db.LifecycleRuns.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             // Contract 1.42 (D113): the sign-up that created the account and any later one at its address.
@@ -977,6 +981,8 @@ public sealed partial class DirectoryWriter
         await FindUserAsync(tenantId, userId, ct);
         await InTransactionAsync(async () =>
         {
+            // The tenant's lock: a member taking over a group without an owner (contract 1.53) sees this one.
+            await LockTenantAsync(tenantId, ct);
             db.GroupOwners.Add(new GroupOwner { TenantId = tenantId, GroupId = groupId, UserId = userId });
             await SaveUniqueAsync(ct, ("ux_group_owners", "owner_exists"));
             await ChangeAsync(tenantId, "group", groupId, "updated", new { changed = ChangedOwners }, ct, "group.updated");
