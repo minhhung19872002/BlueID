@@ -3,7 +3,9 @@ using BlueID.Application.Directory;
 using BlueID.Application.Security;
 using BlueID.Application.Web;
 using BlueID.Domain;
+using BlueID.Infrastructure.Persistence;
 using MediatR;
+using Microsoft.EntityFrameworkCore;
 
 namespace BlueID.Application.Features.Users;
 
@@ -48,7 +50,8 @@ public sealed class GetUserHandler(DirectoryQueries queries, AdminReach reach) :
 public sealed record CreateUser(string UserPrincipalName, string DisplayName, string? GivenName, string? FamilyName, string? JobTitle,
     string? Department, string? Locale, string? TimeZone, string Password, bool MustChangePassword, Guid? OrgUnitId = null) : IRequest<DirectoryUserDto>;
 
-public sealed class CreateUserHandler(IDirectoryWriter writer, ICurrentUser me, AdminReach reach, DirectoryQueries queries) : IRequestHandler<CreateUser, DirectoryUserDto>
+public sealed class CreateUserHandler(IDirectoryWriter writer, ICurrentUser me, AdminReach reach, DirectoryQueries queries, BlueIdDbContext db)
+    : IRequestHandler<CreateUser, DirectoryUserDto>
 {
     public async Task<DirectoryUserDto> Handle(CreateUser r, CancellationToken ct)
     {
@@ -57,6 +60,12 @@ public sealed class CreateUserHandler(IDirectoryWriter writer, ICurrentUser me, 
             (r.OrgUnitId is not { } ou || !(await reach.UnitsAsync(Permissions.UsersWrite, ct)).Contains(ou)))
         {
             throw AppException.Forbidden("org_unit_outside_scope");
+        }
+
+        // Checked before anything is written: an unknown unit must not leave a person behind (BUG-152).
+        if (r.OrgUnitId is { } wanted && !await db.OrgUnits.IgnoreQueryFilters().AnyAsync(o => o.Id == wanted && o.TenantId == me.TenantId && o.DeletedAt == null, ct))
+        {
+            throw AppException.NotFound("org_unit_not_found");
         }
 
         var user = await writer.CreateUserAsync(me.TenantId,

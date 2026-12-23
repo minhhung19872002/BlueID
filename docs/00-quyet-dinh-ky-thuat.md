@@ -2220,3 +2220,10 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
   cần thêm một thư viện ảnh (bề mặt tấn công, "bom" giải nén) chỉ để làm việc trình duyệt làm sẵn. BlueID chỉ đọc phần đầu tệp (`ImageProbe`).
 - Hệ quả: siêu dữ liệu của ảnh (EXIF) do phía gửi bỏ — hợp đồng ghi rõ; cổng BlueID vẽ lại qua canvas nên đã bỏ.
 - `PUT` không có `sizes` = gỡ ảnh giữ nguyên (hành vi đã phát hành), ghi thành lưu ý trong hợp đồng.
+
+## D121. Khôi phục người đã xoá: giữ chỗ tên thay vì hỏi tên mới (hợp đồng 1.43, 2026-12-23, B-33 và B-47 của BlueAdmin)
+
+- Microsoft 365 thả tên của người đã xoá rồi hỏi tên mới khi khôi phục bị trùng. BlueID giữ chỗ tên và mọi địa chỉ tới khi xoá hẳn (từ Phase 4), nên không có
+  gì để hỏi. Giữ cách này: thư gửi tới người vừa nghỉ không rơi vào tay người mới trùng tên, và khôi phục luôn trả lại đúng như cũ.
+- Ai cần tên ngay thì xoá hẳn người cũ — một quyết định rõ ràng, có nhật ký — thay vì mất dần địa chỉ mà không biết.
+- Đơn vị bị xoá trong lúc chờ: người trở lại không thuộc đơn vị nào (BUG-153), không tự dựng lại đơn vị.

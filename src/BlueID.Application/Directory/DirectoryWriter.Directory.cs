@@ -424,6 +424,12 @@ public sealed partial class DirectoryWriter
             user.DeletedAt = null;
             user.DeletedRestoreUntil = null;
             user.Status = UserStatus.Active;
+            // A unit can be deleted while its last people are deleted: they come back outside any unit (BUG-153).
+            if (user.OrgUnitId is { } unit && !await db.OrgUnits.IgnoreQueryFilters().AnyAsync(o => o.Id == unit && o.DeletedAt == null, ct))
+            {
+                user.OrgUnitId = null;
+            }
+
             await SaveUniqueAsync(ct, ("ux_users_upn", "upn_taken"), ("ux_users_external_id", "external_id_taken"));
             var after = await licensing.EffectiveAsync([userId], ct);
             await EnsureSeatsAsync(tenantId, after[userId], ct);

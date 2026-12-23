@@ -11,7 +11,10 @@ using AdminRoles = BlueID.Application.Security.AdminRoles;
 
 namespace BlueID.IntegrationTests;
 
-/// <summary>Contract 1.43 (docs/05 8.7 "Ảnh của người dùng", docs/00 D120, BlueAdmin B-34): an administrator sets a person's photo.</summary>
+/// <summary>
+/// Contract 1.43 (docs/05 8.7, docs/00 D120, D121): an administrator sets a person's photo (BlueAdmin B-34); what restoring a deleted
+/// person does with names, addresses and the unit (B-33, B-47); clearing fields and creating people inside a unit (B-35).
+/// </summary>
 [Collection(StackCollection.Name)]
 public sealed class Contract143Tests(StackFixture stack)
 {
@@ -117,6 +120,121 @@ public sealed class Contract143Tests(StackFixture stack)
         (await stack.ApiAsync(plain, HttpMethod.Put, $"/admin/v1/users/{inside.Id}/photo", Sizes(Png(48), Png(96), Png(240)))).Status.Should().Be(HttpStatusCode.Forbidden);
     }
 
+    // ---- B-33, B-47: restoring a deleted person --------------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task Names_and_addresses_of_a_deleted_person_stay_theirs_until_the_purge()
+    {
+        var t = await TenantAsync();
+        var admin = await stack.CookieOfAsync(t.Admin);
+        var person = await PersonAsync(t, "leaver");
+        var other = await PersonAsync(t, "other");
+        var alias = "nick-" + Guid.NewGuid().ToString("N")[..6] + "@" + t.Domain;
+        await OkAsync(admin, HttpMethod.Post, $"/admin/v1/users/{person.Id}/aliases", new { address = alias });
+        await OkAsync(admin, HttpMethod.Delete, $"/admin/v1/users/{person.Id}", null);
+
+        foreach (var name in new[] { person.UserPrincipalName, alias })
+        {
+            (await CodeAsync(admin, HttpMethod.Post, "/admin/v1/users", NewPerson(name))).Status.Should().Be(HttpStatusCode.Conflict);
+            (await CodeAsync(admin, HttpMethod.Post, $"/admin/v1/users/{other.Id}/rename", new { userPrincipalName = name })).Status.Should().Be(HttpStatusCode.Conflict);
+            (await CodeAsync(admin, HttpMethod.Post, $"/admin/v1/users/{other.Id}/aliases", new { address = name })).Should().Be((HttpStatusCode.Conflict, "address_taken", null));
+            (await stack.ApiAsync(admin, HttpMethod.Post, "/admin/v1/groups", new { displayName = "Team", type = "MAIL_SECURITY", mail = name })).Status
+                .Should().Be(HttpStatusCode.Conflict);
+        }
+
+        await OkAsync(admin, HttpMethod.Post, $"/admin/v1/users/{person.Id}/restore", null);
+        var (_, back) = await stack.ApiAsync(admin, HttpMethod.Get, $"/admin/v1/users/{person.Id}");
+        back.GetProperty("data").GetProperty("userPrincipalName").GetString().Should().Be(person.UserPrincipalName);
+        back.GetProperty("data").GetProperty("addresses").EnumerateArray().Select(a => a.GetProperty("address").GetString())
+            .Should().BeEquivalentTo([person.UserPrincipalName, alias]);
+
+        // Not deleted any more: a second restore finds nobody. After a purge the names are free at once.
+        (await CodeAsync(admin, HttpMethod.Post, $"/admin/v1/users/{person.Id}/restore", null)).Should().Be((HttpStatusCode.NotFound, "user_not_found", null));
+        await OkAsync(admin, HttpMethod.Delete, $"/admin/v1/users/{person.Id}", null);
+        await OkAsync(admin, HttpMethod.Delete, $"/admin/v1/users/{person.Id}/permanent", null);
+        await OkAsync(admin, HttpMethod.Post, $"/admin/v1/users/{other.Id}/aliases", new { address = alias });
+        (await stack.ApiAsync(admin, HttpMethod.Post, "/admin/v1/users", NewPerson(person.UserPrincipalName))).Status.Should().Be(HttpStatusCode.Created);
+    }
+
+    [Fact]
+    public async Task A_person_whose_unit_is_gone_comes_back_outside_any_unit()
+    {
+        var t = await TenantAsync();
+        var admin = await stack.CookieOfAsync(t.Admin);
+        var unit = await UnitAsync(admin, "Closing");
+        var person = await PersonAsync(t, "closing");
+        await OkAsync(admin, HttpMethod.Put, $"/admin/v1/users/{person.Id}/org-unit", new { orgUnitId = unit });
+        await OkAsync(admin, HttpMethod.Delete, $"/admin/v1/users/{person.Id}", null);
+        await OkAsync(admin, HttpMethod.Delete, $"/admin/v1/org-units/{unit}", null);
+        var (status, body) = await stack.ApiAsync(admin, HttpMethod.Post, $"/admin/v1/users/{person.Id}/restore");
+        status.Should().Be(HttpStatusCode.OK, body.ToString());
+        body.GetProperty("data").GetProperty("orgUnitId").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    // ---- B-35: clearing fields, creating inside a unit --------------------------------------------------------------------------------
+
+    [Fact]
+    public async Task An_empty_text_clears_a_field_and_null_keeps_it()
+    {
+        var t = await TenantAsync();
+        var admin = await stack.CookieOfAsync(t.Admin);
+        var person = await PersonAsync(t, "fields");
+        var path = $"/admin/v1/users/{person.Id}";
+        var fields = new Dictionary<string, string>
+        {
+            ["givenName"] = "An", ["familyName"] = "Nguyễn", ["jobTitle"] = "Kế toán", ["department"] = "Tài chính", ["office"] = "Hà Nội",
+            ["mobilePhone"] = "+84 900 000 001", ["businessPhone"] = "+84 24 0000 0001", ["employeeId"] = "E-1", ["usageLocation"] = "VN",
+            ["locale"] = "vi", ["timeZone"] = "Asia/Ho_Chi_Minh", ["hourCycle"] = "h23",
+        };
+        await OkAsync(admin, HttpMethod.Patch, path, fields);
+        await OkAsync(admin, HttpMethod.Patch, path, fields.ToDictionary(f => f.Key, _ => (string?)null));
+        var kept = await PersonJsonAsync();
+        fields.Keys.Should().AllSatisfy(k => kept.GetProperty(k).GetString().Should().Be(fields[k], k + ": null keeps the value"));
+
+        await OkAsync(admin, HttpMethod.Patch, path, fields.ToDictionary(f => f.Key, _ => ""));
+        var cleared = await PersonJsonAsync();
+        fields.Keys.Should().AllSatisfy(k => cleared.GetProperty(k).ValueKind.Should().Be(JsonValueKind.Null, k + ": an empty text clears it"));
+        (await CodeAsync(admin, HttpMethod.Patch, path, new { displayName = "" })).Should().Be((HttpStatusCode.BadRequest, "display_name_invalid", "displayName"));
+
+        async Task<JsonElement> PersonJsonAsync() => (await stack.ApiAsync(admin, HttpMethod.Get, path)).Body.GetProperty("data");
+    }
+
+    [Fact]
+    public async Task A_unit_administrator_creates_people_only_inside_the_unit()
+    {
+        var t = await TenantAsync();
+        var admin = await stack.CookieOfAsync(t.Admin);
+        var north = await UnitAsync(admin, "North");
+        var hanoi = await UnitAsync(admin, "Hà Nội", north);
+        var south = await UnitAsync(admin, "South");
+        var regional = await PersonAsync(t, "regional");
+        await using (var scope = stack.WebScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IDirectoryWriter>()
+                .AssignAdminRoleAsync(t.Id, regional.Id, AdminRoles.UserAdmin, AdminScope.OrgUnit, north, Actor.System, default);
+        }
+
+        var cookie = await stack.CookieOfAsync(regional.UserPrincipalName);
+        foreach (var unit in new[] { north, hanoi })
+        {
+            var (status, body) = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/users", NewPerson(Name(), unit));
+            status.Should().Be(HttpStatusCode.Created, body.ToString());
+            body.GetProperty("data").GetProperty("orgUnitId").GetGuid().Should().Be(unit);
+        }
+
+        foreach (var unit in new Guid?[] { null, south, Guid.NewGuid() })
+        {
+            (await CodeAsync(cookie, HttpMethod.Post, "/admin/v1/users", NewPerson(Name(), unit))).Should().Be((HttpStatusCode.Forbidden, "org_unit_outside_scope", null));
+        }
+
+        // A tenant-wide administrator naming a unit that does not exist creates nobody.
+        var lost = Name();
+        (await CodeAsync(admin, HttpMethod.Post, "/admin/v1/users", NewPerson(lost, Guid.NewGuid()))).Should().Be((HttpStatusCode.NotFound, "org_unit_not_found", null));
+        (await stack.ApiAsync(admin, HttpMethod.Post, "/admin/v1/users", NewPerson(lost, south))).Status.Should().Be(HttpStatusCode.Created);
+
+        string Name() => "new-" + Guid.NewGuid().ToString("N")[..8] + "@" + t.Domain;
+    }
+
     // ---- helpers ----------------------------------------------------------------------------------------------------------------------
 
     private static object Sizes(string s48, string s96, string s240) => new { sizes = new Dictionary<string, string> { ["48"] = s48, ["96"] = s96, ["240"] = s240 } };
@@ -136,6 +254,15 @@ public sealed class Contract143Tests(StackFixture stack)
         BinaryPrimitives.WriteUInt16BigEndian(bytes.AsSpan(7), (ushort)size);
         BinaryPrimitives.WriteUInt16BigEndian(bytes.AsSpan(9), (ushort)size);
         return Convert.ToBase64String(bytes);
+    }
+
+    private static object NewPerson(string userPrincipalName, Guid? orgUnitId = null) =>
+        new { userPrincipalName, displayName = "New Person", password = "Lantern-Orchid-Twenty", mustChangePassword = false, orgUnitId };
+
+    private async Task<Guid> UnitAsync(string cookie, string name, Guid? parentId = null)
+    {
+        var (_, body) = await stack.ApiAsync(cookie, HttpMethod.Post, "/admin/v1/org-units", new { name, parentId });
+        return body.GetProperty("data").GetProperty("id").GetGuid();
     }
 
     private async Task OkAsync(string cookie, HttpMethod method, string path, object? body)
