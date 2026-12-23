@@ -33,12 +33,15 @@ const { Header, Sider, Content } = Layout;
 
 // WCAG 2.1 AA (PROMPT 0.2, BUG-142, scripts/dev-a11y-check.py): antd's defaults fall under 4.5:1 for links (#1677ff), secondary and
 // placeholder text (45 % opacity) and danger/success text. In dark mode the accents turn light and text on solid accents turns dark.
+// Hover and pressed colours are named too: antd derives them by fading the accent, down to 2.4:1 (BUG-158).
 const LIGHT_TOKENS = {
   colorPrimary: "#0b57d0", colorLink: "#0b57d0", colorError: "#c5221f", colorSuccess: "#137333", colorWarning: "#b06000",
+  colorLinkHover: "#0842a0", colorPrimaryHover: "#0842a0", colorErrorHover: "#a50e0e",
   colorTextDescription: "rgba(0, 0, 0, 0.64)", colorTextTertiary: "rgba(0, 0, 0, 0.64)", colorTextPlaceholder: "rgba(0, 0, 0, 0.58)",
 };
 const DARK_TOKENS = {
   colorPrimary: "#8ab4f8", colorLink: "#8ab4f8", colorError: "#f28b82", colorSuccess: "#81c995", colorWarning: "#fdd663",
+  colorLinkHover: "#aecbfa", colorLinkActive: "#aecbfa", colorPrimaryActive: "#8ab4f8", colorErrorActive: "#f28b82",
   // Tooltips use the same dark text: antd's dark grey behind it (#424242) made them unreadable (BUG-150).
   colorTextLightSolid: "#0b1f44", colorBgSpotlight: "#e8eaed",
   colorTextDescription: "rgba(255, 255, 255, 0.7)", colorTextTertiary: "rgba(255, 255, 255, 0.7)", colorTextPlaceholder: "rgba(255, 255, 255, 0.6)",
