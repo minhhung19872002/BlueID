@@ -2299,3 +2299,11 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
   chính mình, trừ người đọc được mọi nhóm.
 - Màu theo đúng luật tương phản sẵn có. Chế độ tối giữ màu của sản phẩm; logo tối riêng, không tự đảo màu ảnh (BlueID không giải mã ảnh, D18).
 - Chủ đề có logo riêng mà thiếu logo tối thì không mượn logo tối của tổ chức: đó là một dấu hiệu khác.
+
+## D130. Trường của thẻ hồ sơ (hợp đồng 1.52, 2026-12-23, B-44 của BlueAdmin)
+
+- Một cột `card_fields` ở `policy.profile_field_policies` (migration `ProfileCardFields`, chỉ thêm; null = mặc định), chung dòng và ETag với danh xưng/cách đọc tên. Đường riêng
+  (`policies/profile-card`) để `PUT policies/profile-fields` của máy khách cũ không vô tình xoá lựa chọn này.
+- BlueID trả sẵn thẻ (`/users/{id}/card`) thay vì chỉ trả danh sách tên trường: năm sản phẩm không phải mỗi nơi tự ghép quản lý, đơn vị, nhãn thuộc tính mở rộng.
+- Là lựa chọn hiển thị, không phải kiểm soát truy cập: đối tượng User giữ nguyên, nếu không sẽ là thay đổi phá vỡ. Tài liệu nói rõ để không ai hiểu nhầm.
+- Thuộc tính bảo mật tuỳ chỉnh (D110) không bao giờ chọn được. Ngày nghỉ việc không nằm trong danh sách: đồng nghiệp không nên biết từ thẻ hồ sơ.

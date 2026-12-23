@@ -1405,5 +1405,26 @@
     "logo_of": "Logo of {{name}}",
     "logo_dark_of": "Logo of {{name}} for dark backgrounds",
     "delete_confirm": "Delete the theme {{name}}? Its people see the organisation's branding again."
+  },
+  "profile_card": {
+    "title": "Profile card",
+    "help": "What the Blue products show when someone opens a colleague's card, in this order. A field without a value is left out. The name and the photo always show.",
+    "none": "Only the name and the photo.",
+    "add": "Add a field",
+    "reset": "Use the usual fields",
+    "remove_of": "Remove {{name}}",
+    "field_jobTitle": "Job title",
+    "field_department": "Department",
+    "field_office": "Office",
+    "field_orgUnit": "Org unit",
+    "field_manager": "Manager",
+    "field_mail": "Mail address",
+    "field_businessPhone": "Business phone",
+    "field_mobilePhone": "Mobile phone",
+    "field_timeZone": "Time zone",
+    "field_pronouns": "Pronouns",
+    "field_namePronunciation": "Name pronunciation",
+    "field_employeeId": "Employee ID",
+    "field_employeeHireDate": "Hire date"
   }
 }

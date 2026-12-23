@@ -153,6 +153,14 @@ public sealed partial class DirectoryWriter
                 return true;
             }
 
+            // The profile card (contract 1.52) no longer names it.
+            var policy = await db.ProfileFieldPolicies.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.TenantId == tenantId && p.DeletedAt == null, ct);
+            if (policy?.CardFields?.Contains(ProfileCards.ExtensionPrefix + name) == true)
+            {
+                policy.CardFields = [.. policy.CardFields.Where(f => f != ProfileCards.ExtensionPrefix + name)];
+                await db.SaveChangesAsync(ct);
+            }
+
             // A value nobody can see or change any more is not kept (as D69): erased for everyone, products told per person.
             var holders = await db.Database.SqlQuery<Guid>(
                 $"SELECT id AS \"Value\" FROM directory.users WHERE tenant_id = {tenantId} AND extensions ? {name}").ToListAsync(ct);

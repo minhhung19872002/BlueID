@@ -7,6 +7,7 @@ import { timeZones } from "../format";
 import { ExtensionAttributesCard } from "./ExtensionAttributes";
 import { SignUpPolicyCard } from "./SignUpPolicy";
 import { ThemesCard } from "./Themes";
+import { ProfileCardPolicyCard } from "./ProfileCardPolicy";
 import { SupportAccessCard } from "./SupportAccess";
 import type { DisplayPrefs } from "../format";
 import { LifecycleWorkflowsCard } from "./LifecycleWorkflows";
@@ -312,6 +313,7 @@ export function SettingsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
       {can("policies.read") && <SupportAccessCard canDecide={can("roles.write")} prefs={prefs} />}
       {can("policies.read") && <CertificateAuthCard canWrite={can("policies.write")} />}
       {can("lifecycle.read") && <LifecycleWorkflowsCard canWrite={can("lifecycle.write")} />}
+      {can("policies.read") && <ProfileCardPolicyCard canWrite={can("policies.write")} />}
       {can("directory.users.read") && <ExtensionAttributesCard canWrite={can("tenant.settings.write")} />}
       {can("directory.security_attributes.read") && <ExtensionAttributesCard security canWrite={can("directory.security_attributes.write")} />}
     </Space>

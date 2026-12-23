@@ -1405,5 +1405,26 @@
     "logo_of": "Logo của {{name}}",
     "logo_dark_of": "Logo nền tối của {{name}}",
     "delete_confirm": "Xoá chủ đề {{name}}? Người của chủ đề thấy lại thương hiệu của tổ chức."
+  },
+  "profile_card": {
+    "title": "Thẻ hồ sơ",
+    "help": "Những gì các sản phẩm Blue hiện khi mở thẻ của đồng nghiệp, theo thứ tự này. Trường không có giá trị thì không hiện. Tên và ảnh luôn hiện.",
+    "none": "Chỉ có tên và ảnh.",
+    "add": "Thêm trường",
+    "reset": "Dùng các trường thường dùng",
+    "remove_of": "Bỏ {{name}}",
+    "field_jobTitle": "Chức danh",
+    "field_department": "Phòng ban",
+    "field_office": "Văn phòng",
+    "field_orgUnit": "Đơn vị tổ chức",
+    "field_manager": "Quản lý",
+    "field_mail": "Địa chỉ thư",
+    "field_businessPhone": "Điện thoại bàn",
+    "field_mobilePhone": "Điện thoại di động",
+    "field_timeZone": "Múi giờ",
+    "field_pronouns": "Danh xưng",
+    "field_namePronunciation": "Cách đọc tên",
+    "field_employeeId": "Mã nhân viên",
+    "field_employeeHireDate": "Ngày vào làm"
   }
 }

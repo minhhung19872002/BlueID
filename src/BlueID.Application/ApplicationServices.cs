@@ -20,6 +20,7 @@ public static class ApplicationServices
         services.AddScoped<Themes>();
         services.AddScoped<Licensing>();
         services.AddScoped<DirectoryQueries>();
+        services.AddScoped<ProfileCards>();
         services.AddScoped<OAuth.DirectoryClaims>();
         services.AddScoped<OAuth.OptionalClaims>();
         services.AddScoped<PasswordService>();

@@ -105,6 +105,12 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
         return Ok(ApiResponses.Ok(new { items = await queries.LicensesAsync(user, ct), nextCursor = (string?)null }));
     }
 
+    /// <summary>Contract 1.52 (B-44): the person's profile card: the fields the organisation chose, those with a value, in order (docs/05 8.7).</summary>
+    [HttpGet("users/{id}/card")]
+    [RequireScope(Read, ReadAll, ReadWrite, ReadWriteAll)]
+    public async Task<IActionResult> Card(string id, CancellationToken ct) =>
+        Ok(ApiResponses.Ok(await HttpContext.RequestServices.GetRequiredService<ProfileCards>().ForUserAsync(await FindUserAsync(id, ct), ct)));
+
     /// <summary>Contract 1.51 (B-43): the theme the person sees in the products (docs/05 4.4); may be kept for five minutes.</summary>
     [HttpGet("users/{id}/theme")]
     [RequireScope(Read, ReadAll, ReadWrite, ReadWriteAll)]

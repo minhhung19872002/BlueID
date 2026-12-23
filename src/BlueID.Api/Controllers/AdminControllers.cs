@@ -745,6 +745,26 @@ public sealed class AdminPoliciesController(ISender mediator) : ControllerBase
         return ApiResponses.Ok(result.Policy);
     }
 
+    /// <summary>Contract 1.52 (B-44): which fields the profile card of the Blue products shows, in order. ETag; If-Match optional.</summary>
+    [HttpGet("profile-card")]
+    [RequirePermission(Permissions.PoliciesRead)]
+    public async Task<ApiResponse<ProfileCardPolicyDto>> GetProfileCard(CancellationToken ct)
+    {
+        var result = await mediator.Send(new GetProfileCardPolicy(), ct);
+        Response.Headers.ETag = result.ETag;
+        return ApiResponses.Ok(result.Policy);
+    }
+
+    [HttpPut("profile-card")]
+    [RequirePermission(Permissions.PoliciesWrite)]
+    public async Task<ApiResponse<ProfileCardPolicyDto>> SetProfileCard([FromBody] SetProfileCardBody body, CancellationToken ct)
+    {
+        var ifMatch = Request.Headers.IfMatch.ToString();
+        var result = await mediator.Send(new SetProfileCardPolicy(body, string.IsNullOrEmpty(ifMatch) ? null : ifMatch), ct);
+        Response.Headers.ETag = result.ETag;
+        return ApiResponses.Ok(result.Policy);
+    }
+
     /// <summary>Contract 1.29 (B-23): licence auto-claim — the SKU a member gets at their first token for a resource they hold no licence of.</summary>
     [HttpGet("license-auto-claim")]
     [RequirePermission(Permissions.PoliciesRead)]

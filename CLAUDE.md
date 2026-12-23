@@ -329,4 +329,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   that stores a SKU per tenant must be added to `SwitchSkuAsync`; the end is only `validTo` (END is computed). Tests: `Contract150Tests`.
 - Themes for groups (1.51, D129, B-43): `tenant.themes` + `tenant.logos.theme_id`, writer `DirectoryWriter.Themes.cs`; what a person sees comes only from `Directory/Themes.cs`
   (never the sign-in pages: they know no person yet). Pictures go through `EnsureLogo`/`ReplaceLogoAsync`. Tests: `Contract151Tests`.
+- Profile card (1.52, D130, B-44): `profile_field_policies.card_fields`, all in `Directory/ProfileCards.cs`; a new field = one entry in `BuiltIn` + its value there + portal text
+  `profile_card.field_<name>`. Never security attributes or the leave date. Tests: `Contract152Tests`.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

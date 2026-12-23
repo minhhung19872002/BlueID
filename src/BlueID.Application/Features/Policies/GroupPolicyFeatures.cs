@@ -218,3 +218,38 @@ public sealed class ProfileFieldPolicyHandlers(PolicyReader policies, IDirectory
         return new ProfileFieldPolicyResult(new Features.Me.ProfileFieldsDto(p.Pronouns, p.NamePronunciation), DirectoryWriter.PolicyETag(p));
     }
 }
+
+/// <summary>
+/// Contract 1.52 (B-44, docs/00 D130): the profile card. <paramref name="Fields"/> what products show, in order; <paramref name="IsDefault"/> the
+/// organisation has not chosen; <paramref name="Available"/> every field it may choose.
+/// </summary>
+public sealed record ProfileCardPolicyDto(IReadOnlyList<string> Fields, bool IsDefault, IReadOnlyList<ProfileCardChoice> Available);
+
+/// <param name="Label">The display name of an extension attribute; null for the built-in fields.</param>
+public sealed record ProfileCardChoice(string Name, string? Label, string Type);
+
+public sealed record ProfileCardPolicyResult(ProfileCardPolicyDto Policy, string ETag);
+
+public sealed record GetProfileCardPolicy : IRequest<ProfileCardPolicyResult>;
+
+/// <param name="Fields">Null = the usual fields again; empty = only the name and the photo.</param>
+public sealed record SetProfileCardBody(IReadOnlyList<string>? Fields);
+
+public sealed record SetProfileCardPolicy(SetProfileCardBody Body, string? IfMatch) : IRequest<ProfileCardPolicyResult>;
+
+public sealed class ProfileCardPolicyHandlers(PolicyReader policies, BlueIdDbContext db, IDirectoryWriter writer, ICurrentUser me) :
+    IRequestHandler<GetProfileCardPolicy, ProfileCardPolicyResult>, IRequestHandler<SetProfileCardPolicy, ProfileCardPolicyResult>
+{
+    public async Task<ProfileCardPolicyResult> Handle(GetProfileCardPolicy r, CancellationToken ct) => await ResultAsync(await policies.ProfileFieldsAsync(me.TenantId, ct), ct);
+
+    public async Task<ProfileCardPolicyResult> Handle(SetProfileCardPolicy r, CancellationToken ct) =>
+        await ResultAsync(await writer.SetProfileCardAsync(me.TenantId, r.Body.Fields, r.IfMatch, me.Actor, ct), ct);
+
+    private async Task<ProfileCardPolicyResult> ResultAsync(ProfileFieldPolicy p, CancellationToken ct)
+    {
+        var extensions = await db.ExtensionAttributes.AsNoTracking().Where(x => !x.Security).OrderBy(x => x.Name).ToListAsync(ct);
+        return new ProfileCardPolicyResult(new ProfileCardPolicyDto(ProfileCards.FieldsOf(p), p.CardFields is null,
+            [.. ProfileCards.BuiltIn.Select(f => new ProfileCardChoice(f.Key, null, f.Value)),
+             .. extensions.Select(x => new ProfileCardChoice(ProfileCards.ExtensionPrefix + x.Name, x.DisplayName, x.Type == "STRING" ? "TEXT" : x.Type))]), DirectoryWriter.PolicyETag(p));
+    }
+}

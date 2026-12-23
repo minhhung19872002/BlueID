@@ -372,6 +372,28 @@
         }
       }
     },
+    "/directory/v1/users/{id}/card": {
+      "get": {
+        "tags": [
+          "Directory"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/directory/v1/users/{id}/theme": {
       "get": {
         "tags": [

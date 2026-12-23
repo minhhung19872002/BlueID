@@ -297,6 +297,8 @@ public sealed class ProfileFieldPolicy : Entity
 {
     public bool Pronouns { get; set; }
     public bool NamePronunciation { get; set; }
+    /// <summary>Contract 1.52 (B-44): the fields of the profile card, in order; null = the usual ones.</summary>
+    public List<string>? CardFields { get; set; }
 }
 
 public enum GuestInviters { Nobody, Admins, Members }
