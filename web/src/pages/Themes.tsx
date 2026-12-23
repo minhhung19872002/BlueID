@@ -100,7 +100,7 @@ export function ThemesCard({ tenantId, canWrite }: { tenantId: string; canWrite:
                   {([["logo", x.hasLogo], ["logo-dark", x.hasDarkLogo]] as const).map(([kind, has]) => {
                     const text = kind === "logo" ? "settings.logo" : "settings.logo_dark";
                     return (
-                      <Space key={kind}>
+                      <Space key={kind} wrap>
                         <Upload accept="image/png" showUploadList={false} beforeUpload={upload(`${BASE}/${x.id}/${kind}`)}><Button size="small">{t(text)}</Button></Upload>
                         {has && <Button size="small" danger onClick={() => change.mutate({ path: `${BASE}/${x.id}/${kind}`, method: "DELETE" })}>{t(`${text}_remove`)}</Button>}
                       </Space>
