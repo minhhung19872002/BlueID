@@ -393,7 +393,44 @@ public sealed record AddDomain(string Domain, bool ConfirmMixedScript = false, I
 public sealed record UpdateDomain(Guid Id, IReadOnlyList<string>? SupportedServices) : IRequest<DomainDto>;
 public sealed record VerifyDomain(Guid Id) : IRequest<DomainDto>;
 public sealed record SetDefaultDomain(Guid Id) : IRequest<Unit>;
-public sealed record RemoveDomain(Guid Id) : IRequest<Unit>;
+public sealed record RemoveDomain(Guid Id, bool UseFallback = false) : IRequest<Unit>;
+
+/// <summary>Contract 1.55 (B-48): names under the platform's domain.</summary>
+public sealed record GetPlatformDomainInfo : IRequest<PlatformDomainInfoDto>;
+public sealed record AddPlatformDomain(string? Name) : IRequest<DomainDto>;
+public sealed record SetFallbackDomain(Guid Id) : IRequest<Unit>;
+
+public sealed class PlatformDomainHandlers(BlueIdDbContext db, IDirectoryWriter writer, ICurrentUser me, DirectoryQueries queries, Microsoft.Extensions.Configuration.IConfiguration config) :
+    IRequestHandler<GetPlatformDomainInfo, PlatformDomainInfoDto>, IRequestHandler<AddPlatformDomain, DomainDto>, IRequestHandler<SetFallbackDomain, Unit>
+{
+    public async Task<PlatformDomainInfoDto> Handle(GetPlatformDomainInfo r, CancellationToken ct) =>
+        new(PlatformDomains.Suffix(config), PlatformDomains.Max,
+            await db.Domains.IgnoreQueryFilters().CountAsync(d => d.TenantId == me.TenantId && d.IsPlatform && d.DeletedAt == null, ct));
+
+    public async Task<DomainDto> Handle(AddPlatformDomain r, CancellationToken ct)
+    {
+        var suffix = PlatformDomains.Suffix(config) ?? throw AppException.Unprocessable("platform_domain_unavailable");
+        var name = (r.Name ?? "").Trim().ToLowerInvariant();
+        if (!PlatformDomains.IsLabel(name))
+        {
+            throw new ValidationFailedException([new FieldError("name", "slug_invalid")]);
+        }
+
+        if (PlatformDomains.IsReserved(config, name))
+        {
+            throw new ValidationFailedException([new FieldError("name", "slug_reserved")]);
+        }
+
+        var d = await writer.AddPlatformDomainAsync(me.TenantId, name, suffix, me.Actor, ct);
+        return (await queries.DomainsAsync(me.TenantId, false, ct)).First(x => x.Id == d.Id);
+    }
+
+    public async Task<Unit> Handle(SetFallbackDomain r, CancellationToken ct)
+    {
+        await writer.SetFallbackDomainAsync(me.TenantId, r.Id, me.Actor, ct);
+        return Unit.Value;
+    }
+}
 
 /// <summary>Contract 1.23 (B-03): who still holds a domain (nothing = it can be removed, unless it is the default).</summary>
 public sealed record DomainUsageDto(Guid Id, string Name, int Users, int Addresses);
@@ -467,7 +504,7 @@ public sealed class TenantStructureHandlers(IDirectoryWriter writer, ICurrentUse
 
     public async Task<Unit> Handle(RemoveDomain r, CancellationToken ct)
     {
-        await writer.RemoveDomainAsync(me.TenantId, r.Id, me.Actor, ct);
+        await writer.RemoveDomainAsync(me.TenantId, r.Id, me.Actor, ct, r.UseFallback);
         return Unit.Value;
     }
 }

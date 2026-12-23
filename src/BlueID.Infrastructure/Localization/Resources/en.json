@@ -735,5 +735,9 @@
   "error.group_has_owner": "This group already has an owner.",
   "error.owner_claim_people_invalid": "Choose one to 100 members.",
   "error.owner_claim_days_invalid": "A link holds 1 to 30 days.",
-  "error.service_plan_unknown": "This app is not part of the licence."
+  "error.service_plan_unknown": "This app is not part of the licence.",
+  "error.domain_is_fallback": "This is the fallback domain. Choose another fallback domain first.",
+  "error.domain_not_platform": "Only a domain given by the platform can be the fallback domain.",
+  "error.platform_domain_limit": "The organisation has as many platform domains as it may have.",
+  "error.platform_domain_unavailable": "This installation gives no platform domains."
 }

@@ -9583,6 +9583,14 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "useFallback",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           }
         ],
         "responses": {
@@ -9650,6 +9658,121 @@
       }
     },
     "/admin/v1/domains/{id}/default": {
+      "post": {
+        "tags": [
+          "AdminTenant"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfObject"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfObject"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfObject"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1/domains/platform": {
+      "get": {
+        "tags": [
+          "AdminTenant"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfPlatformDomainInfoDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfPlatformDomainInfoDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfPlatformDomainInfoDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "AdminTenant"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddPlatformDomain"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddPlatformDomain"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/AddPlatformDomain"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfDomainDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfDomainDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfDomainDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1/domains/{id}/fallback": {
       "post": {
         "tags": [
           "AdminTenant"
@@ -13974,6 +14097,16 @@
         },
         "additionalProperties": false
       },
+      "AddPlatformDomain": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "AddRoleEligibility": {
         "type": "object",
         "properties": {
@@ -17486,6 +17619,28 @@
         },
         "additionalProperties": false
       },
+      "ApiResponseOfPlatformDomainInfoDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PlatformDomainInfoDto"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "ApiResponseOfProfileCardPolicyDto": {
         "type": "object",
         "properties": {
@@ -19736,6 +19891,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "isPlatform": {
+            "type": "boolean"
+          },
+          "isFallback": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -21486,6 +21647,24 @@
               "type": "string"
             },
             "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "PlatformDomainInfoDto": {
+        "type": "object",
+        "properties": {
+          "suffix": {
+            "type": "string",
+            "nullable": true
+          },
+          "max": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "used": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false

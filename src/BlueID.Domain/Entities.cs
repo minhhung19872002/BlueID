@@ -65,6 +65,10 @@ public sealed class TenantDomain : Entity
     public string VerificationToken { get; set; } = "";
     public DateTimeOffset? VerifiedAt { get; set; }
     public bool IsDefault { get; set; }
+    /// <summary>Contract 1.55 (BlueAdmin B-48, docs/00 D133): a name directly under the platform's own domain, given by BlueID: verified without DNS.</summary>
+    public bool IsPlatform { get; set; }
+    /// <summary>The one platform domain the organisation always keeps; at most one, always a platform domain.</summary>
+    public bool IsFallback { get; set; }
     public Guid? FederationId { get; set; }
 
     /// <summary>

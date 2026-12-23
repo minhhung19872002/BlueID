@@ -412,9 +412,26 @@ public sealed class AdminTenantController(ISender mediator) : ControllerBase
     [RequirePermission(Permissions.DomainsWrite)]
     public async Task<ApiResponse<object?>> DefaultDomain(Guid id, CancellationToken ct) => Done(await mediator.Send(new SetDefaultDomain(id), ct));
 
+    /// <summary>Contract 1.55 (B-48, docs/00 D133): the domain names are added under, how many an organisation may have and has.</summary>
+    [HttpGet("domains/platform")]
+    [RequirePermission(Permissions.UsersRead)]
+    public async Task<ApiResponse<PlatformDomainInfoDto>> PlatformDomain(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetPlatformDomainInfo(), ct));
+
+    /// <summary>Contract 1.55 (B-48): one more name under the platform's domain, verified at once.</summary>
+    [HttpPost("domains/platform")]
+    [RequirePermission(Permissions.DomainsWrite)]
+    public async Task<ApiResponse<DomainDto>> AddPlatformDomain([FromBody] AddPlatformDomain body, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(body, ct));
+
+    /// <summary>Contract 1.55 (B-48): the platform domain the organisation keeps.</summary>
+    [HttpPost("domains/{id:guid}/fallback")]
+    [RequirePermission(Permissions.DomainsWrite)]
+    public async Task<ApiResponse<object?>> FallbackDomain(Guid id, CancellationToken ct) => Done(await mediator.Send(new SetFallbackDomain(id), ct));
+
+    /// <summary>Contract 1.55: <c>useFallback=true</c> removes the default domain too; the fallback becomes the default.</summary>
     [HttpDelete("domains/{id:guid}")]
     [RequirePermission(Permissions.DomainsWrite)]
-    public async Task<ApiResponse<object?>> RemoveDomain(Guid id, CancellationToken ct) => Done(await mediator.Send(new RemoveDomain(id), ct));
+    public async Task<ApiResponse<object?>> RemoveDomain(Guid id, [FromQuery] bool useFallback = false, CancellationToken ct = default) =>
+        Done(await mediator.Send(new RemoveDomain(id, useFallback), ct));
 
     [HttpGet("subscriptions")]
     [RequirePermission(Permissions.LicensesRead)]

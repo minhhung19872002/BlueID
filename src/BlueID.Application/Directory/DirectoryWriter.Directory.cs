@@ -34,7 +34,8 @@ public partial interface IDirectoryWriter
 {
     // Domains (PROMPT 2.1, 6.3)
     Task<TenantDomain> VerifyDomainAsync(Guid tenantId, Guid domainId, Actor actor, CancellationToken ct);
-    Task RemoveDomainAsync(Guid tenantId, Guid domainId, Actor actor, CancellationToken ct);
+    /// <param name="useFallback">Contract 1.55: removing the default domain makes the fallback the default instead of refusing.</param>
+    Task RemoveDomainAsync(Guid tenantId, Guid domainId, Actor actor, CancellationToken ct, bool useFallback = false);
     Task SetDefaultDomainAsync(Guid tenantId, Guid domainId, Actor actor, CancellationToken ct);
 
     /// <summary>Contract 1.21 (D53): the services a domain carries; a verified domain's change is the event <c>tenant.domain_updated</c>.</summary>
@@ -146,7 +147,7 @@ public sealed partial class DirectoryWriter
         return (users, addresses);
     }
 
-    public async Task RemoveDomainAsync(Guid tenantId, Guid domainId, Actor actor, CancellationToken ct)
+    public async Task RemoveDomainAsync(Guid tenantId, Guid domainId, Actor actor, CancellationToken ct, bool useFallback = false)
     {
         var d = await FindDomainAsync(tenantId, domainId, ct);
         // Addresses of deleted (restorable) users still hold the domain. Contract 1.23 (B-03): the answer says how many still use it.
@@ -156,15 +157,31 @@ public sealed partial class DirectoryWriter
             throw new AppException(System.Net.HttpStatusCode.Conflict, "domain_in_use", new Dictionary<string, object?> { ["users"] = users, ["addresses"] = addresses });
         }
 
-        if (d.IsDefault)
+        if (d.IsFallback)
+        {
+            throw AppException.Conflict("domain_is_fallback");
+        }
+
+        if (d.IsDefault && !useFallback)
         {
             throw AppException.Conflict("domain_is_default");
         }
 
         await InTransactionAsync(async () =>
         {
+            var wasDefault = d.IsDefault;
+            d.IsDefault = false;
             d.DeletedAt = clock.GetUtcNow();
             await db.SaveChangesAsync(ct);
+            if (wasDefault)
+            {
+                var fallback = await db.Domains.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.TenantId == tenantId && x.IsFallback && x.DeletedAt == null, ct)
+                               ?? throw AppException.Conflict("domain_is_default");
+                fallback.IsDefault = true;
+                await SaveUniqueAsync(ct, ("ux_domains_one_default", "domain_default_exists"));
+                await audit.WriteAsync(Audit(actor, tenantId, "tenant.domain_default", "domain", fallback.Id, null, new { domain = fallback.Domain }), ct);
+            }
+
             if (d.VerifiedAt is not null)
             {
                 await ChangeAsync(tenantId, "tenant", tenantId, "domain_removed", new { domain = d.Domain }, ct, "tenant.domain_removed");

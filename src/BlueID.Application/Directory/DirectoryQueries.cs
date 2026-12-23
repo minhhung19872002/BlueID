@@ -47,7 +47,7 @@ public sealed record DeletedGroupDto(Guid Id, string DisplayName, string? Descri
     UserSource Source, DateTimeOffset DeletedAt, DateTimeOffset RestoreUntil);
 
 public sealed record DomainDto(Guid Id, string Name, string UnicodeName, bool Verified, DateTimeOffset? VerifiedAt, bool IsDefault, bool Federated,
-    string VerificationRecord, IReadOnlyList<string> SupportedServices);
+    string VerificationRecord, IReadOnlyList<string> SupportedServices, bool IsPlatform = false, bool IsFallback = false);
 
 /// <param name="Plans">Contract 1.54 (B-46): the SKU's service plans; empty when the product declares none.</param>
 /// <param name="DisabledPlans">What the direct assignment turns off; null when the licence comes through groups only.</param>
@@ -347,7 +347,7 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
         (await db.Domains.IgnoreQueryFilters().AsNoTracking().Where(d => d.TenantId == tenantId && d.DeletedAt == null && (!verifiedOnly || d.VerifiedAt != null))
             .OrderByDescending(d => d.IsDefault).ThenBy(d => d.Domain).ToListAsync(ct))
         .Select(d => new DomainDto(d.Id, d.Domain, Identifiers.DomainForDisplay(d.Domain), d.VerifiedAt != null, d.VerifiedAt, d.IsDefault, d.FederationId != null,
-            d.VerificationToken, d.SupportedServices)).ToList();
+            d.VerificationToken, d.SupportedServices, d.IsPlatform, d.IsFallback)).ToList();
 
     public async Task<TenantInfoDto> TenantAsync(Guid tenantId, CancellationToken ct)
     {

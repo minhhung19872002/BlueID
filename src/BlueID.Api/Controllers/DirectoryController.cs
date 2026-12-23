@@ -457,7 +457,7 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
     public async Task<IActionResult> Domains(CancellationToken ct) =>
         Ok(ApiResponses.Ok((await queries.DomainsAsync(Caller.TenantId, true, ct))
             .Select(d => new { name = d.Name, unicodeName = d.UnicodeName, verified = d.Verified, verifiedAt = d.VerifiedAt, isDefault = d.IsDefault, federated = d.Federated,
-                supportedServices = d.SupportedServices })));
+                supportedServices = d.SupportedServices, isPlatform = d.IsPlatform, isFallback = d.IsFallback })));
 
     [HttpGet("tenant")]
     [RequireScope(Read, ReadAll, ReadWrite, ReadWriteAll)]

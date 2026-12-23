@@ -735,5 +735,9 @@
   "error.group_has_owner": "Nhóm này đã có chủ sở hữu.",
   "error.owner_claim_people_invalid": "Chọn từ một tới 100 thành viên.",
   "error.owner_claim_days_invalid": "Đường dẫn có hạn từ 1 tới 30 ngày.",
-  "error.service_plan_unknown": "Ứng dụng này không thuộc giấy phép đó."
+  "error.service_plan_unknown": "Ứng dụng này không thuộc giấy phép đó.",
+  "error.domain_is_fallback": "Đây là tên miền dự phòng. Hãy chọn tên miền dự phòng khác trước.",
+  "error.domain_not_platform": "Chỉ tên miền do nền tảng cấp mới làm tên miền dự phòng được.",
+  "error.platform_domain_limit": "Tổ chức đã có đủ số tên miền nền tảng được phép.",
+  "error.platform_domain_unavailable": "Hệ thống này không cấp tên miền nền tảng."
 }

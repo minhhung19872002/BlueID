@@ -50,42 +50,17 @@ public sealed class CreateTenantHandler(BlueIdDbContext db, IDirectoryWriter wri
         (config["BID_DATA_REGIONS"] is { Length: > 0 } list ? list : "default")
         .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
-    private static readonly HashSet<string> ReservedSlugs = new(StringComparer.Ordinal)
-    {
-        "id", "www", "api", "app", "apps", "admin", "portal", "auth", "login", "sso", "oauth", "saml", "scim", "platform", "support", "status",
-        "static", "cdn", "assets", "mail", "chat", "drive", "site", "sites", "smtp", "imap", "pop", "mx", "autoconfig", "autodiscover",
-        "mta-sts", "dns", "ns1", "ns2", "blueid", "localhost",
-    };
-
-    /// <summary>The label of the issuer's host directly under the platform domain (id.blue.example → "id"), or null.</summary>
-    private static string? IssuerLabel(Microsoft.Extensions.Configuration.IConfiguration config)
-    {
-        if (config["BID_PLATFORM_DOMAIN"] is not { Length: > 0 } platform || !Uri.TryCreate(config["BID_ISSUER"], UriKind.Absolute, out var issuer))
-        {
-            return null;
-        }
-
-        var host = issuer.Host;
-        if (!host.EndsWith("." + platform, StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-
-        var rest = host[..^(platform.Length + 1)];
-        return rest[(rest.LastIndexOf('.') + 1)..].ToLowerInvariant();
-    }
-
     public async Task<TenantDto> Handle(CreateTenant r, CancellationToken ct)
     {
         await PlatformGuard.EnsureAsync(db, me, ct);
-        if (!System.Text.RegularExpressions.Regex.IsMatch(r.Slug ?? "", "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"))
+        if (!Application.Directory.PlatformDomains.IsLabel(r.Slug))
         {
             throw new ValidationFailedException([new FieldError("slug", "slug_invalid")]);
         }
 
         // The initial domain {slug}.{platform domain} is verified by construction: a slug must not take a name the service itself uses
         // under that domain (BUG-071) — the issuer's label and the usual service host names.
-        if (ReservedSlugs.Contains(r.Slug!) || IssuerLabel(config) == r.Slug)
+        if (Application.Directory.PlatformDomains.IsReserved(config, r.Slug!))
         {
             throw new ValidationFailedException([new FieldError("slug", "slug_reserved")]);
         }
@@ -108,13 +83,21 @@ public sealed class CreateTenantHandler(BlueIdDbContext db, IDirectoryWriter wri
             contact = address;
         }
 
+        // Contract 1.55: another organisation's extra name under the platform domain is as taken as a slug.
+        var suffix = Application.Directory.PlatformDomains.Suffix(config);
+        if (suffix is not null && await Application.Directory.PlatformDomains.TakenAsync(db, null, r.Slug!, suffix, ct))
+        {
+            throw AppException.Conflict("tenant_slug_taken");
+        }
+
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var tenant = await writer.CreateTenantAsync(r.Name, r.Slug!, TenantType.Customer, r.DefaultLocale, r.DefaultTimeZone, me.Actor, ct, region);
-        var domain = await writer.AddDomainAsync(tenant.Id, r.Domain, verified: r.DomainVerified, isDefault: true, me.Actor, ct);
+        var ownsInitial = suffix is not null && string.Equals(r.Domain?.Trim(), $"{tenant.Slug}.{suffix}", StringComparison.OrdinalIgnoreCase);
+        var domain = await writer.AddDomainAsync(tenant.Id, r.Domain ?? "", verified: r.DomainVerified, isDefault: true, me.Actor, ct, platform: ownsInitial && r.DomainVerified);
         // The initial domain {slug}.{platform domain} (docs/00 D38): verified by construction — the platform owns the parent — so the
         // first administrator has a sign-in name before the customer's own domain is proven by DNS.
-        var initial = config["BID_PLATFORM_DOMAIN"] is { Length: > 0 } platformDomain && !string.Equals(domain.Domain, $"{tenant.Slug}.{platformDomain}", StringComparison.OrdinalIgnoreCase)
-            ? await writer.AddDomainAsync(tenant.Id, $"{tenant.Slug}.{platformDomain}", verified: true, isDefault: false, me.Actor, ct)
+        var initial = suffix is not null && !ownsInitial
+            ? await writer.AddDomainAsync(tenant.Id, $"{tenant.Slug}.{suffix}", verified: true, isDefault: false, me.Actor, ct, platform: true)
             : null;
         var admin = await writer.CreateUserAsync(tenant.Id, contact is null
             ? new NewUser(r.AdminUserPrincipalName, r.AdminDisplayName, Password: r.AdminPassword, MustChangePassword: true)

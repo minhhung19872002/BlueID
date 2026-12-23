@@ -224,6 +224,9 @@ export interface Domain {
   verified: boolean;
   verifiedAt: string | null;
   isDefault: boolean;
+  /** Contract 1.55: given by the platform; the fallback is the one always kept. */
+  isPlatform: boolean;
+  isFallback: boolean;
   federated: boolean;
   verificationRecord: string;
   /** Contract 1.21: services the domain carries ("email"); empty = identities only, mail elsewhere. */

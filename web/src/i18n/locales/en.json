@@ -439,7 +439,12 @@
     "activation_require_reason": "Reason required",
     "remove_eligibility": "Remove this eligibility? A live activation ends too.",
     "add_eligible": "Make eligible",
-    "active_until": "until {{time}}"
+    "active_until": "until {{time}}",
+    "fallback": "Fallback",
+    "make_fallback": "Make fallback",
+    "platform_name": "Name",
+    "add_platform": "Add platform domain",
+    "remove_default_domain": "Remove this domain? The fallback domain becomes the default."
   },
   "app_passwords": {
     "title": "App passwords",

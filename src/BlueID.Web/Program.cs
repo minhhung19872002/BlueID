@@ -278,6 +278,7 @@ namespace BlueID.Web
             }
 
             await BlueID.Application.Directory.SkeletonBackfill.RunAsync(db, CancellationToken.None);
+            await BlueID.Application.Directory.PlatformDomains.BackfillAsync(db, config, CancellationToken.None);
             var seeder = sp.GetRequiredService<SampleDataSeeder>();
             var options = new SeedOptions(config["BID_PLATFORM_DOMAIN"] ?? "blue.test", config["BID_PLATFORM_ADMIN_UPN"], config["BID_PLATFORM_ADMIN_PASSWORD"],
                 config["BID_SEED_USER_PASSWORD"]);

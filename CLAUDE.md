@@ -335,4 +335,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   owner takes the tenant lock. App scope `AdminCenter.OwnerClaimsScope` is reserved for BlueAdmin. Tests: `Contract153Tests`.
 - Service plans (1.54, D132, B-46): declared per SKU in the product file (`servicePlans`, `apps.resources.service_plans`), an assignment stores only what is off; all rules in
   `Directory/ServicePlans.cs` (`LicenseSet` from `EffectiveAsync`). A new place that copies or creates an assignment must keep `DisabledPlans`. Tests: `Contract154Tests`.
+- Platform domains (1.55, D133, B-48): `domains.is_platform/is_fallback`, rules in `Directory/PlatformDomains.cs` (reserved names shared with slugs; a name is never handed to
+  another tenant), writer `DirectoryWriter.PlatformDomains.cs`. Anything that treats a verified domain as proof of identity must exclude `IsPlatform`. Tests: `Contract155Tests`.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

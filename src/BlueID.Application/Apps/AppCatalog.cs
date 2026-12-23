@@ -5,7 +5,6 @@ using BlueID.Domain;
 using BlueID.Infrastructure.Configuration;
 using BlueID.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using OpenIddict.Abstractions;
 
 namespace BlueID.Application.Apps;
@@ -22,7 +21,7 @@ public sealed record CatalogPublisher(string? Domain, bool Verified, string? Log
 /// see it; the catalog shows the approved snapshot. A change to the application (name, publisher, scopes, redirect URIs) or to the listing after
 /// approval puts it back in review — found by comparing the current snapshot with the approved one, so no write path has to remember it.
 /// </summary>
-public sealed class AppCatalog(BlueIdDbContext db, IOpenIddictApplicationManager apps, MailQueue mail, BidSettings settings, IConfiguration config)
+public sealed class AppCatalog(BlueIdDbContext db, IOpenIddictApplicationManager apps, MailQueue mail, BidSettings settings)
 {
     /// <summary>Fixed categories (contract 1.35): products filter and translate them.</summary>
     public static readonly IReadOnlyList<string> Categories =
@@ -69,19 +68,14 @@ public sealed class AppCatalog(BlueIdDbContext db, IOpenIddictApplicationManager
     {
         var ids = tenantIds.Distinct().ToList();
         var domains = await db.Domains.IgnoreQueryFilters().AsNoTracking().Where(d => ids.Contains(d.TenantId) && d.DeletedAt == null && d.IsDefault)
-            .Select(d => new { d.TenantId, d.Domain, d.VerifiedAt }).ToListAsync(ct);
-        var slugs = await db.Tenants.IgnoreQueryFilters().AsNoTracking().Where(t => ids.Contains(t.Id)).Select(t => new { t.Id, t.Slug }).ToListAsync(ct);
+            .Select(d => new { d.TenantId, d.Domain, d.VerifiedAt, d.IsPlatform }).ToListAsync(ct);
         var logos = await db.TenantLogos.IgnoreQueryFilters().AsNoTracking().Where(l => ids.Contains(l.TenantId) && l.Purpose == "logo" && l.DeletedAt == null)
             .Select(l => l.TenantId).Distinct().ToListAsync(ct);
-        var platformDomain = config["BID_PLATFORM_DOMAIN"];
         return ids.ToDictionary(id => id, id =>
         {
             var d = domains.FirstOrDefault(x => x.TenantId == id);
-            var slug = slugs.FirstOrDefault(s => s.Id == id)?.Slug;
-            // The platform's initial domain ({slug}.{platform}) comes with every tenant: it proves nothing about the publisher.
-            var initial = d is not null && platformDomain is { Length: > 0 } && slug is not null &&
-                          string.Equals(d.Domain, $"{slug}.{platformDomain}", StringComparison.OrdinalIgnoreCase);
-            return new CatalogPublisher(d?.Domain, d is { VerifiedAt: not null } && !initial,
+            // A platform domain ({slug}.{platform}, and names added later, 1.55) is there for the asking: it proves nothing about the publisher.
+            return new CatalogPublisher(d?.Domain, d is { VerifiedAt: not null, IsPlatform: false },
                 logos.Contains(id) ? $"{settings.Issuer}/branding/{id:D}/logo" : null);
         });
     }

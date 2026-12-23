@@ -58,6 +58,8 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
   const resources = useQuery({ queryKey: ["resources"], queryFn: () => api<Resource[]>("/admin/v1/resources"), enabled: can("directory.groups.read") });
   const appRoles = useQuery({ queryKey: ["app-roles"], queryFn: () => api<AppRoleAssignment[]>("/admin/v1/app-role-assignments"), enabled: can("directory.groups.read") });
   const [domain, setDomain] = useState("");
+  const [platformName, setPlatformName] = useState("");
+  const platform = useQuery({ queryKey: ["domains", "platform"], queryFn: () => api<{ suffix: string | null; max: number; used: number }>("/admin/v1/domains/platform") });
   const [unit, setUnit] = useState("");
   const [unitParent, setUnitParent] = useState<string | null>(null);
   const [q, setQ] = useState("");
@@ -92,7 +94,7 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
         <Table<Domain>
           rowKey="id" dataSource={domains.data ?? []} pagination={false} style={{ overflowX: "auto" }} loading={domains.isPending}
           columns={[
-            { title: t("org.domain"), dataIndex: "unicodeName", render: (v: string, d) => <Space wrap><bdi>{v}</bdi>{d.isDefault && <Tag color="blue">{t("org.default")}</Tag>}</Space> },
+            { title: t("org.domain"), dataIndex: "unicodeName", render: (v: string, d) => <Space wrap><bdi>{v}</bdi>{d.isDefault && <Tag color="blue">{t("org.default")}</Tag>}{d.isFallback && <Tag>{t("org.fallback")}</Tag>}</Space> },
             { title: t("org.status"), dataIndex: "verified", render: (v: boolean) => <Tag color={v ? "green" : "orange"}>{v ? t("org.verified") : t("org.unverified")}</Tag> },
             {
               title: <Tooltip title={t("org.mail_help")}>{t("org.mail")}</Tooltip>,
@@ -116,8 +118,9 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
                 <Space wrap>
                   {!d.verified && <Button size="small" onClick={() => call.mutate({ path: `/admin/v1/domains/${d.id}/verify`, method: "POST", key: "domains" })}>{t("org.verify")}</Button>}
                   {d.verified && !d.isDefault && <Button size="small" onClick={() => call.mutate({ path: `/admin/v1/domains/${d.id}/default`, method: "POST", key: "domains" })}>{t("org.make_default")}</Button>}
-                  {!d.isDefault && (
-                    <Popconfirm title={t("org.remove_domain")} onConfirm={() => call.mutate({ path: `/admin/v1/domains/${d.id}`, method: "DELETE", key: "domains" })} okText={t("common.yes")} cancelText={t("common.no")}>
+                  {d.isPlatform && !d.isFallback && <Button size="small" onClick={() => call.mutate({ path: `/admin/v1/domains/${d.id}/fallback`, method: "POST", key: "domains" })}>{t("org.make_fallback")}</Button>}
+                  {!d.isFallback && (!d.isDefault || (domains.data ?? []).some((x) => x.isFallback)) && (
+                    <Popconfirm title={t(d.isDefault ? "org.remove_default_domain" : "org.remove_domain")} onConfirm={() => call.mutate({ path: `/admin/v1/domains/${d.id}${d.isDefault ? "?useFallback=true" : ""}`, method: "DELETE", key: "domains" })} okText={t("common.yes")} cancelText={t("common.no")}>
                       <Button size="small" danger>{t("common.remove")}</Button>
                     </Popconfirm>
                   )}
@@ -133,6 +136,12 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
               <Input aria-label={t("org.add_domain")} placeholder="example.vn" value={domain} onChange={(e) => setDomain(e.target.value)} />
               <Button onClick={() => { call.mutate({ path: "/admin/v1/domains", method: "POST", body: { domain }, key: "domains" }); setDomain(""); }}>{t("org.add_domain")}</Button>
             </Space.Compact>
+            {platform.data?.suffix && platform.data.used < platform.data.max && (
+              <Space.Compact>
+                <Input aria-label={t("org.platform_name")} placeholder={t("org.platform_name")} suffix={`.${platform.data.suffix}`} value={platformName} onChange={(e) => setPlatformName(e.target.value)} />
+                <Button disabled={!platformName.trim()} onClick={() => { call.mutate({ path: "/admin/v1/domains/platform", method: "POST", body: { name: platformName.trim() }, key: "domains" }); setPlatformName(""); }}>{t("org.add_platform")}</Button>
+              </Space.Compact>
+            )}
           </Space>
         )}
       </Card>

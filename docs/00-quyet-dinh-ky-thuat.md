@@ -2329,3 +2329,15 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - `GET groups/{id}/licenses` trả danh sách chuỗi, không thêm trường được nên có `license-plans` riêng.
 - `EffectiveAsync` trả `LicenseSet` (SKU + phần tắt chung) từ cùng một câu truy vấn: phát thẻ không tốn thêm lượt gọi cơ sở dữ liệu.
 - Cột mới có mặc định, không sửa dữ liệu cũ (migration `ServicePlans`).
+
+## D133. Tên miền nền tảng và dự phòng (hợp đồng 1.55, 2026-12-23, B-48 của BlueAdmin)
+
+- Hai cờ ở `tenant.domains` (`is_platform`, `is_fallback`, migration `PlatformDomains`), chỉ mục duy nhất "một dự phòng mỗi tổ chức". Migration không biết `BID_PLATFORM_DOMAIN` nên
+  tên miền `{slug}` của tổ chức cũ được đánh dấu lúc khởi động (`PlatformDomains.BackfillAsync`, chạy lại không sao).
+- Tên miền dự phòng không bỏ được: tổ chức mất tên miền riêng (hết hạn, bán đi) vẫn còn chỗ để quản trị viên đăng nhập.
+- Tên đã thuộc tổ chức khác thì **không cấp lại**, kể cả khi họ đã bỏ: thư và tên đăng nhập cũ của họ sẽ rơi vào tay người mới. Cùng lý do, tạo tổ chức có slug trùng tên như vậy bị
+  từ chối `tenant_slug_taken`.
+- Tối đa 5 mỗi tổ chức và danh sách tên giữ chỗ (BUG-071) dùng chung với slug, để không ai gom tên hay lấy `mail`, `login`.
+- Bỏ tên miền mặc định rồi chuyển về dự phòng phải gửi `useFallback=true`; mặc định giữ 409 như cũ. BlueID không tự chuyển người sang tên miền khác: đổi tên đăng nhập hàng loạt
+  mà người dùng không biết trước là khoá họ ở ngoài.
+- Danh mục ứng dụng: nhà phát hành chỉ có tên miền nền tảng thì không được dấu "đã xác minh" (trước đây chỉ xét `{slug}`).

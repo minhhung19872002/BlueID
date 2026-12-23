@@ -71,7 +71,7 @@ public partial interface IDirectoryWriter
     /// <summary>A domain whose labels mix scripts (Latin + Cyrillic…) needs <paramref name="confirmMixedScript"/> (PROMPT 0.2).</summary>
     /// <param name="supportedServices">Contract 1.21 (D53): null = ["email"].</param>
     Task<TenantDomain> AddDomainAsync(Guid tenantId, string domain, bool verified, bool isDefault, Actor actor, CancellationToken ct, bool confirmMixedScript = false,
-        IReadOnlyList<string>? supportedServices = null);
+        IReadOnlyList<string>? supportedServices = null, bool platform = false);
     Task<User> CreateUserAsync(Guid tenantId, NewUser input, Actor actor, CancellationToken ct);
 
     /// <summary>Contract 1.19: a resource account and its owner (manager) in one transaction; returns its id.</summary>
@@ -155,7 +155,7 @@ public sealed partial class DirectoryWriter(
     }
 
     public async Task<TenantDomain> AddDomainAsync(Guid tenantId, string domain, bool verified, bool isDefault, Actor actor, CancellationToken ct,
-        bool confirmMixedScript = false, IReadOnlyList<string>? supportedServices = null)
+        bool confirmMixedScript = false, IReadOnlyList<string>? supportedServices = null, bool platform = false)
     {
         if (!Identifiers.TryNormalizeDomain(domain, out var d))
         {
@@ -175,9 +175,12 @@ public sealed partial class DirectoryWriter(
             VerifiedAt = verified ? clock.GetUtcNow() : null,
             IsDefault = isDefault,
             SupportedServices = CleanServices(supportedServices ?? [DomainServices.Email]),
+            IsPlatform = platform,
         };
         return await InTransactionAsync(async () =>
         {
+            // Contract 1.55: the first platform domain is the fallback.
+            row.IsFallback = platform && !await db.Domains.IgnoreQueryFilters().AnyAsync(x => x.TenantId == tenantId && x.IsFallback && x.DeletedAt == null, ct);
             db.Domains.Add(row);
             await SaveUniqueAsync(ct, ("ux_domains_domain", "domain_taken"), ("ux_domains_tenant_domain", "domain_exists"),
                 ("ux_domains_one_default", "domain_default_exists"));

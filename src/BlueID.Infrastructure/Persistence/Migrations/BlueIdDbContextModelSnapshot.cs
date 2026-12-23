@@ -6390,6 +6390,14 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("is_default");
 
+                    b.Property<bool>("IsFallback")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_fallback");
+
+                    b.Property<bool>("IsPlatform")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_platform");
+
                     b.PrimitiveCollection<string[]>("SupportedServices")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -6430,6 +6438,11 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasDatabaseName("ux_domains_one_default")
                         .HasFilter("is_default AND deleted_at IS NULL");
+
+                    b.HasIndex(new[] { "TenantId" }, "ux_domains_one_fallback")
+                        .IsUnique()
+                        .HasDatabaseName("ux_domains_one_fallback")
+                        .HasFilter("is_fallback AND deleted_at IS NULL");
 
                     b.HasIndex(new[] { "TenantId", "Domain" }, "ux_domains_tenant_domain")
                         .IsUnique()

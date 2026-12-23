@@ -439,7 +439,12 @@
     "activation_require_reason": "Bắt buộc nêu lý do",
     "remove_eligibility": "Gỡ điều kiện này? Lần kích hoạt đang chạy cũng kết thúc.",
     "add_eligible": "Cho đủ điều kiện",
-    "active_until": "đến {{time}}"
+    "active_until": "đến {{time}}",
+    "fallback": "Dự phòng",
+    "make_fallback": "Đặt làm dự phòng",
+    "platform_name": "Tên",
+    "add_platform": "Thêm tên miền nền tảng",
+    "remove_default_domain": "Bỏ tên miền này? Tên miền dự phòng sẽ thành mặc định."
   },
   "app_passwords": {
     "title": "Mật khẩu ứng dụng",
