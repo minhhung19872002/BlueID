@@ -9,13 +9,13 @@ import { formatDateTime, type DisplayPrefs } from "../format";
 interface AccessReview {
   id: string; name: string; kind: "GROUP_MEMBERS" | "ADMIN_ROLES" | "GUESTS"; groupId: string | null; groupName: string | null; reviewers: string; reviewerIds: string[];
   defaultDecision: "KEEP" | "REMOVE"; createdAt: string; endsAt: string; status: "ACTIVE" | "COMPLETED" | "CANCELLED"; completedAt: string | null; appliedAt: string | null;
-  total: number; decided: number; denied: number; removed: number;
+  total: number; decided: number; denied: number; removed: number; repeatMonths: number | null; nextStartAt: string | null; repeatProblem: string | null;
 }
 interface ReviewItem {
   id: string; userId: string; userPrincipalName: string | null; displayName: string | null; roleCode: string | null; decision: string | null; decidedBy: string | null;
   decidedAt: string | null; justification: string | null; outcome: string | null;
 }
-interface Draft { name: string; kind: "GROUP_MEMBERS" | "ADMIN_ROLES" | "GUESTS"; groupId: string | null; reviewers: string; reviewerIds: string[]; defaultDecision: "KEEP" | "REMOVE"; durationDays: number }
+interface Draft { name: string; kind: "GROUP_MEMBERS" | "ADMIN_ROLES" | "GUESTS"; groupId: string | null; reviewers: string; reviewerIds: string[]; defaultDecision: "KEEP" | "REMOVE"; durationDays: number; repeatMonths: number | null }
 
 const statusColour: Record<string, string> = { ACTIVE: "blue", COMPLETED: "green", CANCELLED: "default" };
 
@@ -42,7 +42,7 @@ export function AccessReviewsCard({ me, prefs }: { me: Me; prefs: DisplayPrefs }
 
   return (
     <Card title={t("reviews.title")} extra={can("policies.write") && (
-      <Button onClick={() => setDraft({ name: "", kind: "GROUP_MEMBERS", groupId: null, reviewers: "OWNERS", reviewerIds: [], defaultDecision: "KEEP", durationDays: 14 })}>
+      <Button onClick={() => setDraft({ name: "", kind: "GROUP_MEMBERS", groupId: null, reviewers: "OWNERS", reviewerIds: [], defaultDecision: "KEEP", durationDays: 14, repeatMonths: null })}>
         {t("reviews.new")}</Button>
     )}>
       <Typography.Paragraph type="secondary">{t("reviews.intro")}</Typography.Paragraph>
@@ -50,7 +50,11 @@ export function AccessReviewsCard({ me, prefs }: { me: Me; prefs: DisplayPrefs }
         columns={[
           { title: t("reviews.name"), render: (_, r) => <><div>{r.name}</div><Typography.Text type="secondary">{r.kind === "ADMIN_ROLES" ? t("reviews.kind_roles") : r.kind === "GUESTS" ? t("reviews.kind_guests") : r.groupName ?? "—"}</Typography.Text></> },
           { title: t("reviews.reviewers"), dataIndex: "reviewers", render: (v: string) => t(`reviews.by_${v.toLowerCase()}`) },
-          { title: t("reviews.ends"), dataIndex: "endsAt", render: (v: string) => formatDateTime(v, prefs) },
+          { title: t("reviews.ends"), dataIndex: "endsAt", render: (v: string, r) => <>
+            <div>{formatDateTime(v, prefs)}</div>
+            {r.nextStartAt && <Typography.Text type="secondary">{t(`reviews.repeat_months_${r.repeatMonths}`)}, {t("reviews.next_round", { time: formatDateTime(r.nextStartAt, prefs) })}</Typography.Text>}
+            {r.repeatProblem && <div><Typography.Text type="warning">{t("reviews.problem", { why: t(`reviews.problem_${r.repeatProblem}`, { defaultValue: r.repeatProblem }) })}</Typography.Text></div>}
+          </> },
           { title: t("reviews.progress"), render: (_, r) => t("reviews.progress_value", { decided: r.decided, total: r.total, removed: r.removed }) },
           { title: t("reviews.status"), dataIndex: "status", render: (v: string) => <Tag color={statusColour[v]}>{t(`reviews.status_${v.toLowerCase()}`)}</Tag> },
           { title: t("common.actions"), render: (_, r) => (
@@ -60,10 +64,15 @@ export function AccessReviewsCard({ me, prefs }: { me: Me; prefs: DisplayPrefs }
                 <Popconfirm title={t("reviews.complete_confirm")} onConfirm={() => call.mutate({ path: `/admin/v1/access-reviews/${r.id}/complete` })} okText={t("common.yes")} cancelText={t("common.no")}>
                   <Button size="small">{t("reviews.complete")}</Button>
                 </Popconfirm>
-                <Popconfirm title={t("reviews.cancel_confirm")} onConfirm={() => call.mutate({ path: `/admin/v1/access-reviews/${r.id}/cancel` })} okText={t("common.yes")} cancelText={t("common.no")}>
+                <Popconfirm title={t(r.nextStartAt ? "reviews.cancel_confirm_repeat" : "reviews.cancel_confirm")} onConfirm={() => call.mutate({ path: `/admin/v1/access-reviews/${r.id}/cancel` })} okText={t("common.yes")} cancelText={t("common.no")}>
                   <Button size="small" danger>{t("reviews.cancel")}</Button>
                 </Popconfirm>
               </>}
+              {can("policies.write") && r.nextStartAt && (
+                <Popconfirm title={t("reviews.stop_repeating_confirm")} onConfirm={() => call.mutate({ path: `/admin/v1/access-reviews/${r.id}/stop-repeating` })} okText={t("common.yes")} cancelText={t("common.no")}>
+                  <Button size="small">{t("reviews.stop_repeating")}</Button>
+                </Popconfirm>
+              )}
             </Space>
           ) },
         ]} />
@@ -111,7 +120,11 @@ export function AccessReviewsCard({ me, prefs }: { me: Me; prefs: DisplayPrefs }
                 options={[{ value: "KEEP", label: t("reviews.default_keep") }, { value: "REMOVE", label: t("reviews.default_remove") }]} />
             </Form.Item>
             <Form.Item label={t("reviews.duration")} htmlFor="ar-days">
-              <InputNumber id="ar-days" min={1} max={180} value={draft.durationDays} onChange={(v) => setDraft({ ...draft, durationDays: v ?? 14 })} />
+              <InputNumber id="ar-days" min={1} max={draft.repeatMonths ? Math.min(180, draft.repeatMonths * 28) : 180} value={draft.durationDays} onChange={(v) => setDraft({ ...draft, durationDays: v ?? 14 })} />
+            </Form.Item>
+            <Form.Item label={t("reviews.repeat")} htmlFor="ar-repeat" extra={t("reviews.repeat_help")}>
+              <Select id="ar-repeat" value={draft.repeatMonths ?? 0} onChange={(v: number) => setDraft({ ...draft, repeatMonths: v || null, durationDays: v ? Math.min(draft.durationDays, v * 28) : draft.durationDays })}
+                options={[0, 1, 3, 6, 12].map((v) => ({ value: v, label: t(v ? `reviews.repeat_months_${v}` : "reviews.repeat_none") }))} />
             </Form.Item>
           </Form>
         )}

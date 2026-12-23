@@ -1386,6 +1386,46 @@
         }
       }
     },
+    "/admin/v1/access-reviews/{id}/stop-repeating": {
+      "post": {
+        "tags": [
+          "AdminAccessReviews"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfAccessReviewDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfAccessReviewDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfAccessReviewDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1/access-reviews/{id}/cancel": {
       "post": {
         "tags": [
@@ -14111,6 +14151,25 @@
           "removed": {
             "type": "integer",
             "format": "int32"
+          },
+          "repeatMonths": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "nextStartAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "previousReviewId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "repeatProblem": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -23734,6 +23793,11 @@
           "durationDays": {
             "type": "integer",
             "format": "int32"
+          },
+          "repeatMonths": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
           }
         },
         "additionalProperties": false

@@ -345,4 +345,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   sign-in page's own row never names an application. Tests: `Contract158Tests`.
 - Filter by extension attributes (1.59, D137): `extensions.<name>` through `db.WithExtensionsAsync` before every `Filter.Parse` on users; never the security attributes.
   `JsonText.Of` is one meaning for SQL and memory. Tests: `Contract159Tests`.
+- Repeating access reviews (1.60, D138): the newest round holds `next_start_at`; `RepeatAccessReviewsAsync` (called by `AccessReviewMonitor`, which sends the mails) starts the next
+  through `StartAccessReviewAsync`; a round that cannot start is skipped with `repeat_problem`. Tests: `Contract160Tests`.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

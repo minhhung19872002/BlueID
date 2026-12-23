@@ -715,6 +715,14 @@ public sealed class AccessReview : Entity
     public DateTimeOffset? CompletedAt { get; set; }
     /// <summary>Set once every decision was carried out.</summary>
     public DateTimeOffset? AppliedAt { get; set; }
+    /// <summary>Contract 1.60 (docs/00 D138): a new round every 1, 3, 6 or 12 months; null = once.</summary>
+    public int? RepeatMonths { get; set; }
+    /// <summary>When the next round starts; only the newest round of a series has it (null = the series was stopped, or a later round has it).</summary>
+    public DateTimeOffset? NextStartAt { get; set; }
+    /// <summary>The round before this one.</summary>
+    public Guid? PreviousReviewId { get; set; }
+    /// <summary>Error code of the last round that could not start (that round was left out); null after one that did.</summary>
+    public string? RepeatProblem { get; set; }
 }
 
 /// <summary>One person's access under review (docs/00 D103), taken when the review starts.</summary>

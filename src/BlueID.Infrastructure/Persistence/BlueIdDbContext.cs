@@ -853,7 +853,10 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.DefaultDecision).HasMaxLength(16);
             e.Property(x => x.Status).HasMaxLength(16);
             e.Property(x => x.ReviewerIds).HasDefaultValueSql("'{}'::uuid[]");
+            e.Property(x => x.RepeatProblem).HasMaxLength(64);
             e.HasIndex(x => new { x.Status, x.EndsAt });
+            // A round has one successor, whatever the number of nodes that run the monitor.
+            e.HasIndex(x => x.PreviousReviewId).IsUnique().HasDatabaseName("ux_access_reviews_previous");
         });
         Owned<AccessReviewItem>(b, "policy", "access_review_items", e =>
         {

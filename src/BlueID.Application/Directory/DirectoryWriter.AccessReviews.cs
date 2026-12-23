@@ -1,11 +1,13 @@
 using BlueID.Application.Common;
 using BlueID.Domain;
+using BlueID.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
 namespace BlueID.Application.Directory;
 
 /// <summary>What an administrator asks for when starting an access review (docs/00 D103).</summary>
-public sealed record AccessReviewInput(string Name, string Kind, Guid? GroupId, string Reviewers, IReadOnlyList<Guid>? ReviewerIds, string DefaultDecision, int DurationDays);
+public sealed record AccessReviewInput(string Name, string Kind, Guid? GroupId, string Reviewers, IReadOnlyList<Guid>? ReviewerIds, string DefaultDecision, int DurationDays,
+    int? RepeatMonths = null);
 
 /// <summary>docs/00 D103: who may decide an item. One rule for the writer (decisions) and the queries (what a reviewer sees).</summary>
 public static class AccessReviewRules
@@ -20,6 +22,27 @@ public static class AccessReviewRules
     public const string Self = "SELF";
     public const int MaxItems = 5000;
     public const int MaxReviewers = 20;
+
+    /// <summary>
+    /// Contract 1.60 (docs/00 D138): how often a review may repeat. A round must end before the next one starts, whatever the month: at most 28
+    /// days for each month between them.
+    /// </summary>
+    public static bool RepeatFits(int? months, int durationDays) => months is null || (months is 1 or 3 or 6 or 12 && durationDays <= months * 28);
+
+    /// <summary>Who decides something in this review, for the start mail.</summary>
+    public static async Task<IReadOnlyCollection<Guid>> ReviewersAsync(BlueIdDbContext db, AccessReview review, CancellationToken ct)
+    {
+        var subjects = await db.AccessReviewItems.IgnoreQueryFilters().Where(i => i.ReviewId == review.Id).Select(i => i.UserId).Distinct().ToListAsync(ct);
+        return review.Reviewers switch
+        {
+            Selected => review.ReviewerIds,
+            Self => subjects,
+            Owners => await db.GroupOwners.IgnoreQueryFilters().Where(o => o.GroupId == review.GroupId && o.DeletedAt == null)
+                .Select(o => o.UserId).Distinct().ToListAsync(ct),
+            _ => (await db.Users.IgnoreQueryFilters().Where(u => subjects.Contains(u.Id) && u.ManagerId != null).Select(u => u.ManagerId!.Value).Distinct().ToListAsync(ct))
+                .Concat(review.ReviewerIds).Distinct().ToList(),
+        };
+    }
 
     /// <summary>
     /// Owners, selected people and managers never decide about their own access (only a SELF review asks people about themselves). A person
@@ -53,6 +76,15 @@ public partial interface IDirectoryWriter
 
     /// <summary>docs/00 D103: completes reviews whose time is over and finishes applying any interrupted one (background monitor; tests call it).</summary>
     Task<int> RunDueAccessReviewsAsync(CancellationToken ct);
+
+    /// <summary>
+    /// Contract 1.60 (docs/00 D138): starts the next round of every repeating review whose time has come, with the people it finds then. A round that
+    /// cannot start is left out and says why (<see cref="AccessReview.RepeatProblem"/>). Returns the rounds started (the caller tells the reviewers).
+    /// </summary>
+    Task<IReadOnlyList<AccessReview>> RepeatAccessReviewsAsync(CancellationToken ct);
+
+    /// <summary>Contract 1.60: no further rounds; a round in progress carries on. 409 <c>access_review_not_repeating</c>.</summary>
+    Task StopRepeatingAccessReviewAsync(Guid tenantId, Guid reviewId, Actor actor, CancellationToken ct);
 }
 
 public sealed partial class DirectoryWriter
@@ -88,6 +120,10 @@ public sealed partial class DirectoryWriter
         if (input.DurationDays is < 1 or > 180)
         {
             errors.Add(new FieldError("durationDays", "access_review_duration_invalid"));
+        }
+        else if (!AccessReviewRules.RepeatFits(input.RepeatMonths, input.DurationDays))
+        {
+            errors.Add(new FieldError("repeatMonths", "access_review_repeat_invalid"));
         }
 
         if (errors.Count > 0)
@@ -136,11 +172,12 @@ public sealed partial class DirectoryWriter
 
         return await InTransactionAsync(async () =>
         {
+            var now = clock.GetUtcNow();
             var review = new AccessReview
             {
                 TenantId = tenantId, Name = name, Kind = input.Kind, GroupId = input.Kind == AccessReviewRules.GroupMembers ? input.GroupId : null,
-                Reviewers = input.Reviewers, ReviewerIds = reviewerIds, DefaultDecision = input.DefaultDecision, EndsAt = clock.GetUtcNow().AddDays(input.DurationDays),
-                CreatedBy = actor.UserId,
+                Reviewers = input.Reviewers, ReviewerIds = reviewerIds, DefaultDecision = input.DefaultDecision, EndsAt = now.AddDays(input.DurationDays),
+                RepeatMonths = input.RepeatMonths, NextStartAt = input.RepeatMonths is { } months ? now.AddMonths(months) : null, CreatedBy = actor.UserId,
             };
             db.AccessReviews.Add(review);
             foreach (var item in items)
@@ -151,7 +188,7 @@ public sealed partial class DirectoryWriter
             db.AccessReviewItems.AddRange(items);
             await db.SaveChangesAsync(ct);
             await audit.WriteAsync(Audit(actor, tenantId, "access_review.started", "access_review", review.Id, null,
-                new { review.Name, review.Kind, review.GroupId, review.Reviewers, review.ReviewerIds, review.DefaultDecision, review.EndsAt, items = items.Count }), ct);
+                new { review.Name, review.Kind, review.GroupId, review.Reviewers, review.ReviewerIds, review.DefaultDecision, review.EndsAt, review.RepeatMonths, items = items.Count }), ct);
             return review;
         }, ct);
     }
@@ -245,6 +282,88 @@ public sealed partial class DirectoryWriter
 
         return due.Count;
     }
+
+    public async Task<IReadOnlyList<AccessReview>> RepeatAccessReviewsAsync(CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        // In a suspended organisation nobody could answer, and an unanswered item may cost its person the access: the round waits.
+        var due = await db.AccessReviews.IgnoreQueryFilters().AsNoTracking()
+            .Where(r => r.DeletedAt == null && r.NextStartAt <= now && (r.Status == "CANCELLED" || r.AppliedAt != null) &&
+                        db.Tenants.IgnoreQueryFilters().Any(t => t.Id == r.TenantId && t.DeletedAt == null && t.Status != TenantStatus.Suspended && t.Status != TenantStatus.Deleted))
+            .OrderBy(r => r.NextStartAt).Take(50).ToListAsync(ct);
+        var started = new List<AccessReview>();
+        foreach (var last in due)
+        {
+            var months = last.RepeatMonths!.Value;
+            var next = last.NextStartAt!.Value;
+            while (next <= now)
+            {
+                // Rounds missed while the server was down or the organisation suspended are not made up for.
+                next = next.AddMonths(months);
+            }
+
+            try
+            {
+                var round = await InTransactionAsync(async () =>
+                {
+                    // Several nodes run the monitor: the one that takes the date starts the round.
+                    if (await db.AccessReviews.IgnoreQueryFilters().Where(r => r.Id == last.Id && r.NextStartAt == last.NextStartAt)
+                            .ExecuteUpdateAsync(s => s.SetProperty(r => r.NextStartAt, (DateTimeOffset?)null).SetProperty(r => r.RepeatProblem, (string?)null), ct) == 0)
+                    {
+                        return null;
+                    }
+
+                    // Reviewers who left meanwhile are left out; a SELECTED review without any cannot start.
+                    var reviewers = await db.Users.IgnoreQueryFilters().Where(u => last.ReviewerIds.Contains(u.Id) && u.TenantId == last.TenantId && u.DeletedAt == null &&
+                                                                                 u.Status == UserStatus.Active && u.AccountType != AccountType.Resource).Select(u => u.Id).ToListAsync(ct);
+                    var days = (int)Math.Round((last.EndsAt - last.CreatedAt).TotalDays);
+                    var review = await StartAccessReviewAsync(last.TenantId,
+                        new AccessReviewInput(last.Name, last.Kind, last.GroupId, last.Reviewers, reviewers, last.DefaultDecision, days, months), Actor.System, ct);
+                    review.NextStartAt = next;
+                    review.PreviousReviewId = last.Id;
+                    await db.SaveChangesAsync(ct);
+                    return review;
+                }, ct);
+                if (round is not null)
+                {
+                    started.Add(round);
+                }
+            }
+            catch (AppException e)
+            {
+                var problem = e is ValidationFailedException { Errors: [var first, ..] } ? first.Code : e.Code;
+                await InTransactionAsync(async () =>
+                {
+                    if (await db.AccessReviews.IgnoreQueryFilters().Where(r => r.Id == last.Id && r.NextStartAt == last.NextStartAt)
+                            .ExecuteUpdateAsync(s => s.SetProperty(r => r.NextStartAt, next).SetProperty(r => r.RepeatProblem, problem), ct) == 1)
+                    {
+                        await audit.WriteAsync(Audit(Actor.System, last.TenantId, "access_review.round_skipped", "access_review", last.Id, null, new { last.Name, problem, next }), ct);
+                    }
+
+                    return true;
+                }, ct);
+            }
+
+            db.ChangeTracker.Clear();
+        }
+
+        return started;
+    }
+
+    public async Task StopRepeatingAccessReviewAsync(Guid tenantId, Guid reviewId, Actor actor, CancellationToken ct) =>
+        await InTransactionAsync(async () =>
+        {
+            var review = await db.AccessReviews.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(r => r.Id == reviewId && r.TenantId == tenantId && r.DeletedAt == null, ct)
+                         ?? throw AppException.NotFound("access_review_not_found");
+            if (await db.AccessReviews.IgnoreQueryFilters().Where(r => r.Id == reviewId && r.NextStartAt != null)
+                    .ExecuteUpdateAsync(s => s.SetProperty(r => r.NextStartAt, (DateTimeOffset?)null).SetProperty(r => r.RepeatProblem, (string?)null), ct) == 0)
+            {
+                throw AppException.Conflict("access_review_not_repeating");
+            }
+
+            await audit.WriteAsync(Audit(actor, tenantId, "access_review.repeat_stopped", "access_review", reviewId, new { review.RepeatMonths, review.NextStartAt }, null), ct);
+            return true;
+        }, ct);
 
     /// <summary>ACTIVE → COMPLETED exactly once (several nodes, an administrator and the monitor may race).</summary>
     private async Task<bool> MarkCompletedAsync(AccessReview review, Actor actor, CancellationToken ct) =>

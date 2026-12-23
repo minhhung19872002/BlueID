@@ -88,6 +88,8 @@
   "error.access_review_reviewers_invalid": "Choose valid reviewers (selected reviewers: 1 to 20 active people of the organisation; owners only for a group).",
   "error.access_review_default_invalid": "Choose what happens when nobody decides: keep or remove.",
   "error.access_review_duration_invalid": "The review lasts 1 to 180 days.",
+  "error.access_review_repeat_invalid": "A review repeats every 1, 3, 6 or 12 months and must end before the next round starts (at most 28 days per month between rounds).",
+  "error.access_review_not_repeating": "This review does not repeat (any more).",
   "error.access_review_empty": "There is nothing to review (or more than 5000 items).",
   "error.access_review_not_found": "This access review does not exist.",
   "error.access_review_not_active": "This access review has ended.",

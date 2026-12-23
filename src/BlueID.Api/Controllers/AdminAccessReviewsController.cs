@@ -28,6 +28,12 @@ public sealed class AdminAccessReviewsController(ISender mediator) : ControllerB
     [RequirePermission(Permissions.PoliciesWrite)]
     public async Task<ApiResponse<AccessReviewDto>> Complete(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new CompleteAccessReview(id), ct));
 
+    /// <summary>Contract 1.60 (docs/00 D138): no further rounds; one in progress carries on.</summary>
+    [HttpPost("{id:guid}/stop-repeating")]
+    [RequirePermission(Permissions.PoliciesWrite)]
+    public async Task<ApiResponse<AccessReviewDto>> StopRepeating(Guid id, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new StopRepeatingAccessReview(id), ct));
+
     [HttpPost("{id:guid}/cancel")]
     [RequirePermission(Permissions.PoliciesWrite)]
     public async Task<ApiResponse<object?>> Cancel(Guid id, CancellationToken ct)

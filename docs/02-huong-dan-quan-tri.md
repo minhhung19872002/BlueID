@@ -106,6 +106,8 @@ BlueID gỡ những gì bị từ chối và, nếu chọn "gỡ", cả những 
 vai trò: `roles.write`). Mọi quyết định và lần gỡ đều vào nhật ký kiểm toán.
 Từ 1.41 có thêm nội dung **Tài khoản khách** (D106): mọi khách đang bật; khách bị từ chối (hoặc chưa ai quyết định khi chọn "gỡ") bị **tắt**
 tài khoản, không bị xoá — bật lại được ở trang người dùng. Cần `directory.users.write`.
+Từ 1.60 có ô **Lặp lại** (mỗi tháng, 3 tháng, 6 tháng, mỗi năm): đợt sau tự mở với danh sách người lúc đó và gửi thư cho người rà soát. **Huỷ** chỉ huỷ đợt đang
+diễn ra; muốn dừng hẳn bấm **Ngừng lặp lại**. Đợt không mở được (nhóm trống, người rà soát đã nghỉ) thì bỏ qua kỳ đó và ghi lý do ngay trong danh sách.
 
 **Gói truy cập (từ 1.40)**: Truy cập có điều kiện → "Gói truy cập" → **Gói truy cập mới**: nhóm (gán tay, không đặc quyền) và/hoặc ứng
 dụng, ai được xin (mọi thành viên, hoặc thành viên trực tiếp của vài nhóm; khách không xin được), phê duyệt (người quản lý của người xin —

@@ -364,6 +364,23 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("name");
 
+                    b.Property<DateTimeOffset?>("NextStartAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_start_at");
+
+                    b.Property<Guid?>("PreviousReviewId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("previous_review_id");
+
+                    b.Property<int?>("RepeatMonths")
+                        .HasColumnType("integer")
+                        .HasColumnName("repeat_months");
+
+                    b.Property<string>("RepeatProblem")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("repeat_problem");
+
                     b.PrimitiveCollection<List<Guid>>("ReviewerIds")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -397,6 +414,10 @@ namespace BlueID.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_access_reviews");
+
+                    b.HasIndex("PreviousReviewId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_access_reviews_previous");
 
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_access_reviews_tenant_id");

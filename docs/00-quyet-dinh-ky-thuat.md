@@ -2382,3 +2382,14 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Xoá định nghĩa đang có trong luật của nhóm chưa xoá: từ chối (409, nêu tên nhóm). Nếu cho xoá, người rời nhóm mất giấy phép mà không ai báo, và luật không đọc được
   nữa. Nhóm đã xoá không giữ chân định nghĩa; khôi phục nhóm đó sau khi thuộc tính mất thì báo `filter_invalid`, nhóm vẫn ở thùng rác.
 - Không lập chỉ mục cho jsonb: lọc luôn nằm trong một tổ chức. SCIM chưa có thuộc tính mở rộng.
+
+## D138. Đợt rà soát quyền truy cập lặp lại (hợp đồng 1.60, 2026-12-24, docs/13 dòng 18e)
+
+- Lịch nằm ngay trên đợt mới nhất (`next_start_at`), không có bảng chuỗi riêng: mỗi đợt là một đợt đầy đủ như D103, nối nhau bằng `previous_review_id` (chỉ mục duy nhất:
+  nhiều node cùng chạy vẫn chỉ ra một đợt). Mỗi đợt chụp lại danh sách người lúc bắt đầu.
+- Một đợt phải xong trước đợt sau (≤ 28 ngày cho mỗi tháng), nên không bao giờ có hai đợt cùng hỏi một chuyện; đợt sau chỉ mở khi quyết định của đợt trước đã thực hiện xong.
+- Không bắt đầu được thì **bỏ qua kỳ đó, giữ chuỗi**, ghi lý do lên đợt và nhật ký: nhóm hôm nay trống có thể có người ở kỳ sau. Người rà soát đã nghỉ thì bỏ ra; không còn ai
+  thì kỳ đó không mở, vì "không ai quyết định → gỡ" sẽ gỡ quyền mà không ai được hỏi.
+- Tổ chức đang tạm ngưng: không mở đợt (không ai đăng nhập để trả lời được). Các kỳ đã lỡ không làm bù.
+- Chuỗi vẫn chạy khi người tạo đã nghỉ hay mất vai trò: đó là chính sách của tổ chức (như Entra), ai có `policies.write` cũng dừng được.
+- Huỷ một đợt chỉ huỷ đợt đó; dừng hẳn là việc riêng (`stop-repeating`), để huỷ nhầm một đợt không làm mất lịch.

@@ -10,10 +10,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BlueID.Application.Features.Admin;
 
-/// <summary>docs/00 D103 (docs/13 row 18e): an access review with its progress.</summary>
+/// <summary>
+/// docs/00 D103 (docs/13 row 18e): an access review with its progress. Contract 1.60 (D138): the newest round of a repeating review has NextStartAt;
+/// RepeatProblem = why its last round could not start (an error code).
+/// </summary>
 public sealed record AccessReviewDto(Guid Id, string Name, string Kind, Guid? GroupId, string? GroupName, string Reviewers, IReadOnlyList<Guid> ReviewerIds,
     string DefaultDecision, DateTimeOffset CreatedAt, DateTimeOffset EndsAt, string Status, DateTimeOffset? CompletedAt, DateTimeOffset? AppliedAt, int Total,
-    int Decided, int Denied, int Removed);
+    int Decided, int Denied, int Removed, int? RepeatMonths = null, DateTimeOffset? NextStartAt = null, Guid? PreviousReviewId = null, string? RepeatProblem = null);
 
 public sealed record AccessReviewItemDto(Guid Id, Guid UserId, string? UserPrincipalName, string? DisplayName, string? RoleCode, string? Decision,
     string? DecidedBy, DateTimeOffset? DecidedAt, string? Justification, string? Outcome);
@@ -23,11 +26,14 @@ public sealed record ListAccessReviews : IRequest<IReadOnlyList<AccessReviewDto>
 public sealed record GetAccessReviewItems(Guid Id) : IRequest<IReadOnlyList<AccessReviewItemDto>>;
 
 public sealed record StartAccessReview(string Name, string Kind, Guid? GroupId, string Reviewers, IReadOnlyList<Guid>? ReviewerIds, string DefaultDecision,
-    int DurationDays) : IRequest<AccessReviewDto>;
+    int DurationDays, int? RepeatMonths = null) : IRequest<AccessReviewDto>;
 
 public sealed record CompleteAccessReview(Guid Id) : IRequest<AccessReviewDto>;
 
 public sealed record CancelAccessReview(Guid Id) : IRequest<Unit>;
+
+/// <summary>Contract 1.60 (docs/00 D138): no further rounds; one in progress carries on.</summary>
+public sealed record StopRepeatingAccessReview(Guid Id) : IRequest<AccessReviewDto>;
 
 /// <summary>One item the signed-in person may decide, with what a reviewer needs to know (last sign-in).</summary>
 public sealed record MyAccessReviewItemDto(Guid ItemId, Guid ReviewId, string ReviewName, string Kind, string? GroupName, DateTimeOffset EndsAt, Guid UserId,
@@ -41,6 +47,7 @@ public sealed class AccessReviewHandlers(BlueIdDbContext db, ICurrentUser me, ID
     TimeProvider clock)
     : IRequestHandler<ListAccessReviews, IReadOnlyList<AccessReviewDto>>, IRequestHandler<GetAccessReviewItems, IReadOnlyList<AccessReviewItemDto>>,
       IRequestHandler<StartAccessReview, AccessReviewDto>, IRequestHandler<CompleteAccessReview, AccessReviewDto>, IRequestHandler<CancelAccessReview, Unit>,
+      IRequestHandler<StopRepeatingAccessReview, AccessReviewDto>,
       IRequestHandler<GetMyAccessReviews, IReadOnlyList<MyAccessReviewItemDto>>, IRequestHandler<DecideMyAccessReviewItem, Unit>
 {
     public async Task<IReadOnlyList<AccessReviewDto>> Handle(ListAccessReviews r, CancellationToken ct) => await DtosAsync(null, ct);
@@ -78,8 +85,8 @@ public sealed class AccessReviewHandlers(BlueIdDbContext db, ICurrentUser me, ID
         }
 
         var review = await writer.StartAccessReviewAsync(me.TenantId,
-            new AccessReviewInput(r.Name, r.Kind, r.GroupId, r.Reviewers, r.ReviewerIds, r.DefaultDecision, r.DurationDays), me.Actor, ct);
-        await notices.AccessReviewStartedAsync(review, await ReviewersAsync(review, ct), ct);
+            new AccessReviewInput(r.Name, r.Kind, r.GroupId, r.Reviewers, r.ReviewerIds, r.DefaultDecision, r.DurationDays, r.RepeatMonths), me.Actor, ct);
+        await notices.AccessReviewStartedAsync(review, await AccessReviewRules.ReviewersAsync(db, review, ct), ct);
         return (await DtosAsync(review.Id, ct))[0];
     }
 
@@ -93,6 +100,12 @@ public sealed class AccessReviewHandlers(BlueIdDbContext db, ICurrentUser me, ID
     {
         await writer.CancelAccessReviewAsync(me.TenantId, r.Id, me.Actor, ct);
         return Unit.Value;
+    }
+
+    public async Task<AccessReviewDto> Handle(StopRepeatingAccessReview r, CancellationToken ct)
+    {
+        await writer.StopRepeatingAccessReviewAsync(me.TenantId, r.Id, me.Actor, ct);
+        return (await DtosAsync(r.Id, ct))[0];
     }
 
     public async Task<IReadOnlyList<MyAccessReviewItemDto>> Handle(GetMyAccessReviews r, CancellationToken ct)
@@ -125,21 +138,6 @@ public sealed class AccessReviewHandlers(BlueIdDbContext db, ICurrentUser me, ID
         return Unit.Value;
     }
 
-    /// <summary>Who decides something in this review, for the start mail.</summary>
-    private async Task<IReadOnlyCollection<Guid>> ReviewersAsync(AccessReview review, CancellationToken ct)
-    {
-        var subjects = await db.AccessReviewItems.IgnoreQueryFilters().Where(i => i.ReviewId == review.Id).Select(i => i.UserId).Distinct().ToListAsync(ct);
-        return review.Reviewers switch
-        {
-            AccessReviewRules.Selected => review.ReviewerIds,
-            AccessReviewRules.Self => subjects,
-            AccessReviewRules.Owners => await db.GroupOwners.IgnoreQueryFilters().Where(o => o.GroupId == review.GroupId && o.DeletedAt == null)
-                .Select(o => o.UserId).Distinct().ToListAsync(ct),
-            _ => (await db.Users.IgnoreQueryFilters().Where(u => subjects.Contains(u.Id) && u.ManagerId != null).Select(u => u.ManagerId!.Value).Distinct().ToListAsync(ct))
-                .Concat(review.ReviewerIds).Distinct().ToList(),
-        };
-    }
-
     private async Task<List<AccessReviewDto>> DtosAsync(Guid? id, CancellationToken ct)
     {
         var reviews = await db.AccessReviews.IgnoreQueryFilters().AsNoTracking()
@@ -157,7 +155,8 @@ public sealed class AccessReviewHandlers(BlueIdDbContext db, ICurrentUser me, ID
         {
             var c = counts.GetValueOrDefault(x.Id);
             return new AccessReviewDto(x.Id, x.Name, x.Kind, x.GroupId, x.GroupId is { } g ? groups.GetValueOrDefault(g) : null, x.Reviewers, x.ReviewerIds,
-                x.DefaultDecision, x.CreatedAt, x.EndsAt, x.Status, x.CompletedAt, x.AppliedAt, c?.Total ?? 0, c?.Decided ?? 0, c?.Denied ?? 0, c?.Removed ?? 0);
+                x.DefaultDecision, x.CreatedAt, x.EndsAt, x.Status, x.CompletedAt, x.AppliedAt, c?.Total ?? 0, c?.Decided ?? 0, c?.Denied ?? 0, c?.Removed ?? 0,
+                x.RepeatMonths, x.NextStartAt, x.PreviousReviewId, x.RepeatProblem);
         }).ToList();
     }
 }

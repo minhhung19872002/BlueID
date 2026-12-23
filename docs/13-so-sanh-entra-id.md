@@ -222,7 +222,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | 18b | Vai trò tuỳ chỉnh | Có | D100 (1.40) | Từ quyền BlueID (trừ gán vai trò, nền tảng); chỉ cho BlueID, không vào `bid_admin_roles` | |
 | 18c | Vai trò theo đơn vị quản trị | Có | D18 | Quản lý người dùng | |
 | 18d | PIM (vai trò đúng lúc) | Có | D102 (1.40) | Đủ điều kiện → tự kích hoạt có thời hạn, MFA, lý do, tự hết; chưa có phê duyệt | |
-| 18e | Rà soát quyền truy cập | Có | D103 (1.40) | Đợt rà soát thành viên nhóm và vai trò quản trị cố định; người rà soát: chủ nhóm, quản lý, người chọn, tự rà soát; tự gỡ khi kết thúc; chưa lặp định kỳ | |
+| 18e | Rà soát quyền truy cập | Có | D103 (1.40), D138 (1.60) | Đợt rà soát thành viên nhóm và vai trò quản trị cố định; người rà soát: chủ nhóm, quản lý, người chọn, tự rà soát; tự gỡ khi kết thúc; lặp lại mỗi 1, 3, 6, 12 tháng | |
 | 18f | Quản lý quyền theo gói | Có | D104 (1.40) | Gói nhóm + ứng dụng, ai được xin, phê duyệt một cấp, thời hạn, chỉ thu lại phần gói đã thêm; chưa có catalog, phê duyệt nhiều cấp, người ngoài tổ chức | |
 | 18g | Quy trình vòng đời | Có | 2026-12-21 (D115, hợp đồng 1.42) | Vào làm / nghỉ việc theo ngày trên hồ sơ, độ lệch ±60 ngày, phạm vi đơn vị; bước cố định qua writer (bật/tắt, nhóm, giấy phép, thư chào mừng, báo quản lý, xoá mềm), chạy tay, lịch sử lượt chạy; không trao thông tin đăng nhập, bỏ qua quản trị viên. Chưa có bước gọi ra ngoài | |
 | 18h | API kiểu Graph | Có | docs/05 8; D56 | `/directory/v1` (delta), `/admin/v1` (OpenAPI) | B-03 |
