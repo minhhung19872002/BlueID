@@ -48,7 +48,7 @@ public sealed class CertificateSignIn(BlueIdDbContext db, IDataProtectionProvide
     /// <summary>Whether this person's organisation lets them sign in with a certificate here (the sign-in page shows the way in).</summary>
     public async Task<bool> OfferedToAsync(User user, CancellationToken ct) =>
         Configured && await db.CertificateAuthPolicies.IgnoreQueryFilters().AnyAsync(p => p.TenantId == user.TenantId && p.DeletedAt == null && p.Enabled, ct) &&
-        await db.CertificateAuthorities.IgnoreQueryFilters().AnyAsync(c => c.TenantId == user.TenantId && c.DeletedAt == null && c.IsRoot, ct);
+        await db.CertificateAuthorities.IgnoreQueryFilters().AnyAsync(c => c.TenantId == user.TenantId && c.DeletedAt == null && c.IsRoot && !c.ForDevices, ct);
 
     /// <summary>
     /// The tenant of the name's verified domain when it offers certificate sign-in (the link shows for the domain, not the person, so it says
@@ -66,7 +66,7 @@ public sealed class CertificateSignIn(BlueIdDbContext db, IDataProtectionProvide
             .Select(d => (Guid?)d.TenantId).FirstOrDefaultAsync(ct);
         return tenant is { } t &&
                await db.CertificateAuthPolicies.IgnoreQueryFilters().AnyAsync(p => p.TenantId == t && p.DeletedAt == null && p.Enabled, ct) &&
-               await db.CertificateAuthorities.IgnoreQueryFilters().AnyAsync(c => c.TenantId == t && c.DeletedAt == null && c.IsRoot, ct)
+               await db.CertificateAuthorities.IgnoreQueryFilters().AnyAsync(c => c.TenantId == t && c.DeletedAt == null && c.IsRoot && !c.ForDevices, ct)
             ? t
             : null;
     }
@@ -89,11 +89,17 @@ public sealed class CertificateSignIn(BlueIdDbContext db, IDataProtectionProvide
             return null;
         }
 
+        return await SpendAsync(c.Jti, ct) ? c : null;
+    }
+
+    /// <summary>Marks a code as used; false when it was used before.</summary>
+    private async Task<bool> SpendAsync(string jti, CancellationToken ct)
+    {
         var n = await db.Database.ExecuteSqlAsync($"""
-            INSERT INTO auth.used_tokens (kind, value, expires_at) VALUES ('certauth', {c.Jti}, {clock.GetUtcNow() + CodeLifetime})
+            INSERT INTO auth.used_tokens (kind, value, expires_at) VALUES ('certauth', {jti}, {clock.GetUtcNow() + CodeLifetime})
             ON CONFLICT (kind, value) DO NOTHING
             """, ct);
-        return n == 1 ? c : null;
+        return n == 1;
     }
 
     /// <summary>Whether the request came through the proxy's certauth site (host and shared secret).</summary>
@@ -134,60 +140,9 @@ public sealed class CertificateSignIn(BlueIdDbContext db, IDataProtectionProvide
                 return (null, false, "certificate_not_enabled");
             }
 
-            var cas = await db.CertificateAuthorities.IgnoreQueryFilters().AsNoTracking().Where(c => c.TenantId == ticket.TenantId && c.DeletedAt == null).ToListAsync(ct);
-            var loaded = cas.Select(c => (Row: c, Cert: X509CertificateLoader.LoadCertificate(c.Certificate))).ToList();
-            try
+            if ((await CheckChainAsync(ticket.TenantId, leaf, forDevices: false, ct)).Error is { } error)
             {
-                using var chain = new X509Chain();
-                chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
-                chain.ChainPolicy.CustomTrustStore.AddRange(loaded.Where(x => x.Row.IsRoot).Select(x => x.Cert).ToArray());
-                chain.ChainPolicy.ExtraStore.AddRange(loaded.Where(x => !x.Row.IsRoot).Select(x => x.Cert).ToArray());
-                // Nothing is fetched from what the certificate names (no AIA, no CRL distribution points): only the tenant's own lists below.
-                chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
-                chain.ChainPolicy.DisableCertificateDownloads = true;
-                chain.ChainPolicy.VerificationTime = clock.GetUtcNow().UtcDateTime;
-                chain.ChainPolicy.VerificationTimeIgnored = false;
-                if (!chain.Build(leaf))
-                {
-                    var why = string.Join(",", chain.ChainStatus.Select(s => s.Status));
-                    log.LogInformation("Certificate sign-in refused for tenant {Tenant}: chain {Status}", ticket.TenantId, why);
-                    return (null, false, chain.ChainStatus.Any(s => s.Status.HasFlag(X509ChainStatusFlags.NotTimeValid)) ? "certificate_invalid" : "certificate_untrusted");
-                }
-
-                if (!UsableForSignIn(leaf))
-                {
-                    return (null, false, "certificate_usage");
-                }
-
-                // Every certificate of the chain against its issuer's list, when the tenant gave that issuer one.
-                for (var i = 0; i < chain.ChainElements.Count - 1; i++)
-                {
-                    var subject = chain.ChainElements[i].Certificate;
-                    var issuer = chain.ChainElements[i + 1].Certificate;
-                    var row = loaded.FirstOrDefault(x => x.Cert.RawData.AsSpan().SequenceEqual(issuer.RawData)).Row;
-                    if (row?.CrlUrl is null)
-                    {
-                        continue;
-                    }
-
-                    var revoked = await RevokedAsync(row, issuer, subject, ct);
-                    if (revoked is null)
-                    {
-                        return (null, false, "certificate_revocation_unknown");
-                    }
-
-                    if (revoked == true)
-                    {
-                        return (null, false, "certificate_revoked");
-                    }
-                }
-            }
-            finally
-            {
-                foreach (var x in loaded)
-                {
-                    x.Cert.Dispose();
-                }
+                return (null, false, error);
             }
 
             var bound = policy.UserBinding == "EMAIL" ? EmailSan(leaf) : UpnSan(leaf);
@@ -202,6 +157,134 @@ public sealed class CertificateSignIn(BlueIdDbContext db, IDataProtectionProvide
             return user is null ? (null, false, "certificate_user_mismatch") : (user, policy.MultiFactor, null);
         }
     }
+
+    /// <summary>
+    /// The chain to one of the tenant's root CAs of the purpose, validity, usage and revocation lists. No error = good, with the root's id.
+    /// </summary>
+    private async Task<(string? Error, Guid? RootId)> CheckChainAsync(Guid tenantId, X509Certificate2 leaf, bool forDevices, CancellationToken ct)
+    {
+        var cas = await db.CertificateAuthorities.IgnoreQueryFilters().AsNoTracking().Where(c => c.TenantId == tenantId && c.DeletedAt == null && c.ForDevices == forDevices).ToListAsync(ct);
+        var loaded = cas.Select(c => (Row: c, Cert: X509CertificateLoader.LoadCertificate(c.Certificate))).ToList();
+        try
+        {
+            using var chain = new X509Chain();
+            chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+            chain.ChainPolicy.CustomTrustStore.AddRange(loaded.Where(x => x.Row.IsRoot).Select(x => x.Cert).ToArray());
+            chain.ChainPolicy.ExtraStore.AddRange(loaded.Where(x => !x.Row.IsRoot).Select(x => x.Cert).ToArray());
+            // Nothing is fetched from what the certificate names (no AIA, no CRL distribution points): only the tenant's own lists below.
+            chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+            chain.ChainPolicy.DisableCertificateDownloads = true;
+            chain.ChainPolicy.VerificationTime = clock.GetUtcNow().UtcDateTime;
+            chain.ChainPolicy.VerificationTimeIgnored = false;
+            if (!chain.Build(leaf))
+            {
+                var why = string.Join(",", chain.ChainStatus.Select(s => s.Status));
+                log.LogInformation("Certificate sign-in refused for tenant {Tenant}: chain {Status}", tenantId, why);
+                return (chain.ChainStatus.Any(s => s.Status.HasFlag(X509ChainStatusFlags.NotTimeValid)) ? "certificate_invalid" : "certificate_untrusted", null);
+            }
+
+            if (!UsableForSignIn(leaf))
+            {
+                return ("certificate_usage", null);
+            }
+
+            // Every certificate of the chain against its issuer's list, when the tenant gave that issuer one.
+            for (var i = 0; i < chain.ChainElements.Count - 1; i++)
+            {
+                var subject = chain.ChainElements[i].Certificate;
+                var issuer = chain.ChainElements[i + 1].Certificate;
+                var row = loaded.FirstOrDefault(x => x.Cert.RawData.AsSpan().SequenceEqual(issuer.RawData)).Row;
+                if (row?.CrlUrl is null)
+                {
+                    continue;
+                }
+
+                var revoked = await RevokedAsync(row, issuer, subject, ct);
+                if (revoked is null)
+                {
+                    return ("certificate_revocation_unknown", null);
+                }
+
+                if (revoked == true)
+                {
+                    return ("certificate_revoked", null);
+                }
+            }
+
+            var top = chain.ChainElements[^1].Certificate;
+            return (null, loaded.First(x => x.Cert.RawData.AsSpan().SequenceEqual(top.RawData)).Row.Id);
+        }
+        finally
+        {
+            foreach (var x in loaded)
+            {
+                x.Cert.Dispose();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Contract 1.56 (docs/00 D134): whether the browser that opened the certauth host holds a certificate of the tenant's device CAs. No certificate
+    /// or a bad one = false; a revocation list that cannot be had = null (not known), never true. Also how long the answer counts.
+    /// </summary>
+    public async Task<(bool? Managed, DateTimeOffset Until, Guid? RootId)> VerifyDeviceAsync(Guid tenantId, string? certificateHeader, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var no = ((bool?)false, now + ManagedDevices.UnmanagedFor, (Guid?)null);
+        if (string.IsNullOrWhiteSpace(certificateHeader) || certificateHeader.StartsWith('{'))
+        {
+            return no;
+        }
+
+        X509Certificate2 leaf;
+        try
+        {
+            leaf = X509CertificateLoader.LoadCertificate(Convert.FromBase64String(certificateHeader.Trim()));
+        }
+        catch (Exception e) when (e is FormatException or CryptographicException)
+        {
+            return no;
+        }
+
+        using (leaf)
+        {
+            var (error, root) = await CheckChainAsync(tenantId, leaf, forDevices: true, ct);
+            if (error is not null)
+            {
+                return error == "certificate_revocation_unknown" ? (null, now + ManagedDevices.UnknownFor, null) : no;
+            }
+
+            var ends = new DateTimeOffset(leaf.NotAfter.ToUniversalTime(), TimeSpan.Zero);
+            var until = now + ManagedDevices.ManagedFor;
+            return (true, ends < until ? ends : until, root);
+        }
+    }
+
+    /// <summary>What the main host asks the certauth host about a session's browser, and the single-use answer.</summary>
+    public sealed record DeviceTicket(Guid SessionId, Guid TenantId, string ReturnUrl);
+
+    public sealed record DeviceCode(Guid SessionId, bool? Managed, DateTimeOffset Until, Guid? RootId, string ReturnUrl, string Jti);
+
+    /// <summary>Longest certauth address BlueID sends a browser to (request lines are limited to 8 KB).</summary>
+    private const int MaxDeviceUrl = 7000;
+
+    private ITimeLimitedDataProtector DeviceTicketProtector => protection.CreateProtector("blueid.certauth.device-ticket").ToTimeLimitedDataProtector();
+    private ITimeLimitedDataProtector DeviceCodeProtector => protection.CreateProtector("blueid.certauth.device-code").ToTimeLimitedDataProtector();
+
+    /// <summary>The certauth address that asks for a device certificate; null when the request to come back to is too long to carry (stays not known).</summary>
+    public string? DeviceCheckUrl(DeviceTicket t)
+    {
+        var url = $"https://{settings.CertAuthHost}/login/device?t={Uri.EscapeDataString(DeviceTicketProtector.Protect(JsonSerializer.Serialize(t), clock.GetUtcNow() + TicketLifetime))}";
+        return url.Length > MaxDeviceUrl ? null : url;
+    }
+
+    public DeviceTicket? ReadDeviceTicket(string? value) => Read<DeviceTicket>(DeviceTicketProtector, value, 8192);
+
+    public string IssueDeviceCode(DeviceCode c) => DeviceCodeProtector.Protect(JsonSerializer.Serialize(c), clock.GetUtcNow() + CodeLifetime);
+
+    /// <summary>The answer, once, and only for the browser holding the session it was asked for (nobody else's device can answer for it).</summary>
+    public async Task<DeviceCode?> RedeemDeviceAsync(string? value, Guid? sessionId, CancellationToken ct) =>
+        Read<DeviceCode>(DeviceCodeProtector, value, 8192) is { } c && c.SessionId == sessionId && await SpendAsync(c.Jti, ct) ? c : null;
 
     /// <summary>Key usage digitalSignature and an EKU of client authentication or smart card logon, when the certificate restricts them.</summary>
     public static bool UsableForSignIn(X509Certificate2 cert)
@@ -353,9 +436,9 @@ public sealed class CertificateSignIn(BlueIdDbContext db, IDataProtectionProvide
         return start >= 0 && end > start ? Convert.FromBase64String(text[(start + begin.Length)..end].Trim()) : bytes;
     }
 
-    private T? Read<T>(ITimeLimitedDataProtector protector, string? value) where T : class
+    private T? Read<T>(ITimeLimitedDataProtector protector, string? value, int maxLength = 4096) where T : class
     {
-        if (string.IsNullOrEmpty(value) || value.Length > 4096)
+        if (string.IsNullOrEmpty(value) || value.Length > maxLength)
         {
             return null;
         }

@@ -9,6 +9,7 @@ interface CertificateAuthPolicy {
   enabled: boolean;
   userBinding: "UPN" | "EMAIL";
   multiFactor: boolean;
+  checkDevices: boolean;
 }
 
 interface CertificateAuthority {
@@ -22,6 +23,7 @@ interface CertificateAuthority {
   crl: "NONE" | "CURRENT" | "PENDING";
   crlNextUpdate: string | null;
   createdAt: string;
+  forDevices: boolean;
 }
 
 const failure = (e: unknown) => (e instanceof ApiFailure ? e.message : String(e));
@@ -39,6 +41,7 @@ export function CertificateAuthCard({ canWrite }: { canWrite: boolean }) {
   const [enabled, setEnabled] = useState(false);
   const [binding, setBinding] = useState<"UPN" | "EMAIL">("UPN");
   const [multiFactor, setMultiFactor] = useState(false);
+  const [checkDevices, setCheckDevices] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [editing, setEditing] = useState<CertificateAuthority | "new" | null>(null);
   useEffect(() => {
@@ -46,6 +49,7 @@ export function CertificateAuthCard({ canWrite }: { canWrite: boolean }) {
       setEnabled(policy.data.enabled);
       setBinding(policy.data.userBinding);
       setMultiFactor(policy.data.multiFactor);
+      setCheckDevices(policy.data.checkDevices);
     }
   }, [policy.data]);
   const refresh = async () => {
@@ -53,7 +57,7 @@ export function CertificateAuthCard({ canWrite }: { canWrite: boolean }) {
     await qc.invalidateQueries({ queryKey: ["certificate-authorities"] });
   };
   const save = useMutation({
-    mutationFn: () => api<CertificateAuthPolicy>("/admin/v1/policies/certificate-auth", { method: "PUT", body: { enabled, userBinding: binding, multiFactor } }),
+    mutationFn: () => api<CertificateAuthPolicy>("/admin/v1/policies/certificate-auth", { method: "PUT", body: { enabled, userBinding: binding, multiFactor, checkDevices } }),
     onSuccess: async () => {
       setProblem(null);
       void message.success(t("common.saved"));
@@ -91,7 +95,7 @@ export function CertificateAuthCard({ canWrite }: { canWrite: boolean }) {
             title: t("cba.name"), dataIndex: "name", onCell: () => ({ style: { minWidth: 200 } }),
             render: (_, r) => (
               <>
-                <div>{r.name} {r.isRoot ? <Tag>{t("cba.root")}</Tag> : <Tag>{t("cba.intermediate")}</Tag>}</div>
+                <div>{r.name} {r.isRoot ? <Tag>{t("cba.root")}</Tag> : <Tag>{t("cba.intermediate")}</Tag>}{r.forDevices && <Tag color="blue">{t("cba.for_devices_tag")}</Tag>}</div>
                 <Typography.Text type="secondary" style={{ fontSize: 12, wordBreak: "break-all" }}>{r.subject}</Typography.Text>
               </>
             ),
@@ -126,6 +130,9 @@ export function CertificateAuthCard({ canWrite }: { canWrite: boolean }) {
         <Form.Item label={t("cba.multi_factor")} htmlFor="cba-mfa" extra={t("cba.multi_factor_help")}>
           <Switch id="cba-mfa" checked={multiFactor} onChange={setMultiFactor} />
         </Form.Item>
+        <Form.Item label={t("cba.check_devices")} htmlFor="cba-devices" extra={t("cba.check_devices_help")}>
+          <Switch id="cba-devices" checked={checkDevices} onChange={setCheckDevices} />
+        </Form.Item>
         <Button onClick={() => save.mutate()} loading={save.isPending} id="cba-save">{t("common.save")}</Button>
       </Form>
       {editing && <AuthorityModal ca={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={refresh} />}
@@ -138,11 +145,12 @@ function AuthorityModal({ ca, onClose, onSaved }: { ca: CertificateAuthority | n
   const [name, setName] = useState(ca?.name ?? "");
   const [certificate, setCertificate] = useState("");
   const [crlUrl, setCrlUrl] = useState(ca?.crlUrl ?? "");
+  const [forDevices, setForDevices] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const save = useMutation({
     mutationFn: () => ca
       ? api<CertificateAuthority>(`/admin/v1/certificate-authorities/${ca.id}`, { method: "PUT", body: { name, crlUrl: crlUrl || null } })
-      : api<CertificateAuthority>("/admin/v1/certificate-authorities", { method: "POST", body: { name, certificate, crlUrl: crlUrl || null } }),
+      : api<CertificateAuthority>("/admin/v1/certificate-authorities", { method: "POST", body: { name, certificate, crlUrl: crlUrl || null, forDevices } }),
     onSuccess: async () => {
       await onSaved();
       onClose();
@@ -161,6 +169,11 @@ function AuthorityModal({ ca, onClose, onSaved }: { ca: CertificateAuthority | n
           <Form.Item label={t("cba.certificate")} htmlFor="cba-certificate" extra={t("cba.certificate_help")} required>
             <Input.TextArea id="cba-certificate" rows={6} value={certificate} onChange={(e) => setCertificate(e.target.value)}
               placeholder="-----BEGIN CERTIFICATE-----" spellCheck={false} style={{ fontFamily: "monospace" }} />
+          </Form.Item>
+        )}
+        {!ca && (
+          <Form.Item label={t("cba.for_devices")} htmlFor="cba-for-devices" extra={t("cba.for_devices_help")}>
+            <Switch id="cba-for-devices" checked={forDevices} onChange={setForDevices} />
           </Form.Item>
         )}
         <Form.Item label={t("cba.crl_url")} htmlFor="cba-crl-url" extra={t("cba.crl_url_help")}>

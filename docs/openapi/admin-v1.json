@@ -14065,6 +14065,9 @@
           "crlUrl": {
             "type": "string",
             "nullable": true
+          },
+          "forDevices": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -19172,6 +19175,9 @@
           },
           "multiFactor": {
             "type": "boolean"
+          },
+          "checkDevices": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -19214,6 +19220,9 @@
           "createdAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "forDevices": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -22974,6 +22983,10 @@
           },
           "multiFactor": {
             "type": "boolean"
+          },
+          "checkDevices": {
+            "type": "boolean",
+            "nullable": true
           }
         },
         "additionalProperties": false

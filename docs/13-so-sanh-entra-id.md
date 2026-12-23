@@ -165,7 +165,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | 12d | Loại ứng dụng khách | Có | D23 | Trình duyệt, di động/máy tính, giao thức cũ |
 | 12e | Điều kiện rủi ro | Một phần | D23 | Theo số lần sai; rủi ro học máy ngoài phạm vi |
 | 12f | Cấp quyền: MFA | Có | D23 | |
-| 12g | Cấp quyền: thiết bị tuân thủ | Ngoài phạm vi | Đặc tả 12 (MDM) | |
+| 12g | Cấp quyền: thiết bị tuân thủ | Ngoài phạm vi | Đặc tả 12 (MDM) | (1.56, D134) Sản phẩm biết trình duyệt có chạy trên máy của tổ chức qua chứng chỉ (`managed_device`); không có điều kiện truy cập theo máy |
 | 12h | Cấp quyền: điều khoản sử dụng | Có | D96 (1.40) | `grant.requireTermsOfUse`; trang của BlueID không đòi (nơi đọc điều khoản) |
 | 12i | Phiên: tần suất đăng nhập | Có | D23 | |
 | 12j | Phiên: trình duyệt bền | Có | D84 | `neverPersistentBrowser` thắng lựa chọn của người dùng |

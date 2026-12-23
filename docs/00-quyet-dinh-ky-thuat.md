@@ -2341,3 +2341,18 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Bỏ tên miền mặc định rồi chuyển về dự phòng phải gửi `useFallback=true`; mặc định giữ 409 như cũ. BlueID không tự chuyển người sang tên miền khác: đổi tên đăng nhập hàng loạt
   mà người dùng không biết trước là khoá họ ở ngoài.
 - Danh mục ứng dụng: nhà phát hành chỉ có tên miền nền tảng thì không được dấu "đã xác minh" (trước đây chỉ xét `{slug}`).
+
+## D134. Nhận ra thiết bị của tổ chức bằng chứng chỉ (hợp đồng 1.56, 2026-12-23, R16 của BlueDrive)
+
+- Đặc tả mục 12 để **quản lý thiết bị (MDM)** ngoài phạm vi và vẫn vậy: không đăng ký máy, không kiểm cấu hình, không có điều kiện "thiết bị tuân thủ" trong truy cập có điều kiện. BlueID chỉ
+  trả lời "trình duyệt này có giữ chứng chỉ do tổ chức cấp cho máy không". Chủ dự án chưa chọn riêng việc này; quyết theo quy tắc "chọn hướng an toàn hơn, ghi lại, làm tiếp",
+  mặc định tắt nên bỏ được mà không ảnh hưởng ai.
+- Không dùng tên trình duyệt, cookie "máy đã biết" hay địa chỉ mạng: đều giả được. Dùng lại host certauth của D117.
+- **CA riêng cho thiết bị** (`for_devices`): nếu dùng chung, người quản máy cấp chứng chỉ có tên người khác là đăng nhập thay được, và thẻ cá nhân cắm ở máy lạ lại thành "máy của tổ chức".
+- Câu trả lời gắn với phiên: mã dùng một lần chỉ đổi được bởi trình duyệt giữ đúng phiên đã hỏi, nên máy của người khác không trả lời hộ được. Người có quyền trên máy vẫn có thể chép
+  cookie phiên sang máy khác; muốn chặn xuất khoá thì khoá phải nằm trong TPM (ghi ở docs/02).
+- Ba trạng thái. Không tải được danh sách thu hồi → **không biết**, không bao giờ `true`. Device flow không có claim: máy nhận thẻ không phải máy đã duyệt (dấu riêng `bid_sd` ở mã và
+  refresh token phân biệt). Token Exchange chép thẻ nguồn thay vì đọc phiên, cùng lý do.
+- Hỏi một lần mỗi phiên, không chặn đăng nhập: hỏi mỗi yêu cầu làm người dùng thấy hộp chọn liên tục. Đổi lại, chứng chỉ bị thu hồi giữa phiên chỉ có tác dụng sau tối đa 7 ngày; thu hồi
+  phiên khi mất máy.
+- Yêu cầu authorize quá dài để mang qua URL (> 7000 ký tự) thì bỏ qua bước hỏi: không biết còn hơn đăng nhập hỏng.

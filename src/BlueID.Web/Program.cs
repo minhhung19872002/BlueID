@@ -127,7 +127,7 @@ if (settings.CertAuthHost is { } certAuthHost)
     {
         var path = ctx.Request.Path.Value ?? "";
         if (string.Equals(ctx.Request.Host.Value, certAuthHost, StringComparison.OrdinalIgnoreCase) &&
-            !(path == "/login/certificate" || path.StartsWith("/css/", StringComparison.Ordinal)))
+            !(path is "/login/certificate" or "/login/device" || path.StartsWith("/css/", StringComparison.Ordinal)))
         {
             ctx.Response.StatusCode = StatusCodes.Status404NotFound;
             return;

@@ -246,6 +246,12 @@ public sealed class Session : Entity
     public Guid? SupportGrantId { get; set; }
     /// <summary>The browser keeps the cookie after it closes ("stay signed in", docs/00 D84); false = a cookie without an end date.</summary>
     public bool Persistent { get; set; } = true;
+    /// <summary>Contract 1.56 (docs/00 D134): whether the browser proved it runs on a device of the organisation; null = not known.</summary>
+    public bool? DeviceManaged { get; set; }
+    /// <summary>The answer counts until then; null = never asked.</summary>
+    public DateTimeOffset? DeviceCheckedUntil { get; set; }
+    /// <summary>The root CA the device's certificate led to: removed = not known any more.</summary>
+    public Guid? DeviceAuthorityId { get; set; }
 }
 
 /// <summary>

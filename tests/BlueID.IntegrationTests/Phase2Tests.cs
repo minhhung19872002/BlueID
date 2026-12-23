@@ -70,7 +70,7 @@ public sealed class Phase2Tests(StackFixture stack)
         // Nothing outside the contract (docs/05 5.3) is in the token.
         var allowed = new[] { "iss", "aud", "exp", "iat", "nbf", "jti", "sub", "tid", "sid", "acct", "home_tid", "idtyp", "amr", "acr", "auth_time", "ver",
             "name", "given_name", "family_name", "preferred_username", "email", "email_verified", "locale", "zoneinfo", "hour_cycle", "scope", "scp", "client_id",
-            "roles", "lic", "plans", "groups", "hasgroups", "xms_cc", "azp", "bid_admin_roles" };
+            "roles", "lic", "plans", "groups", "hasgroups", "xms_cc", "azp", "bid_admin_roles", "managed_device" };
         // oi_* claims are the server's own bookkeeping (docs/05 5.3: products must not use them).
         at.Claims.Select(c => c.Type).Distinct().Where(t => !t.StartsWith("oi_", StringComparison.Ordinal)).Except(allowed).Should().BeEmpty();
 

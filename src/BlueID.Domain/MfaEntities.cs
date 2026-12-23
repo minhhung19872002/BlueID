@@ -209,6 +209,8 @@ public sealed class CertificateAuthority : Entity
     public bool IsRoot { get; set; }
     public DateTimeOffset NotAfter { get; set; }
     public string? CrlUrl { get; set; }
+    /// <summary>Contract 1.56 (D134): issues certificates to devices, never to people: no one signs in with them, and people's certificates prove no device.</summary>
+    public bool ForDevices { get; set; }
     public byte[]? Crl { get; set; }
     public DateTimeOffset? CrlNextUpdate { get; set; }
     public DateTimeOffset? CrlFetchedAt { get; set; }
@@ -223,6 +225,8 @@ public sealed class CertificateAuthPolicy : Entity
     public bool Enabled { get; set; }
     public string UserBinding { get; set; } = "UPN";
     public bool MultiFactor { get; set; }
+    /// <summary>Contract 1.56 (D134): browsers are asked for a device certificate once per session; tokens carry <c>managed_device</c>.</summary>
+    public bool CheckDevices { get; set; }
 }
 
 /// <summary>

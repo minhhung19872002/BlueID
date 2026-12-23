@@ -38,7 +38,7 @@ public sealed class CertificateSignInTests(StackFixture stack)
         }
     }
 
-    private static X509Certificate2 Authority(string name, X509Certificate2? parent, bool ec)
+    internal static X509Certificate2 Authority(string name, X509Certificate2? parent, bool ec)
     {
         AsymmetricAlgorithm key = ec ? ECDsa.Create(ECCurve.NamedCurves.nistP256) : RSA.Create(2048);
         var req = ec ? new CertificateRequest(name, (ECDsa)key, HashAlgorithmName.SHA256)
@@ -56,7 +56,7 @@ public sealed class CertificateSignInTests(StackFixture stack)
         return ec ? cert.CopyWithPrivateKey((ECDsa)key) : cert.CopyWithPrivateKey((RSA)key);
     }
 
-    private static X509Certificate2 Leaf(X509Certificate2 issuer, string? upn, string? email = null, bool clientAuth = true, DateTimeOffset? notAfter = null)
+    internal static X509Certificate2 Leaf(X509Certificate2 issuer, string? upn, string? email = null, bool clientAuth = true, DateTimeOffset? notAfter = null)
     {
         using var key = RSA.Create(2048);
         var req = new CertificateRequest("CN=" + (upn ?? email ?? "nobody"), key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
@@ -83,7 +83,7 @@ public sealed class CertificateSignInTests(StackFixture stack)
         ? X509SignatureGenerator.CreateForRSA(rsa, RSASignaturePadding.Pkcs1)
         : X509SignatureGenerator.CreateForECDsa(issuer.GetECDsaPrivateKey()!);
 
-    private static byte[] Crl(X509Certificate2 issuer, params X509Certificate2[] revoked)
+    internal static byte[] Crl(X509Certificate2 issuer, params X509Certificate2[] revoked)
     {
         var b = new CertificateRevocationListBuilder();
         foreach (var r in revoked)
@@ -94,7 +94,7 @@ public sealed class CertificateSignInTests(StackFixture stack)
         return b.Build(issuer, 1, Now.AddDays(1), HashAlgorithmName.SHA256, issuer.GetRSAPrivateKey() is null ? null : RSASignaturePadding.Pkcs1, Now.AddMinutes(-5));
     }
 
-    private static string Pem(X509Certificate2 c) => c.ExportCertificatePem();
+    internal static string Pem(X509Certificate2 c) => c.ExportCertificatePem();
 
     /// <summary>Serves the CAs' revocation lists where the admin said they are.</summary>
     private sealed class CrlServer(Pki pki) : HttpMessageHandler

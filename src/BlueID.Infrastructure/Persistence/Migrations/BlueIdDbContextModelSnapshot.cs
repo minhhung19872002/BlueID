@@ -1593,6 +1593,10 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<bool>("CheckDevices")
+                        .HasColumnType("boolean")
+                        .HasColumnName("check_devices");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -1685,6 +1689,10 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("DeletedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deleted_at");
+
+                    b.Property<bool>("ForDevices")
+                        .HasColumnType("boolean")
+                        .HasColumnName("for_devices");
 
                     b.Property<bool>("IsRoot")
                         .HasColumnType("boolean")
@@ -5399,9 +5407,21 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("deleted_at");
 
+                    b.Property<Guid?>("DeviceAuthorityId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("device_authority_id");
+
+                    b.Property<DateTimeOffset?>("DeviceCheckedUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("device_checked_until");
+
                     b.Property<string>("DeviceLabel")
                         .HasColumnType("text")
                         .HasColumnName("device_label");
+
+                    b.Property<bool?>("DeviceManaged")
+                        .HasColumnType("boolean")
+                        .HasColumnName("device_managed");
 
                     b.Property<DateTimeOffset>("ExpiresAt")
                         .HasColumnType("timestamp with time zone")

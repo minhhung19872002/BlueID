@@ -37,6 +37,7 @@ public static class ApplicationServices
         services.AddScoped<PasswordResetService>();
         services.AddScoped<SelfServiceSignUp>();
         services.AddScoped<CertificateSignIn>();
+        services.AddScoped<ManagedDevices>();
         services.AddScoped<Directory.LifecycleWorkflows>();
         services.AddScoped<Mail.MailQueue>();
         services.AddScoped<Mail.SecurityNotices>();

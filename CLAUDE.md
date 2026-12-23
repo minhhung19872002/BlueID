@@ -337,4 +337,7 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   `Directory/ServicePlans.cs` (`LicenseSet` from `EffectiveAsync`). A new place that copies or creates an assignment must keep `DisabledPlans`. Tests: `Contract154Tests`.
 - Platform domains (1.55, D133, B-48): `domains.is_platform/is_fallback`, rules in `Directory/PlatformDomains.cs` (reserved names shared with slugs; a name is never handed to
   another tenant), writer `DirectoryWriter.PlatformDomains.cs`. Anything that treats a verified domain as proof of identity must exclude `IsPlatform`. Tests: `Contract155Tests`.
+- Managed devices (1.56, D134, BlueDrive R16): `Auth/ManagedDevices.cs`, `Web/Controllers/DeviceCheckController.cs`; state on `auth.sessions.device_*`, claim `managed_device` (absent = not
+  known). CAs are for people or for devices (`ForDevices`), never both. A new way to issue tokens gives the claim only when the application runs on the session browser's
+  device. Tests: `Contract156Tests`.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

@@ -1391,7 +1391,12 @@
     "certificate": "Chứng chỉ",
     "certificate_help": "Chỉ PEM hoặc base64 của chứng chỉ CA: không bao giờ dán khoá riêng.",
     "crl_url": "Địa chỉ danh sách thu hồi (CRL)",
-    "crl_url_help": "http hoặc https. Không có thì chứng chỉ bị thu hồi của tổ chức cấp này vẫn không bị từ chối."
+    "crl_url_help": "http hoặc https. Không có thì chứng chỉ bị thu hồi của tổ chức cấp này vẫn không bị từ chối.",
+    "check_devices": "Kiểm tra thiết bị của tổ chức",
+    "check_devices_help": "Cần một CA gốc dành cho thiết bị. Mỗi lần đăng nhập, trình duyệt được hỏi chứng chỉ thiết bị một lần; nhờ đó các sản phẩm Blue biết trình duyệt có chạy trên máy của tổ chức hay không. Người không có chứng chỉ vẫn đăng nhập được: mỗi sản phẩm tự quyết định họ được làm gì. Nên cấu hình trình duyệt tự chọn chứng chỉ, nếu không người dùng sẽ thấy hộp chọn.",
+    "for_devices": "Cấp chứng chỉ cho thiết bị",
+    "for_devices_help": "Chỉ để nhận ra thiết bị của tổ chức: không ai đăng nhập được bằng các chứng chỉ này. Không đổi được về sau. Hãy chặn xuất khoá riêng khỏi thiết bị.",
+    "for_devices_tag": "Thiết bị"
   },
   "themes": {
     "title": "Chủ đề theo nhóm",

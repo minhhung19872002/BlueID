@@ -74,6 +74,12 @@ gian nếu có) của tổ chức bằng PEM — không bao giờ dán khoá ri�
 thông minh/token có PIN; tắt thì chính sách MFA của tổ chức vẫn hỏi bước hai như sau mật khẩu. Không tải được CRL thì đăng nhập bị từ chối (an toàn
 hơn chấp nhận chứng chỉ có thể đã thu hồi). Gỡ CA gốc cuối cùng sẽ tự tắt.
 
+**Nhận ra thiết bị của tổ chức (từ 1.56, D134)**: cùng thẻ cài đặt. Thêm CA gốc với công tắc **Cấp chứng chỉ cho thiết bị** (CA riêng, không dùng chung với CA
+của người), phát chứng chỉ của nó xuống từng máy bằng GPO hay công cụ quản lý máy, rồi bật **Kiểm tra thiết bị của tổ chức**. Mỗi lần đăng nhập trình duyệt được hỏi
+chứng chỉ một lần; các sản phẩm Blue nhờ đó hạn chế được máy lạ (ví dụ chỉ xem, không tải). BlueID không chặn ai vì lý do này.
+Nên làm: tạo khoá trong TPM và cấm xuất; đặt chính sách trình duyệt `AutoSelectCertificateForUrls` (Chrome, Edge) cho địa chỉ certauth để không hiện hộp chọn; khai CRL.
+Mất máy: thu hồi chứng chỉ **và** thu hồi phiên của người dùng, vì kết quả cũ còn được dùng tới 7 ngày.
+
 **Thuộc tính bảo mật tuỳ chỉnh (từ 1.41, D110)**: quản trị viên toàn cục gán vai trò `ATTRIBUTE_ASSIGNMENT_ADMIN` (hoặc `…_READER` chỉ đọc) ở trang
 Tổ chức; người có vai trò thấy thẻ "Thuộc tính bảo mật tuỳ chỉnh" ở Cài đặt và tab cùng tên trong ngăn người dùng. Không ai khác thấy giá trị.
 

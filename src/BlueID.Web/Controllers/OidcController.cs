@@ -31,6 +31,7 @@ public sealed class OidcController(
     BackchannelLogoutQueue backchannel,
     DirectoryClaims directoryClaims,
     OptionalClaims optionalClaims,
+    ManagedDevices managedDevices,
     ExchangeRules exchangeRules,
     OAuthTargets targets,
     Application.Access.ConditionalAccess access,
@@ -194,6 +195,13 @@ public sealed class OidcController(
             return Redirect("/terms?id=" + pendingTerms[0].ToString("D") + "&ReturnUrl=" + Uri.EscapeDataString(AuthorizeUrlWithout(PromptValues.Login)));
         }
 
+        // Contract 1.56 (docs/00 D134): once per session the browser is asked whether it runs on a device of the organisation. The certificate picker is a
+        // page of its own, so never with prompt=none: the token then says nothing.
+        if (!request.HasPromptValue(PromptValues.None) && await managedDevices.CheckUrlAsync(session, AuthorizeUrlWithout(PromptValues.Login), ct) is { } deviceCheck)
+        {
+            return Redirect(deviceCheck);
+        }
+
         var scopes = request.GetScopes().ToList();
         if (!app.FirstParty)
         {
@@ -230,6 +238,7 @@ public sealed class OidcController(
             await directoryClaims.ForUserAsync(user, resource, ct), clientCapable);
         await optionalClaims.ApplyAsync(principal, app, user, scopes, ct);
         principal.SetClaim(TokenClaims.ClientType, ClientTypeOf(app, request));
+        await managedDevices.ApplyAsync(principal, session, ct);
         await SupportActorAsync(principal, session, ct);
         return SignIn(principal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     }
@@ -408,6 +417,11 @@ public sealed class OidcController(
                 if (stored.GetClaim(TokenClaims.ClientType) is { } kept)
                 {
                     principal.SetClaim(TokenClaims.ClientType, kept);
+                }
+
+                if (stored.GetClaim(ManagedDevices.SameDevice) is not null)
+                {
+                    await managedDevices.ApplyAsync(principal, session, ct);
                 }
 
                 await SupportActorAsync(principal, session, ct);
@@ -668,6 +682,7 @@ public sealed class OidcController(
 
         var principal = TokenClaims.ForUser(user, new TokenClaims.SessionFacts(session.Id, session.CreatedAt, TokenClaims.AmrOf(session)), scopes, target,
             await directoryClaims.ForUserAsync(user, target, ct));
+        ManagedDevices.Copy(subject, principal);
         return await ExchangedAsync(principal, app, session, lifetime, ct);
     }
 
@@ -763,6 +778,7 @@ public sealed class OidcController(
         var apiRoles = await TabApis.RolesForUserAsync(db, HttpContext.RequestServices.GetRequiredService<Application.Directory.GroupGraph>(), tab, user, ct);
         var principal = TokenClaims.ForUser(user, new TokenClaims.SessionFacts(session.Id, session.CreatedAt, TokenClaims.AmrOf(session)), [TabApis.Scope], resource,
             (await directoryClaims.ForUserAsync(user, null, ct)) with { Roles = apiRoles });
+        ManagedDevices.Copy(subject, principal);
         return await ExchangedAsync(principal, app, session, lifetime, ct);
     }
 

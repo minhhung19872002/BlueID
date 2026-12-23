@@ -12,14 +12,16 @@ public partial interface IDirectoryWriter
     /// Contract 1.42 (docs/00 D117): adds a certificate authority the tenant trusts for certificate sign-in. <paramref name="certificate"/>: PEM or
     /// base64 DER of a CA certificate (basic constraints CA), public part only. Self-signed = a root; others are intermediates.
     /// </summary>
-    Task<CertificateAuthority> AddCertificateAuthorityAsync(Guid tenantId, string? name, string? certificate, string? crlUrl, Actor actor, CancellationToken ct);
+    Task<CertificateAuthority> AddCertificateAuthorityAsync(Guid tenantId, string? name, string? certificate, string? crlUrl, Actor actor, CancellationToken ct,
+        bool forDevices = false);
 
     /// <summary>Changes the name and the revocation list address (the cached list is dropped when the address changes).</summary>
     Task<CertificateAuthority> UpdateCertificateAuthorityAsync(Guid tenantId, Guid id, string? name, string? crlUrl, Actor actor, CancellationToken ct);
 
     Task DeleteCertificateAuthorityAsync(Guid tenantId, Guid id, Actor actor, CancellationToken ct);
 
-    Task<CertificateAuthPolicy> SetCertificateAuthPolicyAsync(Guid tenantId, bool enabled, string? userBinding, bool multiFactor, Actor actor, CancellationToken ct);
+    Task<CertificateAuthPolicy> SetCertificateAuthPolicyAsync(Guid tenantId, bool enabled, string? userBinding, bool multiFactor, Actor actor, CancellationToken ct,
+        bool? checkDevices = null);
 }
 
 public sealed partial class DirectoryWriter
@@ -27,7 +29,7 @@ public sealed partial class DirectoryWriter
     public const int MaxCertificateAuthorities = 20;
 
     public async Task<CertificateAuthority> AddCertificateAuthorityAsync(Guid tenantId, string? name, string? certificate, string? crlUrl, Actor actor,
-        CancellationToken ct)
+        CancellationToken ct, bool forDevices = false)
     {
         var errors = new List<FieldError>();
         var cleanName = Infrastructure.Text.Identifiers.CleanText(name ?? "");
@@ -75,11 +77,12 @@ public sealed partial class DirectoryWriter
                 {
                     TenantId = tenantId, Name = cleanName, Certificate = der, Thumbprint = thumbprint, Subject = cert.Subject.Length > 1000 ? cert.Subject[..1000] : cert.Subject,
                     IsRoot = root, NotAfter = new DateTimeOffset(cert.NotAfter.ToUniversalTime(), TimeSpan.Zero), CrlUrl = url,
+                    ForDevices = forDevices,
                 };
                 db.CertificateAuthorities.Add(row);
                 await SaveUniqueAsync(ct, ("ux_certificate_authorities_thumbprint", "certificate_authority_exists"));
                 await audit.WriteAsync(Audit(actor, tenantId, "certificate_authority.added", "certificate_authority", row.Id, null,
-                    new { row.Name, row.Subject, row.Thumbprint, row.IsRoot, row.NotAfter, row.CrlUrl }), ct);
+                    new { row.Name, row.Subject, row.Thumbprint, row.IsRoot, row.NotAfter, row.CrlUrl, row.ForDevices }), ct);
                 return row;
             }, ct);
         }
@@ -129,10 +132,11 @@ public sealed partial class DirectoryWriter
             row.DeletedAt = clock.GetUtcNow();
             await db.SaveChangesAsync(ct);
             // The last root gone: certificate sign-in cannot work, so the policy is switched off rather than left promising it.
-            if (row.IsRoot && !await db.CertificateAuthorities.IgnoreQueryFilters().AnyAsync(c => c.TenantId == tenantId && c.DeletedAt == null && c.IsRoot, ct))
+            if (row.IsRoot && !await HasRootAsync(tenantId, row.ForDevices, ct))
             {
-                await db.CertificateAuthPolicies.IgnoreQueryFilters().Where(p => p.TenantId == tenantId && p.DeletedAt == null && p.Enabled)
-                    .ExecuteUpdateAsync(p => p.SetProperty(x => x.Enabled, false), ct);
+                var policies = db.CertificateAuthPolicies.IgnoreQueryFilters().Where(p => p.TenantId == tenantId && p.DeletedAt == null);
+                await (row.ForDevices ? policies.ExecuteUpdateAsync(p => p.SetProperty(x => x.CheckDevices, false), ct)
+                    : policies.ExecuteUpdateAsync(p => p.SetProperty(x => x.Enabled, false), ct));
             }
 
             await audit.WriteAsync(Audit(actor, tenantId, "certificate_authority.removed", "certificate_authority", row.Id, new { row.Name, row.Subject, row.Thumbprint }, null), ct);
@@ -140,7 +144,7 @@ public sealed partial class DirectoryWriter
         }, ct);
 
     public async Task<CertificateAuthPolicy> SetCertificateAuthPolicyAsync(Guid tenantId, bool enabled, string? userBinding, bool multiFactor, Actor actor,
-        CancellationToken ct)
+        CancellationToken ct, bool? checkDevices = null)
     {
         var binding = (userBinding ?? "UPN").ToUpperInvariant();
         if (binding is not ("UPN" or "EMAIL"))
@@ -151,13 +155,18 @@ public sealed partial class DirectoryWriter
         return await InTransactionAsync(async () =>
         {
             await LockTenantAsync(tenantId, ct);
-            if (enabled && !await db.CertificateAuthorities.IgnoreQueryFilters().AnyAsync(c => c.TenantId == tenantId && c.DeletedAt == null && c.IsRoot, ct))
+            if (enabled && !await HasRootAsync(tenantId, false, ct))
             {
                 throw new ValidationFailedException([new FieldError("enabled", "certificate_auth_no_root")]);
             }
 
+            if (checkDevices == true && !await HasRootAsync(tenantId, true, ct))
+            {
+                throw new ValidationFailedException([new FieldError("checkDevices", "certificate_devices_no_root")]);
+            }
+
             var row = await db.CertificateAuthPolicies.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.TenantId == tenantId && p.DeletedAt == null, ct);
-            object? before = row is null ? null : new { row.Enabled, row.UserBinding, row.MultiFactor };
+            object? before = row is null ? null : new { row.Enabled, row.UserBinding, row.MultiFactor, row.CheckDevices };
             if (row is null)
             {
                 row = new CertificateAuthPolicy { TenantId = tenantId };
@@ -167,12 +176,16 @@ public sealed partial class DirectoryWriter
             row.Enabled = enabled;
             row.UserBinding = binding;
             row.MultiFactor = multiFactor;
+            row.CheckDevices = checkDevices ?? row.CheckDevices;
             await SaveUniqueAsync(ct, ("ux_certificate_auth_policies_tenant", "conflict"));
             await audit.WriteAsync(Audit(actor, tenantId, "policy.certificate_auth_changed", "certificate_auth_policy", row.Id, before,
-                new { row.Enabled, row.UserBinding, row.MultiFactor }), ct);
+                new { row.Enabled, row.UserBinding, row.MultiFactor, row.CheckDevices }), ct);
             return row;
         }, ct);
     }
+
+    private Task<bool> HasRootAsync(Guid tenantId, bool forDevices, CancellationToken ct) => db.CertificateAuthorities.IgnoreQueryFilters()
+        .AnyAsync(c => c.TenantId == tenantId && c.DeletedAt == null && c.IsRoot && c.ForDevices == forDevices, ct);
 
     private static string? CleanCrlUrl(string? crlUrl, List<FieldError> errors)
     {

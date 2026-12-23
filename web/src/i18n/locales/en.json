@@ -1391,7 +1391,12 @@
     "certificate": "Certificate",
     "certificate_help": "PEM or base64 of the CA certificate only: never paste a private key.",
     "crl_url": "Revocation list address (CRL)",
-    "crl_url_help": "http or https. Without it, revoked certificates of this authority are not refused."
+    "crl_url_help": "http or https. Without it, revoked certificates of this authority are not refused.",
+    "check_devices": "Check for the organisation's devices",
+    "check_devices_help": "Needs a root certificate authority for devices. Once per sign-in the browser is asked for a device certificate; the Blue products then know whether it runs on one of your devices. People without a certificate still sign in: each product decides what they may do. Set your browsers to pick the certificate by themselves, or people see a choice.",
+    "for_devices": "Issues certificates to devices",
+    "for_devices_help": "Only to tell the organisation's devices apart: nobody signs in with these certificates. This cannot be changed later. Keep the private keys on the devices from being exported.",
+    "for_devices_tag": "Devices"
   },
   "themes": {
     "title": "Themes for groups",
