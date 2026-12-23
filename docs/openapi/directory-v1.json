@@ -946,6 +946,11 @@
             "type": "integer",
             "format": "int32",
             "nullable": true
+          },
+          "groupId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           }
         },
         "additionalProperties": false

@@ -78,14 +78,16 @@ public sealed record GetGroupExpiration(Guid Id) : IRequest<GroupExpirationDto>;
 public sealed record RenewGroup(Guid Id) : IRequest<GroupExpirationDto>;
 
 /// <summary>Contract 1.28: a group the signed-in person owns, with its expiry date (null: it does not expire).</summary>
-public sealed record MyOwnedGroupDto(Guid Id, string DisplayName, string? Mail, DateTimeOffset? ExpiresAt, DateTimeOffset? RenewedAt);
+/// <remarks><c>mayInviteGuests</c> (contract 1.49): the tenant's policy lets this owner invite guests into the group.</remarks>
+public sealed record MyOwnedGroupDto(Guid Id, string DisplayName, string? Mail, DateTimeOffset? ExpiresAt, DateTimeOffset? RenewedAt, bool MayInviteGuests);
 
 public sealed record ListMyOwnedGroups : IRequest<IReadOnlyList<MyOwnedGroupDto>>;
 
 /// <summary>Contract 1.28: an owner renews their group.</summary>
 public sealed record RenewMyGroup(Guid Id) : IRequest<GroupExpirationDto>;
 
-public sealed class GroupExpiryHandlers(BlueIdDbContext db, GroupExpiry expiry, ICurrentUser me, Security.AdminReach reach) :
+public sealed class GroupExpiryHandlers(BlueIdDbContext db, GroupExpiry expiry, ICurrentUser me, Security.AdminReach reach,
+    Application.Guests.GuestInvitationRules guestRules, Security.PrivilegedGroups privileged) :
     IRequestHandler<GetGroupExpiration, GroupExpirationDto>, IRequestHandler<RenewGroup, GroupExpirationDto>,
     IRequestHandler<ListMyOwnedGroups, IReadOnlyList<MyOwnedGroupDto>>, IRequestHandler<RenewMyGroup, GroupExpirationDto>
 {
@@ -108,10 +110,12 @@ public sealed class GroupExpiryHandlers(BlueIdDbContext db, GroupExpiry expiry, 
                             where o.UserId == me.UserId && o.TenantId == me.TenantId && o.DeletedAt == null && g.DeletedAt == null
                             select g).AsNoTracking().Distinct().ToListAsync(ct);
         var result = new List<MyOwnedGroupDto>();
+        var invite = groups.Count > 0 && await guestRules.OwnerMayInviteAsync(me.TenantId, me.UserId, ct);
         foreach (var g in groups.OrderBy(g => g.DisplayName, StringComparer.CurrentCulture).ThenBy(g => g.Id))
         {
             var (e, _) = await expiry.OfAsync(me.TenantId, g, ct);
-            result.Add(new MyOwnedGroupDto(g.Id, g.DisplayName, g.Mail, e.ExpiresAt, g.RenewedAt));
+            var mayInvite = invite && g.Membership == GroupMembership.Assigned && g.Source == UserSource.Local && !await privileged.IsPrivilegedAsync(me.TenantId, g.Id, ct);
+            result.Add(new MyOwnedGroupDto(g.Id, g.DisplayName, g.Mail, e.ExpiresAt, g.RenewedAt, mayInvite));
         }
 
         return result;

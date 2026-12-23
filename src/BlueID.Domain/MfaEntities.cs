@@ -310,6 +310,8 @@ public enum GuestDomainMode { All, Allow, Block }
 public sealed class GuestInvitationPolicy : Entity
 {
     public GuestInviters WhoMayInvite { get; set; } = GuestInviters.Admins;
+    /// <summary>Contract 1.49 (B-42): owners may invite guests into the groups they own, whoever else may invite (not when nobody may).</summary>
+    public bool OwnersMayInvite { get; set; }
     public GuestDomainMode DomainMode { get; set; } = GuestDomainMode.All;
     /// <summary>Lower-case domains (ASCII form) the mode allows or blocks; a domain also covers its subdomains.</summary>
     public List<string> Domains { get; set; } = [];

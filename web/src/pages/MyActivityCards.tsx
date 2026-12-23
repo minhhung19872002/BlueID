@@ -38,6 +38,8 @@ interface OwnedGroup {
   displayName: string;
   mail: string | null;
   expiresAt: string | null;
+  /** Contract 1.49 (B-42): the organisation lets me invite guests into this group. */
+  mayInviteGuests: boolean;
 }
 
 /** docs/13 row 3d (docs/00 D93): a public group I may join. */
@@ -49,7 +51,7 @@ interface JoinableGroup {
 }
 
 /** The people of a group I own: add by sign-in name, remove (docs/00 D93). */
-function OwnedGroupMembers({ groupId }: { groupId: string }) {
+function OwnedGroupMembers({ groupId, mayInviteGuests }: { groupId: string; mayInviteGuests: boolean }) {
   const { t } = useTranslation();
   const { message } = App.useApp();
   const qc = useQueryClient();
@@ -60,6 +62,16 @@ function OwnedGroupMembers({ groupId }: { groupId: string }) {
   const add = useMutation({
     mutationFn: () => api(`/me/v1/groups/${groupId}/members`, { method: "POST", body: { userPrincipalName: name.trim() } }),
     onSuccess: () => { setName(""); return qc.invalidateQueries({ queryKey: key }); },
+    onError,
+  });
+  const [guest, setGuest] = useState("");
+  const invite = useMutation({
+    mutationFn: () => api<{ existing: boolean }>(`/me/v1/groups/${groupId}/guests`, { method: "POST", body: { email: guest.trim() } }),
+    onSuccess: (g) => {
+      void message.success(t(g.existing ? "owned.guest_added" : "owned.guest_invited"));
+      setGuest("");
+      return qc.invalidateQueries({ queryKey: key });
+    },
     onError,
   });
   const remove = useMutation({
@@ -85,6 +97,13 @@ function OwnedGroupMembers({ groupId }: { groupId: string }) {
         <Input aria-label={t("owned.add_placeholder")} placeholder={t("owned.add_placeholder")} value={name} onChange={(e) => setName(e.target.value)} onPressEnter={() => name.trim() && add.mutate()} />
         <Button onClick={() => add.mutate()} disabled={!name.trim()} loading={add.isPending}>{t("owned.add")}</Button>
       </Space.Compact>
+      {mayInviteGuests && (
+        <Space.Compact style={{ width: "100%" }}>
+          <Input type="email" autoComplete="off" aria-label={t("owned.guest_placeholder")} placeholder={t("owned.guest_placeholder")} value={guest}
+            onChange={(e) => setGuest(e.target.value)} onPressEnter={() => guest.includes("@") && invite.mutate()} />
+          <Button onClick={() => invite.mutate()} disabled={!guest.includes("@")} loading={invite.isPending}>{t("owned.guest_invite")}</Button>
+        </Space.Compact>
+      )}
     </Space>
   );
 }
@@ -273,7 +292,7 @@ export function MyActivityCards({ prefs }: { prefs: DisplayPrefs }) {
                     title={<bdi>{g.displayName}</bdi>}
                     description={g.expiresAt ? t("owned.expires", { at: formatDateTime(g.expiresAt, prefs) }) : t("owned.no_expiry")}
                   />
-                  {openGroup === g.id && <OwnedGroupMembers groupId={g.id} />}
+                  {openGroup === g.id && <OwnedGroupMembers groupId={g.id} mayInviteGuests={g.mayInviteGuests} />}
                 </Space>
               </List.Item>
             )}

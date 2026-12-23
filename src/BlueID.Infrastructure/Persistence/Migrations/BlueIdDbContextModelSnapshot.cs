@@ -3012,6 +3012,10 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnName("domains")
                         .HasDefaultValueSql("'{}'::text[]");
 
+                    b.Property<bool>("OwnersMayInvite")
+                        .HasColumnType("boolean")
+                        .HasColumnName("owners_may_invite");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");

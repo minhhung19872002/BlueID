@@ -33,11 +33,14 @@ public sealed record CrossTenantSettingsDto(bool InboundAllowed, bool InboundTru
 }
 
 /// <summary>Contract 1.26 (docs/00 D61): <c>whoMayInvite</c> NOBODY | ADMINS | MEMBERS, <c>domainMode</c> ALL | ALLOW | BLOCK.</summary>
-public sealed record GuestInvitationPolicyDto(string WhoMayInvite, string DomainMode, IReadOnlyList<string> Domains);
+/// <remarks><c>ownersMayInvite</c> (contract 1.49, B-42): group owners invite guests into their own groups.</remarks>
+public sealed record GuestInvitationPolicyDto(string WhoMayInvite, string DomainMode, IReadOnlyList<string> Domains, bool OwnersMayInvite);
 
 public sealed record GetGuestInvitationPolicy : IRequest<GuestInvitationPolicyDto>;
 
-public sealed record SetGuestInvitationPolicy(string? WhoMayInvite, string? DomainMode, IReadOnlyList<string>? Domains) : IRequest<GuestInvitationPolicyDto>;
+/// <summary><c>ownersMayInvite</c> omitted = unchanged (clients written before contract 1.49).</summary>
+public sealed record SetGuestInvitationPolicy(string? WhoMayInvite, string? DomainMode, IReadOnlyList<string>? Domains, bool? OwnersMayInvite = null)
+    : IRequest<GuestInvitationPolicyDto>;
 
 public sealed class GuestInvitationPolicyHandlers(ICurrentUser me, IDirectoryWriter writer, GuestInvitationRules rules)
     : IRequestHandler<GetGuestInvitationPolicy, GuestInvitationPolicyDto>, IRequestHandler<SetGuestInvitationPolicy, GuestInvitationPolicyDto>
@@ -45,7 +48,7 @@ public sealed class GuestInvitationPolicyHandlers(ICurrentUser me, IDirectoryWri
     public async Task<GuestInvitationPolicyDto> Handle(GetGuestInvitationPolicy r, CancellationToken ct)
     {
         var s = await rules.SettingsAsync(me.TenantId, ct);
-        return new GuestInvitationPolicyDto(EnumConversions.ToUpperName(s.WhoMayInvite), EnumConversions.ToUpperName(s.DomainMode), s.Domains);
+        return new GuestInvitationPolicyDto(EnumConversions.ToUpperName(s.WhoMayInvite), EnumConversions.ToUpperName(s.DomainMode), s.Domains, s.OwnersMayInvite);
     }
 
     public async Task<GuestInvitationPolicyDto> Handle(SetGuestInvitationPolicy r, CancellationToken ct)
@@ -64,7 +67,7 @@ public sealed class GuestInvitationPolicyHandlers(ICurrentUser me, IDirectoryWri
             "BLOCK" => GuestDomainMode.Block,
             _ => throw new ValidationFailedException([new FieldError("domainMode", "policy_value_invalid")]),
         };
-        await writer.SetGuestInvitationPolicyAsync(me.TenantId, who, mode, GuestInvitationRules.CleanDomains(r.Domains), me.Actor, ct);
+        await writer.SetGuestInvitationPolicyAsync(me.TenantId, who, mode, GuestInvitationRules.CleanDomains(r.Domains), me.Actor, ct, r.OwnersMayInvite);
         return await Handle(new GetGuestInvitationPolicy(), ct);
     }
 }

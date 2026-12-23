@@ -323,4 +323,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   refuses without an approved request, so any new way to open support passes there. Deciding needs `roles.write`. Tests: `Contract147Tests`.
 - Groups in org units (1.48, D126, B-40): `groups.org_unit_id`; a group endpoint opens to unit roles only with `[RequirePermission(…, Units = true)]` and its handler must go
   through `AdminReach.GroupAsync` (new members/owners: `UserAsync`/`GroupAsync`); add it to the list in `Contract148Tests`.
+- Owners invite guests (1.49, D127, B-42): `GuestInvitationPolicy.OwnersMayInvite`; every invitation by a person goes through `Invitations.InviteForPersonAsync` (`groupId` =
+  a group they own, joined in the same transaction). What owners may manage themselves: `Directory/SelfServiceGroups` only. Tests: `Contract149Tests`.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

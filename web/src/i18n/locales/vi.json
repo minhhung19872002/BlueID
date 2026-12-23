@@ -522,7 +522,11 @@
     "expires": "Hết hạn {{at}}",
     "no_expiry": "Không hết hạn",
     "renew": "Gia hạn",
-    "renewed": "Đã gia hạn"
+    "renewed": "Đã gia hạn",
+    "guest_placeholder": "Địa chỉ email của khách cần mời",
+    "guest_invite": "Mời khách",
+    "guest_invited": "Đã gửi lời mời; khách đã ở trong nhóm.",
+    "guest_added": "Người này đã là khách từ trước, nay đã ở trong nhóm."
   },
   "devices": {
     "title": "Thiết bị",

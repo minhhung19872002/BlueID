@@ -35,8 +35,12 @@ public partial interface IDirectoryWriter
 
     Task RemoveCrossTenantPolicyAsync(Guid tenantId, Guid partnerTenantId, Actor actor, CancellationToken ct);
 
-    /// <summary>Contract 1.26 (docs/00 D61): who may invite guests and which domains; domains already cleaned.</summary>
-    Task SetGuestInvitationPolicyAsync(Guid tenantId, GuestInviters whoMayInvite, GuestDomainMode mode, List<string> domains, Actor actor, CancellationToken ct);
+    /// <summary>
+    /// Contract 1.26 (docs/00 D61): who may invite guests and which domains; domains already cleaned. <paramref name="ownersMayInvite"/>
+    /// (contract 1.49): null keeps what the tenant has.
+    /// </summary>
+    Task SetGuestInvitationPolicyAsync(Guid tenantId, GuestInviters whoMayInvite, GuestDomainMode mode, List<string> domains, Actor actor, CancellationToken ct,
+        bool? ownersMayInvite = null);
 }
 
 public sealed partial class DirectoryWriter
@@ -216,7 +220,8 @@ public sealed partial class DirectoryWriter
         }, ct);
     }
 
-    public async Task SetGuestInvitationPolicyAsync(Guid tenantId, GuestInviters whoMayInvite, GuestDomainMode mode, List<string> domains, Actor actor, CancellationToken ct)
+    public async Task SetGuestInvitationPolicyAsync(Guid tenantId, GuestInviters whoMayInvite, GuestDomainMode mode, List<string> domains, Actor actor, CancellationToken ct,
+        bool? ownersMayInvite = null)
     {
         if (mode != GuestDomainMode.All && domains.Count == 0)
         {
@@ -226,7 +231,7 @@ public sealed partial class DirectoryWriter
         await InTransactionAsync(async () =>
         {
             var row = await db.GuestInvitationPolicies.IgnoreQueryFilters().FirstOrDefaultAsync(p => p.TenantId == tenantId && p.DeletedAt == null, ct);
-            var before = row is null ? null : new { row.WhoMayInvite, row.DomainMode, row.Domains };
+            var before = row is null ? null : new { row.WhoMayInvite, row.OwnersMayInvite, row.DomainMode, row.Domains };
             if (row is null)
             {
                 row = new GuestInvitationPolicy { TenantId = tenantId };
@@ -234,11 +239,12 @@ public sealed partial class DirectoryWriter
             }
 
             row.WhoMayInvite = whoMayInvite;
+            row.OwnersMayInvite = ownersMayInvite ?? row.OwnersMayInvite;
             row.DomainMode = mode;
             row.Domains = mode == GuestDomainMode.All ? [] : domains;
             await SaveUniqueAsync(ct, ("ux_guest_invitation_policies_tenant", "conflict"));
             await audit.WriteAsync(Audit(actor, tenantId, "policy.guest_invitations_changed", "guest_invitation_policy", row.Id, before,
-                new { row.WhoMayInvite, row.DomainMode, row.Domains }), ct);
+                new { row.WhoMayInvite, row.OwnersMayInvite, row.DomainMode, row.Domains }), ct);
             return true;
         }, ct);
     }

@@ -2271,3 +2271,11 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Quy tắc động chỉ cho quản trị viên toàn tổ chức: quy tắc quét mọi người nên lách được giới hạn "chỉ thêm người trong phạm vi".
 - `USER_ADMIN` theo đơn vị cũng quản lý nhóm của đơn vị, vì vai trò đó toàn tổ chức vốn có quyền nhóm. Nâng cấp không cho ai thêm gì: chưa nhóm nào thuộc đơn vị.
 - `/directory/v1` ghi nhóm vẫn cần vai trò toàn tổ chức.
+
+## D127. Chủ nhóm mời khách vào nhóm của mình (hợp đồng 1.49, 2026-12-23, B-42 của BlueAdmin)
+
+- Một cờ `owners_may_invite` trong `policy.guest_invitation_policies` (migration `GuestOwnerInvitations`, chỉ thêm), không phải giá trị thứ tư của `whoMayInvite`: BlueAdmin
+  và sản phẩm đã đọc ba giá trị cũ; thêm giá trị lạ sẽ làm máy khách cũ hiểu sai. Mặc định tắt: nâng cấp không cho ai thêm quyền mời.
+- Quyền này gắn với nhóm: chủ nhóm chỉ mời khi nêu nhóm mình sở hữu, và khách vào đúng nhóm đó. Không nêu nhóm thì vẫn theo `whoMayInvite`.
+- Lời mời và việc vào nhóm nằm trong một giao dịch: thiếu ghế giấy phép của nhóm (409) thì không có khách mồ côi và không có thư gửi đi.
+- Chỉ nhóm mà chủ nhóm tự quản lý thành viên được (D93): không nhóm động, đồng bộ, đặc quyền. Luật đó gom vào `SelfServiceGroups`, dùng chung với cổng.

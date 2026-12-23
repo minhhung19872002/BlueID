@@ -20,7 +20,8 @@ public sealed record OpenInvitation(User Guest, Tenant Tenant, Guid? HomeUserId)
 /// only its SHA-256 stored, 30 days), and the 6-digit codes guests without a BlueID account sign in with (10 minutes,
 /// 5 attempts, compared in fixed time).
 /// </summary>
-public sealed class Invitations(BlueIdDbContext db, IDirectoryWriter writer, MailQueue mail, BidSettings settings, TimeProvider clock, GuestInvitationRules rules)
+public sealed class Invitations(BlueIdDbContext db, IDirectoryWriter writer, MailQueue mail, BidSettings settings, TimeProvider clock, GuestInvitationRules rules,
+    SelfServiceGroups ownGroups)
 {
     public static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(10);
     public const int CodeAttempts = 5;
@@ -45,9 +46,11 @@ public sealed class Invitations(BlueIdDbContext db, IDirectoryWriter writer, Mai
     /// Contract 1.26 (BlueChat R1, docs/00 D61): a person invites through a product (delegated token <c>directory.guests.invite</c>). The
     /// tenant's guest invitation policy and both organisations' cross-tenant settings decide. A live guest of this address already in the
     /// tenant is answered as it is (<c>Existing</c>, no second mail): the product needs its id, not a new invitation.
+    /// Contract 1.49 (B-42): with <paramref name="groupId"/>, a group the person owns, the guest also becomes a member of it; the invitation
+    /// and the membership succeed or fail together.
     /// </summary>
     public async Task<(User Guest, bool Existing)> InviteForPersonAsync(Guid tenantId, Guid inviterId, string email, string? displayName, int days, Actor actor,
-        CancellationToken ct)
+        CancellationToken ct, Guid? groupId = null)
     {
         if (!Identifiers.TryNormalizeAddress(email ?? "", out var address))
         {
@@ -59,10 +62,17 @@ public sealed class Invitations(BlueIdDbContext db, IDirectoryWriter writer, Mai
             throw new ValidationFailedException([new FieldError("expiresInDays", "guest_expiry_invalid")]);
         }
 
-        await rules.EnsurePersonMayInviteAsync(tenantId, inviterId, address, ct);
+        if (groupId is { } own)
+        {
+            await ownGroups.EnsureOwnerAsync(tenantId, own, inviterId, ct);
+            await ownGroups.ManageableAsync(tenantId, own, ct);
+        }
+
+        await rules.EnsurePersonMayInviteAsync(tenantId, inviterId, address, groupId is not null, ct);
         if (await db.Users.IgnoreQueryFilters().AsNoTracking()
                 .FirstOrDefaultAsync(u => u.TenantId == tenantId && u.Mail == address && u.AccountType == AccountType.Guest && u.DeletedAt == null, ct) is { } known)
         {
+            await JoinAsync(tenantId, groupId, known.Id, actor, ct);
             return (known, true);
         }
 
@@ -75,13 +85,39 @@ public sealed class Invitations(BlueIdDbContext db, IDirectoryWriter writer, Mai
 
         try
         {
-            return (await SendAsync(tenantId, address, displayName, days, actor, ct), false);
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var guest = await SendAsync(tenantId, address, displayName, days, actor, ct);
+            await JoinAsync(tenantId, groupId, guest.Id, actor, ct);
+            await tx.CommitAsync(ct);
+            return (guest, false);
         }
         catch (AppException e) when (e.Code == "guest_already_invited")
         {
             // Two products (or two clicks) invited the same address at once: the other one's guest is the answer.
-            return (await db.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(u => u.TenantId == tenantId && u.Mail == address &&
-                u.AccountType == AccountType.Guest && u.DeletedAt == null, ct) ?? throw AppException.Conflict(e.Code), true);
+            db.ChangeTracker.Clear();
+            var guest = await db.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(u => u.TenantId == tenantId && u.Mail == address &&
+                u.AccountType == AccountType.Guest && u.DeletedAt == null, ct) ?? throw AppException.Conflict(e.Code);
+            await JoinAsync(tenantId, groupId, guest.Id, actor, ct);
+            return (guest, true);
+        }
+    }
+
+    /// <summary>Into the group, when one is named; already in it is fine.</summary>
+    private async Task JoinAsync(Guid tenantId, Guid? groupId, Guid guestId, Actor actor, CancellationToken ct)
+    {
+        if (groupId is not { } g ||
+            await db.GroupMembers.IgnoreQueryFilters().AnyAsync(m => m.GroupId == g && m.MemberUserId == guestId && m.DeletedAt == null, ct))
+        {
+            return;
+        }
+
+        try
+        {
+            await writer.AddMemberAsync(tenantId, g, guestId, null, actor, ct);
+        }
+        catch (AppException e) when (e.Code == "member_exists")
+        {
+            // Added by someone else at the same moment (only an existing guest: a new one is not visible to others yet).
         }
     }
 

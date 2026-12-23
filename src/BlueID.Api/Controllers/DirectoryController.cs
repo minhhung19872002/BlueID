@@ -308,7 +308,7 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
         }
 
         var invitations = HttpContext.RequestServices.GetRequiredService<Application.Guests.Invitations>();
-        var (guest, existing) = await invitations.InviteForPersonAsync(Caller.TenantId, me, body.Email ?? "", body.DisplayName, body.ExpiresInDays ?? 180, Actor, ct);
+        var (guest, existing) = await invitations.InviteForPersonAsync(Caller.TenantId, me, body.Email ?? "", body.DisplayName, body.ExpiresInDays ?? 180, Actor, ct, body.GroupId);
         var dto = new
         {
             id = guest.Id, mail = guest.Mail, displayName = guest.DisplayName, userPrincipalName = guest.UserPrincipalName,
@@ -530,5 +530,6 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
 
     public sealed record LicenseBody(string? Sku);
 
-    public sealed record GuestInvitationBody(string? Email, string? DisplayName, int? ExpiresInDays);
+    /// <summary><c>groupId</c> (contract 1.49): a group the person owns; the guest becomes a member of it with the invitation.</summary>
+    public sealed record GuestInvitationBody(string? Email, string? DisplayName, int? ExpiresInDays, Guid? GroupId = null);
 }

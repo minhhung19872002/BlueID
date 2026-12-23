@@ -522,7 +522,11 @@
     "expires": "Expires {{at}}",
     "no_expiry": "Does not expire",
     "renew": "Renew",
-    "renewed": "Renewed"
+    "renewed": "Renewed",
+    "guest_placeholder": "E-mail address of a guest to invite",
+    "guest_invite": "Invite guest",
+    "guest_invited": "Invitation sent; the guest is in the group.",
+    "guest_added": "This person was a guest already and is now in the group."
   },
   "devices": {
     "title": "Devices",

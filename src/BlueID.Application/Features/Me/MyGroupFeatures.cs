@@ -28,15 +28,22 @@ public sealed record AddOwnedGroupMember(Guid Id, Guid? UserId, string? UserPrin
 
 public sealed record RemoveOwnedGroupMember(Guid Id, Guid UserId) : IRequest<Unit>;
 
+/// <summary>Contract 1.49 (B-42): the guest invited into the group; <c>existing</c> = the address was a guest here already (no mail sent).</summary>
+public sealed record OwnedGroupGuestDto(Guid Id, string? Mail, string DisplayName, string? InvitationState, DateTimeOffset? ExpiresAt, bool Existing);
+
+/// <summary>An owner invites a guest into their group, when the tenant's guest invitation policy lets owners (or this person) invite.</summary>
+public sealed record InviteGuestToOwnedGroup(Guid Id, string? Email, string? DisplayName, int? ExpiresInDays) : IRequest<OwnedGroupGuestDto>;
+
 /// <summary>
 /// My Groups (docs/00 D93): members join public groups and leave groups they are in; owners manage the people of their groups. Only
 /// assigned groups that BlueID itself keeps (not dynamic, not SCIM/LDAP) and that grant no role or application role (privileged groups stay
 /// with administrators: joining or adding someone there would hand out a role).
 /// </summary>
-public sealed class MyGroupHandlers(BlueIdDbContext db, ICurrentUser me, IDirectoryWriter writer, PrivilegedGroups privileged) :
+public sealed class MyGroupHandlers(BlueIdDbContext db, ICurrentUser me, IDirectoryWriter writer, PrivilegedGroups privileged, SelfServiceGroups ownGroups,
+    Application.Guests.Invitations invitations) :
     IRequestHandler<ListJoinableGroups, IReadOnlyList<JoinableGroupDto>>, IRequestHandler<JoinGroup, Unit>, IRequestHandler<LeaveGroup, Unit>,
     IRequestHandler<ListOwnedGroupMembers, IReadOnlyList<OwnedGroupMemberDto>>, IRequestHandler<AddOwnedGroupMember, Unit>,
-    IRequestHandler<RemoveOwnedGroupMember, Unit>
+    IRequestHandler<RemoveOwnedGroupMember, Unit>, IRequestHandler<InviteGuestToOwnedGroup, OwnedGroupGuestDto>
 {
     public async Task<IReadOnlyList<JoinableGroupDto>> Handle(ListJoinableGroups r, CancellationToken ct)
     {
@@ -123,6 +130,12 @@ public sealed class MyGroupHandlers(BlueIdDbContext db, ICurrentUser me, IDirect
         return Unit.Value;
     }
 
+    public async Task<OwnedGroupGuestDto> Handle(InviteGuestToOwnedGroup r, CancellationToken ct)
+    {
+        var (g, existing) = await invitations.InviteForPersonAsync(me.TenantId, me.UserId, r.Email ?? "", r.DisplayName, r.ExpiresInDays ?? 180, me.Actor, ct, r.Id);
+        return new OwnedGroupGuestDto(g.Id, g.Mail, g.DisplayName, g.InvitationState, g.GuestExpiresAt, existing);
+    }
+
     /// <summary>Guests and resource accounts do not join groups by themselves.</summary>
     private async Task MemberAsync(CancellationToken ct)
     {
@@ -132,28 +145,7 @@ public sealed class MyGroupHandlers(BlueIdDbContext db, ICurrentUser me, IDirect
         }
     }
 
-    private async Task OwnedAsync(Guid groupId, CancellationToken ct)
-    {
-        if (!await db.GroupOwners.IgnoreQueryFilters().AnyAsync(o => o.GroupId == groupId && o.UserId == me.UserId && o.TenantId == me.TenantId && o.DeletedAt == null, ct))
-        {
-            throw AppException.NotFound("group_not_found");
-        }
-    }
+    private Task OwnedAsync(Guid groupId, CancellationToken ct) => ownGroups.EnsureOwnerAsync(me.TenantId, groupId, me.UserId, ct);
 
-    private async Task<Group> SelfServiceGroupAsync(Guid groupId, CancellationToken ct)
-    {
-        var g = await db.Groups.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(x => x.Id == groupId && x.TenantId == me.TenantId && x.DeletedAt == null, ct)
-                ?? throw AppException.NotFound("group_not_found");
-        if (g.Membership != GroupMembership.Assigned || g.Source != UserSource.Local)
-        {
-            throw AppException.Unprocessable("group_managed_elsewhere");
-        }
-
-        if (await privileged.IsPrivilegedAsync(me.TenantId, g.Id, ct))
-        {
-            throw AppException.Unprocessable("group_privileged");
-        }
-
-        return g;
-    }
+    private Task<Group> SelfServiceGroupAsync(Guid groupId, CancellationToken ct) => ownGroups.ManageableAsync(me.TenantId, groupId, ct);
 }

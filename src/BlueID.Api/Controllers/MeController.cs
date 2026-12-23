@@ -251,6 +251,16 @@ public sealed class MeController(ISender mediator) : ControllerBase
         return ApiResponses.Ok<object?>(null);
     }
 
+    /// <summary>Contract 1.49 (B-42): invites a guest into a group I own (201), or adds an existing guest to it (200).</summary>
+    [HttpPost("groups/{id:guid}/guests")]
+    [ProducesResponseType<ApiResponse<OwnedGroupGuestDto>>(200)]
+    [ProducesResponseType<ApiResponse<OwnedGroupGuestDto>>(201)]
+    public async Task<IActionResult> InviteGuestToOwnedGroup(Guid id, [FromBody] OwnedGroupGuestBody body, CancellationToken ct)
+    {
+        var guest = await mediator.Send(new InviteGuestToOwnedGroup(id, body.Email, body.DisplayName, body.ExpiresInDays), ct);
+        return StatusCode(guest.Existing ? 200 : 201, ApiResponses.Ok(guest));
+    }
+
     [HttpDelete("groups/{id:guid}/members/{userId:guid}")]
     public async Task<ApiResponse<object?>> RemoveOwnedGroupMember(Guid id, Guid userId, CancellationToken ct)
     {
@@ -301,3 +311,5 @@ public sealed class MeController(ISender mediator) : ControllerBase
 
 /// <summary>Body of <c>POST /me/v1/groups/{id}/members</c> (contract 1.40): the person's id or sign-in name.</summary>
 public sealed record OwnedGroupMemberBody(Guid? UserId, string? UserPrincipalName);
+
+public sealed record OwnedGroupGuestBody(string? Email, string? DisplayName, int? ExpiresInDays);

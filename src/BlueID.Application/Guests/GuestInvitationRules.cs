@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 namespace BlueID.Application.Guests;
 
 /// <summary>The guest invitation policy of a tenant as applied (contract 1.26, docs/00 D61). No row = the defaults.</summary>
-public sealed record GuestInvitationSettings(GuestInviters WhoMayInvite, GuestDomainMode DomainMode, IReadOnlyList<string> Domains)
+public sealed record GuestInvitationSettings(GuestInviters WhoMayInvite, GuestDomainMode DomainMode, IReadOnlyList<string> Domains, bool OwnersMayInvite = false)
 {
     public static readonly GuestInvitationSettings Default = new(GuestInviters.Admins, GuestDomainMode.All, []);
 }
@@ -24,7 +24,7 @@ public sealed class GuestInvitationRules(BlueIdDbContext db, PermissionService p
 
     public async Task<GuestInvitationSettings> SettingsAsync(Guid tenantId, CancellationToken ct) =>
         await db.GuestInvitationPolicies.IgnoreQueryFilters().AsNoTracking().Where(p => p.TenantId == tenantId && p.DeletedAt == null)
-            .Select(p => new GuestInvitationSettings(p.WhoMayInvite, p.DomainMode, p.Domains)).FirstOrDefaultAsync(ct)
+            .Select(p => new GuestInvitationSettings(p.WhoMayInvite, p.DomainMode, p.Domains, p.OwnersMayInvite)).FirstOrDefaultAsync(ct)
         ?? GuestInvitationSettings.Default;
 
     /// <summary>The administrator API (the permission was checked by the endpoint): only "nobody" and the domain rule apply.</summary>
@@ -42,20 +42,13 @@ public sealed class GuestInvitationRules(BlueIdDbContext db, PermissionService p
     /// <summary>
     /// A person invites through a product: allowed by the tenant (administrators = the guest invitation permission tenant-wide; members =
     /// any member), the address's domain allowed, and when the address is a BlueID account elsewhere, both organisations' cross-tenant
-    /// settings let that person in as a guest.
+    /// settings let that person in as a guest. <paramref name="intoOwnGroup"/>: the caller checked that the person owns the group the guest
+    /// is invited into, so the tenant's owner option (contract 1.49) is enough.
     /// </summary>
-    public async Task EnsurePersonMayInviteAsync(Guid tenantId, Guid inviterId, string address, CancellationToken ct)
+    public async Task EnsurePersonMayInviteAsync(Guid tenantId, Guid inviterId, string address, bool intoOwnGroup, CancellationToken ct)
     {
         var settings = await SettingsAsync(tenantId, ct);
-        var inviter = await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.Id == inviterId && u.TenantId == tenantId && u.DeletedAt == null)
-            .Select(u => (AccountType?)u.AccountType).FirstOrDefaultAsync(ct);
-        var allowed = settings.WhoMayInvite switch
-        {
-            GuestInviters.Members => inviter == AccountType.Member,
-            GuestInviters.Admins => inviter == AccountType.Member && (await permissions.TenantWideAsync(inviterId, ct)).Contains(Permissions.GuestsInvite),
-            _ => false,
-        };
-        if (!allowed)
+        if (!await MayInviteAsync(settings, tenantId, inviterId, intoOwnGroup, ct))
         {
             throw AppException.Forbidden(settings.WhoMayInvite == GuestInviters.Nobody ? "guest_invitations_disabled" : "guest_invitation_not_allowed");
         }
@@ -68,6 +61,23 @@ public sealed class GuestInvitationRules(BlueIdDbContext db, PermissionService p
         {
             throw AppException.Forbidden("cross_tenant_blocked");
         }
+    }
+
+    /// <summary>Contract 1.49: whether the person may invite guests into a group they own (the address is checked when they do).</summary>
+    public async Task<bool> OwnerMayInviteAsync(Guid tenantId, Guid ownerId, CancellationToken ct) =>
+        await MayInviteAsync(await SettingsAsync(tenantId, ct), tenantId, ownerId, true, ct);
+
+    private async Task<bool> MayInviteAsync(GuestInvitationSettings settings, Guid tenantId, Guid inviterId, bool intoOwnGroup, CancellationToken ct)
+    {
+        var inviter = await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.Id == inviterId && u.TenantId == tenantId && u.DeletedAt == null)
+            .Select(u => (AccountType?)u.AccountType).FirstOrDefaultAsync(ct);
+        return inviter == AccountType.Member && settings.WhoMayInvite switch
+        {
+            GuestInviters.Members => true,
+            GuestInviters.Admins => (intoOwnGroup && settings.OwnersMayInvite) ||
+                                    (await permissions.TenantWideAsync(inviterId, ct)).Contains(Permissions.GuestsInvite),
+            _ => false,
+        };
     }
 
     private static void EnsureDomain(GuestInvitationSettings settings, string address)

@@ -19124,6 +19124,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "ownersMayInvite": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -21554,6 +21557,10 @@
             "items": {
               "type": "string"
             },
+            "nullable": true
+          },
+          "ownersMayInvite": {
+            "type": "boolean",
             "nullable": true
           }
         },
