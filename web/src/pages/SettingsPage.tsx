@@ -6,6 +6,8 @@ import { api, ApiFailure, type Me } from "../api/client";
 import { timeZones } from "../format";
 import { ExtensionAttributesCard } from "./ExtensionAttributes";
 import { SignUpPolicyCard } from "./SignUpPolicy";
+import { SupportAccessCard } from "./SupportAccess";
+import type { DisplayPrefs } from "../format";
 import { LifecycleWorkflowsCard } from "./LifecycleWorkflows";
 import { CertificateAuthCard } from "./CertificateAuth";
 
@@ -74,7 +76,7 @@ interface TokenPolicy {
 const BRAND_LANGUAGES = ["en", "vi"] as const;
 
 /** PROMPT 6.8: tenant settings, branding, password and MFA policies (they take effect at the next sign-in: lesson 5). */
-export function SettingsPage({ me }: { me: Me }) {
+export function SettingsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
   const { t } = useTranslation();
   const { message } = App.useApp();
   const qc = useQueryClient();
@@ -300,6 +302,7 @@ export function SettingsPage({ me }: { me: Me }) {
         )}
       </Modal>
       {can("policies.read") && <SignUpPolicyCard canWrite={can("policies.write")} />}
+      {can("policies.read") && <SupportAccessCard canDecide={can("roles.write")} prefs={prefs} />}
       {can("policies.read") && <CertificateAuthCard canWrite={can("policies.write")} />}
       {can("lifecycle.read") && <LifecycleWorkflowsCard canWrite={can("lifecycle.write")} />}
       {can("directory.users.read") && <ExtensionAttributesCard canWrite={can("tenant.settings.write")} />}

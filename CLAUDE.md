@@ -319,4 +319,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   `EffectiveAsync` and there together. Seats are never overdrawn (409), so "no seat" is not in the list. Tests: `Contract145Tests`.
 - Licence requests (1.46, D124, B-38): `tenant.license_requests`, writer `DirectoryWriter.LicenseRequests.cs`, mails `Directory/LicenseRequests.cs`; approving assigns
   through `AssignLicenseAsync` in the same transaction. Tests: `Contract146Tests`.
+- Support approval (1.47, D125, B-39): `tenants.support_approval_required` + `auth.support_requests`, writer `DirectoryWriter.SupportApproval.cs`; `GrantSupportAsync` itself
+  refuses without an approved request, so any new way to open support passes there. Deciding needs `roles.write`. Tests: `Contract147Tests`.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

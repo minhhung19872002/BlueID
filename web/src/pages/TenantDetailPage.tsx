@@ -8,6 +8,7 @@ import {
   type TenantDetail,
 } from "../api/client";
 import { formatDateTime, type DisplayPrefs } from "../format";
+import { SentSupportRequests } from "./SupportAccess";
 
 interface SubDraft { sku: string; seats: number; validTo: string | null; isTrial: boolean; existing: boolean }
 
@@ -48,9 +49,15 @@ export function TenantDetailPage({ prefs }: { prefs: DisplayPrefs }) {
   });
   const startSupport = useMutation({
     mutationFn: (s: { userId: string; reason: string; minutes: number }) =>
-      api<{ url: string; endsAt: string }>(`/admin/v1/platform/tenants/${id}/support-sessions`, { method: "POST", body: s }),
+      api<{ url: string | null }>(`/admin/v1/platform/tenants/${id}/support-sessions`, { method: "POST", body: s }),
     // Same browser, same operator: the ticket opens the session here (docs/00 D41).
-    onSuccess: (r) => { window.location.assign(r.url); },
+    // Contract 1.47: no url = the organisation decides first (docs/00 D125).
+    onSuccess: async (r) => {
+      if (r.url) { window.location.assign(r.url); return; }
+      setSupport(null);
+      void message.success(t("support_access.sent"));
+      await qc.invalidateQueries({ queryKey: ["tenant-support-requests", id] });
+    },
     onError,
   });
   const schedule = useMutation({
@@ -148,6 +155,7 @@ export function TenantDetailPage({ prefs }: { prefs: DisplayPrefs }) {
             <Button onClick={() => void download(`/admin/v1/platform/tenants/${id}/export`, `blueid-tenant-${d.tenant.slug}.json`).catch(onError)}>{t("tenants.export")}</Button>
             {!d.deletionScheduledFor && <Button danger onClick={() => setDeletion({ graceDays: 30, reason: "", confirmSlug: "" })}>{t("tenants.delete")}</Button>}
           </Space>
+          <SentSupportRequests tenantId={id} prefs={prefs} />
         </Card>
       )}
 

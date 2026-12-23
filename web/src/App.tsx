@@ -138,7 +138,7 @@ function Shell({ me }: { me: Me }) {
               {canLogs && <Route path="/admin/sign-ins" element={<SignInLogsPage me={me} prefs={prefs} />} />}
               {canAudit && <Route path="/admin/audit" element={<AuditPage prefs={prefs} />} />}
               {canLogs && <Route path="/admin/reports" element={<ReportsPage me={me} prefs={prefs} />} />}
-              {canUsers && <Route path="/admin/settings" element={<SettingsPage me={me} />} />}
+              {canUsers && <Route path="/admin/settings" element={<SettingsPage me={me} prefs={prefs} />} />}
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </main>

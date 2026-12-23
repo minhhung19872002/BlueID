@@ -606,8 +606,28 @@ public sealed class PlatformTenantsController(ISender mediator) : ControllerBase
     /// <summary>A support sign-in as one person of the tenant: the returned URL opens it once, in this operator's browser only.</summary>
     [HttpPost("{id:guid}/support-sessions")]
     [RequirePermission(Permissions.PlatformTenantsWrite)]
-    public async Task<ApiResponse<SupportSessionDto>> Support(Guid id, [FromBody] SupportBody body, CancellationToken ct) =>
-        ApiResponses.Ok(await mediator.Send(new StartSupportSession(id, body.UserId, body.Reason ?? "", body.Minutes ?? 30), ct));
+    public async Task<ApiResponse<SupportSessionDto>> Support(Guid id, [FromBody] SupportBody body, CancellationToken ct)
+    {
+        var result = await mediator.Send(new StartSupportSession(id, body.UserId, body.Reason ?? "", body.Minutes ?? 30), ct);
+        if (result.Request is not null)
+        {
+            // Contract 1.47 (D125): nothing to open yet, the organisation decides first.
+            Response.StatusCode = StatusCodes.Status202Accepted;
+        }
+
+        return ApiResponses.Ok(result);
+    }
+
+    /// <summary>Contract 1.47 (B-39, docs/00 D125): requests operators sent to an organisation that approves support itself.</summary>
+    [HttpGet("{id:guid}/support-requests")]
+    [RequirePermission(Permissions.PlatformTenantsRead)]
+    public async Task<ApiResponse<IReadOnlyList<SupportRequestDto>>> SupportRequests(Guid id, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new ListTenantSupportRequests(id), ct));
+
+    [HttpPost("{id:guid}/support-requests/{requestId:guid}/start")]
+    [RequirePermission(Permissions.PlatformTenantsWrite)]
+    public async Task<ApiResponse<SupportSessionDto>> StartApprovedSupport(Guid id, Guid requestId, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new StartApprovedSupport(id, requestId), ct));
 
     public sealed record SupportBody(Guid UserId, string? Reason, int? Minutes);
 }
@@ -617,6 +637,32 @@ public sealed class PlatformTenantsController(ISender mediator) : ControllerBase
 [Route("admin/v1/policies")]
 public sealed class AdminPoliciesController(ISender mediator) : ControllerBase
 {
+    /// <summary>Contract 1.47 (B-39, docs/00 D125): support sessions of platform operators wait for this organisation's approval.</summary>
+    [HttpGet("support-access")]
+    [RequirePermission(Permissions.PoliciesRead)]
+    public async Task<ApiResponse<SupportAccessPolicyDto>> GetSupportAccess(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetSupportAccessPolicy(), ct));
+
+    /// <summary>Global administrators only (roles.write), like the decisions below.</summary>
+    [HttpPut("support-access")]
+    [RequirePermission(Permissions.RolesWrite)]
+    public async Task<ApiResponse<SupportAccessPolicyDto>> SetSupportAccess([FromBody] SetSupportAccessPolicy body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(body, ct));
+
+    [HttpGet("support-access/requests")]
+    [RequirePermission(Permissions.PoliciesRead)]
+    public async Task<ApiResponse<IReadOnlyList<SupportRequestDto>>> SupportRequests(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new ListSupportRequests(), ct));
+
+    [HttpPost("support-access/requests/{id:guid}/approve")]
+    [RequirePermission(Permissions.RolesWrite)]
+    public async Task<ApiResponse<SupportRequestDto>> ApproveSupportRequest(Guid id, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new DecideSupportRequest(id, true), ct));
+
+    [HttpPost("support-access/requests/{id:guid}/deny")]
+    [RequirePermission(Permissions.RolesWrite)]
+    public async Task<ApiResponse<SupportRequestDto>> DenySupportRequest(Guid id, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new DecideSupportRequest(id, false), ct));
+
     [HttpGet("password")]
     [RequirePermission(Permissions.PoliciesRead)]
     public async Task<ApiResponse<PasswordPolicyDto>> GetPassword(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetPasswordPolicy(), ct));

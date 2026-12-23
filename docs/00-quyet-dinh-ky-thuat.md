@@ -2250,3 +2250,13 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
   không có lệnh rút yêu cầu nên không lặp xin–rút để gửi thư được.
 - Duyệt gán trong cùng giao dịch và khoá tenant với mọi thay đổi giấy phép khác: không có trạng thái "đã duyệt mà chưa có giấy phép".
 - Không thêm loại sự kiện: `user.license_changed` đã báo sản phẩm; người xin nhận thư và thấy kết quả ở cổng.
+
+## D125. Tổ chức duyệt phiên hỗ trợ (hợp đồng 1.47, 2026-12-23, B-39 của BlueAdmin)
+
+- Mặc định tắt để tổ chức đang có không mất đường hỗ trợ khi nâng cấp. Bật/tắt và quyết định cần `roles.write`: chỉ quản trị viên toàn cục, và phiên hỗ trợ
+  chỉ đọc (D41) nên người điều hành đang ở trong tổ chức không tự duyệt hay tự tắt được.
+- Luật nằm ở `GrantSupportAsync` (writer), không ở API: mọi đường cấp vé đều phải có yêu cầu đã duyệt khi tổ chức bật.
+- Duyệt không mở phiên: người điều hành mở khi sẵn sàng, một lần, trong 12 giờ kể từ lúc xin (không gia hạn khi duyệt) — vé vẫn 2 phút như D41.
+- Chỉ người đã xin dùng được duyệt đó. Người điều hành khác nhận 404. Tổ chức tắt chính sách thì yêu cầu cũ vẫn giữ nguyên kết quả của nó.
+- Không có đường khẩn cấp vượt duyệt: không ai trả lời thì không ai vào. Tổ chức bật chính sách nên giữ ít nhất hai quản trị viên toàn cục.
+- Migration `SupportApproval`: thêm cột `tenant.tenants.support_approval_required` (mặc định false) và bảng `auth.support_requests`.

@@ -63,6 +63,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<ExtensionAttribute> ExtensionAttributes => Set<ExtensionAttribute>();
     public DbSet<GuestInvitationPolicy> GuestInvitationPolicies => Set<GuestInvitationPolicy>();
     public DbSet<SupportGrant> SupportGrants => Set<SupportGrant>();
+    public DbSet<SupportRequest> SupportRequests => Set<SupportRequest>();
     public DbSet<TenantAppLink> TenantAppLinks => Set<TenantAppLink>();
     public DbSet<MailMessage> MailMessages => Set<MailMessage>();
     public DbSet<Group> Groups => Set<Group>();
@@ -421,6 +422,13 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.OperatorName).HasMaxLength(320);
             e.Property(x => x.Reason).HasMaxLength(500);
             e.HasIndex(x => x.TicketHash).IsUnique().HasDatabaseName("ux_support_grants_ticket");
+        });
+        Owned<SupportRequest>(b, "auth", "support_requests", e =>
+        {
+            e.Property(x => x.OperatorName).HasMaxLength(320);
+            e.Property(x => x.Reason).HasMaxLength(500);
+            e.Property(x => x.Status).UpperEnum().HasMaxLength(16);
+            e.HasIndex(x => new { x.TenantId, x.RequestedAt });
         });
         Owned<SelfServiceResetPolicy>(b, "policy", "self_service_reset_policies", e =>
         {

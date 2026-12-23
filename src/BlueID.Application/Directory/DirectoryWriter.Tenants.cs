@@ -21,7 +21,7 @@ public partial interface IDirectoryWriter
 
     /// <summary>docs/00 D41: a support grant for one person of a tenant; returns the grant and its one-time ticket.</summary>
     Task<(SupportGrant Grant, string Ticket)> GrantSupportAsync(Guid tenantId, Guid userId, Guid operatorId, string operatorName, string reason, int minutes,
-        Actor actor, CancellationToken ct);
+        Actor actor, CancellationToken ct, Guid? approvedRequest = null);
 
     /// <summary>Spends a ticket (once, by the operator who asked for it) and opens the support session.</summary>
     Task<(SupportGrant Grant, Session Session, User User)> OpenSupportSessionAsync(string ticket, Guid operatorId, string? ip, string? userAgent, CancellationToken ct);
@@ -212,8 +212,7 @@ public sealed partial class DirectoryWriter
     private static string Quote(string schemaTable) =>
         string.Join('.', schemaTable.Split('.').Select(p => "\"" + p.Replace("\"", "\"\"", StringComparison.Ordinal) + "\""));
 
-    public async Task<(SupportGrant Grant, string Ticket)> GrantSupportAsync(Guid tenantId, Guid userId, Guid operatorId, string operatorName, string reason,
-        int minutes, Actor actor, CancellationToken ct)
+    private async Task<(Tenant Tenant, User User, string Reason)> CheckSupportAsync(Guid tenantId, Guid userId, string reason, int minutes, CancellationToken ct)
     {
         if (minutes is < 5 or > MaxSupportMinutes)
         {
@@ -237,6 +236,19 @@ public sealed partial class DirectoryWriter
         var user = await db.Users.IgnoreQueryFilters().AsNoTracking()
                        .FirstOrDefaultAsync(u => u.Id == userId && u.TenantId == tenantId && u.DeletedAt == null && u.Status == UserStatus.Active, ct)
                    ?? throw AppException.NotFound("user_not_found");
+        return (tenant, user, cleanReason);
+    }
+
+    public async Task<(SupportGrant Grant, string Ticket)> GrantSupportAsync(Guid tenantId, Guid userId, Guid operatorId, string operatorName, string reason,
+        int minutes, Actor actor, CancellationToken ct, Guid? approvedRequest = null)
+    {
+        var (tenant, user, cleanReason) = await CheckSupportAsync(tenantId, userId, reason, minutes, ct);
+        // Contract 1.47 (D125): the organisation decides; no way around it here, whoever calls.
+        if (tenant.SupportApprovalRequired && approvedRequest is null)
+        {
+            throw AppException.Conflict("support_approval_required");
+        }
+
         var ticket = Base64Url.Encode(RandomNumberGenerator.GetBytes(32));
         var now = clock.GetUtcNow();
         var grant = new SupportGrant
@@ -255,7 +267,7 @@ public sealed partial class DirectoryWriter
             db.SupportGrants.Add(grant);
             await db.SaveChangesAsync(ct);
             // In both audit trails: the tenant's (its administrators see who entered and why) and the platform's.
-            var detail = new { user = user.UserPrincipalName, operatorName, reason = cleanReason, minutes, endsAt = grant.EndsAt };
+            var detail = new { user = user.UserPrincipalName, operatorName, reason = cleanReason, minutes, endsAt = grant.EndsAt, requestId = approvedRequest };
             await audit.WriteAsync(Audit(actor, tenantId, "support.granted", "support_grant", grant.Id, null, detail), ct);
             await audit.WriteAsync(Audit(actor, (await db.Tenants.IgnoreQueryFilters().FirstAsync(t => t.Type == TenantType.Platform, ct)).Id,
                 "support.granted", "support_grant", grant.Id, null, new { tenant = tenant.Slug, detail.user, detail.reason, minutes }), ct);

@@ -122,6 +122,49 @@ public sealed class SecurityNotices(BlueIdDbContext db, MailQueue queue, TimePro
         }
     }
 
+    /// <summary>Contract 1.47 (docs/00 D125): an operator asks for a support session; every global administrator of the tenant may answer.</summary>
+    public async Task SupportRequestedAsync(SupportRequest request, CancellationToken ct)
+    {
+        var tenant = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstAsync(t => t.Id == request.TenantId, ct);
+        var account = await db.Users.IgnoreQueryFilters().Where(u => u.Id == request.UserId).Select(u => u.UserPrincipalName).FirstAsync(ct);
+        var admins = await (from a in db.AdminRoleAssignments.IgnoreQueryFilters()
+                            join u in db.Users.IgnoreQueryFilters() on a.UserId equals u.Id
+                            where a.TenantId == tenant.Id && a.RoleCode == Security.AdminRoles.GlobalAdmin && a.DeletedAt == null && u.DeletedAt == null &&
+                                  u.Mail != null && u.Status == UserStatus.Active
+                            select u).AsNoTracking().Distinct().ToListAsync(ct);
+        foreach (var admin in admins)
+        {
+            var language = LanguageOf(admin, tenant);
+            await queue.EnqueueAsync(tenant.Id, admin.Id, "support_request", admin.Mail!, language, new Dictionary<string, object?>
+            {
+                ["name"] = admin.DisplayName, ["operator"] = request.OperatorName, ["account"] = account, ["reason"] = request.Reason, ["minutes"] = request.Minutes,
+                ["time"] = FormatTime(request.ExpiresAt, admin, tenant, language),
+            }, ct);
+        }
+    }
+
+    /// <summary>The organisation's answer, to the operator who asked.</summary>
+    public async Task SupportDecidedAsync(SupportRequest request, CancellationToken ct)
+    {
+        var person = await db.Users.IgnoreQueryFilters().AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Id == request.OperatorId && u.DeletedAt == null && u.Mail != null && u.Status == UserStatus.Active, ct);
+        if (person is null)
+        {
+            return;
+        }
+
+        var home = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstAsync(t => t.Id == person.TenantId, ct);
+        var language = LanguageOf(person, home);
+        await queue.EnqueueAsync(home.Id, person.Id, request.Status == SupportRequestStatus.Approved ? "support_request_approved" : "support_request_denied", person.Mail!,
+            language, new Dictionary<string, object?>
+            {
+                ["name"] = person.DisplayName,
+                ["organisation"] = await db.Tenants.IgnoreQueryFilters().Where(t => t.Id == request.TenantId).Select(t => t.Name).FirstAsync(ct),
+                ["account"] = await db.Users.IgnoreQueryFilters().Where(u => u.Id == request.UserId).Select(u => u.UserPrincipalName).FirstOrDefaultAsync(ct) ?? "-",
+                ["time"] = FormatTime(request.ExpiresAt, person, home, language),
+            }, ct);
+    }
+
     /// <summary>
     /// A platform operator was granted a support session for a person of the tenant (docs/00 D41): every global administrator of the
     /// tenant hears who, for whom, why and until when — the person concerned too, when they are not one of them.

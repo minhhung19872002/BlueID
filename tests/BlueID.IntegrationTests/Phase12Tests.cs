@@ -55,6 +55,15 @@ public sealed class Phase12Tests(StackFixture stack)
                 EndsAt = DateTimeOffset.UtcNow.AddMinutes(30), TicketHash = System.Security.Cryptography.RandomNumberGenerator.GetBytes(32), TicketExpiresAt = DateTimeOffset.UtcNow,
             };
             db.SupportGrants.Add(asOperator);
+            // Contract 1.47: requests about the person, by them, and decided by them.
+            foreach (var (about, by, decided) in new[] { (userId, manager.Id, (Guid?)null), (manager.Id, userId, null), (manager.Id, manager.Id, userId) })
+            {
+                db.SupportRequests.Add(new SupportRequest
+                {
+                    TenantId = t.Id, UserId = about, OperatorId = by, OperatorName = by == userId ? "gone@" + Domain : "boss@" + Domain, Reason = "erasure test", Minutes = 5,
+                    RequestedAt = DateTimeOffset.UtcNow, ExpiresAt = DateTimeOffset.UtcNow, DecidedBy = decided, CreatedBy = decided, UpdatedBy = decided,
+                });
+            }
             supportSessionOfManager = new Session { TenantId = t.Id, UserId = manager.Id, LastSeenAt = DateTimeOffset.UtcNow, ExpiresAt = asOperator.EndsAt,
                 SupportGrantId = asOperator.Id, Amr = "[\"support\"]" };
             db.Sessions.Add(supportSessionOfManager);

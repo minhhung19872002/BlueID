@@ -14,7 +14,8 @@ public sealed record ScheduleTenantDeletion(Guid TenantId, int GraceDays, string
 
 public sealed record CancelTenantDeletion(Guid TenantId) : IRequest<TenantDetailDto>;
 
-public sealed record SupportSessionDto(string Url, DateTimeOffset EndsAt, DateTimeOffset TicketExpiresAt);
+/// <summary>A session to open (<c>url</c>), or, where the organisation approves support itself (contract 1.47), only the waiting <c>request</c>.</summary>
+public sealed record SupportSessionDto(string? Url, DateTimeOffset? EndsAt, DateTimeOffset? TicketExpiresAt, SupportRequestDto? Request);
 
 /// <summary>docs/00 D41: a time-limited sign-in as one person of the tenant, with a reason, told to its administrators.</summary>
 public sealed record StartSupportSession(Guid TenantId, Guid UserId, string Reason, int Minutes = 30) : IRequest<SupportSessionDto>;
@@ -48,9 +49,17 @@ public sealed class TenantLifecycleHandlers(BlueIdDbContext db, IDirectoryWriter
     {
         await PlatformGuard.EnsureAsync(db, me, ct);
         var operatorName = await db.Users.IgnoreQueryFilters().Where(u => u.Id == me.UserId).Select(u => u.UserPrincipalName).FirstAsync(ct);
+        if (await db.Tenants.IgnoreQueryFilters().AnyAsync(t => t.Id == r.TenantId && t.SupportApprovalRequired, ct))
+        {
+            var request = await writer.RequestSupportAsync(r.TenantId, r.UserId, me.UserId, operatorName, r.Reason, r.Minutes, me.Actor, ct);
+            await notices.SupportRequestedAsync(request, ct);
+            var upn = await db.Users.IgnoreQueryFilters().Where(u => u.Id == r.UserId).Select(u => u.UserPrincipalName).FirstAsync(ct);
+            return new SupportSessionDto(null, null, null, SupportApprovalHandlers.Dto(request, upn, request.RequestedAt));
+        }
+
         var (grant, ticket) = await writer.GrantSupportAsync(r.TenantId, r.UserId, me.UserId, operatorName, r.Reason, r.Minutes, me.Actor, ct);
         await notices.SupportGrantedAsync(grant, ct);
-        return new SupportSessionDto("/support/start?ticket=" + ticket, grant.EndsAt, grant.TicketExpiresAt);
+        return new SupportSessionDto("/support/start?ticket=" + ticket, grant.EndsAt, grant.TicketExpiresAt, null);
     }
 }
 

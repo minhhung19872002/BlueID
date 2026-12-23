@@ -36,6 +36,8 @@ public sealed class Tenant : Entity
     /// whole tenant lets such an application in.
     /// </summary>
     public bool UsersMayConsent { get; set; } = true;
+    /// <summary>Contract 1.47 (docs/00 D125): a platform operator's support session needs a global administrator's approval first.</summary>
+    public bool SupportApprovalRequired { get; set; }
     /// <summary>
     /// docs/00 D97 (docs/13 row 11a): with <see cref="UsersMayConsent"/>, people consent only to permissions the tenant classified as low risk
     /// (and the basic OpenID scopes), for applications of verified publishers (first-party, the tenant's own, or approved in the catalog).
@@ -257,6 +259,27 @@ public sealed class SupportGrant : Entity
     public DateTimeOffset TicketExpiresAt { get; set; }
     public DateTimeOffset? UsedAt { get; set; }
     public Guid? SessionId { get; set; }
+}
+
+public enum SupportRequestStatus { Pending, Approved, Denied }
+
+/// <summary>
+/// Contract 1.47 (BlueAdmin B-39, docs/00 D125): an operator asks the organisation for a support session. Approved, it is started once by the
+/// same operator before <see cref="ExpiresAt"/>; that makes a <see cref="SupportGrant"/>.
+/// </summary>
+public sealed class SupportRequest : Entity
+{
+    public Guid UserId { get; set; }
+    public Guid OperatorId { get; set; }
+    public string OperatorName { get; set; } = "";
+    public string Reason { get; set; } = "";
+    public int Minutes { get; set; }
+    public SupportRequestStatus Status { get; set; }
+    public DateTimeOffset RequestedAt { get; set; }
+    public DateTimeOffset ExpiresAt { get; set; }
+    public Guid? DecidedBy { get; set; }
+    public DateTimeOffset? DecidedAt { get; set; }
+    public DateTimeOffset? StartedAt { get; set; }
 }
 
 public enum SignInResult { Success, Failure, Blocked, Interrupted }
