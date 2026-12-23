@@ -723,5 +723,11 @@
   "error.subscription_change_not_found": "Không có thay đổi đã hẹn này.",
   "error.subscription_change_settled": "Thay đổi này đã có hiệu lực hoặc đã bị huỷ.",
   "mail.subscription_change_failed.subject": "Thay đổi đã hẹn của gói {sku} ({tenant}) không thực hiện được",
-  "mail.subscription_change_failed.body": "Chào {name},\n\nThay đổi gói {sku} của {tenant} hẹn lúc {time} không thực hiện được: {reason}\n\nGói vẫn giữ nguyên. Hãy xử lý nguyên nhân rồi hẹn lại."
+  "mail.subscription_change_failed.body": "Chào {name},\n\nThay đổi gói {sku} của {tenant} hẹn lúc {time} không thực hiện được: {reason}\n\nGói vẫn giữ nguyên. Hãy xử lý nguyên nhân rồi hẹn lại.",
+  "error.theme_name_invalid": "Đặt tên chủ đề, tối đa 64 ký tự.",
+  "error.theme_name_taken": "Đã có chủ đề khác mang tên này.",
+  "error.theme_groups_invalid": "Chọn từ một tới 20 nhóm của tổ chức.",
+  "error.theme_limit": "Mỗi tổ chức có tối đa năm chủ đề cho nhóm.",
+  "error.theme_not_found": "Không có chủ đề này.",
+  "error.theme_order_invalid": "Liệt kê mỗi chủ đề đúng một lần."
 }

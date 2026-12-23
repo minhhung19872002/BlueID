@@ -81,6 +81,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<ExchangeRule> ExchangeRules => Set<ExchangeRule>();
     public DbSet<CrossTenantPolicy> CrossTenantPolicies => Set<CrossTenantPolicy>();
     public DbSet<TenantLogo> TenantLogos => Set<TenantLogo>();
+    public DbSet<TenantTheme> TenantThemes => Set<TenantTheme>();
     public DbSet<AccessPolicy> AccessPolicies => Set<AccessPolicy>();
     public DbSet<NamedLocation> NamedLocations => Set<NamedLocation>();
     public DbSet<EmergencyAccount> EmergencyAccounts => Set<EmergencyAccount>();
@@ -882,7 +883,15 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
         {
             e.Property(x => x.ContentType).HasMaxLength(32);
             e.Property(x => x.Purpose).HasMaxLength(16);
-            e.HasIndex(x => new { x.TenantId, x.Purpose }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_logos_tenant_purpose");
+            e.HasIndex(x => new { x.TenantId, x.Purpose, x.ThemeId }).IsUnique().HasFilter("deleted_at IS NULL").AreNullsDistinct(false)
+                .HasDatabaseName("ux_logos_tenant_purpose_theme");
+        });
+        Owned<TenantTheme>(b, "tenant", "themes", e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(64);
+            e.Property(x => x.AccentColor).HasMaxLength(7);
+            e.Property(x => x.GroupIds).HasDefaultValueSql("'{}'::uuid[]");
+            e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_themes_name");
         });
         Owned<CrossTenantPolicy>(b, "policy", "cross_tenant", e =>
         {

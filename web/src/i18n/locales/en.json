@@ -746,7 +746,9 @@
     "privacy_url": "Privacy notice link",
     "link_help": "A full https:// address; shown under the sign-in form.",
     "background": "Background picture (PNG or JPEG)",
-    "background_remove": "Remove the background"
+    "background_remove": "Remove the background",
+    "logo_dark": "Upload logo for dark backgrounds (PNG)",
+    "logo_dark_remove": "Remove logo for dark backgrounds"
   },
   "platform": {
     "title": "Operations",
@@ -1385,5 +1387,23 @@
     "certificate_help": "PEM or base64 of the CA certificate only: never paste a private key.",
     "crl_url": "Revocation list address (CRL)",
     "crl_url_help": "http or https. Without it, revoked certificates of this authority are not refused."
+  },
+  "themes": {
+    "title": "Themes for groups",
+    "help": "Colour and logo of the Blue products for the people of some groups, instead of the organisation's. Someone in groups of several themes gets the first in this list. Sign-in pages keep the organisation's branding. At most five.",
+    "none": "No themes: everyone sees the organisation's branding.",
+    "add": "Add theme",
+    "edit": "Edit theme",
+    "name": "Name",
+    "groups": "Groups",
+    "groups_help": "Type to search. Members of nested groups count too.",
+    "no_groups": "No groups left",
+    "up": "Move up",
+    "down": "Move down",
+    "up_of": "Move {{name}} up",
+    "down_of": "Move {{name}} down",
+    "logo_of": "Logo of {{name}}",
+    "logo_dark_of": "Logo of {{name}} for dark backgrounds",
+    "delete_confirm": "Delete the theme {{name}}? Its people see the organisation's branding again."
   }
 }

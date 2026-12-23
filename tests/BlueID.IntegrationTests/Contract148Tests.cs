@@ -27,6 +27,10 @@ public sealed class Contract148Tests(StackFixture stack)
         (await NamesAsync(unitAdmin, "")).Should().Equal("Sales team");
         (await NamesAsync(admin, $"?filter={Uri.EscapeDataString($"orgUnitId eq \"{t.Child}\"")}")).Should().Equal("Sales team");
 
+        // What the forms need (docs/05 8.7): every domain and the whole tree of units, by name.
+        (await DataAsync(unitAdmin, HttpMethod.Get, "/admin/v1/domains", null)).EnumerateArray().Select(d => d.GetProperty("name").GetString()).Should().Equal(t.Domain);
+        (await DataAsync(unitAdmin, HttpMethod.Get, "/admin/v1/org-units", null)).EnumerateArray().Select(u => u.GetProperty("id").GetGuid()).Should().BeEquivalentTo([t.Unit, t.Child, t.Other]);
+
         // Members and owners: people and groups within reach only; anyone may be taken out.
         await DataAsync(unitAdmin, HttpMethod.Post, $"{Groups}/{placed}/members", new { userId = t.Inside });
         await DataAsync(unitAdmin, HttpMethod.Post, $"{Groups}/{placed}/owners", new { userId = t.Inside });

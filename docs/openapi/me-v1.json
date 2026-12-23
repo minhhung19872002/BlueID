@@ -1087,6 +1087,35 @@
         }
       }
     },
+    "/me/v1/theme": {
+      "get": {
+        "tags": [
+          "Me"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfPersonTheme"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfPersonTheme"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfPersonTheme"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/me/v1/photo": {
       "put": {
         "tags": [
@@ -3438,6 +3467,28 @@
         },
         "additionalProperties": false
       },
+      "ApiResponseOfPersonTheme": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/PersonTheme"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "ApiResponseOfRegisteredApp": {
         "type": "object",
         "properties": {
@@ -4709,6 +4760,32 @@
           },
           "userPrincipalName": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PersonTheme": {
+        "type": "object",
+        "properties": {
+          "themeId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "name": {
+            "type": "string"
+          },
+          "accentColor": {
+            "type": "string",
+            "nullable": true
+          },
+          "logoUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "logoDarkUrl": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false

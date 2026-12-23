@@ -746,7 +746,9 @@
     "privacy_url": "Liên kết quyền riêng tư",
     "link_help": "Địa chỉ https:// đầy đủ; hiện dưới khung đăng nhập.",
     "background": "Ảnh nền (PNG hoặc JPEG)",
-    "background_remove": "Bỏ ảnh nền"
+    "background_remove": "Bỏ ảnh nền",
+    "logo_dark": "Tải logo cho nền tối (PNG)",
+    "logo_dark_remove": "Bỏ logo cho nền tối"
   },
   "platform": {
     "title": "Vận hành",
@@ -1385,5 +1387,23 @@
     "certificate_help": "Chỉ PEM hoặc base64 của chứng chỉ CA: không bao giờ dán khoá riêng.",
     "crl_url": "Địa chỉ danh sách thu hồi (CRL)",
     "crl_url_help": "http hoặc https. Không có thì chứng chỉ bị thu hồi của tổ chức cấp này vẫn không bị từ chối."
+  },
+  "themes": {
+    "title": "Chủ đề theo nhóm",
+    "help": "Màu và logo của các sản phẩm Blue cho người trong một số nhóm, thay cho thương hiệu của tổ chức. Người thuộc nhóm của nhiều chủ đề nhận chủ đề đứng trước trong danh sách. Trang đăng nhập vẫn dùng thương hiệu của tổ chức. Tối đa năm chủ đề.",
+    "none": "Chưa có chủ đề: mọi người thấy thương hiệu của tổ chức.",
+    "add": "Thêm chủ đề",
+    "edit": "Sửa chủ đề",
+    "name": "Tên",
+    "groups": "Nhóm",
+    "groups_help": "Gõ để tìm. Tính cả người trong nhóm con.",
+    "no_groups": "Không còn nhóm nào",
+    "up": "Đưa lên",
+    "down": "Đưa xuống",
+    "up_of": "Đưa {{name}} lên",
+    "down_of": "Đưa {{name}} xuống",
+    "logo_of": "Logo của {{name}}",
+    "logo_dark_of": "Logo nền tối của {{name}}",
+    "delete_confirm": "Xoá chủ đề {{name}}? Người của chủ đề thấy lại thương hiệu của tổ chức."
   }
 }

@@ -6,6 +6,7 @@ import { api, ApiFailure, type Me } from "../api/client";
 import { timeZones } from "../format";
 import { ExtensionAttributesCard } from "./ExtensionAttributes";
 import { SignUpPolicyCard } from "./SignUpPolicy";
+import { ThemesCard } from "./Themes";
 import { SupportAccessCard } from "./SupportAccess";
 import type { DisplayPrefs } from "../format";
 import { LifecycleWorkflowsCard } from "./LifecycleWorkflows";
@@ -35,6 +36,8 @@ interface Branding {
   signInMessage: string | null;
   logoVersion: number;
   hasLogo: boolean;
+  darkLogoVersion: number;
+  hasDarkLogo: boolean;
   termsUrl: string | null;
   privacyUrl: string | null;
   backgroundVersion: number;
@@ -113,8 +116,8 @@ export function SettingsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
     bytes.forEach((x) => (bin += String.fromCharCode(x)));
     return btoa(bin);
   };
-  const upload = async (file: File) => {
-    call.mutate({ path: "/admin/v1/branding/logo", method: "PUT", body: { png: await base64(file) }, key: ["branding"] });
+  const upload = (path: string) => async (file: File) => {
+    call.mutate({ path, method: "PUT", body: { png: await base64(file) }, key: ["branding"] });
     return false;
   };
   const uploadBackground = async (file: File) => {
@@ -173,16 +176,20 @@ export function SettingsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
             </Form.Item>
             <Space wrap>
               <Button onClick={() => call.mutate({ path: "/admin/v1/branding", method: "PUT", body: { displayName: b.displayName, accentColor: b.accentColor, signInMessage: b.signInMessage, termsUrl: b.termsUrl, privacyUrl: b.privacyUrl, localized: b.localized ?? {} }, key: ["branding"] })}>{t("common.save")}</Button>
-              <Upload accept="image/png" showUploadList={false} beforeUpload={upload}><Button>{t("settings.logo")}</Button></Upload>
+              <Upload accept="image/png" showUploadList={false} beforeUpload={upload("/admin/v1/branding/logo")}><Button>{t("settings.logo")}</Button></Upload>
               {b.hasLogo && <Button danger onClick={() => call.mutate({ path: "/admin/v1/branding/logo", method: "DELETE", key: ["branding"] })}>{t("settings.logo_remove")}</Button>}
+              <Upload accept="image/png" showUploadList={false} beforeUpload={upload("/admin/v1/branding/logo-dark")}><Button>{t("settings.logo_dark")}</Button></Upload>
+              {b.hasDarkLogo && <Button danger onClick={() => call.mutate({ path: "/admin/v1/branding/logo-dark", method: "DELETE", key: ["branding"] })}>{t("settings.logo_dark_remove")}</Button>}
               <Upload accept="image/png,image/jpeg" showUploadList={false} beforeUpload={uploadBackground}><Button>{t("settings.background")}</Button></Upload>
               {b.hasBackground && <Button danger onClick={() => call.mutate({ path: "/admin/v1/branding/background", method: "DELETE", key: ["branding"] })}>{t("settings.background_remove")}</Button>}
             </Space>
             {b.hasBackground && tenant.data && <img src={`/branding/${tenant.data.id}/background?v=${b.backgroundVersion}`} alt={t("settings.background")} width={240} height={135} style={{ display: "block", marginTop: 12, objectFit: "cover" }} />}
+            {b.hasDarkLogo && tenant.data && <img src={`/branding/${tenant.data.id}/logo-dark?v=${b.darkLogoVersion}`} alt={t("settings.logo_dark")} width={64} height={64} style={{ display: "block", marginTop: 12, objectFit: "contain", background: "#1b2230", borderRadius: 6 }} />}
             {b.hasLogo && tenant.data && <img src={`/branding/${tenant.data.id}/logo?v=${b.logoVersion}`} alt={t("settings.logo")} width={64} height={64} style={{ display: "block", marginTop: 12, objectFit: "contain" }} />}
           </Form>
         </Card>
       )}
+      {tenant.data && <ThemesCard tenantId={tenant.data.id} canWrite={writeTenant} />}
       {p && (
         <Card title={t("settings.password_policy")}>
           <Form layout="vertical" disabled={!can("policies.write")}>

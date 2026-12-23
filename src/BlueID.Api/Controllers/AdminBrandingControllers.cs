@@ -32,6 +32,70 @@ public sealed class AdminBrandingController(ISender mediator) : ControllerBase
 
     public sealed record LogoBody(string? Png);
 
+    /// <summary>Contract 1.51 (B-43): the logo for dark backgrounds; without one, the logo is used everywhere.</summary>
+    [HttpPut("logo-dark")]
+    [RequirePermission(Permissions.TenantSettingsWrite)]
+    [RequestSizeLimit(512 * 1024)]
+    public async Task<ApiResponse<TenantBranding>> SetDarkLogo([FromBody] LogoBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new SetLogo(body.Png ?? "", true), ct));
+
+    [HttpDelete("logo-dark")]
+    [RequirePermission(Permissions.TenantSettingsWrite)]
+    public async Task<ApiResponse<TenantBranding>> RemoveDarkLogo(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new SetLogo(null, true), ct));
+
+    /// <summary>Contract 1.51 (B-43): themes for the people of some groups (at most five), in the order that decides.</summary>
+    [HttpGet("themes")]
+    [RequirePermission(Permissions.UsersRead)]
+    public async Task<ApiResponse<IReadOnlyList<ThemeDto>>> Themes(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListThemes(), ct));
+
+    [HttpPost("themes")]
+    [RequirePermission(Permissions.TenantSettingsWrite)]
+    public async Task<ActionResult<ApiResponse<ThemeDto>>> AddTheme([FromBody] ThemeBody body, CancellationToken ct) =>
+        StatusCode(201, ApiResponses.Ok(await mediator.Send(new SaveTheme(null, body.Name, body.AccentColor, body.GroupIds), ct)));
+
+    [HttpPut("themes/{id:guid}")]
+    [RequirePermission(Permissions.TenantSettingsWrite)]
+    public async Task<ApiResponse<ThemeDto>> SetTheme(Guid id, [FromBody] ThemeBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new SaveTheme(id, body.Name, body.AccentColor, body.GroupIds), ct));
+
+    [HttpDelete("themes/{id:guid}")]
+    [RequirePermission(Permissions.TenantSettingsWrite)]
+    public async Task<ApiResponse<object?>> RemoveTheme(Guid id, CancellationToken ct)
+    {
+        await mediator.Send(new DeleteTheme(id), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
+    /// <summary>Every theme's id, first to last: someone in groups of several themes gets the first.</summary>
+    [HttpPut("themes/order")]
+    [RequirePermission(Permissions.TenantSettingsWrite)]
+    public async Task<ApiResponse<IReadOnlyList<ThemeDto>>> Order([FromBody] ThemeOrderBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new OrderThemes(body.Ids), ct));
+
+    [HttpPut("themes/{id:guid}/logo")]
+    [RequirePermission(Permissions.TenantSettingsWrite)]
+    [RequestSizeLimit(512 * 1024)]
+    public async Task<ApiResponse<ThemeDto>> SetThemeLogo(Guid id, [FromBody] LogoBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new SetThemeLogo(id, body.Png ?? "", false), ct));
+
+    [HttpDelete("themes/{id:guid}/logo")]
+    [RequirePermission(Permissions.TenantSettingsWrite)]
+    public async Task<ApiResponse<ThemeDto>> RemoveThemeLogo(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new SetThemeLogo(id, null, false), ct));
+
+    [HttpPut("themes/{id:guid}/logo-dark")]
+    [RequirePermission(Permissions.TenantSettingsWrite)]
+    [RequestSizeLimit(512 * 1024)]
+    public async Task<ApiResponse<ThemeDto>> SetThemeDarkLogo(Guid id, [FromBody] LogoBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new SetThemeLogo(id, body.Png ?? "", true), ct));
+
+    [HttpDelete("themes/{id:guid}/logo-dark")]
+    [RequirePermission(Permissions.TenantSettingsWrite)]
+    public async Task<ApiResponse<ThemeDto>> RemoveThemeDarkLogo(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new SetThemeLogo(id, null, true), ct));
+
+    public sealed record ThemeBody(string? Name, string? AccentColor, IReadOnlyList<Guid>? GroupIds);
+
+    public sealed record ThemeOrderBody(IReadOnlyList<Guid>? Ids);
+
     /// <summary>The sign-in pages' background picture (PNG or JPEG, ≤ 1 MB).</summary>
     [HttpPut("background")]
     [RequirePermission(Permissions.TenantSettingsWrite)]

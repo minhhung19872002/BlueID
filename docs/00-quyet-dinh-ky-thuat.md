@@ -2288,3 +2288,14 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Đổi SKU sửa chính dòng gói và mọi chỗ nêu SKU cũ của tenant (lượt gán, yêu cầu đang chờ, thay đổi hẹn sau, chính sách tự nhận, quy trình vòng đời). Chỗ mới lưu SKU theo
   tenant phải thêm vào `SwitchSkuAsync`. Chỉ trong cùng sản phẩm: sang sản phẩm khác là mua gói mới, không phải đổi gói.
 - Giảm ghế dưới số người đang giữ: không thực hiện, giống `PUT` ngay (không ai mất sản phẩm mà không ai biết). Không tự thử lại: tự giảm ghế nhiều ngày sau hẹn sẽ bất ngờ.
+
+## D129. Logo nền tối và chủ đề theo nhóm (hợp đồng 1.51, 2026-12-23, B-43 của BlueAdmin)
+
+- Bảng `tenant.themes`, cột `theme_id` ở `tenant.logos` (migration `BrandingThemes`: thêm bảng, thêm cột, thay chỉ mục duy nhất bằng chỉ mục có thêm cột). Mọi thay đổi đi dưới
+  khoá thương hiệu của tenant nên hai người thêm cùng lúc không vượt quá năm chủ đề.
+- Người ở nhiều chủ đề: thứ tự do quản trị viên đặt, không theo tên hay ngày tạo. Tính cả nhóm lồng nhau, như giấy phép.
+- Chủ đề không vào thẻ: màu và logo là chuyện hiển thị, đổi lúc nào cũng được, và thẻ đã dài. Sản phẩm đọc một địa chỉ, giữ 5 phút.
+- Trang đăng nhập chỉ dùng thương hiệu của tổ chức: hiện chủ đề theo tên vừa gõ sẽ cho người lạ biết người đó thuộc nhóm nào. Cũng vì thế thẻ uỷ quyền chỉ đọc được chủ đề của
+  chính mình, trừ người đọc được mọi nhóm.
+- Màu theo đúng luật tương phản sẵn có. Chế độ tối giữ màu của sản phẩm; logo tối riêng, không tự đảo màu ảnh (BlueID không giải mã ảnh, D18).
+- Chủ đề có logo riêng mà thiếu logo tối thì không mượn logo tối của tổ chức: đó là một dấu hiệu khác.

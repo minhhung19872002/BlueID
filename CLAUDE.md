@@ -327,4 +327,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   a group they own, joined in the same transaction). What owners may manage themselves: `Directory/SelfServiceGroups` only. Tests: `Contract149Tests`.
 - Scheduled subscription changes (1.50, D128, B-41): `tenant.subscription_changes`, writer `DirectoryWriter.SubscriptionChanges.cs`, made by `SubscriptionMonitor`. Any new place
   that stores a SKU per tenant must be added to `SwitchSkuAsync`; the end is only `validTo` (END is computed). Tests: `Contract150Tests`.
+- Themes for groups (1.51, D129, B-43): `tenant.themes` + `tenant.logos.theme_id`, writer `DirectoryWriter.Themes.cs`; what a person sees comes only from `Directory/Themes.cs`
+  (never the sign-in pages: they know no person yet). Pictures go through `EnsureLogo`/`ReplaceLogoAsync`. Tests: `Contract151Tests`.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

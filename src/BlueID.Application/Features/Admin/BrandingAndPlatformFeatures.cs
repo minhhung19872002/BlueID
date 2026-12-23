@@ -22,8 +22,62 @@ public sealed record SetBranding(string? DisplayName, string? AccentColor, strin
 /// <summary>ImageBase64 (PNG or JPEG) null removes the background.</summary>
 public sealed record SetBackground(string? ImageBase64) : IRequest<TenantBranding>;
 
-/// <summary>PngBase64 null removes the logo.</summary>
-public sealed record SetLogo(string? PngBase64) : IRequest<TenantBranding>;
+/// <summary>PngBase64 null removes the logo; Dark (contract 1.51) = the one for dark backgrounds.</summary>
+public sealed record SetLogo(string? PngBase64, bool Dark = false) : IRequest<TenantBranding>;
+
+/// <summary>Contract 1.51 (B-43): a theme for the people of some groups. Deleted groups are left out of <c>groups</c>.</summary>
+public sealed record ThemeDto(Guid Id, string Name, string AccentColor, IReadOnlyList<ThemeGroupDto> Groups, bool HasLogo, bool HasDarkLogo, int LogoVersion);
+
+public sealed record ThemeGroupDto(Guid Id, string DisplayName);
+
+public sealed record ListThemes : IRequest<IReadOnlyList<ThemeDto>>;
+
+/// <summary>Id null = a new theme.</summary>
+public sealed record SaveTheme(Guid? Id, string? Name, string? AccentColor, IReadOnlyList<Guid>? GroupIds) : IRequest<ThemeDto>;
+
+public sealed record DeleteTheme(Guid Id) : IRequest<Unit>;
+
+public sealed record OrderThemes(IReadOnlyList<Guid>? Ids) : IRequest<IReadOnlyList<ThemeDto>>;
+
+public sealed record SetThemeLogo(Guid Id, string? PngBase64, bool Dark) : IRequest<ThemeDto>;
+
+public sealed record GetMyTheme : IRequest<PersonTheme>;
+
+public sealed class ThemeHandlers(BlueIdDbContext db, ICurrentUser me, IDirectoryWriter writer, Themes themes)
+    : IRequestHandler<ListThemes, IReadOnlyList<ThemeDto>>, IRequestHandler<SaveTheme, ThemeDto>, IRequestHandler<DeleteTheme, Unit>,
+      IRequestHandler<OrderThemes, IReadOnlyList<ThemeDto>>, IRequestHandler<SetThemeLogo, ThemeDto>, IRequestHandler<GetMyTheme, PersonTheme>
+{
+    public async Task<IReadOnlyList<ThemeDto>> Handle(ListThemes r, CancellationToken ct)
+    {
+        var rows = await db.TenantThemes.AsNoTracking().OrderBy(x => x.Position).ThenBy(x => x.Id).ToListAsync(ct);
+        var ids = rows.SelectMany(x => x.GroupIds).Distinct().ToList();
+        var names = await db.Groups.AsNoTracking().Where(g => ids.Contains(g.Id)).ToDictionaryAsync(g => g.Id, g => g.DisplayName, ct);
+        return [.. rows.Select(x => new ThemeDto(x.Id, x.Name, x.AccentColor,
+            [.. x.GroupIds.Where(names.ContainsKey).Select(g => new ThemeGroupDto(g, names[g]))], x.HasLogo, x.HasDarkLogo, x.LogoVersion))];
+    }
+
+    public async Task<ThemeDto> Handle(SaveTheme r, CancellationToken ct) =>
+        await OneAsync((await writer.SaveThemeAsync(me.TenantId, r.Id, r.Name, r.AccentColor, r.GroupIds, me.Actor, ct)).Id, ct);
+
+    public async Task<Unit> Handle(DeleteTheme r, CancellationToken ct)
+    {
+        await writer.DeleteThemeAsync(me.TenantId, r.Id, me.Actor, ct);
+        return Unit.Value;
+    }
+
+    public async Task<IReadOnlyList<ThemeDto>> Handle(OrderThemes r, CancellationToken ct)
+    {
+        await writer.OrderThemesAsync(me.TenantId, r.Ids ?? [], me.Actor, ct);
+        return await Handle(new ListThemes(), ct);
+    }
+
+    public async Task<ThemeDto> Handle(SetThemeLogo r, CancellationToken ct) =>
+        await OneAsync((await writer.SetThemeLogoAsync(me.TenantId, r.Id, BrandingHandlers.Png(r.PngBase64), r.Dark, me.Actor, ct)).Id, ct);
+
+    public Task<PersonTheme> Handle(GetMyTheme r, CancellationToken ct) => themes.ForUserAsync(me.TenantId, me.UserId, ct);
+
+    private async Task<ThemeDto> OneAsync(Guid id, CancellationToken ct) => (await Handle(new ListThemes(), ct)).First(x => x.Id == id);
+}
 
 public sealed record PlatformResourceDto(Guid Id, string Identifier, string Name, string Owner, string? EventEndpoint, bool EventsEnabled, int Clients);
 
@@ -75,10 +129,12 @@ public sealed class BrandingHandlers(BlueIdDbContext db, ICurrentUser me, IDirec
         return writer.SetBackgroundAsync(me.TenantId, image, me.Actor, ct);
     }
 
-    public Task<TenantBranding> Handle(SetLogo r, CancellationToken ct)
+    public Task<TenantBranding> Handle(SetLogo r, CancellationToken ct) => writer.SetLogoAsync(me.TenantId, Png(r.PngBase64), me.Actor, ct, r.Dark);
+
+    internal static byte[]? Png(string? base64)
     {
         byte[]? png = null;
-        if (r.PngBase64 is { } b64)
+        if (base64 is { } b64)
         {
             if (b64.Length > (DirectoryWriter.LogoMaxBytes * 4 / 3) + 8)
             {
@@ -95,7 +151,7 @@ public sealed class BrandingHandlers(BlueIdDbContext db, ICurrentUser me, IDirec
             }
         }
 
-        return writer.SetLogoAsync(me.TenantId, png, me.Actor, ct);
+        return png;
     }
 }
 

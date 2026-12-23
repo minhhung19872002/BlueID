@@ -17,6 +17,7 @@ public static class ApplicationServices
         services.AddValidatorsFromAssembly(typeof(ApplicationServices).Assembly, includeInternalTypes: true);
         services.AddScoped<IDirectoryWriter, DirectoryWriter>();
         services.AddScoped<GroupGraph>();
+        services.AddScoped<Themes>();
         services.AddScoped<Licensing>();
         services.AddScoped<DirectoryQueries>();
         services.AddScoped<OAuth.DirectoryClaims>();

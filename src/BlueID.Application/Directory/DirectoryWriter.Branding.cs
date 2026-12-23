@@ -13,7 +13,7 @@ namespace BlueID.Application.Directory;
 /// </summary>
 public sealed record TenantBranding(string? DisplayName, string? AccentColor, string? SignInMessage, int LogoVersion = 0, bool HasLogo = false,
     string? TermsUrl = null, string? PrivacyUrl = null, int BackgroundVersion = 0, bool HasBackground = false,
-    IReadOnlyDictionary<string, BrandingText>? Localized = null)
+    IReadOnlyDictionary<string, BrandingText>? Localized = null, int DarkLogoVersion = 0, bool HasDarkLogo = false)
 {
     public static readonly TenantBranding None = new(null, null, null);
 
@@ -26,6 +26,7 @@ public sealed record TenantBranding(string? DisplayName, string? AccentColor, st
 
     /// <summary>Equality by value, including the per-language texts (records compare dictionaries by reference).</summary>
     public bool IsNone => DisplayName is null && AccentColor is null && SignInMessage is null && !HasLogo && TermsUrl is null && PrivacyUrl is null && !HasBackground &&
+                          !HasDarkLogo &&
                           Localized is not { Count: > 0 };
 
     public static TenantBranding Parse(string json)
@@ -68,7 +69,8 @@ public partial interface IDirectoryWriter
     Task<TenantBranding> SetBackgroundAsync(Guid tenantId, byte[]? image, Actor actor, CancellationToken ct);
 
     /// <summary>A PNG logo (16–1024 px a side, at most 256 KB), or null to remove it.</summary>
-    Task<TenantBranding> SetLogoAsync(Guid tenantId, byte[]? png, Actor actor, CancellationToken ct);
+    /// <param name="dark">Contract 1.51: the logo for dark backgrounds.</param>
+    Task<TenantBranding> SetLogoAsync(Guid tenantId, byte[]? png, Actor actor, CancellationToken ct, bool dark = false);
 }
 
 public sealed partial class DirectoryWriter
@@ -88,16 +90,7 @@ public sealed partial class DirectoryWriter
             errors.Add(new FieldError("displayName", "branding_name_invalid"));
         }
 
-        var colour = Blank(accentColor) ? null : accentColor!.Trim().ToLowerInvariant();
-        if (colour is not null && !Regex.IsMatch(colour, "^#[0-9a-f]{6}$", RegexOptions.None, TimeSpan.FromMilliseconds(100)))
-        {
-            errors.Add(new FieldError("accentColor", "branding_color_invalid"));
-        }
-        else if (colour is not null && TenantBranding.ContrastWithWhite(colour) < 4.5)
-        {
-            // Too light for white text and for links on the white card (WCAG 2.2 1.4.3).
-            errors.Add(new FieldError("accentColor", "branding_color_contrast"));
-        }
+        var colour = Blank(accentColor) ? null : Accent(accentColor!, errors);
 
         var message = Blank(signInMessage) ? null : Identifiers.CleanText(signInMessage!);
         if (message is { Length: > 500 })
@@ -177,6 +170,43 @@ public sealed partial class DirectoryWriter
         }, ct);
     }
 
+    private static string Accent(string value, List<FieldError> errors)
+    {
+        var colour = value.Trim().ToLowerInvariant();
+        if (!Regex.IsMatch(colour, "^#[0-9a-f]{6}$", RegexOptions.None, TimeSpan.FromMilliseconds(100)))
+        {
+            errors.Add(new FieldError("accentColor", "branding_color_invalid"));
+        }
+        else if (TenantBranding.ContrastWithWhite(colour) < 4.5)
+        {
+            // Too light for white text and for links on the white card (WCAG 2.2 1.4.3).
+            errors.Add(new FieldError("accentColor", "branding_color_contrast"));
+        }
+
+        return colour;
+    }
+
+    /// <summary>The server never decodes images: it only reads the PNG header for the type and size (docs/00 D18).</summary>
+    private static void EnsureLogo(byte[]? png)
+    {
+        if (png is not null && (png.Length > LogoMaxBytes || ImageProbe.Probe(png) is not { ContentType: "image/png" } p ||
+                                p.Width is < 16 or > 1024 || p.Height is < 16 or > 1024))
+        {
+            throw new ValidationFailedException([new FieldError("logo", "branding_logo_invalid")]);
+        }
+    }
+
+    /// <summary>One picture per purpose (and theme): the one before it goes.</summary>
+    private async Task ReplaceLogoAsync(Guid tenantId, string purpose, Guid? themeId, byte[]? png, CancellationToken ct)
+    {
+        await db.TenantLogos.IgnoreQueryFilters().Where(l => l.TenantId == tenantId && l.Purpose == purpose && l.ThemeId == themeId && l.DeletedAt == null)
+            .ExecuteUpdateAsync(l => l.SetProperty(x => x.DeletedAt, clock.GetUtcNow()), ct);
+        if (png is not null)
+        {
+            db.TenantLogos.Add(new TenantLogo { TenantId = tenantId, Purpose = purpose, ThemeId = themeId, Content = png });
+        }
+    }
+
     /// <summary>
     /// Branding is one jsonb value written by three operations (texts, logo, background): each rewrites it under a per-tenant lock from a
     /// fresh read, so concurrent changes do not undo each other (BUG-070).
@@ -188,34 +218,20 @@ public sealed partial class DirectoryWriter
         await db.Entry(tenant).ReloadAsync(ct);
     }
 
-    public async Task<TenantBranding> SetLogoAsync(Guid tenantId, byte[]? png, Actor actor, CancellationToken ct)
+    public async Task<TenantBranding> SetLogoAsync(Guid tenantId, byte[]? png, Actor actor, CancellationToken ct, bool dark = false)
     {
         var tenant = await db.Tenants.IgnoreQueryFilters().FirstOrDefaultAsync(t => t.Id == tenantId && t.DeletedAt == null, ct) ?? throw AppException.NotFound("tenant_not_found");
-        if (png is not null)
-        {
-            // The server never decodes images: it only reads the PNG header for the type and size (docs/00 D18).
-            var probe = ImageProbe.Probe(png);
-            if (png.Length > LogoMaxBytes || probe is not { ContentType: "image/png" } p || p.Width is < 16 or > 1024 || p.Height is < 16 or > 1024)
-            {
-                throw new ValidationFailedException([new FieldError("logo", "branding_logo_invalid")]);
-            }
-        }
-
+        EnsureLogo(png);
         return await InTransactionAsync(async () =>
         {
             await LockBrandingAsync(tenant, ct);
-            await db.TenantLogos.IgnoreQueryFilters().Where(l => l.TenantId == tenantId && l.Purpose == "logo" && l.DeletedAt == null)
-                .ExecuteUpdateAsync(l => l.SetProperty(x => x.DeletedAt, clock.GetUtcNow()), ct);
-            if (png is not null)
-            {
-                db.TenantLogos.Add(new TenantLogo { TenantId = tenantId, Content = png });
-            }
-
+            await ReplaceLogoAsync(tenantId, dark ? "logo_dark" : "logo", null, png, ct);
             var before = TenantBranding.Parse(tenant.Branding);
-            var after = before with { LogoVersion = before.LogoVersion + 1, HasLogo = png is not null };
+            var after = dark ? before with { DarkLogoVersion = before.DarkLogoVersion + 1, HasDarkLogo = png is not null }
+                : before with { LogoVersion = before.LogoVersion + 1, HasLogo = png is not null };
             tenant.Branding = JsonSerializer.Serialize(after, TenantBranding.JsonOptions);
             await db.SaveChangesAsync(ct);
-            await audit.WriteAsync(Audit(actor, tenantId, png is null ? "tenant.logo_removed" : "tenant.logo_set", "tenant", tenantId, null, new { bytes = png?.Length }), ct);
+            await audit.WriteAsync(Audit(actor, tenantId, png is null ? "tenant.logo_removed" : "tenant.logo_set", "tenant", tenantId, null, new { bytes = png?.Length, dark }), ct);
             return after;
         }, ct);
     }

@@ -136,11 +136,31 @@ public sealed class UserPhoto : Entity
     public byte[] Content { get; set; } = [];
 }
 
+/// <summary>
+/// Contract 1.51 (BlueAdmin B-43, docs/00 D129): the look of the products for the people of some groups, instead of the organisation's
+/// branding. At most <c>MaxThemes</c> per tenant; a person in groups of several themes gets the first by <see cref="Position"/>.
+/// </summary>
+public sealed class TenantTheme : Entity
+{
+    public string Name { get; set; } = "";
+    public string AccentColor { get; set; } = "";
+    public List<Guid> GroupIds { get; set; } = [];
+    public int Position { get; set; }
+    public bool HasLogo { get; set; }
+    public bool HasDarkLogo { get; set; }
+    /// <summary>Changes with every new or removed logo (cache-busting).</summary>
+    public int LogoVersion { get; set; }
+}
+
 /// <summary>The tenant's logo for its sign-in pages and portal (PROMPT 6.8 branding): PNG, checked by size, at most 256 KB.</summary>
 public sealed class TenantLogo : Entity
 {
-    /// <summary>"logo" or "background" (the sign-in pages' background picture, PROMPT 6.1).</summary>
+    /// <summary>
+    /// "logo", "background" (the sign-in pages' background picture, PROMPT 6.1), "logo_dark" (contract 1.51), or a theme's "theme_logo" and
+    /// "theme_logo_dark" (with <see cref="ThemeId"/>).
+    /// </summary>
     public string Purpose { get; set; } = "logo";
+    public Guid? ThemeId { get; set; }
     public string ContentType { get; set; } = "image/png";
     public byte[] Content { get; set; } = [];
 }

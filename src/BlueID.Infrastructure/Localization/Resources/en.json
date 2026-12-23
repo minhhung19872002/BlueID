@@ -723,5 +723,11 @@
   "error.subscription_change_not_found": "This scheduled change does not exist.",
   "error.subscription_change_settled": "This change has already taken effect or was cancelled.",
   "mail.subscription_change_failed.subject": "A scheduled change of the {sku} subscription of {tenant} did not take effect",
-  "mail.subscription_change_failed.body": "Hello {name},\n\nThe change of the {sku} subscription of {tenant} scheduled for {time} did not take effect: {reason}\n\nThe subscription stays as it was. Fix the cause and schedule the change again."
+  "mail.subscription_change_failed.body": "Hello {name},\n\nThe change of the {sku} subscription of {tenant} scheduled for {time} did not take effect: {reason}\n\nThe subscription stays as it was. Fix the cause and schedule the change again.",
+  "error.theme_name_invalid": "Give the theme a name of at most 64 characters.",
+  "error.theme_name_taken": "Another theme has this name.",
+  "error.theme_groups_invalid": "Choose one to 20 groups of your organisation.",
+  "error.theme_limit": "An organisation has at most five themes for groups.",
+  "error.theme_not_found": "This theme does not exist.",
+  "error.theme_order_invalid": "List every theme exactly once."
 }

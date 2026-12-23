@@ -143,6 +143,11 @@ public sealed class MeController(ISender mediator) : ControllerBase
         return ApiResponses.Ok<object?>(null);
     }
 
+    /// <summary>Contract 1.51 (B-43): the theme I see — of one of my groups, or the organisation's.</summary>
+    [HttpGet("theme")]
+    public async Task<ApiResponse<Application.Directory.PersonTheme>> Theme(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Admin.GetMyTheme(), ct));
+
     [HttpPut("photo")]
     public async Task<ApiResponse<object?>> SetPhoto([FromBody] AdminUsersController.PhotoBody body, CancellationToken ct)
     {

@@ -105,6 +105,22 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
         return Ok(ApiResponses.Ok(new { items = await queries.LicensesAsync(user, ct), nextCursor = (string?)null }));
     }
 
+    /// <summary>Contract 1.51 (B-43): the theme the person sees in the products (docs/05 4.4); may be kept for five minutes.</summary>
+    [HttpGet("users/{id}/theme")]
+    [RequireScope(Read, ReadAll, ReadWrite, ReadWriteAll)]
+    public async Task<IActionResult> Theme(string id, CancellationToken ct)
+    {
+        var user = await FindUserAsync(id, ct);
+        if (Caller.UserId is { } me && me != user.Id && !await SeesAllGroupsAsync(ct))
+        {
+            // Somebody else's theme tells a group they are in, perhaps a private one.
+            throw AppException.Forbidden();
+        }
+
+        Response.Headers.CacheControl = "private, max-age=300";
+        return Ok(ApiResponses.Ok(await HttpContext.RequestServices.GetRequiredService<BlueID.Application.Directory.Themes>().ForUserAsync(Caller.TenantId, user.Id, ct)));
+    }
+
     [HttpGet("users/{id}/photo")]
     [RequireScope(Read, ReadAll, ReadWrite, ReadWriteAll)]
     public async Task<IActionResult> Photo(string id, [FromQuery] int size = 96, CancellationToken ct = default)

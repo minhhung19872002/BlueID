@@ -33,9 +33,17 @@
 <main class="shell">
     <section class="card" aria-labelledby="page-title">
         <header class="brand">
-            @if (brand is not null && brand.Branding.HasLogo)
+            @if (brand is not null && (brand.Branding.HasLogo || brand.Branding.HasDarkLogo))
             {
-                <img class="tenant-logo" src="/branding/@brand.TenantId/logo?v=@brand.Branding.LogoVersion" alt="" width="40" height="40">
+                var light = $"/branding/{brand.TenantId}/logo?v={brand.Branding.LogoVersion}";
+                var dark = $"/branding/{brand.TenantId}/logo-dark?v={brand.Branding.DarkLogoVersion}";
+                <picture>
+                    @if (brand.Branding.HasDarkLogo)
+                    {
+                        <source srcset="@dark" media="(prefers-color-scheme: dark)">
+                    }
+                    <img class="tenant-logo" src="@(brand.Branding.HasLogo ? light : dark)" alt="" width="40" height="40">
+                </picture>
             }
             else
             {

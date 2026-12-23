@@ -15,26 +15,25 @@ namespace BlueID.Web.Controllers;
 public sealed class BrandingController(BlueIdDbContext db) : Controller
 {
     [HttpGet("~/branding/{tenantId:guid}/logo")]
-    public async Task<IActionResult> Logo(Guid tenantId, CancellationToken ct)
-    {
-        var logo = await db.TenantLogos.IgnoreQueryFilters().AsNoTracking()
-            .Where(l => l.TenantId == tenantId && l.Purpose == "logo" && l.DeletedAt == null).Select(l => new { l.Id, l.Content, l.ContentType }).FirstOrDefaultAsync(ct);
-        if (logo is null)
-        {
-            return NotFound();
-        }
+    public Task<IActionResult> Logo(Guid tenantId, CancellationToken ct) => PictureAsync(tenantId, "logo", null, ct);
 
-        var etag = "\"" + logo.Id.ToString("N") + "\"";
-        Response.Headers.ETag = etag;
-        Response.Headers.CacheControl = "public, max-age=300";
-        return Request.Headers.IfNoneMatch == etag ? StatusCode(StatusCodes.Status304NotModified) : File(logo.Content, logo.ContentType);
-    }
+    [HttpGet("~/branding/{tenantId:guid}/logo-dark")]
+    public Task<IActionResult> DarkLogo(Guid tenantId, CancellationToken ct) => PictureAsync(tenantId, "logo_dark", null, ct);
 
     [HttpGet("~/branding/{tenantId:guid}/background")]
-    public async Task<IActionResult> Background(Guid tenantId, CancellationToken ct)
+    public Task<IActionResult> Background(Guid tenantId, CancellationToken ct) => PictureAsync(tenantId, "background", null, ct);
+
+    [HttpGet("~/branding/{tenantId:guid}/themes/{themeId:guid}/logo")]
+    public Task<IActionResult> ThemeLogo(Guid tenantId, Guid themeId, CancellationToken ct) => PictureAsync(tenantId, "theme_logo", themeId, ct);
+
+    [HttpGet("~/branding/{tenantId:guid}/themes/{themeId:guid}/logo-dark")]
+    public Task<IActionResult> ThemeDarkLogo(Guid tenantId, Guid themeId, CancellationToken ct) => PictureAsync(tenantId, "theme_logo_dark", themeId, ct);
+
+    private async Task<IActionResult> PictureAsync(Guid tenantId, string purpose, Guid? themeId, CancellationToken ct)
     {
         var picture = await db.TenantLogos.IgnoreQueryFilters().AsNoTracking()
-            .Where(l => l.TenantId == tenantId && l.Purpose == "background" && l.DeletedAt == null).Select(l => new { l.Id, l.Content, l.ContentType }).FirstOrDefaultAsync(ct);
+            .Where(l => l.TenantId == tenantId && l.Purpose == purpose && l.ThemeId == themeId && l.DeletedAt == null)
+            .Select(l => new { l.Id, l.Content, l.ContentType }).FirstOrDefaultAsync(ct);
         if (picture is null)
         {
             return NotFound();
