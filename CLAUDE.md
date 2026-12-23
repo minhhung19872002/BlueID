@@ -340,4 +340,5 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Managed devices (1.56, D134, BlueDrive R16): `Auth/ManagedDevices.cs`, `Web/Controllers/DeviceCheckController.cs`; state on `auth.sessions.device_*`, claim `managed_device` (absent = not
   known). CAs are for people or for devices (`ForDevices`), never both. A new way to issue tokens gives the claim only when the application runs on the session browser's
   device. Tests: `Contract156Tests`.
+- Own licence request process (1.57, D135, B-49): `policy.license_request_policies`; refused in `RequestLicenseAsync` itself, waiting requests are still decided. Tests: `Contract157Tests`.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

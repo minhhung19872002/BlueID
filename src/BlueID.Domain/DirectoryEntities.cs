@@ -118,6 +118,17 @@ public sealed class LicenseRequest : Entity
     public string? DecisionMessage { get; set; }
 }
 
+/// <summary>
+/// Contract 1.57 (BlueAdmin B-49, docs/00 D135): the organisation takes licence requests somewhere else. While <see cref="OwnProcess"/> is on people
+/// read the message (and follow the link) instead of asking in BlueID. No row = asking in BlueID.
+/// </summary>
+public sealed class LicenseRequestPolicy : Entity
+{
+    public bool OwnProcess { get; set; }
+    public string? Message { get; set; }
+    public string? Url { get; set; }
+}
+
 /// <summary>An app role of a resource given to a user, a group or an application (PROMPT 4 apps.app_role_assignments).</summary>
 public sealed class AppRoleAssignment : Entity
 {

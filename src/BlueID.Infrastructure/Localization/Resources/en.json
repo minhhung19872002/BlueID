@@ -740,5 +740,8 @@
   "error.domain_not_platform": "Only a domain given by the platform can be the fallback domain.",
   "error.platform_domain_limit": "The organisation has as many platform domains as it may have.",
   "error.platform_domain_unavailable": "This installation gives no platform domains.",
-  "error.certificate_devices_no_root": "Add a root certificate authority for devices before turning the device check on."
+  "error.certificate_devices_no_root": "Add a root certificate authority for devices before turning the device check on.",
+  "error.license_requests_own_process": "Your organisation takes licence requests another way. See your account page.",
+  "error.license_request_policy_message_invalid": "Write a message for people (at most 1000 characters).",
+  "error.license_request_policy_url_invalid": "The link must be a https address."
 }

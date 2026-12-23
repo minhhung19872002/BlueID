@@ -832,6 +832,17 @@ public sealed class AdminPoliciesController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<SelfServiceSignUpPolicyDto>> SetSelfServiceSignUp([FromBody] SetSelfServiceSignUpPolicy body, CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(body, ct));
 
+    /// <summary>Contract 1.57 (B-49, docs/00 D135): the organisation's own process for licence requests instead of asking in BlueID.</summary>
+    [HttpGet("license-requests")]
+    [RequirePermission(Permissions.PoliciesRead)]
+    public async Task<ApiResponse<Application.Features.Admin.LicenseRequestPolicyDto>> GetLicenseRequests(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Admin.GetLicenseRequestPolicy(), ct));
+
+    [HttpPut("license-requests")]
+    [RequirePermission(Permissions.PoliciesWrite)]
+    public async Task<ApiResponse<Application.Features.Admin.LicenseRequestPolicyDto>> SetLicenseRequests([FromBody] Application.Features.Admin.SetLicenseRequestPolicy body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(body, ct));
+
     /// <summary>Contract 1.42 (docs/00 D117): certificate-based sign-in of the tenant (needs at least one root CA to turn on).</summary>
     [HttpGet("certificate-auth")]
     [RequirePermission(Permissions.PoliciesRead)]

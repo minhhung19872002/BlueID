@@ -740,5 +740,8 @@
   "error.domain_not_platform": "Chỉ tên miền do nền tảng cấp mới làm tên miền dự phòng được.",
   "error.platform_domain_limit": "Tổ chức đã có đủ số tên miền nền tảng được phép.",
   "error.platform_domain_unavailable": "Hệ thống này không cấp tên miền nền tảng.",
-  "error.certificate_devices_no_root": "Hãy thêm một CA gốc dành cho thiết bị trước khi bật kiểm tra thiết bị."
+  "error.certificate_devices_no_root": "Hãy thêm một CA gốc dành cho thiết bị trước khi bật kiểm tra thiết bị.",
+  "error.license_requests_own_process": "Tổ chức của bạn nhận yêu cầu giấy phép theo cách khác. Xem trang tài khoản của bạn.",
+  "error.license_request_policy_message_invalid": "Hãy viết lời nhắn cho người dùng (tối đa 1000 ký tự).",
+  "error.license_request_policy_url_invalid": "Đường dẫn phải là địa chỉ https."
 }

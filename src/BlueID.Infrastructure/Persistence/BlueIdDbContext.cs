@@ -34,6 +34,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<AppCertificate> AppCertificates => Set<AppCertificate>();
     public DbSet<Consent> Consents => Set<Consent>();
     public DbSet<LicenseRequest> LicenseRequests => Set<LicenseRequest>();
+    public DbSet<LicenseRequestPolicy> LicenseRequestPolicies => Set<LicenseRequestPolicy>();
     public DbSet<ConsentRequest> ConsentRequests => Set<ConsentRequest>();
     public DbSet<BlockedApplication> BlockedApplications => Set<BlockedApplication>();
     public DbSet<AppOwner> AppOwners => Set<AppOwner>();
@@ -411,6 +412,13 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.HasIndex(x => new { x.UserId, x.ProductSku }).IsUnique().HasFilter("status = 'PENDING' AND deleted_at IS NULL")
                 .HasDatabaseName("ux_license_requests_pending");
             e.HasIndex(x => new { x.TenantId, x.Status, x.RequestedAt });
+        });
+        Owned<LicenseRequestPolicy>(b, "policy", "license_request_policies", e =>
+        {
+            e.Property(x => x.Message).HasMaxLength(1000);
+            e.Property(x => x.Url).HasMaxLength(2048);
+            e.HasIndex(x => x.TenantId, "ux_license_request_policies_tenant").IsUnique().HasFilter("deleted_at IS NULL")
+                .HasDatabaseName("ux_license_request_policies_tenant");
         });
         Owned<AppRoleAssignment>(b, "apps", "app_role_assignments", e =>
         {

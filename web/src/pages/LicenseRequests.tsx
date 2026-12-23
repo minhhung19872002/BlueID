@@ -1,13 +1,14 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Card, Form, Input, Modal, Space, Table, Tag, Typography } from "antd";
+import { App, Button, Card, Form, Input, Modal, Space, Switch, Table, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure } from "../api/client";
 import { formatDateTime, type DisplayPrefs } from "../format";
 
 type Status = "PENDING" | "APPROVED" | "DENIED";
 interface MyRequest { id: string; sku: string; reason: string; requestedAt: string; status: Status; decidedAt: string | null; decisionMessage: string | null }
-interface Mine { requestable: { sku: string; product: string | null }[]; requests: MyRequest[] }
+interface Mine { requestable: { sku: string; product: string | null }[]; requests: MyRequest[]; ownProcess: { message: string; url: string | null } | null }
+interface RequestPolicy { ownProcess: boolean; message: string | null; url: string | null }
 interface AdminRequest extends MyRequest { userId: string; userPrincipalName: string; displayName: string }
 
 const color: Record<Status, string> = { PENDING: "gold", APPROVED: "green", DENIED: "red" };
@@ -26,12 +27,15 @@ export function MyLicenseRequestsCard({ prefs }: { prefs: DisplayPrefs }) {
   });
   const requestable = mine.data?.requestable ?? [];
   const requests = mine.data?.requests ?? [];
-  if (requestable.length === 0 && requests.length === 0) return null;
+  const own = mine.data?.ownProcess;
+  if (requestable.length === 0 && requests.length === 0 && !own) return null;
 
   return (
     <Card title={t("license_requests.mine")}>
       <Space direction="vertical" style={{ width: "100%" }}>
         {requestable.length > 0 && <Typography.Text type="secondary">{t("license_requests.help")}</Typography.Text>}
+        {own && <Typography.Paragraph style={{ whiteSpace: "pre-line", overflowWrap: "anywhere", margin: 0 }}>{own.message}</Typography.Paragraph>}
+        {own?.url && <Button type="primary" href={own.url} target="_blank" rel="noopener noreferrer">{t("license_requests.own_open")}</Button>}
         <Space wrap>
           {requestable.map((r) => (
             <Button key={r.sku} onClick={() => setAsking({ sku: r.sku, reason: "" })}>{t("license_requests.ask", { sku: r.product ? `${r.product} (${r.sku})` : r.sku })}</Button>
@@ -59,6 +63,41 @@ export function MyLicenseRequestsCard({ prefs }: { prefs: DisplayPrefs }) {
         )}
       </Modal>
     </Card>
+  );
+}
+
+/** Contract 1.57: the organisation's own process for licence requests. */
+export function LicenseRequestPolicyForm({ canWrite }: { canWrite: boolean }) {
+  const { t } = useTranslation();
+  const { message } = App.useApp();
+  const qc = useQueryClient();
+  const policy = useQuery({ queryKey: ["policy", "license-requests"], queryFn: () => api<RequestPolicy>("/admin/v1/policies/license-requests") });
+  const [draft, setDraft] = useState<RequestPolicy | null>(null);
+  useEffect(() => { if (policy.data) setDraft(policy.data); }, [policy.data]);
+  const save = useMutation({
+    mutationFn: (x: RequestPolicy) => api<RequestPolicy>("/admin/v1/policies/license-requests", { method: "PUT", body: x }),
+    onSuccess: () => { void message.success(t("common.saved")); void qc.invalidateQueries({ queryKey: ["policy", "license-requests"] }); void qc.invalidateQueries({ queryKey: ["me", "license-requests"] }); },
+    onError: (e: unknown) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed")),
+  });
+  if (!draft) return null;
+
+  return (
+    <Form layout="vertical" disabled={!canWrite} style={{ marginBlockStart: 16, maxWidth: 640 }}>
+      <Form.Item label={t("license_requests.own_process")} htmlFor="lr-own" extra={t("license_requests.own_help")}>
+        <Switch id="lr-own" checked={draft.ownProcess} onChange={(v) => setDraft({ ...draft, ownProcess: v })} />
+      </Form.Item>
+      {draft.ownProcess && (
+        <>
+          <Form.Item label={t("license_requests.own_message")} htmlFor="lr-own-message" required>
+            <Input.TextArea id="lr-own-message" rows={3} maxLength={1000} value={draft.message ?? ""} onChange={(e) => setDraft({ ...draft, message: e.target.value })} />
+          </Form.Item>
+          <Form.Item label={t("license_requests.own_url")} htmlFor="lr-own-url">
+            <Input id="lr-own-url" type="url" maxLength={2048} placeholder="https://" value={draft.url ?? ""} onChange={(e) => setDraft({ ...draft, url: e.target.value })} />
+          </Form.Item>
+        </>
+      )}
+      {canWrite && <Button onClick={() => save.mutate(draft)} loading={save.isPending} disabled={draft.ownProcess && !draft.message?.trim()}>{t("common.save")}</Button>}
+    </Form>
   );
 }
 

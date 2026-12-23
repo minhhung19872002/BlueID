@@ -24,8 +24,21 @@ public sealed record RequestableSkuDto(string Sku, string? Product);
 public sealed record MyLicenseRequestDto(Guid Id, string Sku, string Reason, DateTimeOffset RequestedAt, LicenseRequestStatus Status, DateTimeOffset? DecidedAt,
     string? DecisionMessage);
 
-/// <summary>What the person may ask for (live subscriptions, not held, nothing waiting) and their latest requests.</summary>
-public sealed record MyLicenseRequestsDto(IReadOnlyList<RequestableSkuDto> Requestable, IReadOnlyList<MyLicenseRequestDto> Requests);
+/// <summary>How to ask for licences outside BlueID (contract 1.57).</summary>
+public sealed record OwnRequestProcessDto(string Message, string? Url);
+
+/// <summary>
+/// What the person may ask for (live subscriptions, not held, nothing waiting) and their latest requests. <c>ownProcess</c> (1.57): the organisation
+/// takes requests elsewhere — then nothing is requestable here; null too when there is nothing the person could ask for.
+/// </summary>
+public sealed record MyLicenseRequestsDto(IReadOnlyList<RequestableSkuDto> Requestable, IReadOnlyList<MyLicenseRequestDto> Requests, OwnRequestProcessDto? OwnProcess = null);
+
+/// <summary>Contract 1.57 (B-49, docs/00 D135): whether licence requests go through the organisation's own process.</summary>
+public sealed record LicenseRequestPolicyDto(bool OwnProcess, string? Message, string? Url);
+
+public sealed record GetLicenseRequestPolicy : IRequest<LicenseRequestPolicyDto>;
+
+public sealed record SetLicenseRequestPolicy(bool OwnProcess, string? Message, string? Url) : IRequest<LicenseRequestPolicyDto>;
 
 public sealed record GetMyLicenseRequests : IRequest<MyLicenseRequestsDto>;
 
@@ -33,8 +46,19 @@ public sealed record RequestMyLicense(string? Sku, string? Reason) : IRequest<My
 
 public sealed class LicenseRequestHandlers(BlueIdDbContext db, ICurrentUser me, IDirectoryWriter writer, Licensing licensing, LicenseRequests requests, TimeProvider clock)
     : IRequestHandler<ListLicenseRequests, IReadOnlyList<LicenseRequestDto>>, IRequestHandler<DecideLicenseRequest, LicenseRequestDto>,
-      IRequestHandler<GetMyLicenseRequests, MyLicenseRequestsDto>, IRequestHandler<RequestMyLicense, MyLicenseRequestDto>
+      IRequestHandler<GetMyLicenseRequests, MyLicenseRequestsDto>, IRequestHandler<RequestMyLicense, MyLicenseRequestDto>,
+      IRequestHandler<GetLicenseRequestPolicy, LicenseRequestPolicyDto>, IRequestHandler<SetLicenseRequestPolicy, LicenseRequestPolicyDto>
 {
+    public async Task<LicenseRequestPolicyDto> Handle(GetLicenseRequestPolicy r, CancellationToken ct) =>
+        await db.LicenseRequestPolicies.IgnoreQueryFilters().AsNoTracking().Where(p => p.TenantId == me.TenantId && p.DeletedAt == null)
+            .Select(p => new LicenseRequestPolicyDto(p.OwnProcess, p.Message, p.Url)).FirstOrDefaultAsync(ct) ?? new LicenseRequestPolicyDto(false, null, null);
+
+    public async Task<LicenseRequestPolicyDto> Handle(SetLicenseRequestPolicy r, CancellationToken ct)
+    {
+        var p = await writer.SetLicenseRequestPolicyAsync(me.TenantId, r.OwnProcess, r.Message, r.Url, me.Actor, ct);
+        return new LicenseRequestPolicyDto(p.OwnProcess, p.Message, p.Url);
+    }
+
     public Task<IReadOnlyList<LicenseRequestDto>> Handle(ListLicenseRequests r, CancellationToken ct) => QueryAsync(r.Status?.ToUpperInvariant() switch
     {
         null or "" => null,
@@ -70,6 +94,11 @@ public sealed class LicenseRequestHandlers(BlueIdDbContext db, ICurrentUser me, 
                 .Select(s => s.ProductSku).Distinct().ToListAsync(ct);
             requestable.AddRange(live.Where(s => owners.ContainsKey(s) && !held.Contains(s) && !waiting.Contains(s)).Order(StringComparer.Ordinal)
                 .Select(s => new RequestableSkuDto(s, names.GetValueOrDefault(owners[s]))));
+        }
+
+        if (requestable.Count > 0 && await Handle(new GetLicenseRequestPolicy(), ct) is { OwnProcess: true } policy)
+        {
+            return new MyLicenseRequestsDto([], [.. mine.Select(Mine)], new OwnRequestProcessDto(policy.Message ?? "", policy.Url));
         }
 
         return new MyLicenseRequestsDto(requestable, [.. mine.Select(Mine)]);

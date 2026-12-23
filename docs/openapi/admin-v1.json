@@ -8543,6 +8543,81 @@
         }
       }
     },
+    "/admin/v1/policies/license-requests": {
+      "get": {
+        "tags": [
+          "AdminPolicies"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfLicenseRequestPolicyDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfLicenseRequestPolicyDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfLicenseRequestPolicyDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "AdminPolicies"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetLicenseRequestPolicy"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetLicenseRequestPolicy"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/SetLicenseRequestPolicy"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfLicenseRequestPolicyDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfLicenseRequestPolicyDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfLicenseRequestPolicyDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1/policies/certificate-auth": {
       "get": {
         "tags": [
@@ -17206,6 +17281,28 @@
         },
         "additionalProperties": false
       },
+      "ApiResponseOfLicenseRequestPolicyDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/LicenseRequestPolicyDto"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "ApiResponseOfLifecycleRunDto": {
         "type": "object",
         "properties": {
@@ -20738,6 +20835,23 @@
         },
         "additionalProperties": false
       },
+      "LicenseRequestPolicyDto": {
+        "type": "object",
+        "properties": {
+          "ownProcess": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "url": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "LicenseRequestStatus": {
         "enum": [
           "PENDING",
@@ -23092,6 +23206,23 @@
             "items": {
               "$ref": "#/components/schemas/AutoClaimRuleBody"
             },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "SetLicenseRequestPolicy": {
+        "type": "object",
+        "properties": {
+          "ownProcess": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "url": {
+            "type": "string",
             "nullable": true
           }
         },

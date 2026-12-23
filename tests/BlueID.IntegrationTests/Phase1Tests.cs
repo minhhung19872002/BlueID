@@ -275,6 +275,7 @@ public sealed class Phase1Tests(StackFixture stack)
             ["FederationController"] = "SAML ACS / OIDC callback from a customer IdP; state in the protected bid_fed cookie",
             ["BrandingController"] = "public logo and theme.css of verified domains, read by sign-in pages before anyone signs in",
             ["SupportController"] = "support link: sends to sign-in without a session, the one-time ticket and the operator's session decide (D41)",
+            ["DeviceCheckController"] = "device check on the certauth host, where no session cookie exists: proxy secret and protected ticket; the answer needs the session and a one-time code (D134)",
         };
         var actions = typeof(BlueID.Web.Controllers.OidcController).Assembly.GetTypes()
             .Where(t => typeof(ControllerBase).IsAssignableFrom(t) && !t.IsAbstract)

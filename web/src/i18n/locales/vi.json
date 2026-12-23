@@ -1160,7 +1160,12 @@
     "approve": "Duyệt",
     "deny": "Từ chối",
     "approve_title": "Cấp giấy phép {{sku}} cho {{name}}?",
-    "deny_title": "Từ chối giấy phép {{sku}} của {{name}}?"
+    "deny_title": "Từ chối giấy phép {{sku}} của {{name}}?",
+    "own_process": "Nhận yêu cầu giấy phép theo quy trình riêng",
+    "own_help": "Người dùng đọc lời nhắn của tổ chức ở trang tài khoản thay vì xin tại đây. Yêu cầu đã gửi vẫn chờ duyệt.",
+    "own_message": "Lời nhắn cho người dùng",
+    "own_url": "Đường dẫn (không bắt buộc)",
+    "own_open": "Mở trang yêu cầu"
   },
   "packages": {
     "title": "Gói truy cập",

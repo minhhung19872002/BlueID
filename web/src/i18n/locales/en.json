@@ -1160,7 +1160,12 @@
     "approve": "Approve",
     "deny": "Deny",
     "approve_title": "Give {{name}} the licence {{sku}}?",
-    "deny_title": "Deny {{name}} the licence {{sku}}?"
+    "deny_title": "Deny {{name}} the licence {{sku}}?",
+    "own_process": "Take licence requests through our own process",
+    "own_help": "People read your message on their account page instead of asking here. Requests already sent still wait for a decision.",
+    "own_message": "Message to people",
+    "own_url": "Link (optional)",
+    "own_open": "Open the request page"
   },
   "packages": {
     "title": "Access packages",

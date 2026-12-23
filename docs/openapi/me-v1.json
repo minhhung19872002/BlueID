@@ -4647,6 +4647,9 @@
             "items": {
               "$ref": "#/components/schemas/MyLicenseRequestDto"
             }
+          },
+          "ownProcess": {
+            "$ref": "#/components/schemas/OwnRequestProcessDto"
           }
         },
         "additionalProperties": false
@@ -4857,6 +4860,19 @@
           },
           "password": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OwnRequestProcessDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false

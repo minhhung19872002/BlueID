@@ -2356,3 +2356,10 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Hỏi một lần mỗi phiên, không chặn đăng nhập: hỏi mỗi yêu cầu làm người dùng thấy hộp chọn liên tục. Đổi lại, chứng chỉ bị thu hồi giữa phiên chỉ có tác dụng sau tối đa 7 ngày; thu hồi
   phiên khi mất máy.
 - Yêu cầu authorize quá dài để mang qua URL (> 7000 ký tự) thì bỏ qua bước hỏi: không biết còn hơn đăng nhập hỏng.
+
+## D135. Quy trình xin giấy phép riêng của tổ chức (hợp đồng 1.57, 2026-12-23, B-49 của BlueAdmin)
+
+- Bảng `policy.license_request_policies` (một dòng mỗi tổ chức, không có dòng = xin trong BlueID). Tên trường là `ownProcess`, không phải `enabled`: "bật" có thể hiểu ngược thành "cho xin".
+- Chặn ở writer chứ không chỉ ẩn nút: ứng dụng cũ gọi thẳng API cũng bị từ chối. Yêu cầu đang chờ vẫn duyệt được, vì người gửi đã làm đúng cách lúc đó.
+- Đường dẫn chỉ https và mở ở thẻ mới không kèm trang nguồn; lời nhắn là văn bản thuần, không HTML: quản trị viên không chèn được mã vào trang tài khoản của người khác.
+- Lời nhắn chỉ hiện với người còn gì để xin; người đã đủ giấy phép không cần đọc.
