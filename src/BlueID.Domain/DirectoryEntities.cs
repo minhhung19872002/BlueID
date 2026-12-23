@@ -73,6 +73,25 @@ public sealed class Subscription : Entity
     public string? Limits { get; set; }
 }
 
+public enum SubscriptionChangeStatus { Pending, Applied, Failed, Cancelled }
+
+/// <summary>
+/// Contract 1.50 (BlueAdmin B-41, docs/00 D128): a change of a subscription that takes effect later — another number of seats, or another SKU
+/// of the same product (with its assignments). The end of a subscription is its <see cref="Subscription.ValidTo"/>, never a row here.
+/// </summary>
+public sealed class SubscriptionChange : Entity
+{
+    public string ProductSku { get; set; } = "";
+    public DateTimeOffset EffectiveAt { get; set; }
+    /// <summary>The seats from then on; null = unchanged (only with <see cref="ToSku"/>).</summary>
+    public int? Seats { get; set; }
+    public string? ToSku { get; set; }
+    public SubscriptionChangeStatus Status { get; set; }
+    /// <summary>Why it could not take effect (an error code); the subscription stayed as it was.</summary>
+    public string? FailureCode { get; set; }
+    public DateTimeOffset? SettledAt { get; set; }
+}
+
 /// <summary>A licence given to a user directly or to a group (its direct user members), docs/00 D18.</summary>
 public sealed class LicenseAssignment : Entity
 {

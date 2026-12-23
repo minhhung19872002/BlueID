@@ -710,5 +710,18 @@
   "certificate.error_revocation_unknown": "Không kiểm được danh sách thu hồi của tổ chức cấp chứng chỉ. Hãy thử lại sau hoặc hỏi quản trị viên.",
   "certificate.error_usage": "Chứng chỉ này không dùng để đăng nhập.",
   "certificate.error_user_mismatch": "Chứng chỉ này thuộc tài khoản khác.",
-  "certificate.error_not_enabled": "Tổ chức của bạn không cho đăng nhập bằng chứng chỉ."
+  "certificate.error_not_enabled": "Tổ chức của bạn không cho đăng nhập bằng chứng chỉ.",
+  "error.subscription_not_found": "Tổ chức không có gói đang chạy của giấy phép này.",
+  "error.subscription_not_active": "Gói đã hết hạn.",
+  "error.subscription_exists": "Tổ chức đã có gói của giấy phép đó.",
+  "error.subscription_change_empty": "Nhập số ghế mới hoặc giấy phép mới.",
+  "error.subscription_change_date_invalid": "Chọn một ngày sau hôm nay, trong vòng ba năm.",
+  "error.subscription_change_after_end": "Gói hết hạn trước ngày này.",
+  "error.subscription_change_sku_invalid": "Chọn một giấy phép khác của cùng sản phẩm.",
+  "error.subscription_change_exists": "Đã có một thay đổi của gói này hẹn đúng lúc đó.",
+  "error.subscription_changes_too_many": "Gói này đã có quá nhiều thay đổi được hẹn.",
+  "error.subscription_change_not_found": "Không có thay đổi đã hẹn này.",
+  "error.subscription_change_settled": "Thay đổi này đã có hiệu lực hoặc đã bị huỷ.",
+  "mail.subscription_change_failed.subject": "Thay đổi đã hẹn của gói {sku} ({tenant}) không thực hiện được",
+  "mail.subscription_change_failed.body": "Chào {name},\n\nThay đổi gói {sku} của {tenant} hẹn lúc {time} không thực hiện được: {reason}\n\nGói vẫn giữ nguyên. Hãy xử lý nguyên nhân rồi hẹn lại."
 }

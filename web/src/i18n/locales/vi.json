@@ -181,6 +181,28 @@
     "purge": "Xoá hẳn",
     "purge_confirm": "Xoá hẳn? Không thể hoàn tác."
   },
+  "sub_changes": {
+    "column": "Thay đổi đã hẹn",
+    "ends": "hết hạn",
+    "seats": "{{seats}} ghế",
+    "sku": "chuyển sang {{sku}}",
+    "sku_seats": "chuyển sang {{sku}}, {{seats}} ghế",
+    "failed": "không thực hiện được",
+    "failed_license_seats_in_use": "không thực hiện được: số người giữ giấy phép nhiều hơn số ghế",
+    "failed_subscription_not_active": "không thực hiện được: gói đã hết hạn",
+    "failed_subscription_exists": "không thực hiện được: tổ chức đã có giấy phép đó",
+    "cancel": "Huỷ",
+    "dismiss": "Bỏ qua",
+    "cancel_confirm": "Bỏ thay đổi đã hẹn này?",
+    "schedule": "Hẹn thay đổi",
+    "scheduled": "Đã hẹn thay đổi",
+    "title": "Hẹn thay đổi gói {{sku}}",
+    "at": "Có hiệu lực lúc",
+    "new_seats": "Số ghế từ lúc đó",
+    "seats_help": "Nếu lúc đó số người giữ giấy phép nhiều hơn số ghế, thay đổi không được thực hiện và bạn nhận thư báo.",
+    "new_sku": "Giấy phép khác của cùng sản phẩm",
+    "sku_help": "Mọi lượt gán chuyển theo. Để trống: giữ nguyên giấy phép."
+  },
   "tenants": {
     "title": "Tổ chức",
     "name": "Tên",

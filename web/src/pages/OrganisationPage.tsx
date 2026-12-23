@@ -7,6 +7,7 @@ import {
   api, ApiFailure, type AdminRoleAssignment, type AppRoleAssignment, type DirectoryUser, type Domain, type Group, type Me, type OrgUnit, type Page,
   type Resource, type Subscription,
 } from "../api/client";
+import { ScheduledChanges } from "./SubscriptionChanges";
 import { PendingLicenseRequests } from "./LicenseRequests";
 
 /** docs/00 D100: one entry of /admin/v1/admin-roles (custom = the organisation's own role). */
@@ -162,6 +163,7 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
                 title: t("org.valid_to"), dataIndex: "validTo",
                 render: (v: string | null, s) => <>{v ? formatDateTime(v, prefs) : "—"} {s.isTrial && <Tag color="blue">{t("tenants.trial")}</Tag>} {s.expiresSoon && <Tag color="orange">{t("tenants.expires_soon")}</Tag>}</>,
               },
+              { title: t("sub_changes.column"), key: "changes", render: (_, s) => <ScheduledChanges subscription={s} prefs={prefs} /> },
               { title: t("org.status"), dataIndex: "status" },
             ]} />
           <PendingLicenseRequests prefs={prefs} canWrite={can("licenses.write")} />

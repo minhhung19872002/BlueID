@@ -181,6 +181,28 @@
     "purge": "Delete for good",
     "purge_confirm": "Delete for good? This cannot be undone."
   },
+  "sub_changes": {
+    "column": "Scheduled changes",
+    "ends": "ends",
+    "seats": "{{seats}} seats",
+    "sku": "becomes {{sku}}",
+    "sku_seats": "becomes {{sku}} with {{seats}} seats",
+    "failed": "did not take effect",
+    "failed_license_seats_in_use": "did not take effect: more people hold the licence than its seats",
+    "failed_subscription_not_active": "did not take effect: the subscription had ended",
+    "failed_subscription_exists": "did not take effect: the organisation already has that licence",
+    "cancel": "Cancel",
+    "dismiss": "Dismiss",
+    "cancel_confirm": "Remove this scheduled change?",
+    "schedule": "Schedule a change",
+    "scheduled": "Change scheduled",
+    "title": "Scheduled change of {{sku}}",
+    "at": "Takes effect at",
+    "new_seats": "Seats from then on",
+    "seats_help": "Fewer seats than people holding the licence at that moment: the change does not take effect and you get a mail.",
+    "new_sku": "Another licence of the same product",
+    "sku_help": "Everyone's assignments move to it. Empty: the licence stays the same."
+  },
   "tenants": {
     "title": "Tenants",
     "name": "Name",

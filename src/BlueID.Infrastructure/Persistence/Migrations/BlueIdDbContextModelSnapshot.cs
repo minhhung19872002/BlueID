@@ -5747,6 +5747,91 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.ToTable("subscriptions", "tenant");
                 });
 
+            modelBuilder.Entity("BlueID.Domain.SubscriptionChange", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<DateTimeOffset>("EffectiveAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("effective_at");
+
+                    b.Property<string>("FailureCode")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("failure_code");
+
+                    b.Property<string>("ProductSku")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("product_sku");
+
+                    b.Property<int?>("Seats")
+                        .HasColumnType("integer")
+                        .HasColumnName("seats");
+
+                    b.Property<DateTimeOffset?>("SettledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("settled_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("ToSku")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("to_sku");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_subscription_changes");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_subscription_changes_tenant_id");
+
+                    b.HasIndex("Status", "EffectiveAt")
+                        .HasDatabaseName("ix_subscription_changes_status_effective_at");
+
+                    b.HasIndex("TenantId", "ProductSku", "EffectiveAt")
+                        .IsUnique()
+                        .HasDatabaseName("ux_subscription_changes_pending")
+                        .HasFilter("status = 'PENDING' AND deleted_at IS NULL");
+
+                    b.ToTable("subscription_changes", "tenant", t =>
+                        {
+                            t.HasCheckConstraint("ck_subscription_changes_what", "seats IS NOT NULL OR to_sku IS NOT NULL");
+                        });
+                });
+
             modelBuilder.Entity("BlueID.Domain.SupportGrant", b =>
                 {
                     b.Property<Guid>("Id")

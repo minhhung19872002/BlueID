@@ -62,17 +62,9 @@ public sealed class SecurityNotices(BlueIdDbContext db, MailQueue queue, TimePro
     /// </summary>
     public async Task SubscriptionExpiringAsync(Subscription sub, CancellationToken ct)
     {
-        var tenant = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstAsync(t => t.Id == sub.TenantId, ct);
-        var platform = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstAsync(t => t.Type == TenantType.Platform, ct);
-        var recipients = await (from a in db.AdminRoleAssignments.IgnoreQueryFilters()
-                                join u in db.Users.IgnoreQueryFilters() on a.UserId equals u.Id
-                                where a.DeletedAt == null && u.DeletedAt == null && u.Mail != null && u.Status == UserStatus.Active &&
-                                      ((a.TenantId == tenant.Id && a.RoleCode == Security.AdminRoles.GlobalAdmin) ||
-                                       (a.TenantId == platform.Id && a.RoleCode == Security.AdminRoles.PlatformAdmin))
-                                select u).AsNoTracking().Distinct().ToListAsync(ct);
-        foreach (var person in recipients)
+        var (tenant, recipients) = await SubscriptionPeopleAsync(sub.TenantId, ct);
+        foreach (var (person, home) in recipients)
         {
-            var home = person.TenantId == tenant.Id ? tenant : platform;
             var language = LanguageOf(person, home);
             await queue.EnqueueAsync(home.Id, person.Id, sub.IsTrial ? "trial_expiring" : "subscription_expiring", person.Mail!, language,
                 new Dictionary<string, object?>
@@ -84,6 +76,38 @@ public sealed class SecurityNotices(BlueIdDbContext db, MailQueue queue, TimePro
                     ["time"] = FormatTime(sub.ValidTo!.Value, person, home, language),
                 }, ct);
         }
+    }
+
+    /// <summary>Contract 1.50 (B-41): a scheduled change could not take effect; the same people hear it, with the reason.</summary>
+    public async Task SubscriptionChangeFailedAsync(SubscriptionChange change, CancellationToken ct)
+    {
+        var (tenant, recipients) = await SubscriptionPeopleAsync(change.TenantId, ct);
+        foreach (var (person, home) in recipients)
+        {
+            var language = LanguageOf(person, home);
+            await queue.EnqueueAsync(home.Id, person.Id, "subscription_change_failed", person.Mail!, language,
+                new Dictionary<string, object?>
+                {
+                    ["name"] = person.DisplayName,
+                    ["tenant"] = tenant.Name,
+                    ["sku"] = change.ProductSku,
+                    ["time"] = FormatTime(change.EffectiveAt, person, home, language),
+                    ["reason"] = JsonStringLocalizerFactory.Get("error." + change.FailureCode, System.Globalization.CultureInfo.GetCultureInfo(language)),
+                }, ct);
+        }
+    }
+
+    private async Task<(Tenant Tenant, List<(User Person, Tenant Home)> People)> SubscriptionPeopleAsync(Guid tenantId, CancellationToken ct)
+    {
+        var tenant = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstAsync(t => t.Id == tenantId, ct);
+        var platform = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstAsync(t => t.Type == TenantType.Platform, ct);
+        var recipients = await (from a in db.AdminRoleAssignments.IgnoreQueryFilters()
+                                join u in db.Users.IgnoreQueryFilters() on a.UserId equals u.Id
+                                where a.DeletedAt == null && u.DeletedAt == null && u.Mail != null && u.Status == UserStatus.Active &&
+                                      ((a.TenantId == tenant.Id && a.RoleCode == Security.AdminRoles.GlobalAdmin) ||
+                                       (a.TenantId == platform.Id && a.RoleCode == Security.AdminRoles.PlatformAdmin))
+                                select u).AsNoTracking().Distinct().ToListAsync(ct);
+        return (tenant, [.. recipients.Select(p => (p, p.TenantId == tenant.Id ? tenant : platform))]);
     }
 
     /// <summary>

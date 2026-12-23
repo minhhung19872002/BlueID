@@ -10,6 +10,8 @@ import {
 import { formatDateTime, type DisplayPrefs } from "../format";
 import { SentSupportRequests } from "./SupportAccess";
 
+import { ScheduleChangeModal, ScheduledChanges } from "./SubscriptionChanges";
+
 interface SubDraft { sku: string; seats: number; validTo: string | null; isTrial: boolean; existing: boolean }
 
 /** An ISO instant as the value of a datetime-local input (the browser's own time zone). */
@@ -39,6 +41,12 @@ export function TenantDetailPage({ prefs }: { prefs: DisplayPrefs }) {
       method: "PUT", body: { seats: s.seats, validTo: s.validTo, isTrial: s.isTrial },
     }),
     onSuccess: async () => { void message.success(t("guests.saved")); setSub(null); await refresh(); },
+    onError,
+  });
+  const [changing, setChanging] = useState<Subscription | null>(null);
+  const cancelChange = useMutation({
+    mutationFn: (changeId: string) => api(`/admin/v1/platform/tenants/${id}/subscription-changes/${changeId}`, { method: "DELETE" }),
+    onSuccess: refresh,
     onError,
   });
   const found = useQuery({
@@ -121,8 +129,17 @@ export function TenantDetailPage({ prefs }: { prefs: DisplayPrefs }) {
           { title: t("tenants.valid_to"), dataIndex: "validTo", render: (v: string | null, r) => <>{v ? formatDateTime(v, prefs) : t("tenants.no_end")} {r.expiresSoon && <Tag color="orange">{t("tenants.expires_soon")}</Tag>}</> },
           { title: t("tenants.status"), dataIndex: "status", render: (v: string) => <Tag color={v === "ACTIVE" || v === "Active" ? "green" : "red"}>{v}</Tag> },
           {
+            title: t("sub_changes.column"), key: "changes",
+            render: (_: unknown, r) => <ScheduledChanges subscription={r} prefs={prefs} cancelling={cancelChange.isPending} onCancel={customer ? (c) => cancelChange.mutate(c) : undefined} />,
+          },
+          {
             title: "", key: "edit",
-            render: (_: unknown, r) => customer && <Button size="small" onClick={() => setSub({ sku: r.sku, seats: r.seats, validTo: r.validTo, isTrial: !!r.isTrial, existing: true })}>{t("tenants.edit_renew")}</Button>,
+            render: (_: unknown, r) => customer && (
+              <Space wrap>
+                <Button size="small" onClick={() => setSub({ sku: r.sku, seats: r.seats, validTo: r.validTo, isTrial: !!r.isTrial, existing: true })}>{t("tenants.edit_renew")}</Button>
+                <Button size="small" onClick={() => setChanging(r)}>{t("sub_changes.schedule")}</Button>
+              </Space>
+            ),
           },
         ]} />
       </Card>
@@ -176,6 +193,9 @@ export function TenantDetailPage({ prefs }: { prefs: DisplayPrefs }) {
           </Form>
         )}
       </Modal>
+
+      {changing && <ScheduleChangeModal tenantId={id!} subscription={changing} catalog={catalog.data} onClose={() => setChanging(null)}
+        onSaved={async () => { setChanging(null); await refresh(); }} />}
 
       <Modal open={support !== null} title={t("tenants.support")} okText={t("tenants.support_start")} cancelText={t("common.cancel")}
         okButtonProps={{ loading: startSupport.isPending, disabled: !support?.userId || (support?.reason.trim().length ?? 0) < 10 }}

@@ -2279,3 +2279,12 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Quyền này gắn với nhóm: chủ nhóm chỉ mời khi nêu nhóm mình sở hữu, và khách vào đúng nhóm đó. Không nêu nhóm thì vẫn theo `whoMayInvite`.
 - Lời mời và việc vào nhóm nằm trong một giao dịch: thiếu ghế giấy phép của nhóm (409) thì không có khách mồ côi và không có thư gửi đi.
 - Chỉ nhóm mà chủ nhóm tự quản lý thành viên được (D93): không nhóm động, đồng bộ, đặc quyền. Luật đó gom vào `SelfServiceGroups`, dùng chung với cổng.
+
+## D128. Thay đổi gói đã hẹn (hợp đồng 1.50, 2026-12-23, B-41 của BlueAdmin)
+
+- Bảng `tenant.subscription_changes` (migration `SubscriptionChanges`, chỉ thêm). `SubscriptionMonitor` (mỗi phút) thực hiện theo thứ tự ngày, dưới khoá của tenant, nên nhiều
+  máy chủ không làm hai lần.
+- "Không gia hạn" không phải một dòng riêng: `validTo` đã là ngày kết thúc. Hai nơi giữ cùng một sự thật sẽ lệch nhau; `END` chỉ được tính lúc đọc.
+- Đổi SKU sửa chính dòng gói và mọi chỗ nêu SKU cũ của tenant (lượt gán, yêu cầu đang chờ, thay đổi hẹn sau, chính sách tự nhận, quy trình vòng đời). Chỗ mới lưu SKU theo
+  tenant phải thêm vào `SwitchSkuAsync`. Chỉ trong cùng sản phẩm: sang sản phẩm khác là mua gói mới, không phải đổi gói.
+- Giảm ghế dưới số người đang giữ: không thực hiện, giống `PUT` ngay (không ai mất sản phẩm mà không ai biết). Không tự thử lại: tự giảm ghế nhiều ngày sau hẹn sẽ bất ngờ.

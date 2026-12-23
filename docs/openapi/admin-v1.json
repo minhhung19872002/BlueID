@@ -12108,6 +12108,122 @@
         }
       }
     },
+    "/admin/v1/platform/tenants/{id}/subscriptions/{sku}/changes": {
+      "post": {
+        "tags": [
+          "PlatformTenants"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "sku",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformTenantsController.SubscriptionChangeBody"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformTenantsController.SubscriptionChangeBody"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformTenantsController.SubscriptionChangeBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfScheduledSubscriptionChangeDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfScheduledSubscriptionChangeDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfScheduledSubscriptionChangeDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1/platform/tenants/{id}/subscription-changes/{changeId}": {
+      "delete": {
+        "tags": [
+          "PlatformTenants"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "changeId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfObject"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfObject"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfObject"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1/platform/tenants/{id}/suspend": {
       "post": {
         "tags": [
@@ -16667,6 +16783,28 @@
         },
         "additionalProperties": false
       },
+      "ApiResponseOfScheduledSubscriptionChangeDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ScheduledSubscriptionChangeDto"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "ApiResponseOfSelfServiceResetPolicyDto": {
         "type": "object",
         "properties": {
@@ -20364,6 +20502,25 @@
         },
         "additionalProperties": false
       },
+      "PlatformTenantsController.SubscriptionChangeBody": {
+        "type": "object",
+        "properties": {
+          "effectiveAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "seats": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "toSku": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "PlatformTenantsController.SupportBody": {
         "type": "object",
         "properties": {
@@ -21332,6 +21489,40 @@
         },
         "additionalProperties": false
       },
+      "ScheduledSubscriptionChangeDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "kind": {
+            "type": "string"
+          },
+          "effectiveAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "seats": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "toSku": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string"
+          },
+          "failureCode": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "SeatUseDto": {
         "type": "object",
         "properties": {
@@ -21930,6 +22121,13 @@
           "validFrom": {
             "type": "string",
             "format": "date-time",
+            "nullable": true
+          },
+          "scheduledChanges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScheduledSubscriptionChangeDto"
+            },
             "nullable": true
           }
         },

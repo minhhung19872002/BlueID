@@ -453,7 +453,21 @@ public sealed class TenantStructureHandlers(IDirectoryWriter writer, ICurrentUse
 // ---------------- Licences, roles ----------------
 
 public sealed record SubscriptionDto(string Sku, string? Resource, int Seats, int Used, DateTimeOffset? ValidTo, SubscriptionStatus Status, bool IsTrial = false,
-    bool ExpiresSoon = false, IReadOnlyDictionary<string, long>? Limits = null, DateTimeOffset? ValidFrom = null);
+    bool ExpiresSoon = false, IReadOnlyDictionary<string, long>? Limits = null, DateTimeOffset? ValidFrom = null,
+    IReadOnlyList<ScheduledSubscriptionChangeDto>? ScheduledChanges = null);
+
+/// <summary>
+/// Contract 1.50 (B-41): what happens to a subscription later. <c>kind</c> SEATS (<c>seats</c>), SKU (<c>toSku</c>, <c>seats</c> null =
+/// unchanged) or END (the subscription's <c>validTo</c>: no id, nothing to cancel). <c>status</c> PENDING, or FAILED with <c>failureCode</c>.
+/// </summary>
+public sealed record ScheduledSubscriptionChangeDto(Guid? Id, string Kind, DateTimeOffset EffectiveAt, int? Seats, string? ToSku, string Status, string? FailureCode)
+{
+    public static ScheduledSubscriptionChangeDto From(SubscriptionChange c) =>
+        new(c.Id, c.ToSku is null ? "SEATS" : "SKU", c.EffectiveAt, c.Seats, c.ToSku, EnumConversions.ToUpperName(c.Status), c.FailureCode);
+}
+
+public sealed record ScheduleSubscriptionChange(Guid TenantId, string Sku, DateTimeOffset EffectiveAt, int? Seats, string? ToSku) : IRequest<ScheduledSubscriptionChangeDto>;
+public sealed record CancelSubscriptionChange(Guid TenantId, Guid ChangeId) : IRequest<Unit>;
 public sealed record ListSubscriptions : IRequest<IReadOnlyList<SubscriptionDto>>;
 public sealed record ListLicenseErrors(string? Sku, Guid? UserId, Guid? GroupId, int Top, string? Cursor, bool Count) : IRequest<Page<LicenseErrorDto>>;
 public sealed record SetTenantSubscription(Guid TenantId, string Sku, int Seats, DateTimeOffset? ValidTo, bool IsTrial = false,
@@ -476,6 +490,7 @@ public sealed record RemoveAdminRole(Guid Id) : IRequest<Unit>;
 
 public sealed class EntitlementHandlers(IDirectoryWriter writer, ICurrentUser me, BlueIdDbContext db, Licensing licensing, TimeProvider clock) :
     IRequestHandler<ListSubscriptions, IReadOnlyList<SubscriptionDto>>, IRequestHandler<ListLicenseErrors, Page<LicenseErrorDto>>, IRequestHandler<SetTenantSubscription, SubscriptionDto>,
+    IRequestHandler<ScheduleSubscriptionChange, ScheduledSubscriptionChangeDto>, IRequestHandler<CancelSubscriptionChange, Unit>,
     IRequestHandler<ListResources, IReadOnlyList<ResourceDto>>, IRequestHandler<ListAppRoleAssignments, IReadOnlyList<AppRoleAssignmentDto>>,
     IRequestHandler<AssignAppRole, Unit>, IRequestHandler<RemoveAppRole, Unit>, IRequestHandler<ListAdminRoleAssignments, IReadOnlyList<AdminRoleAssignmentDto>>,
     IRequestHandler<AssignAdminRole, Unit>, IRequestHandler<RemoveAdminRole, Unit>
@@ -496,6 +511,20 @@ public sealed class EntitlementHandlers(IDirectoryWriter writer, ICurrentUser me
         return (await SubscriptionsAsync(r.TenantId, ct)).First(s => s.Sku == r.Sku);
     }
 
+    public async Task<ScheduledSubscriptionChangeDto> Handle(ScheduleSubscriptionChange r, CancellationToken ct)
+    {
+        await Tenants.PlatformGuard.EnsureAsync(db, me, ct);
+        return ScheduledSubscriptionChangeDto.From(await writer.ScheduleSubscriptionChangeAsync(r.TenantId, r.Sku, r.EffectiveAt, r.Seats,
+            string.IsNullOrWhiteSpace(r.ToSku) ? null : r.ToSku.Trim(), me.Actor, ct));
+    }
+
+    public async Task<Unit> Handle(CancelSubscriptionChange r, CancellationToken ct)
+    {
+        await Tenants.PlatformGuard.EnsureAsync(db, me, ct);
+        await writer.CancelSubscriptionChangeAsync(r.TenantId, r.ChangeId, me.Actor, ct);
+        return Unit.Value;
+    }
+
     private Task<List<SubscriptionDto>> SubscriptionsAsync(Guid tenantId, CancellationToken ct) => ForTenantAsync(db, licensing, clock, tenantId, ct);
 
     /// <summary>Subscriptions of a tenant as administrators see them ("expires soon" = within <see cref="SubscriptionMonitor.WarnBefore"/>).</summary>
@@ -508,6 +537,9 @@ public sealed class EntitlementHandlers(IDirectoryWriter writer, ICurrentUser me
         var skuLimits = resourceRows.ToDictionary(x => x.Id, x => x.SkuLimits);
         var rows = await db.Subscriptions.IgnoreQueryFilters().AsNoTracking().Where(s => s.TenantId == tenantId && s.DeletedAt == null)
             .OrderBy(s => s.ProductSku).ToListAsync(ct);
+        var changes = (await db.SubscriptionChanges.IgnoreQueryFilters().AsNoTracking().Where(c => c.TenantId == tenantId && c.DeletedAt == null &&
+                (c.Status == SubscriptionChangeStatus.Pending || c.Status == SubscriptionChangeStatus.Failed)).ToListAsync(ct))
+            .ToLookup(c => c.ProductSku, ScheduledSubscriptionChangeDto.From, StringComparer.Ordinal);
         var result = new List<SubscriptionDto>();
         foreach (var s in rows)
         {
@@ -515,7 +547,10 @@ public sealed class EntitlementHandlers(IDirectoryWriter writer, ICurrentUser me
                 await licensing.SeatsUsedAsync(tenantId, s.ProductSku, ct), s.ValidTo,
                 s.ValidTo is { } to && to <= now ? SubscriptionStatus.Expired : s.Status, s.IsTrial,
                 s.Status == SubscriptionStatus.Active && s.ValidTo is { } end && end > now && end - now <= SubscriptionMonitor.WarnBefore,
-                SkuLimits.Effective(rid != Guid.Empty ? skuLimits.GetValueOrDefault(rid) : null, s.ProductSku, s.Limits), s.ValidFrom));
+                SkuLimits.Effective(rid != Guid.Empty ? skuLimits.GetValueOrDefault(rid) : null, s.ProductSku, s.Limits), s.ValidFrom,
+                [.. changes[s.ProductSku].Concat(s.Status == SubscriptionStatus.Active && s.ValidTo is { } last && last > now
+                    ? [new ScheduledSubscriptionChangeDto(null, "END", last, null, null, "PENDING", null)] : Array.Empty<ScheduledSubscriptionChangeDto>())
+                    .OrderBy(c => c.EffectiveAt)]));
         }
 
         return result;

@@ -550,6 +550,27 @@ public sealed class PlatformTenantsController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<SubscriptionDto>> SetSubscription(Guid id, string sku, [FromBody] SubscriptionBody body, CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(new SetTenantSubscription(id, sku, body.Seats, body.ValidTo, body.IsTrial, body.Limits), ct));
 
+    /// <summary>
+    /// Contract 1.50 (B-41): schedules a change of the subscription — another number of seats and/or another SKU of the same product, at
+    /// <c>effectiveAt</c>. The end is <c>validTo</c> of the subscription itself.
+    /// </summary>
+    [HttpPost("{id:guid}/subscriptions/{sku}/changes")]
+    [RequirePermission(Permissions.PlatformSubscriptionsWrite)]
+    public async Task<ActionResult<ApiResponse<ScheduledSubscriptionChangeDto>>> ScheduleSubscriptionChange(Guid id, string sku, [FromBody] SubscriptionChangeBody body,
+        CancellationToken ct) =>
+        StatusCode(201, ApiResponses.Ok(await mediator.Send(new ScheduleSubscriptionChange(id, sku, body.EffectiveAt, body.Seats, body.ToSku), ct)));
+
+    /// <summary>Contract 1.50: withdraws a waiting change, or puts away one that failed.</summary>
+    [HttpDelete("{id:guid}/subscription-changes/{changeId:guid}")]
+    [RequirePermission(Permissions.PlatformSubscriptionsWrite)]
+    public async Task<ApiResponse<object?>> CancelSubscriptionChange(Guid id, Guid changeId, CancellationToken ct)
+    {
+        await mediator.Send(new CancelSubscriptionChange(id, changeId), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
+    public sealed record SubscriptionChangeBody(DateTimeOffset EffectiveAt, int? Seats, string? ToSku);
+
     /// <param name="Limits">Contract 1.20: overrides of the SKU's limits for this tenant; null keeps them, {} goes back to the defaults.</param>
     public sealed record SubscriptionBody(int Seats, DateTimeOffset? ValidTo, bool IsTrial = false, Dictionary<string, long>? Limits = null);
 

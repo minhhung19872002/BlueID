@@ -11,7 +11,7 @@ namespace BlueID.Application.Directory;
 /// Subscriptions over time (docs/00 D37): every minute, subscriptions past their end become EXPIRED and their holders lose the SKU
 /// (user.license_changed, docs/05 7.2) — tokens already stop carrying it at the end date, the event tells products that cache it;
 /// subscriptions ending within <see cref="WarnBefore"/> are announced once by mail to the tenant's global administrators and the
-/// platform operators. Safe on several nodes: expiry re-checks each row under the tenant lock, a warning is claimed by one UPDATE.
+/// platform operators. Scheduled changes (docs/00 D128) take effect here too. Safe on several nodes: expiry re-checks each row under the tenant lock, a warning is claimed by one UPDATE.
 /// </summary>
 public sealed class SubscriptionMonitor(IServiceScopeFactory scopes, TimeProvider clock, ILogger<SubscriptionMonitor> log) : BackgroundService
 {
@@ -21,6 +21,14 @@ public sealed class SubscriptionMonitor(IServiceScopeFactory scopes, TimeProvide
     {
         await using var scope = scopes.CreateAsyncScope();
         var sp = scope.ServiceProvider;
+        // Scheduled changes first (contract 1.50): one due just before the end still happens in its order.
+        var failed = await sp.GetRequiredService<IDirectoryWriter>().ApplySubscriptionChangesAsync(ct);
+        foreach (var change in failed)
+        {
+            log.LogWarning("Scheduled change {Change} of subscription {Sku} failed: {Code}", change.Id, change.ProductSku, change.FailureCode);
+            await sp.GetRequiredService<Mail.SecurityNotices>().SubscriptionChangeFailedAsync(change, ct);
+        }
+
         var ended = await sp.GetRequiredService<IDirectoryWriter>().ExpireSubscriptionsAsync(ct);
         if (ended > 0)
         {

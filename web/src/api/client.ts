@@ -251,6 +251,18 @@ export interface Subscription {
   status: string;
   isTrial?: boolean;
   expiresSoon?: boolean;
+  scheduledChanges?: ScheduledChange[];
+}
+
+/** Contract 1.50 (B-41): what happens to a subscription later; END has no id (it is the subscription's validTo). */
+export interface ScheduledChange {
+  id: string | null;
+  kind: "SEATS" | "SKU" | "END";
+  effectiveAt: string;
+  seats: number | null;
+  toSku: string | null;
+  status: "PENDING" | "FAILED";
+  failureCode: string | null;
 }
 
 export interface Resource {

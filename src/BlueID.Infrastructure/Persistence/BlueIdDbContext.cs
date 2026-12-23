@@ -71,6 +71,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<GroupOwner> GroupOwners => Set<GroupOwner>();
     public DbSet<OrgUnit> OrgUnits => Set<OrgUnit>();
     public DbSet<Subscription> Subscriptions => Set<Subscription>();
+    public DbSet<SubscriptionChange> SubscriptionChanges => Set<SubscriptionChange>();
     public DbSet<LicenseAssignment> LicenseAssignments => Set<LicenseAssignment>();
     public DbSet<AppRoleAssignment> AppRoleAssignments => Set<AppRoleAssignment>();
     public DbSet<UserPhoto> UserPhotos => Set<UserPhoto>();
@@ -374,6 +375,18 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.Status).UpperEnum().HasMaxLength(16);
             e.HasIndex(x => new { x.TenantId, x.ProductSku });
             e.Property(x => x.Limits).HasColumnType("jsonb");
+        });
+        Owned<SubscriptionChange>(b, "tenant", "subscription_changes", e =>
+        {
+            e.Property(x => x.ProductSku).HasMaxLength(64);
+            e.Property(x => x.ToSku).HasMaxLength(64);
+            e.Property(x => x.FailureCode).HasMaxLength(64);
+            e.Property(x => x.Status).UpperEnum().HasMaxLength(16);
+            // One waiting change per subscription and moment: two would have no order.
+            e.HasIndex(x => new { x.TenantId, x.ProductSku, x.EffectiveAt }).IsUnique().HasFilter("status = 'PENDING' AND deleted_at IS NULL")
+                .HasDatabaseName("ux_subscription_changes_pending");
+            e.HasIndex(x => new { x.Status, x.EffectiveAt });
+            e.ToTable(t => t.HasCheckConstraint("ck_subscription_changes_what", "seats IS NOT NULL OR to_sku IS NOT NULL"));
         });
         Owned<LicenseAssignment>(b, "tenant", "license_assignments", e =>
         {

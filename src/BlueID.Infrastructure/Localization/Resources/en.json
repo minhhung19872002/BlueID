@@ -710,5 +710,18 @@
   "certificate.error_revocation_unknown": "The revocation list of your organisation's certificate authority could not be checked. Try again later or ask your administrator.",
   "certificate.error_usage": "This certificate is not meant for signing in.",
   "certificate.error_user_mismatch": "This certificate belongs to another account.",
-  "certificate.error_not_enabled": "Your organisation does not allow certificate sign-in."
+  "certificate.error_not_enabled": "Your organisation does not allow certificate sign-in.",
+  "error.subscription_not_found": "The organisation has no active subscription of this licence.",
+  "error.subscription_not_active": "The subscription had ended.",
+  "error.subscription_exists": "The organisation already has a subscription of that licence.",
+  "error.subscription_change_empty": "Give the new number of seats or the new licence.",
+  "error.subscription_change_date_invalid": "Choose a date in the future, at most three years ahead.",
+  "error.subscription_change_after_end": "The subscription ends before this date.",
+  "error.subscription_change_sku_invalid": "Choose another licence of the same product.",
+  "error.subscription_change_exists": "A change of this subscription is already scheduled for that moment.",
+  "error.subscription_changes_too_many": "Too many changes are scheduled for this subscription.",
+  "error.subscription_change_not_found": "This scheduled change does not exist.",
+  "error.subscription_change_settled": "This change has already taken effect or was cancelled.",
+  "mail.subscription_change_failed.subject": "A scheduled change of the {sku} subscription of {tenant} did not take effect",
+  "mail.subscription_change_failed.body": "Hello {name},\n\nThe change of the {sku} subscription of {tenant} scheduled for {time} did not take effect: {reason}\n\nThe subscription stays as it was. Fix the cause and schedule the change again."
 }
