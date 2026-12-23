@@ -71,13 +71,15 @@ public sealed class Licensing(BlueIdDbContext db, TimeProvider clock)
     /// <summary>Users of the tenant holding the SKU by assignment (directly or through a direct group), whatever the subscription says.</summary>
     public async Task<List<Guid>> HoldersAsync(Guid tenantId, string sku, CancellationToken ct) =>
         await db.Database.SqlQuery<Guid>($"""
-            SELECT DISTINCT u.id AS value FROM directory.users u
-            WHERE u.tenant_id = {tenantId} AND u.deleted_at IS NULL AND u.account_type <> 'RESOURCE' AND (
-                EXISTS (SELECT 1 FROM tenant.license_assignments a WHERE a.user_id = u.id AND a.product_sku = {sku} AND a.deleted_at IS NULL)
-                OR EXISTS (SELECT 1 FROM directory.group_members m
-                           JOIN tenant.license_assignments a ON a.group_id = m.group_id AND a.product_sku = {sku} AND a.deleted_at IS NULL
-                           JOIN directory.groups g ON g.id = m.group_id AND g.deleted_at IS NULL
-                           WHERE m.member_user_id = u.id AND m.deleted_at IS NULL))
+            SELECT u.id AS value FROM directory.users u
+            JOIN (SELECT a.user_id AS id FROM tenant.license_assignments a
+                  WHERE a.tenant_id = {tenantId} AND a.product_sku = {sku} AND a.user_id IS NOT NULL AND a.deleted_at IS NULL
+                  UNION
+                  SELECT m.member_user_id FROM tenant.license_assignments a
+                  JOIN directory.groups g ON g.id = a.group_id AND g.deleted_at IS NULL
+                  JOIN directory.group_members m ON m.group_id = g.id AND m.member_user_id IS NOT NULL AND m.deleted_at IS NULL
+                  WHERE a.tenant_id = {tenantId} AND a.product_sku = {sku} AND a.deleted_at IS NULL) h ON h.id = u.id
+            WHERE u.tenant_id = {tenantId} AND u.deleted_at IS NULL AND u.account_type <> 'RESOURCE'
             """).ToListAsync(ct);
 
     /// <summary>
@@ -165,16 +167,18 @@ public sealed class Licensing(BlueIdDbContext db, TimeProvider clock)
         return [.. direct.Select(s => (s, "direct")), .. viaGroups.Select(v => (v.ProductSku, v.GroupId.ToString("D")))];
     }
 
-    /// <summary>Live users of the tenant holding the SKU (directly or through a group).</summary>
+    /// <summary>Live users of the tenant holding the SKU (directly or through a group). Starts from the assignments, not from everyone (BUG-156).</summary>
     public async Task<int> SeatsUsedAsync(Guid tenantId, string sku, CancellationToken ct) =>
         (await db.Database.SqlQuery<int>($"""
-            SELECT count(DISTINCT u.id)::int AS value FROM directory.users u
-            WHERE u.tenant_id = {tenantId} AND u.deleted_at IS NULL AND u.account_type <> 'RESOURCE' AND (
-                EXISTS (SELECT 1 FROM tenant.license_assignments a WHERE a.user_id = u.id AND a.product_sku = {sku} AND a.deleted_at IS NULL)
-                OR EXISTS (SELECT 1 FROM directory.group_members m
-                           JOIN tenant.license_assignments a ON a.group_id = m.group_id AND a.product_sku = {sku} AND a.deleted_at IS NULL
-                           JOIN directory.groups g ON g.id = m.group_id AND g.deleted_at IS NULL
-                           WHERE m.member_user_id = u.id AND m.deleted_at IS NULL))
+            SELECT count(*)::int AS value FROM directory.users u
+            JOIN (SELECT a.user_id AS id FROM tenant.license_assignments a
+                  WHERE a.tenant_id = {tenantId} AND a.product_sku = {sku} AND a.user_id IS NOT NULL AND a.deleted_at IS NULL
+                  UNION
+                  SELECT m.member_user_id FROM tenant.license_assignments a
+                  JOIN directory.groups g ON g.id = a.group_id AND g.deleted_at IS NULL
+                  JOIN directory.group_members m ON m.group_id = g.id AND m.member_user_id IS NOT NULL AND m.deleted_at IS NULL
+                  WHERE a.tenant_id = {tenantId} AND a.product_sku = {sku} AND a.deleted_at IS NULL) h ON h.id = u.id
+            WHERE u.tenant_id = {tenantId} AND u.deleted_at IS NULL AND u.account_type <> 'RESOURCE'
             """).ToListAsync(ct))[0];
 
     /// <summary>Seats bought: active subscriptions of the SKU valid now.</summary>

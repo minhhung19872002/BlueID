@@ -153,7 +153,7 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
       {can("licenses.read") && (
         <Card title={t("org.licenses")}>
           {(subs.data ?? []).some((s) => s.expiresSoon) && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message={t("org.subscription_expiring")} />}
-          <Table<Subscription> rowKey="sku" dataSource={subs.data ?? []} pagination={false} style={{ overflowX: "auto" }}
+          <Table<Subscription> rowKey="sku" loading={subs.isPending} dataSource={subs.data ?? []} pagination={false} style={{ overflowX: "auto" }}
             columns={[
               { title: "SKU", dataIndex: "sku", render: (v: string) => <Tag>{v}</Tag> },
               { title: t("org.product"), dataIndex: "resource", render: (v: string | null) => v ?? "—" },
