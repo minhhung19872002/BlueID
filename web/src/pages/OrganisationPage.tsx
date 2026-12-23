@@ -7,6 +7,7 @@ import {
   api, ApiFailure, type AdminRoleAssignment, type AppRoleAssignment, type DirectoryUser, type Domain, type Group, type Me, type OrgUnit, type Page,
   type Resource, type Subscription,
 } from "../api/client";
+import { PendingLicenseRequests } from "./LicenseRequests";
 
 /** docs/00 D100: one entry of /admin/v1/admin-roles (custom = the organisation's own role). */
 interface RoleDefinition { code: string; source: string; displayName: string; description: string; permissions: string[]; custom: boolean }
@@ -163,6 +164,7 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
               },
               { title: t("org.status"), dataIndex: "status" },
             ]} />
+          <PendingLicenseRequests prefs={prefs} canWrite={can("licenses.write")} />
           {failing.length > 0 && (
             <Space direction="vertical" style={{ width: "100%", marginBlockStart: 16 }}>
               <Typography.Title level={4} style={{ margin: 0 }}>{t("org.license_errors")} ({licenseErrors.data?.pages[0]?.count})</Typography.Title>

@@ -1107,6 +1107,25 @@
     "outcome_disabled": "Account turned off",
     "guest_access": "Guest account in this organisation"
   },
+  "license_requests": {
+    "mine": "Ask for a licence",
+    "help": "Your organisation has these products and you have no licence for them. An administrator decides; you get a mail.",
+    "ask": "Ask for {{sku}}",
+    "send": "Send request",
+    "reason": "Reason",
+    "requested_at": "Asked",
+    "status": "Status",
+    "message": "Message",
+    "message_optional": "Message to the person (optional)",
+    "status_PENDING": "Waiting",
+    "status_APPROVED": "Approved",
+    "status_DENIED": "Not approved",
+    "pending": "Licence requests",
+    "approve": "Approve",
+    "deny": "Deny",
+    "approve_title": "Give {{name}} the licence {{sku}}?",
+    "deny_title": "Deny {{name}} the licence {{sku}}?"
+  },
   "packages": {
     "title": "Access packages",
     "new": "New access package",

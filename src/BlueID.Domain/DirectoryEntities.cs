@@ -79,6 +79,22 @@ public sealed class LicenseAssignment : Entity
     public string ProductSku { get; set; } = "";
 }
 
+public enum LicenseRequestStatus { Pending, Approved, Denied }
+
+/// <summary>Contract 1.46 (BlueAdmin B-38, docs/00 D124): a member asks for a licence; one waiting request per person and SKU.</summary>
+public sealed class LicenseRequest : Entity
+{
+    public Guid UserId { get; set; }
+    public string ProductSku { get; set; } = "";
+    public string Reason { get; set; } = "";
+    public LicenseRequestStatus Status { get; set; }
+    public DateTimeOffset RequestedAt { get; set; }
+    public Guid? DecidedBy { get; set; }
+    public DateTimeOffset? DecidedAt { get; set; }
+    /// <summary>What the administrator tells the person (optional).</summary>
+    public string? DecisionMessage { get; set; }
+}
+
 /// <summary>An app role of a resource given to a user, a group or an application (PROMPT 4 apps.app_role_assignments).</summary>
 public sealed class AppRoleAssignment : Entity
 {

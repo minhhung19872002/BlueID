@@ -76,6 +76,8 @@ public sealed partial class DirectoryWriter
                 .ExecuteUpdateAsync(a => a.SetProperty(x => x.DeletedAt, now), ct);
             await db.LicenseAssignments.IgnoreQueryFilters().Where(a => a.UserId == userId && a.DeletedAt == null)
                 .ExecuteUpdateAsync(a => a.SetProperty(x => x.DeletedAt, now), ct);
+            // A shared mailbox asks for nothing (contract 1.46).
+            await db.LicenseRequests.IgnoreQueryFilters().Where(r => r.UserId == userId).ExecuteDeleteAsync(ct);
             var appRoles = await db.AppRoleAssignments.IgnoreQueryFilters().Where(a => a.UserId == userId && a.DeletedAt == null).ToListAsync(ct);
             foreach (var row in appRoles)
             {

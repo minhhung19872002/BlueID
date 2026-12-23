@@ -53,6 +53,15 @@ public sealed class MeController(ISender mediator) : ControllerBase
 
     public sealed record DecisionBody(string Decision, string? Justification);
 
+    /// <summary>Contract 1.46 (docs/00 D124): licences the signed-in person may ask for, and what became of their requests.</summary>
+    [HttpGet("license-requests")]
+    public async Task<ApiResponse<Application.Features.Admin.MyLicenseRequestsDto>> LicenseRequests(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Admin.GetMyLicenseRequests(), ct));
+
+    [HttpPost("license-requests")]
+    public async Task<ApiResponse<Application.Features.Admin.MyLicenseRequestDto>> RequestLicense([FromBody] Application.Features.Admin.RequestMyLicense body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(body, ct));
+
     /// <summary>docs/00 D104: access packages the signed-in person may ask for or holds.</summary>
     [HttpGet("access-packages")]
     public async Task<ApiResponse<IReadOnlyList<Application.Features.Admin.MyAccessPackageDto>>> AccessPackages(CancellationToken ct) =>

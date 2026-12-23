@@ -2242,3 +2242,11 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Vẫn có người được gán mà không có giấy phép: gói hết hạn, ngưng, chưa mua (thêm người vào nhóm của SKU chưa có gói không bị từ chối vì không tốn ghế nào),
   và tài khoản tài nguyên trong nhóm. `GET license-errors` tính từ cùng dữ liệu với `Licensing.EffectiveAsync` — không bảng mới, không bao giờ cũ, không cần
   "thử lại". Phép thử so danh sách với giấy phép thật của từng người để hai chỗ không lệch nhau.
+
+## D124. Người dùng xin giấy phép (hợp đồng 1.46, 2026-12-23, B-38 của BlueAdmin)
+
+- Bảng `tenant.license_requests` (migration `LicenseRequests`, chỉ thêm bảng); một yêu cầu chờ mỗi người mỗi SKU là chỉ mục duy nhất.
+- Không có công tắc bật/tắt: xin không cấp gì, chỉ quản trị viên cấp; chỉ thấy SKU tổ chức đã mua. Quản trị viên không bị thư dồn: một thư mỗi yêu cầu mới,
+  không có lệnh rút yêu cầu nên không lặp xin–rút để gửi thư được.
+- Duyệt gán trong cùng giao dịch và khoá tenant với mọi thay đổi giấy phép khác: không có trạng thái "đã duyệt mà chưa có giấy phép".
+- Không thêm loại sự kiện: `user.license_changed` đã báo sản phẩm; người xin nhận thư và thấy kết quả ở cổng.

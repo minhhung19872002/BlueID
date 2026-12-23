@@ -222,6 +222,9 @@ public sealed class Contract143Tests(StackFixture stack)
             body.GetProperty("data").GetProperty("orgUnitId").GetGuid().Should().Be(unit);
         }
 
+        // BUG-155: a user administrator reads and writes people; passwords belong to the helpdesk role.
+        var (_, access) = await stack.ApiAsync(cookie, HttpMethod.Get, "/admin/v1/me/admin-access");
+        access.GetProperty("data").GetProperty("orgUnitPermissions").EnumerateArray().Select(p => p.GetString()).Should().Equal("directory.users.read", "directory.users.write");
         // What the form needs: the verified domains and the names of the units.
         (await stack.ApiAsync(cookie, HttpMethod.Get, "/admin/v1/domains")).Body.GetProperty("data").EnumerateArray()
             .Should().Contain(d => d.GetProperty("name").GetString() == t.Domain && d.GetProperty("verified").GetBoolean());

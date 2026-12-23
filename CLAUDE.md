@@ -317,4 +317,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   (they load `addresses`). A primary change releases only the primary address. Tests: `Contract144Tests`.
 - Licence errors (1.45, D123, B-37): `Licensing.ErrorsAsync` is computed, never stored; a new reason why an assignment gives nothing goes into
   `EffectiveAsync` and there together. Seats are never overdrawn (409), so "no seat" is not in the list. Tests: `Contract145Tests`.
+- Licence requests (1.46, D124, B-38): `tenant.license_requests`, writer `DirectoryWriter.LicenseRequests.cs`, mails `Directory/LicenseRequests.cs`; approving assigns
+  through `AssignLicenseAsync` in the same transaction. Tests: `Contract146Tests`.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

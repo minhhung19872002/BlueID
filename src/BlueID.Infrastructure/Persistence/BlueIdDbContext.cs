@@ -33,6 +33,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<ClientApplication> ClientApplications => Set<ClientApplication>();
     public DbSet<AppCertificate> AppCertificates => Set<AppCertificate>();
     public DbSet<Consent> Consents => Set<Consent>();
+    public DbSet<LicenseRequest> LicenseRequests => Set<LicenseRequest>();
     public DbSet<ConsentRequest> ConsentRequests => Set<ConsentRequest>();
     public DbSet<BlockedApplication> BlockedApplications => Set<BlockedApplication>();
     public DbSet<AppOwner> AppOwners => Set<AppOwner>();
@@ -381,6 +382,17 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
                 .HasFilter("group_id IS NOT NULL AND deleted_at IS NULL").HasDatabaseName("ux_license_assignments_group");
             e.HasIndex(x => new { x.TenantId, x.ProductSku });
             e.ToTable(t => t.HasCheckConstraint("ck_license_assignments_one", "(user_id IS NULL) <> (group_id IS NULL)"));
+        });
+        Owned<LicenseRequest>(b, "tenant", "license_requests", e =>
+        {
+            e.Property(x => x.ProductSku).HasMaxLength(64);
+            e.Property(x => x.Reason).HasMaxLength(500);
+            e.Property(x => x.DecisionMessage).HasMaxLength(500);
+            e.Property(x => x.Status).UpperEnum().HasMaxLength(16);
+            // One waiting request per person and SKU: asking again updates it (contract 1.46).
+            e.HasIndex(x => new { x.UserId, x.ProductSku }).IsUnique().HasFilter("status = 'PENDING' AND deleted_at IS NULL")
+                .HasDatabaseName("ux_license_requests_pending");
+            e.HasIndex(x => new { x.TenantId, x.Status, x.RequestedAt });
         });
         Owned<AppRoleAssignment>(b, "apps", "app_role_assignments", e =>
         {

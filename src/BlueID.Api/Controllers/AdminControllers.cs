@@ -396,6 +396,24 @@ public sealed class AdminTenantController(ISender mediator) : ControllerBase
         [FromQuery] string? cursor, CancellationToken ct, [FromQuery] int top = 50, [FromQuery] bool count = false) =>
         ApiResponses.Ok(await mediator.Send(new ListLicenseErrors(sku, userId, groupId, top, cursor, count), ct));
 
+    /// <summary>Contract 1.46 (B-38, docs/00 D124): people asking for a licence.</summary>
+    [HttpGet("license-requests")]
+    [RequirePermission(Permissions.LicensesRead)]
+    public async Task<ApiResponse<IReadOnlyList<Application.Features.Admin.LicenseRequestDto>>> LicenseRequests([FromQuery] string? status, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Admin.ListLicenseRequests(status), ct));
+
+    [HttpPost("license-requests/{id:guid}/approve")]
+    [RequirePermission(Permissions.LicensesWrite)]
+    public async Task<ApiResponse<Application.Features.Admin.LicenseRequestDto>> ApproveLicenseRequest(Guid id, [FromBody] LicenseDecisionBody? body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Admin.DecideLicenseRequest(id, true, body?.Message), ct));
+
+    [HttpPost("license-requests/{id:guid}/deny")]
+    [RequirePermission(Permissions.LicensesWrite)]
+    public async Task<ApiResponse<Application.Features.Admin.LicenseRequestDto>> DenyLicenseRequest(Guid id, [FromBody] LicenseDecisionBody? body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Admin.DecideLicenseRequest(id, false, body?.Message), ct));
+
+    public sealed record LicenseDecisionBody(string? Message);
+
     [HttpGet("resources")]
     [RequirePermission(Permissions.GroupsRead)]
     public async Task<ApiResponse<IReadOnlyList<ResourceDto>>> Resources(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListResources(), ct));

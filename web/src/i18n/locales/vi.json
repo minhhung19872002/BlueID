@@ -1107,6 +1107,25 @@
     "outcome_disabled": "Đã tắt tài khoản",
     "guest_access": "Tài khoản khách ở tổ chức này"
   },
+  "license_requests": {
+    "mine": "Xin giấy phép",
+    "help": "Tổ chức có các sản phẩm này mà bạn chưa có giấy phép. Quản trị viên quyết định; bạn sẽ nhận thư.",
+    "ask": "Xin {{sku}}",
+    "send": "Gửi yêu cầu",
+    "reason": "Lý do",
+    "requested_at": "Lúc xin",
+    "status": "Trạng thái",
+    "message": "Lời nhắn",
+    "message_optional": "Lời nhắn cho người xin (không bắt buộc)",
+    "status_PENDING": "Đang chờ",
+    "status_APPROVED": "Đã duyệt",
+    "status_DENIED": "Không duyệt",
+    "pending": "Yêu cầu giấy phép",
+    "approve": "Duyệt",
+    "deny": "Từ chối",
+    "approve_title": "Cấp giấy phép {{sku}} cho {{name}}?",
+    "deny_title": "Từ chối giấy phép {{sku}} của {{name}}?"
+  },
   "packages": {
     "title": "Gói truy cập",
     "new": "Gói truy cập mới",
