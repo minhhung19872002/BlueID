@@ -532,11 +532,16 @@
     "leave": "Rời nhóm",
     "leave_confirm": "Rời nhóm {{name}}?",
     "join_title": "Vào một nhóm",
-    "search": "Tìm nhóm công khai",
+    "search": "Tìm nhóm theo tên",
     "none_joinable": "Không có nhóm công khai nào để vào.",
     "join": "Vào nhóm",
     "title": "Nhóm của tôi",
-    "none": "Bạn chưa thuộc nhóm nào"
+    "none": "Bạn chưa thuộc nhóm nào",
+    "ask_title": "Xin vào nhóm riêng tư",
+    "none_requestable": "Không có nhóm riêng tư nào nhận yêu cầu.",
+    "ask": "Xin vào nhóm",
+    "ask_reason": "Lý do muốn vào (không bắt buộc)",
+    "asked": "đã xin {{at}}, chờ chủ nhóm"
   },
   "owned": {
     "members": "Thành viên",
@@ -553,7 +558,14 @@
     "guest_placeholder": "Địa chỉ email của khách cần mời",
     "guest_invite": "Mời khách",
     "guest_invited": "Đã gửi lời mời; khách đã ở trong nhóm.",
-    "guest_added": "Người này đã là khách từ trước, nay đã ở trong nhóm."
+    "guest_added": "Người này đã là khách từ trước, nay đã ở trong nhóm.",
+    "accept_requests": "Cho người khác xin vào nhóm",
+    "accept_requests_help": "Khi bật, người trong tổ chức tìm thấy tên và mô tả của nhóm.",
+    "waiting": "{{count}} yêu cầu chờ",
+    "requests": "Yêu cầu xin vào nhóm",
+    "approve": "Cho vào",
+    "deny": "Từ chối",
+    "deny_confirm": "Từ chối {{name}}? Một tuần sau người này mới xin lại được."
   },
   "devices": {
     "title": "Thiết bị",

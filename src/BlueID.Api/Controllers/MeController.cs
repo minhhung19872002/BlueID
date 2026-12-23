@@ -259,6 +259,43 @@ public sealed class MeController(ISender mediator) : ControllerBase
         return ApiResponses.Ok<object?>(null);
     }
 
+    /// <summary>Contract 1.61 (docs/00 D139): private groups whose owners take requests to join.</summary>
+    [HttpGet("groups/requestable")]
+    public async Task<ApiResponse<IReadOnlyList<RequestableGroupDto>>> RequestableGroups([FromQuery] string? search, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new ListRequestableGroups(search), ct));
+
+    /// <summary>Contract 1.61: I ask to join a private group; asking again changes the reason.</summary>
+    [HttpPost("groups/{id:guid}/join-requests")]
+    public async Task<ApiResponse<RequestableGroupDto>> AskToJoinGroup(Guid id, [FromBody] GroupJoinReasonBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new AskToJoinGroup(id, body.Reason), ct));
+
+    /// <summary>Contract 1.61: requests that wait for me as an owner of the group.</summary>
+    [HttpGet("groups/{id:guid}/join-requests")]
+    public async Task<ApiResponse<IReadOnlyList<GroupJoinRequestDto>>> GroupJoinRequests(Guid id, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new ListOwnedGroupJoinRequests(id), ct));
+
+    /// <summary>Contract 1.61: an owner opens their private group for requests, or closes it.</summary>
+    [HttpPut("groups/{id:guid}/join-requests")]
+    public async Task<ApiResponse<object?>> SetGroupJoinRequests(Guid id, [FromBody] GroupJoinRequestsBody body, CancellationToken ct)
+    {
+        await mediator.Send(new SetOwnedGroupJoinRequests(id, body.Enabled), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
+    [HttpPost("groups/{id:guid}/join-requests/{requestId:guid}/approve")]
+    public async Task<ApiResponse<object?>> ApproveGroupJoin(Guid id, Guid requestId, [FromBody] GroupJoinDecisionBody body, CancellationToken ct)
+    {
+        await mediator.Send(new DecideOwnedGroupJoinRequest(id, requestId, true, body.Message), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
+    [HttpPost("groups/{id:guid}/join-requests/{requestId:guid}/deny")]
+    public async Task<ApiResponse<object?>> DenyGroupJoin(Guid id, Guid requestId, [FromBody] GroupJoinDecisionBody body, CancellationToken ct)
+    {
+        await mediator.Send(new DecideOwnedGroupJoinRequest(id, requestId, false, body.Message), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
     [HttpPost("groups/{id:guid}/leave")]
     public async Task<ApiResponse<object?>> LeaveGroup(Guid id, CancellationToken ct)
     {
@@ -338,5 +375,11 @@ public sealed class MeController(ISender mediator) : ControllerBase
 
 /// <summary>Body of <c>POST /me/v1/groups/{id}/members</c> (contract 1.40): the person's id or sign-in name.</summary>
 public sealed record OwnedGroupMemberBody(Guid? UserId, string? UserPrincipalName);
+
+public sealed record GroupJoinReasonBody(string? Reason = null);
+
+public sealed record GroupJoinRequestsBody(bool Enabled);
+
+public sealed record GroupJoinDecisionBody(string? Message = null);
 
 public sealed record OwnedGroupGuestBody(string? Email, string? DisplayName, int? ExpiresInDays);

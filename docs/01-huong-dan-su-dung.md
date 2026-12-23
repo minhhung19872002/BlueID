@@ -47,7 +47,7 @@ khoản (dùng **Quên mật khẩu**).
 | Hoạt động | Lần đăng nhập gần đây (thành công, thất bại, bị chặn) — thấy lạ bấm **Không phải tôi**: mọi phiên khác bị đăng xuất, quản trị viên thấy báo cáo trong nhật ký, rồi bạn đổi mật khẩu |
 | Ứng dụng có quyền | Ứng dụng bạn đã cho phép truy cập; rút quyền |
 | Điều khoản đã chấp nhận | (`GET /me/v1/terms`) điều khoản sử dụng của tổ chức bạn đã chấp nhận, phiên bản và lúc chấp nhận. Khi một ứng dụng đòi điều khoản, BlueID hiện chúng trước khi mở ứng dụng: Chấp nhận để tiếp tục, Từ chối thì ứng dụng không mở |
-| Nhóm của tôi | Nhóm bạn đang ở (rời được); tìm và vào nhóm công khai; nhóm bạn làm chủ: gia hạn, xem/thêm (theo tên đăng nhập)/bỏ thành viên. Nhóm cho vai trò quản trị hay vai trò ứng dụng, nhóm động và nhóm đồng bộ chỉ quản trị viên sửa |
+| Nhóm của tôi | Nhóm bạn đang ở (rời được); tìm và vào nhóm công khai; nhóm riêng tư có nhận yêu cầu thì bấm **Xin vào nhóm** và chờ chủ nhóm (thư báo kết quả); nhóm bạn làm chủ: gia hạn, xem/thêm (theo tên đăng nhập)/bỏ thành viên, bật **Cho người khác xin vào nhóm** và duyệt yêu cầu. Nhóm cho vai trò quản trị hay vai trò ứng dụng, nhóm động và nhóm đồng bộ chỉ quản trị viên sửa |
 | Ứng dụng tôi làm chủ | (từ 1.41) chỉ hiện khi quản trị viên giao bạn làm chủ một ứng dụng của tổ chức: xoay bí mật (bí mật cũ còn dùng 7 ngày), sửa địa chỉ chuyển hướng, trang chủ, chứng chỉ |
 | Tải dữ liệu của tôi | Tệp JSON mọi dữ liệu BlueID giữ về bạn (không có bí mật) |
 

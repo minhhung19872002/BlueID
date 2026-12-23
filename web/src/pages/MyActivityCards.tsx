@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Card, Input, List, Popconfirm, Space, Table, Tag, Typography } from "antd";
+import { App, Button, Card, Input, List, Modal, Popconfirm, Space, Switch, Table, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure } from "../api/client";
 import { formatDateTime, type DisplayPrefs } from "../format";
@@ -40,6 +40,80 @@ interface OwnedGroup {
   expiresAt: string | null;
   /** Contract 1.49 (B-42): the organisation lets me invite guests into this group. */
   mayInviteGuests: boolean;
+  /** Contract 1.61 (docs/00 D139): members may ask to join; how many wait for my answer. */
+  acceptsJoinRequests: boolean;
+  waitingJoinRequests: number;
+}
+
+interface JoinRequest { id: string; displayName: string; userPrincipalName: string; reason: string | null; requestedAt: string }
+
+/** Contract 1.61: a private group whose owners take requests; requestedAt = mine waits. */
+interface RequestableGroup { id: string; displayName: string; description: string | null; requestedAt: string | null }
+
+/** Contract 1.61: private groups I may ask to join. */
+function RequestableGroups({ search, prefs }: { search: string; prefs: DisplayPrefs }) {
+  const { t } = useTranslation();
+  const { message } = App.useApp();
+  const qc = useQueryClient();
+  const [asking, setAsking] = useState<RequestableGroup | null>(null);
+  const [reason, setReason] = useState("");
+  const groups = useQuery({ queryKey: ["me", "groups", "requestable", search], queryFn: () => api<RequestableGroup[]>(`/me/v1/groups/requestable?search=${encodeURIComponent(search)}`) });
+  const ask = useMutation({
+    mutationFn: (id: string) => api(`/me/v1/groups/${id}/join-requests`, { method: "POST", body: { reason } }),
+    onSuccess: () => { setAsking(null); return qc.invalidateQueries({ queryKey: ["me", "groups", "requestable"] }); },
+    onError: (e: unknown) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed")),
+  });
+  return (
+    <>
+      <Typography.Title level={5} style={{ marginTop: 16 }}>{t("mygroups.ask_title")}</Typography.Title>
+      <List
+        dataSource={groups.data ?? []} loading={groups.isPending} locale={{ emptyText: t("mygroups.none_requestable") }}
+        renderItem={(g) => (
+          <List.Item actions={g.requestedAt ? [] : [<Button key="ask" size="small" onClick={() => { setReason(""); setAsking(g); }}>{t("mygroups.ask")}</Button>]}>
+            <List.Item.Meta title={<bdi>{g.displayName}</bdi>} description={<>
+              {g.description && <div><bdi>{g.description}</bdi></div>}
+              {g.requestedAt && t("mygroups.asked", { at: formatDateTime(g.requestedAt, prefs) })}
+            </>} />
+          </List.Item>
+        )}
+      />
+      <Modal open={asking !== null} title={asking?.displayName} onCancel={() => setAsking(null)} okText={t("mygroups.ask")} cancelText={t("common.cancel")} destroyOnClose
+        okButtonProps={{ loading: ask.isPending }} onOk={() => asking && ask.mutate(asking.id)}>
+        <Input.TextArea aria-label={t("mygroups.ask_reason")} placeholder={t("mygroups.ask_reason")} maxLength={500} rows={3} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </Modal>
+    </>
+  );
+}
+
+/** Contract 1.61: whether members may ask to join my group, and the requests that wait. */
+function OwnedGroupRequests({ group, prefs }: { group: OwnedGroup; prefs: DisplayPrefs }) {
+  const { t } = useTranslation();
+  const { message } = App.useApp();
+  const qc = useQueryClient();
+  const requests = useQuery({ queryKey: ["me", "groups", group.id, "join-requests"], queryFn: () => api<JoinRequest[]>(`/me/v1/groups/${group.id}/join-requests`) });
+  const onSettled = () => qc.invalidateQueries({ queryKey: ["me", "groups"] });
+  const onError = (e: unknown) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed"));
+  const accept = useMutation({ mutationFn: (enabled: boolean) => api(`/me/v1/groups/${group.id}/join-requests`, { method: "PUT", body: { enabled } }), onSettled, onError });
+  const decide = useMutation({ mutationFn: (x: { id: string; how: "approve" | "deny" }) => api(`/me/v1/groups/${group.id}/join-requests/${x.id}/${x.how}`, { method: "POST", body: {} }), onSettled, onError });
+  return (
+    <Space direction="vertical" style={{ width: "100%" }}>
+      <Space wrap><Switch aria-label={t("owned.accept_requests")} checked={group.acceptsJoinRequests} loading={accept.isPending} onChange={(v) => accept.mutate(v)} /><span>{t("owned.accept_requests")}</span></Space>
+      <Typography.Text type="secondary">{t("owned.accept_requests_help")}</Typography.Text>
+      {(requests.data?.length ?? 0) > 0 && (
+        <List size="small" header={<Typography.Text strong>{t("owned.requests")}</Typography.Text>} dataSource={requests.data}
+          renderItem={(r) => (
+            <List.Item actions={[
+              <Button key="approve" size="small" type="primary" disabled={decide.isPending} onClick={() => decide.mutate({ id: r.id, how: "approve" })}>{t("owned.approve")}</Button>,
+              <Popconfirm key="deny" title={t("owned.deny_confirm", { name: r.displayName })} onConfirm={() => decide.mutate({ id: r.id, how: "deny" })} okText={t("common.yes")} cancelText={t("common.no")}>
+                <Button size="small" disabled={decide.isPending}>{t("owned.deny")}</Button>
+              </Popconfirm>,
+            ]}>
+              <List.Item.Meta title={<bdi>{r.displayName}</bdi>} description={<><div><bdi>{r.userPrincipalName}</bdi> · {formatDateTime(r.requestedAt, prefs)}</div>{r.reason && <div><bdi>{r.reason}</bdi></div>}</>} />
+            </List.Item>
+          )} />
+      )}
+    </Space>
+  );
 }
 
 /** docs/13 row 3d (docs/00 D93): a public group I may join. */
@@ -275,6 +349,7 @@ export function MyActivityCards({ prefs }: { prefs: DisplayPrefs }) {
             </List.Item>
           )}
         />
+        <RequestableGroups search={search} prefs={prefs} />
       </Card>
       {(owned.data?.length ?? 0) > 0 && (
         <Card title={t("owned.title")}>
@@ -289,9 +364,10 @@ export function MyActivityCards({ prefs }: { prefs: DisplayPrefs }) {
               ]}>
                 <Space direction="vertical" style={{ width: "100%" }}>
                   <List.Item.Meta
-                    title={<bdi>{g.displayName}</bdi>}
+                    title={<Space wrap><bdi>{g.displayName}</bdi>{g.waitingJoinRequests > 0 && <Tag color="blue">{t("owned.waiting", { count: g.waitingJoinRequests })}</Tag>}</Space>}
                     description={g.expiresAt ? t("owned.expires", { at: formatDateTime(g.expiresAt, prefs) }) : t("owned.no_expiry")}
                   />
+                  {openGroup === g.id && <OwnedGroupRequests group={g} prefs={prefs} />}
                   {openGroup === g.id && <OwnedGroupMembers groupId={g.id} mayInviteGuests={g.mayInviteGuests} />}
                 </Space>
               </List.Item>

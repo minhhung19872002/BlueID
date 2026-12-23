@@ -77,7 +77,8 @@ public sealed partial class DirectoryWriter
             await db.LicenseAssignments.IgnoreQueryFilters().Where(a => a.UserId == userId && a.DeletedAt == null)
                 .ExecuteUpdateAsync(a => a.SetProperty(x => x.DeletedAt, now), ct);
             await db.GroupOwnerClaims.IgnoreQueryFilters().Where(c => c.UserId == userId).ExecuteDeleteAsync(ct);
-            // A shared mailbox asks for nothing (contract 1.46).
+            // A shared mailbox asks for nothing (contracts 1.46, 1.61).
+            await db.GroupJoinRequests.IgnoreQueryFilters().Where(r => r.UserId == userId).ExecuteDeleteAsync(ct);
             await db.LicenseRequests.IgnoreQueryFilters().Where(r => r.UserId == userId).ExecuteDeleteAsync(ct);
             var appRoles = await db.AppRoleAssignments.IgnoreQueryFilters().Where(a => a.UserId == userId && a.DeletedAt == null).ToListAsync(ct);
             foreach (var row in appRoles)

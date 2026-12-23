@@ -82,6 +82,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<ExchangeRule> ExchangeRules => Set<ExchangeRule>();
     public DbSet<CrossTenantPolicy> CrossTenantPolicies => Set<CrossTenantPolicy>();
     public DbSet<TenantLogo> TenantLogos => Set<TenantLogo>();
+    public DbSet<GroupJoinRequest> GroupJoinRequests => Set<GroupJoinRequest>();
     public DbSet<GroupOwnerClaim> GroupOwnerClaims => Set<GroupOwnerClaim>();
     public DbSet<TenantTheme> TenantThemes => Set<TenantTheme>();
     public DbSet<AccessPolicy> AccessPolicies => Set<AccessPolicy>();
@@ -904,6 +905,14 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.Purpose).HasMaxLength(16);
             e.HasIndex(x => new { x.TenantId, x.Purpose, x.ThemeId }).IsUnique().HasFilter("deleted_at IS NULL").AreNullsDistinct(false)
                 .HasDatabaseName("ux_logos_tenant_purpose_theme");
+        });
+        Owned<GroupJoinRequest>(b, "directory", "group_join_requests", e =>
+        {
+            e.Property(x => x.Reason).HasMaxLength(500);
+            e.Property(x => x.DecisionMessage).HasMaxLength(500);
+            e.Property(x => x.Status).UpperEnum().HasMaxLength(16);
+            e.HasIndex(x => new { x.GroupId, x.UserId }).IsUnique().HasFilter("status = 'PENDING' AND deleted_at IS NULL").HasDatabaseName("ux_group_join_requests_pending");
+            e.HasIndex(x => x.UserId);
         });
         Owned<GroupOwnerClaim>(b, "directory", "group_owner_claims", e =>
         {

@@ -2393,3 +2393,14 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Tổ chức đang tạm ngưng: không mở đợt (không ai đăng nhập để trả lời được). Các kỳ đã lỡ không làm bù.
 - Chuỗi vẫn chạy khi người tạo đã nghỉ hay mất vai trò: đó là chính sách của tổ chức (như Entra), ai có `policies.write` cũng dừng được.
 - Huỷ một đợt chỉ huỷ đợt đó; dừng hẳn là việc riêng (`stop-repeating`), để huỷ nhầm một đợt không làm mất lịch.
+
+## D139. Xin vào nhóm riêng tư (hợp đồng 1.61, 2026-12-24, docs/13 dòng 3d)
+
+- D93 để lại phần này. **Chủ nhóm bật cho từng nhóm, mặc định tắt**: tên một nhóm riêng tư có thể đã là điều không nên lộ ("Kế hoạch sáp nhập"). Nhóm chưa bật trả 404 như
+  nhóm không tồn tại; khi bật, thành viên tổ chức thấy tên và mô tả, không thấy địa chỉ thư hay thành viên.
+- Đường riêng (`groups/requestable`), không trộn vào `groups/joinable`: client cũ coi mọi dòng ở đó là vào được ngay.
+- Chỉ chủ nhóm quyết định; quản trị viên thêm người như trước. Nhóm không còn chủ đang hoạt động thì không hiện để xin (không ai trả lời).
+- Một yêu cầu chờ cho mỗi người và nhóm (chỉ mục duy nhất), thư cho chủ nhóm một lần. Bị từ chối thì 7 ngày sau mới xin lại được, để không làm phiền; quá 30 ngày không ai trả
+  lời thì yêu cầu không còn tính (tính lúc đọc, không cần tác vụ nền).
+- Cho vào = `AddMemberAsync` trong cùng giao dịch: hết ghế giấy phép thì 409 và yêu cầu vẫn chờ. Nhóm thành đặc quyền sau khi xin: không cho vào được bằng đường này (D93).
+- Xoá người, đổi thành hộp thư chung: yêu cầu của họ bị xoá; yêu cầu họ đã quyết định thì ẩn danh người quyết định.

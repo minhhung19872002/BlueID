@@ -55,7 +55,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | 3a | Trình chạy ứng dụng được gán | Có | `me/v1/launch` (1.40); D26, D79 | Ứng dụng SAML, ứng dụng OIDC của tổ chức có trang chủ (theo gán), ô tuỳ chỉnh | B-31 |
 | 3b | Bộ sưu tập ứng dụng | Có | D109 | Tab trong "Ứng dụng của tôi"; mỗi người chỉ thấy ứng dụng mình mở được, không gán bộ cho nhóm | A-10 |
 | 3c | Tự xin quyền dùng ứng dụng | Có | D104 (1.40) | Qua gói truy cập chứa ứng dụng (phân công ứng dụng), có phê duyệt | |
-| 3d | My Groups (tham gia, rời, xin vào; chủ nhóm quản lý) | Có | D93 (1.40) | Vào nhóm công khai, rời, chủ nhóm sửa thành viên; nhóm riêng tư: chủ nhóm thêm (không có hàng đợi xin vào) | |
+| 3d | My Groups (tham gia, rời, xin vào; chủ nhóm quản lý) | Có | D93 (1.40), D139 (1.61) | Vào nhóm công khai, rời, chủ nhóm sửa thành viên; nhóm riêng tư: chủ nhóm thêm, hoặc bật cho người khác xin vào rồi duyệt | |
 | 3e | My Access (gói truy cập) | Có | D104 (1.40) | Tài khoản của tôi → "Xin quyền truy cập", "Yêu cầu chờ duyệt" | |
 
 ### Mật khẩu

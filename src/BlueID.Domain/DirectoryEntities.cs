@@ -24,6 +24,8 @@ public sealed class Group : Entity
     public string? ExternalId { get; set; }
     /// <summary>Contract 1.48 (B-40, docs/00 D126): the org unit whose administrators (GROUPS_ADMIN of the unit) manage this group; null = none.</summary>
     public Guid? OrgUnitId { get; set; }
+    /// <summary>Contract 1.61 (docs/00 D139): members of the organisation find this private group and may ask its owners to let them in.</summary>
+    public bool AcceptsJoinRequests { get; set; }
     /// <summary>Contract 1.25 (B-19): a deleted group can be restored until then; null on a deleted group = deleted for good.</summary>
     public DateTimeOffset? RestoreUntil { get; set; }
     /// <summary>Contract 1.28 (B-22): last renewal under the tenant's group expiry policy; null = counts from creation.</summary>
@@ -100,6 +102,22 @@ public sealed class LicenseAssignment : Entity
     public string ProductSku { get; set; } = "";
     /// <summary>Contract 1.54 (BlueAdmin B-46, docs/00 D132): service plans of the SKU this assignment does not give; null = gives them all.</summary>
     public List<string>? DisabledPlans { get; set; }
+}
+
+public enum GroupJoinRequestStatus { Pending, Approved, Denied }
+
+/// <summary>Contract 1.61 (docs/00 D139): a member asks to join a private group; one waiting request per person and group.</summary>
+public sealed class GroupJoinRequest : Entity
+{
+    public Guid GroupId { get; set; }
+    public Guid UserId { get; set; }
+    public string? Reason { get; set; }
+    public GroupJoinRequestStatus Status { get; set; }
+    public DateTimeOffset RequestedAt { get; set; }
+    public Guid? DecidedBy { get; set; }
+    public DateTimeOffset? DecidedAt { get; set; }
+    /// <summary>What the owner tells the person (optional).</summary>
+    public string? DecisionMessage { get; set; }
 }
 
 public enum LicenseRequestStatus { Pending, Approved, Denied }

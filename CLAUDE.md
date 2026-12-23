@@ -347,4 +347,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   `JsonText.Of` is one meaning for SQL and memory. Tests: `Contract159Tests`.
 - Repeating access reviews (1.60, D138): the newest round holds `next_start_at`; `RepeatAccessReviewsAsync` (called by `AccessReviewMonitor`, which sends the mails) starts the next
   through `StartAccessReviewAsync`; a round that cannot start is skipped with `repeat_problem`. Tests: `Contract160Tests`.
+- Requests to join private groups (1.61, D139): `directory.group_join_requests`, opt-in per group by an owner; which groups and requests count comes only from
+  `Directory/GroupJoinRequests.cs` (`Open`, `Waiting`), writer `DirectoryWriter.JoinRequests.cs`. A group that takes none answers 404. Tests: `Contract161Tests`.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

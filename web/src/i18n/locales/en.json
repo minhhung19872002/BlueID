@@ -532,11 +532,16 @@
     "leave": "Leave",
     "leave_confirm": "Leave {{name}}?",
     "join_title": "Join a group",
-    "search": "Search public groups",
+    "search": "Search groups by name",
     "none_joinable": "No public group to join.",
     "join": "Join",
     "title": "My groups",
-    "none": "You are in no group"
+    "none": "You are in no group",
+    "ask_title": "Ask to join a private group",
+    "none_requestable": "No private group takes requests.",
+    "ask": "Ask to join",
+    "ask_reason": "Why you want to join (optional)",
+    "asked": "asked {{at}}, waiting for an owner"
   },
   "owned": {
     "members": "Members",
@@ -553,7 +558,14 @@
     "guest_placeholder": "E-mail address of a guest to invite",
     "guest_invite": "Invite guest",
     "guest_invited": "Invitation sent; the guest is in the group.",
-    "guest_added": "This person was a guest already and is now in the group."
+    "guest_added": "This person was a guest already and is now in the group.",
+    "accept_requests": "Members may ask to join",
+    "accept_requests_help": "The organisation's members then see the group's name and description when they search.",
+    "waiting": "{{count}} waiting",
+    "requests": "Requests to join",
+    "approve": "Let in",
+    "deny": "Refuse",
+    "deny_confirm": "Refuse {{name}}? They can ask again after a week."
   },
   "devices": {
     "title": "Devices",

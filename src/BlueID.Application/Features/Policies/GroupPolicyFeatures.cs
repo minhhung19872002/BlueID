@@ -78,8 +78,12 @@ public sealed record GetGroupExpiration(Guid Id) : IRequest<GroupExpirationDto>;
 public sealed record RenewGroup(Guid Id) : IRequest<GroupExpirationDto>;
 
 /// <summary>Contract 1.28: a group the signed-in person owns, with its expiry date (null: it does not expire).</summary>
-/// <remarks><c>mayInviteGuests</c> (contract 1.49): the tenant's policy lets this owner invite guests into the group.</remarks>
-public sealed record MyOwnedGroupDto(Guid Id, string DisplayName, string? Mail, DateTimeOffset? ExpiresAt, DateTimeOffset? RenewedAt, bool MayInviteGuests);
+/// <remarks>
+/// <c>mayInviteGuests</c> (contract 1.49): the tenant's policy lets this owner invite guests into the group. Contract 1.61: whether members may ask to join
+/// it, and how many requests wait for an answer.
+/// </remarks>
+public sealed record MyOwnedGroupDto(Guid Id, string DisplayName, string? Mail, DateTimeOffset? ExpiresAt, DateTimeOffset? RenewedAt, bool MayInviteGuests,
+    bool AcceptsJoinRequests = false, int WaitingJoinRequests = 0);
 
 public sealed record ListMyOwnedGroups : IRequest<IReadOnlyList<MyOwnedGroupDto>>;
 
@@ -111,11 +115,14 @@ public sealed class GroupExpiryHandlers(BlueIdDbContext db, GroupExpiry expiry, 
                             select g).AsNoTracking().Distinct().ToListAsync(ct);
         var result = new List<MyOwnedGroupDto>();
         var invite = groups.Count > 0 && await guestRules.OwnerMayInviteAsync(me.TenantId, me.UserId, ct);
+        var groupIds = groups.Select(g => g.Id).ToList();
+        var waiting = await GroupJoinRequests.Waiting(db, DateTimeOffset.UtcNow).Where(x => groupIds.Contains(x.GroupId)).GroupBy(x => x.GroupId)
+            .Select(x => new { x.Key, Count = x.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct);
         foreach (var g in groups.OrderBy(g => g.DisplayName, StringComparer.CurrentCulture).ThenBy(g => g.Id))
         {
             var (e, _) = await expiry.OfAsync(me.TenantId, g, ct);
             var mayInvite = invite && g.Membership == GroupMembership.Assigned && g.Source == UserSource.Local && !await privileged.IsPrivilegedAsync(me.TenantId, g.Id, ct);
-            result.Add(new MyOwnedGroupDto(g.Id, g.DisplayName, g.Mail, e.ExpiresAt, g.RenewedAt, mayInvite));
+            result.Add(new MyOwnedGroupDto(g.Id, g.DisplayName, g.Mail, e.ExpiresAt, g.RenewedAt, mayInvite, g.AcceptsJoinRequests, waiting.GetValueOrDefault(g.Id)));
         }
 
         return result;
