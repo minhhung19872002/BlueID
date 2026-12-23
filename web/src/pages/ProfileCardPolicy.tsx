@@ -45,9 +45,9 @@ export function ProfileCardPolicyCard({ canWrite }: { canWrite: boolean }) {
               <bdi>{nameOf(x)}</bdi>
               {canWrite && (
                 <Space wrap>
-                  <Button size="small" disabled={i === 0} onClick={() => move(i, -1)} aria-label={t("themes.up_of", { name: nameOf(x) })}>{t("themes.up")}</Button>
-                  <Button size="small" disabled={i === fields.length - 1} onClick={() => move(i, 1)} aria-label={t("themes.down_of", { name: nameOf(x) })}>{t("themes.down")}</Button>
-                  <Button size="small" danger onClick={() => setFields(fields.filter((f) => f !== x))} aria-label={t("profile_card.remove_of", { name: nameOf(x) })}>{t("common.remove")}</Button>
+                  <Button size="small" disabled={i === 0} onClick={() => move(i, -1)} aria-label={`${t("themes.up")} ${nameOf(x)}`}>{t("themes.up")}</Button>
+                  <Button size="small" disabled={i === fields.length - 1} onClick={() => move(i, 1)} aria-label={`${t("themes.down")} ${nameOf(x)}`}>{t("themes.down")}</Button>
+                  <Button size="small" danger onClick={() => setFields(fields.filter((f) => f !== x))} aria-label={`${t("common.remove")} ${nameOf(x)}`}>{t("common.remove")}</Button>
                 </Space>
               )}
             </Space>

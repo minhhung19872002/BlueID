@@ -220,6 +220,8 @@ máy chủ: `docs/04`; sao lưu, khoá chủ: `docs/03`.
   đã mua hiện ở cả trang tenant và trang Tổ chức của quản trị viên tenant. 14 ngày trước khi hết hạn: một thư cho quản trị viên toàn cục
   của tenant và người điều hành, nhãn "sắp hết hạn" ở cả hai trang. Hết hạn: người có giấy phép mất sản phẩm ngay (thẻ không còn SKU,
   sản phẩm nhận `user.license_changed`); việc gán được giữ — gia hạn là có lại.
+- **Xin giấy phép theo quy trình riêng** (1.57) — trang Tổ chức, dưới bảng gói: bật *Nhận yêu cầu giấy phép theo quy trình riêng*, viết lời nhắn
+  (bắt buộc) và đường dẫn https (không bắt buộc). Người dùng đọc lời nhắn ở trang tài khoản thay cho nút xin; yêu cầu đã gửi trước đó vẫn duyệt được.
 - **Trang tenant** — tên miền và bản ghi TXT, số người, gói, tình trạng ở từng sản phẩm (sản phẩm chưa có endpoint tình trạng thì
   "không báo"), lịch sử tạm ngừng, kiểm toán gần đây.
 - **Đăng nhập hộ (hỗ trợ)** — chọn người, ghi lý do (≥ 10 ký tự, gửi cho quản trị viên của tenant và chính người đó), số phút (5–120).

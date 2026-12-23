@@ -1415,8 +1415,6 @@
     "no_groups": "No groups left",
     "up": "Move up",
     "down": "Move down",
-    "up_of": "Move {{name}} up",
-    "down_of": "Move {{name}} down",
     "logo_of": "Logo of {{name}}",
     "logo_dark_of": "Logo of {{name}} for dark backgrounds",
     "delete_confirm": "Delete the theme {{name}}? Its people see the organisation's branding again."
@@ -1427,7 +1425,6 @@
     "none": "Only the name and the photo.",
     "add": "Add a field",
     "reset": "Use the usual fields",
-    "remove_of": "Remove {{name}}",
     "field_jobTitle": "Job title",
     "field_department": "Department",
     "field_office": "Office",

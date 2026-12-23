@@ -95,8 +95,8 @@ export function ThemesCard({ tenantId, canWrite }: { tenantId: string; canWrite:
               {canWrite && (
                 <Space wrap>
                   <Button size="small" onClick={() => open({ id: x.id, name: x.name, accentColor: x.accentColor, groups: x.groups.map((g) => ({ value: g.id, label: g.displayName })) })}>{t("common.edit")}</Button>
-                  <Button size="small" disabled={i === 0 || change.isPending} onClick={() => move(i, -1)} aria-label={t("themes.up_of", { name: x.name })}>{t("themes.up")}</Button>
-                  <Button size="small" disabled={i === rows.length - 1 || change.isPending} onClick={() => move(i, 1)} aria-label={t("themes.down_of", { name: x.name })}>{t("themes.down")}</Button>
+                  <Button size="small" disabled={i === 0 || change.isPending} onClick={() => move(i, -1)} aria-label={`${t("themes.up")} ${x.name}`}>{t("themes.up")}</Button>
+                  <Button size="small" disabled={i === rows.length - 1 || change.isPending} onClick={() => move(i, 1)} aria-label={`${t("themes.down")} ${x.name}`}>{t("themes.down")}</Button>
                   {([["logo", x.hasLogo], ["logo-dark", x.hasDarkLogo]] as const).map(([kind, has]) => {
                     const text = kind === "logo" ? "settings.logo" : "settings.logo_dark";
                     return (

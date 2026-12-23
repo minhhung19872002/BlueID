@@ -1415,8 +1415,6 @@
     "no_groups": "Không còn nhóm nào",
     "up": "Đưa lên",
     "down": "Đưa xuống",
-    "up_of": "Đưa {{name}} lên",
-    "down_of": "Đưa {{name}} xuống",
     "logo_of": "Logo của {{name}}",
     "logo_dark_of": "Logo nền tối của {{name}}",
     "delete_confirm": "Xoá chủ đề {{name}}? Người của chủ đề thấy lại thương hiệu của tổ chức."
@@ -1427,7 +1425,6 @@
     "none": "Chỉ có tên và ảnh.",
     "add": "Thêm trường",
     "reset": "Dùng các trường thường dùng",
-    "remove_of": "Bỏ {{name}}",
     "field_jobTitle": "Chức danh",
     "field_department": "Phòng ban",
     "field_office": "Văn phòng",
