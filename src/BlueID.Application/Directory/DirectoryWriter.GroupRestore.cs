@@ -55,6 +55,12 @@ public sealed partial class DirectoryWriter
 
             var before = await licensing.EffectiveAsync(affected, ct);
             group.DeletedAt = null;
+            // Contract 1.48: its unit went away meanwhile: the group comes back without one, as people do (BUG-153).
+            if (group.OrgUnitId is { } unit && !await db.OrgUnits.IgnoreQueryFilters().AnyAsync(o => o.Id == unit && o.DeletedAt == null, ct))
+            {
+                group.OrgUnitId = null;
+            }
+
             group.RestoreUntil = null;
             // Contract 1.28: restoring is renewing (an expired group would otherwise be deleted again at the next run).
             group.RenewedAt = clock.GetUtcNow();

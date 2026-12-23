@@ -3679,6 +3679,11 @@
             "items": {
               "$ref": "#/components/schemas/AddressDto"
             }
+          },
+          "orgUnitId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           }
         },
         "additionalProperties": false

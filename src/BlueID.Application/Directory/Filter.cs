@@ -396,6 +396,7 @@ public static class FilterAttributes
         ["externalId"] = new(FilterKind.Text, g => g.ExternalId),
         ["type"] = new(FilterKind.Choice, g => g.Type, typeof(GroupType)),
         ["membership"] = new(FilterKind.Choice, g => g.Membership, typeof(GroupMembership)),
+        ["orgUnitId"] = new(FilterKind.Id, g => g.OrgUnitId),
         ["visibility"] = new(FilterKind.Choice, g => g.Visibility, typeof(GroupVisibility)),
         ["source"] = new(FilterKind.Choice, g => g.Source, typeof(UserSource)),
         ["createdAt"] = new(FilterKind.Date, g => g.CreatedAt),

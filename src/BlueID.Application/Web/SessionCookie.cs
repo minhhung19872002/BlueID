@@ -246,6 +246,9 @@ public sealed class RequirePermissionAttribute(string permission) : Attribute, I
 {
     public string Permission { get; } = permission;
 
+    /// <summary>Contract 1.48: a group endpoint that org-unit administrators may call too; its handler checks the group's unit.</summary>
+    public bool Units { get; init; }
+
     public async Task OnAuthorizationAsync(AuthorizationFilterContext context)
     {
         var http = context.HttpContext;
@@ -255,10 +258,11 @@ public sealed class RequirePermissionAttribute(string permission) : Attribute, I
             return;
         }
 
-        // User administration may come from an org-unit-scoped role (the handler then checks the target); everything else
+        // User and group administration may come from an org-unit-scoped role (the handler then checks the target); everything else
         // needs the permission tenant-wide.
         var service = http.RequestServices.GetRequiredService<PermissionService>();
-        var perms = Permissions.OrgUnitScoped.Contains(Permission) ? await service.GetAsync(uid, http.RequestAborted) : await service.TenantWideAsync(uid, http.RequestAborted);
+        var units = Units || Permission is Permissions.UsersRead or Permissions.UsersWrite or Permissions.UsersSecurity;
+        var perms = units && Permissions.OrgUnitScoped.Contains(Permission) ? await service.GetAsync(uid, http.RequestAborted) : await service.TenantWideAsync(uid, http.RequestAborted);
         if (!perms.Contains(Permission))
         {
             context.Result = new ObjectResult(ApiResponses.Error(http, "forbidden")) { StatusCode = StatusCodes.Status403Forbidden };

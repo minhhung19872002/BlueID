@@ -22,6 +22,8 @@ public sealed class Group : Entity
     public GroupVisibility Visibility { get; set; } = GroupVisibility.Private;
     public UserSource Source { get; set; } = UserSource.Local;
     public string? ExternalId { get; set; }
+    /// <summary>Contract 1.48 (B-40, docs/00 D126): the org unit whose administrators (GROUPS_ADMIN of the unit) manage this group; null = none.</summary>
+    public Guid? OrgUnitId { get; set; }
     /// <summary>Contract 1.25 (B-19): a deleted group can be restored until then; null on a deleted group = deleted for good.</summary>
     public DateTimeOffset? RestoreUntil { get; set; }
     /// <summary>Contract 1.28 (B-22): last renewal under the tenant's group expiry policy; null = counts from creation.</summary>

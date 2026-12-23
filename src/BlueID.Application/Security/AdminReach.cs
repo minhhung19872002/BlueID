@@ -49,6 +49,46 @@ public sealed class AdminReach(ICurrentUser me, PermissionService permissions, D
         return user;
     }
 
+    /// <summary>Contract 1.48 (docs/00 D126): the groups reachable for a permission; null = tenant-wide, otherwise those of the administrator's units.</summary>
+    public async Task<Expression<Func<Group, bool>>?> GroupsAsync(string permission, CancellationToken ct)
+    {
+        if (await TenantWideAsync(permission, ct))
+        {
+            return null;
+        }
+
+        var units = await UnitsAsync(permission, ct);
+        return g => g.OrgUnitId != null && units.Contains(g.OrgUnitId.Value);
+    }
+
+    /// <summary>The group, if in the tenant and within reach (<paramref name="deleted"/>: a deleted one); else 404.</summary>
+    public async Task<Group> GroupAsync(string permission, Guid groupId, CancellationToken ct, bool deleted = false)
+    {
+        var group = await db.Groups.IgnoreQueryFilters().AsNoTracking()
+                        .FirstOrDefaultAsync(g => g.Id == groupId && g.TenantId == me.TenantId && (g.DeletedAt != null) == deleted, ct)
+                    ?? throw AppException.NotFound("group_not_found");
+        return await GroupsAsync(permission, ct) is not { } filter || filter.Compile()(group) ? group : throw AppException.NotFound("group_not_found");
+    }
+
+    /// <summary>An org-unit administrator puts groups only in their own units, never in none.</summary>
+    public async Task EnsureMayPlaceGroupAsync(Guid? orgUnitId, CancellationToken ct)
+    {
+        if (!await TenantWideAsync(Permissions.GroupsWrite, ct) &&
+            (orgUnitId is not { } ou || !(await UnitsAsync(Permissions.GroupsWrite, ct)).Contains(ou)))
+        {
+            throw AppException.Forbidden("org_unit_outside_scope");
+        }
+    }
+
+    /// <summary>A dynamic rule picks people of the whole organisation: not for an org-unit administrator.</summary>
+    public async Task EnsureMayUseRuleAsync(CancellationToken ct)
+    {
+        if (!await TenantWideAsync(Permissions.GroupsWrite, ct))
+        {
+            throw AppException.Forbidden("group_rule_tenant_wide");
+        }
+    }
+
     /// <summary>
     /// BUG-094: an administrator is managed (password, MFA, sign-in name, profile, disable, delete, purge) only by a global
     /// administrator — a helpdesk, security or user administrator, tenant-wide or for a unit, cannot take over a stronger account.

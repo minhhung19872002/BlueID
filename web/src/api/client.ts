@@ -206,6 +206,8 @@ export interface Group {
   createdAt: string;
   updatedAt: string;
   addresses: Address[];
+  /** Contract 1.48: the org unit whose administrators manage the group. */
+  orgUnitId: string | null;
 }
 
 export interface Member {

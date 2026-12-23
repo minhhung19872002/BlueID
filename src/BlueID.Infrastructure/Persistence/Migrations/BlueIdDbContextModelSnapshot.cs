@@ -2705,6 +2705,10 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(16)")
                         .HasColumnName("membership");
 
+                    b.Property<Guid?>("OrgUnitId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("org_unit_id");
+
                     b.Property<DateTimeOffset?>("RenewedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("renewed_at");
@@ -2745,6 +2749,9 @@ namespace BlueID.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_groups");
+
+                    b.HasIndex("OrgUnitId")
+                        .HasDatabaseName("ix_groups_org_unit_id");
 
                     b.HasIndex("TenantId")
                         .HasDatabaseName("ix_groups_tenant_id");

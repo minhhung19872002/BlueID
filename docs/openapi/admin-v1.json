@@ -5267,6 +5267,65 @@
         }
       }
     },
+    "/admin/v1/groups/{id}/org-unit": {
+      "put": {
+        "tags": [
+          "AdminGroups"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUsersController.OrgUnitBody"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUsersController.OrgUnitBody"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUsersController.OrgUnitBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfDirectoryGroupDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfDirectoryGroupDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfDirectoryGroupDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1/groups/{id}/aliases": {
       "post": {
         "tags": [
@@ -18029,6 +18088,11 @@
           },
           "visibility": {
             "$ref": "#/components/schemas/GroupVisibility"
+          },
+          "orgUnitId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -18339,6 +18403,11 @@
             "items": {
               "$ref": "#/components/schemas/AddressDto"
             }
+          },
+          "orgUnitId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
           }
         },
         "additionalProperties": false

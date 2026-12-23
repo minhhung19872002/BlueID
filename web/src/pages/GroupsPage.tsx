@@ -3,7 +3,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { App, Button, Drawer, Form, Input, List, Modal, Popconfirm, Radio, Select, Space, Table, Tag, Typography } from "antd";
 import { PageTabs } from "../PageTabs";
 import { useTranslation } from "react-i18next";
-import { api, ApiFailure, type DirectoryUser, type Group, type GroupType, type Me, type Member, type Page, type Subscription } from "../api/client";
+import { api, ApiFailure, type DirectoryUser, type Group, type GroupType, type Me, type Member, type OrgUnit, type Page, type Subscription } from "../api/client";
 
 interface NewGroupForm {
   displayName: string;
@@ -13,6 +13,7 @@ interface NewGroupForm {
   membership: "ASSIGNED" | "DYNAMIC";
   dynamicRule?: string;
   visibility: "PUBLIC" | "PRIVATE";
+  orgUnitId?: string;
 }
 
 /** Groups (PROMPT 6.3): security, distribution, mail-enabled security; nested; dynamic by rule. */
@@ -23,11 +24,14 @@ export function GroupsPage({ me }: { me: Me }) {
   const [search, setSearch] = useState("");
   const [creating, setCreating] = useState(false);
   const [open, setOpen] = useState<Group | null>(null);
+  const [unit, setUnit] = useState<string | null>(null);
+  const units = useQuery({ queryKey: ["org-units"], queryFn: () => api<OrgUnit[]>("/admin/v1/org-units") });
+  const unitOptions = (units.data ?? []).map((u) => ({ value: u.id, label: u.name }));
   const canWrite = me.permissions.includes("directory.groups.write");
   const list = useInfiniteQuery({
-    queryKey: ["groups", search],
+    queryKey: ["groups", search, unit],
     initialPageParam: null as string | null,
-    queryFn: ({ pageParam }) => api<Page<Group>>(`/admin/v1/groups?top=50&count=true&search=${encodeURIComponent(search)}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ""}`),
+    queryFn: ({ pageParam }) => api<Page<Group>>(`/admin/v1/groups?top=50&count=true&search=${encodeURIComponent(search)}${unit ? `&filter=${encodeURIComponent(`orgUnitId eq "${unit}"`)}` : ""}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ""}`),
     getNextPageParam: (last) => last.nextCursor,
   });
   const onError = (e: unknown) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed"));
@@ -48,6 +52,8 @@ export function GroupsPage({ me }: { me: Me }) {
       <Typography.Title level={2}>{t("groups.title")}</Typography.Title>
       <Space wrap>
         <Input.Search allowClear aria-label={t("groups.search")} placeholder={t("groups.search")} onSearch={setSearch} style={{ maxWidth: 360 }} />
+        {unitOptions.length > 0 && <Select aria-label={t("groups.unit")} allowClear showSearch optionFilterProp="label" placeholder={t("groups.unit")} style={{ minWidth: 200 }}
+          value={unit ?? undefined} onChange={(v?: string) => setUnit(v ?? null)} options={unitOptions} />}
         {canWrite && <Button type="primary" onClick={() => setCreating(true)}>{t("groups.create")}</Button>}
       </Space>
       <Table<Group>
@@ -81,6 +87,9 @@ export function GroupsPage({ me }: { me: Me }) {
               <Input.TextArea placeholder='department eq "Sales"' />
             </Form.Item>
           )}
+          {unitOptions.length > 0 && <Form.Item name="orgUnitId" label={t("groups.unit")} extra={t("groups.unit_help")}>
+            <Select allowClear showSearch optionFilterProp="label" placeholder={t("groups.no_unit")} options={unitOptions} />
+          </Form.Item>}
           <Form.Item name="visibility" label={t("groups.visibility")}>
             <Radio.Group options={(["PRIVATE", "PUBLIC"] as const).map((x) => ({ value: x, label: t(`groups.visibility_${x.toLowerCase()}`) }))} />
           </Form.Item>
@@ -104,7 +113,8 @@ function GroupDrawer({ group, me, onClose }: { group: Group; me: Me; onClose: ()
   const subs = useQuery({ queryKey: ["subscriptions"], queryFn: () => api<Subscription[]>("/admin/v1/subscriptions"), enabled: canLicenses });
   const [alias, setAlias] = useState("");
   // Read again after a change: the row the drawer was opened from does not follow.
-  const detail = useQuery({ queryKey: ["group", group.id, "detail"], queryFn: () => api<Group>(`/admin/v1/groups/${group.id}`), enabled: group.mail !== null });
+  const detail = useQuery({ queryKey: ["group", group.id, "detail"], queryFn: () => api<Group>(`/admin/v1/groups/${group.id}`), });
+  const units = useQuery({ queryKey: ["org-units"], queryFn: () => api<OrgUnit[]>("/admin/v1/org-units") });
   const [q, setQ] = useState("");
   const users = useQuery({ queryKey: ["users", "pick", q], queryFn: () => api<Page<DirectoryUser>>(`/admin/v1/users?top=20&search=${encodeURIComponent(q)}`), enabled: q.length > 0 });
   const groups = useQuery({ queryKey: ["groups", "pick", q], queryFn: () => api<Page<Group>>(`/admin/v1/groups?top=20&search=${encodeURIComponent(q)}`), enabled: q.length > 0 });
@@ -137,6 +147,15 @@ function GroupDrawer({ group, me, onClose }: { group: Group; me: Me; onClose: ()
   return (
     <Drawer open width={640} onClose={onClose} title={group.displayName}>
       {dynamic && <Typography.Paragraph><Tag color="purple">{t("groups.membership_dynamic")}</Tag> <code>{group.dynamicRule}</code></Typography.Paragraph>}
+      {(units.data?.length ?? 0) > 0 && (
+        <Form layout="vertical">
+          <Form.Item label={t("groups.unit")} htmlFor="group-unit" extra={t("groups.unit_help")}>
+            <Select id="group-unit" allowClear showSearch optionFilterProp="label" disabled={!canWrite} placeholder={t("groups.no_unit")} style={{ maxWidth: 320 }}
+              value={(detail.data ?? group).orgUnitId ?? undefined} loading={call.isPending} options={(units.data ?? []).map((u) => ({ value: u.id, label: u.name }))}
+              onChange={(v?: string) => call.mutate({ path: "/org-unit", method: "PUT", body: { orgUnitId: v ?? null } })} />
+          </Form.Item>
+        </Form>
+      )}
       <PageTabs
         items={[
           {

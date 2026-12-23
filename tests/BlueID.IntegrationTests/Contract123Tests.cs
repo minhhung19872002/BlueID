@@ -495,7 +495,7 @@ public sealed class Contract123Tests(StackFixture stack)
         role.GetProperty("orgUnitId").GetGuid().Should().Be(unit.Id);
         role.GetProperty("orgUnitName").GetString().Should().Be("B32 unit " + tag);
         role.GetProperty("orgUnitIds").EnumerateArray().Select(x => x.GetGuid()).Should().BeEquivalentTo([unit.Id, child.Id]);
-        role.GetProperty("permissions").EnumerateArray().Select(x => x.GetString()!).Should().OnlyContain(p => p.StartsWith("directory.users."));
+        role.GetProperty("permissions").EnumerateArray().Select(x => x.GetString()!).Should().OnlyContain(p => p.StartsWith("directory.users.") || p.StartsWith("directory.groups."));
 
         // Only the unit's people, the units below included; the rest of the tenant does not exist for them.
         var list = await world.CallAsync(token.AccessToken!, HttpMethod.Get, "/admin/v1/users?top=100");
@@ -506,7 +506,9 @@ public sealed class Contract123Tests(StackFixture stack)
         var patched = await world.CallAsync(token.AccessToken!, HttpMethod.Patch, $"/admin/v1/users/{inChild.Id}", new { jobTitle = "Changed by the unit admin" });
         patched.Status.Should().Be(HttpStatusCode.OK, patched.Body.ToString());
         (await world.CallAsync(token.AccessToken!, HttpMethod.Patch, $"/admin/v1/users/{outside.Id}", new { jobTitle = "No" })).Status.Should().Be(HttpStatusCode.NotFound);
-        (await world.CallAsync(token.AccessToken!, HttpMethod.Get, "/admin/v1/groups")).Status.Should().Be(HttpStatusCode.Forbidden, "groups are tenant-wide work");
+        // Contract 1.48: groups placed in the units are theirs too (none here); organisation-wide work stays refused.
+        (await world.CallAsync(token.AccessToken!, HttpMethod.Get, "/admin/v1/groups")).Body.GetProperty("data").GetProperty("items").GetArrayLength().Should().Be(0);
+        (await world.CallAsync(token.AccessToken!, HttpMethod.Get, "/admin/v1/subscriptions")).Status.Should().Be(HttpStatusCode.Forbidden);
 
         // A tenant-wide administrator sees their roles with every permission; a person without a role gets an empty answer, not a refusal.
         var global = await AdminCenterTokenAsync(await stack.CookieOfAsync(DirectoryWorld.Admin), "openid admin.read", DirectoryResource);

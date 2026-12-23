@@ -183,7 +183,9 @@ public sealed class PeopleHandlers(IDirectoryWriter writer, ICurrentUser me, Adm
 public sealed record ListGroups(string? Search, string? Filter, int Top, string? Cursor, bool Count) : IRequest<Page<DirectoryGroupDto>>;
 public sealed record GetGroup(Guid Id) : IRequest<DirectoryGroupDto>;
 public sealed record CreateGroup(string DisplayName, GroupType Type, string? Description, string? Mail, GroupMembership Membership, string? DynamicRule,
-    GroupVisibility Visibility) : IRequest<DirectoryGroupDto>;
+    GroupVisibility Visibility, Guid? OrgUnitId = null) : IRequest<DirectoryGroupDto>;
+/// <summary>Contract 1.48 (B-40): null takes the group out of its unit.</summary>
+public sealed record SetGroupOrgUnit(Guid Id, Guid? OrgUnitId) : IRequest<DirectoryGroupDto>;
 public sealed record UpdateGroup(Guid Id, GroupPatch Patch) : IRequest<DirectoryGroupDto>;
 public sealed record AddGroupAlias(Guid Id, string Address) : IRequest<DirectoryGroupDto>;
 public sealed record RemoveGroupAlias(Guid Id, string Address) : IRequest<DirectoryGroupDto>;
@@ -203,19 +205,28 @@ public sealed record GroupLicenses(Guid Id) : IRequest<IReadOnlyList<string>>;
 public sealed record AssignGroupLicense(Guid Id, string Sku) : IRequest<Unit>;
 public sealed record RemoveGroupLicense(Guid Id, string Sku) : IRequest<Unit>;
 
-public sealed class GroupHandlers(IDirectoryWriter writer, ICurrentUser me, DirectoryQueries queries, BlueIdDbContext db, Security.PrivilegedGroups privileged) :
+public sealed class GroupHandlers(IDirectoryWriter writer, ICurrentUser me, DirectoryQueries queries, BlueIdDbContext db, Security.PrivilegedGroups privileged, AdminReach reach) :
     IRequestHandler<ListGroups, Page<DirectoryGroupDto>>, IRequestHandler<GetGroup, DirectoryGroupDto>, IRequestHandler<CreateGroup, DirectoryGroupDto>,
     IRequestHandler<UpdateGroup, DirectoryGroupDto>, IRequestHandler<DeleteGroup, Unit>, IRequestHandler<GroupMembers, IReadOnlyList<MemberDto>>,
     IRequestHandler<AddGroupMember, Unit>, IRequestHandler<RemoveGroupMember, Unit>, IRequestHandler<GroupOwners, IReadOnlyList<MemberDto>>,
     IRequestHandler<AddGroupOwner, Unit>, IRequestHandler<RemoveGroupOwner, Unit>, IRequestHandler<GroupLicenses, IReadOnlyList<string>>,
     IRequestHandler<AssignGroupLicense, Unit>, IRequestHandler<RemoveGroupLicense, Unit>, IRequestHandler<ListDeletedGroups, IReadOnlyList<DeletedGroupDto>>,
     IRequestHandler<RestoreGroup, RestoredGroupDto>, IRequestHandler<PurgeGroup, Unit>, IRequestHandler<AddGroupAlias, DirectoryGroupDto>,
-    IRequestHandler<RemoveGroupAlias, DirectoryGroupDto>
+    IRequestHandler<RemoveGroupAlias, DirectoryGroupDto>, IRequestHandler<SetGroupOrgUnit, DirectoryGroupDto>
 {
-    public Task<IReadOnlyList<DeletedGroupDto>> Handle(ListDeletedGroups r, CancellationToken ct) => queries.DeletedGroupsAsync(me.TenantId, ct);
+    public async Task<IReadOnlyList<DeletedGroupDto>> Handle(ListDeletedGroups r, CancellationToken ct) =>
+        await queries.DeletedGroupsAsync(me.TenantId, await reach.GroupsAsync(Permissions.GroupsWrite, ct), ct);
+
+    public async Task<DirectoryGroupDto> Handle(SetGroupOrgUnit r, CancellationToken ct)
+    {
+        await EnsureMayChangeAsync(r.Id, ct);
+        await reach.EnsureMayPlaceGroupAsync(r.OrgUnitId, ct);
+        return await queries.GroupDtoAsync(await writer.SetGroupOrgUnitAsync(me.TenantId, r.Id, r.OrgUnitId, me.Actor, ct), ct);
+    }
 
     public async Task<RestoredGroupDto> Handle(RestoreGroup r, CancellationToken ct)
     {
+        await reach.GroupAsync(Permissions.GroupsWrite, r.Id, ct, deleted: true);
         // Bringing back product roles, or a place in a privileged group or policy, gives rights back: global administrators only (BUG-095).
         await privileged.EnsureMayRestoreAsync(me.TenantId, r.Id, me.UserId, ct);
         var (group, skipped) = await writer.RestoreGroupAsync(me.TenantId, r.Id, me.Actor, ct);
@@ -224,40 +235,54 @@ public sealed class GroupHandlers(IDirectoryWriter writer, ICurrentUser me, Dire
 
     public async Task<Unit> Handle(PurgeGroup r, CancellationToken ct)
     {
+        await reach.GroupAsync(Permissions.GroupsWrite, r.Id, ct, deleted: true);
         await writer.PurgeGroupAsync(me.TenantId, r.Id, me.Actor, ct);
         return Unit.Value;
     }
 
-    public Task<Page<DirectoryGroupDto>> Handle(ListGroups r, CancellationToken ct) =>
-        queries.GroupsAsync(me.TenantId, r.Filter, r.Search, r.Top, r.Cursor, r.Count, null, ct);
+    public async Task<Page<DirectoryGroupDto>> Handle(ListGroups r, CancellationToken ct) =>
+        await queries.GroupsAsync(me.TenantId, r.Filter, r.Search, r.Top, r.Cursor, r.Count, await reach.GroupsAsync(Permissions.GroupsRead, ct), ct);
 
     public async Task<DirectoryGroupDto> Handle(GetGroup r, CancellationToken ct) => await queries.GroupDtoAsync(await Find(r.Id, ct), ct);
 
-    public async Task<DirectoryGroupDto> Handle(CreateGroup r, CancellationToken ct) =>
-        await queries.GroupDtoAsync(await writer.CreateGroupAsync(me.TenantId,
-            new NewGroup(r.DisplayName ?? "", r.Type, r.Description, r.Mail, r.Membership, r.DynamicRule, r.Visibility), me.Actor, ct), ct);
+    public async Task<DirectoryGroupDto> Handle(CreateGroup r, CancellationToken ct)
+    {
+        await reach.EnsureMayPlaceGroupAsync(r.OrgUnitId, ct);
+        if (r.Membership == GroupMembership.Dynamic)
+        {
+            await reach.EnsureMayUseRuleAsync(ct);
+        }
+
+        return await queries.GroupDtoAsync(await writer.CreateGroupAsync(me.TenantId,
+            new NewGroup(r.DisplayName ?? "", r.Type, r.Description, r.Mail, r.Membership, r.DynamicRule, r.Visibility, OrgUnitId: r.OrgUnitId), me.Actor, ct), ct);
+    }
 
     public async Task<DirectoryGroupDto> Handle(UpdateGroup r, CancellationToken ct)
     {
-        await privileged.EnsureMayChangeAsync(me.TenantId, r.Id, me.UserId, ct);
+        await EnsureMayChangeAsync(r.Id, ct);
+        if (r.Patch.DynamicRule is not null)
+        {
+            await reach.EnsureMayUseRuleAsync(ct);
+        }
+
         return await queries.GroupDtoAsync(await writer.UpdateGroupAsync(me.TenantId, r.Id, r.Patch, me.Actor, ct), ct);
     }
 
     public async Task<DirectoryGroupDto> Handle(AddGroupAlias r, CancellationToken ct)
     {
-        await privileged.EnsureMayChangeAsync(me.TenantId, r.Id, me.UserId, ct);
+        await EnsureMayChangeAsync(r.Id, ct);
         return await queries.GroupDtoAsync(await writer.AddGroupAliasAsync(me.TenantId, r.Id, r.Address, me.Actor, ct), ct);
     }
 
     public async Task<DirectoryGroupDto> Handle(RemoveGroupAlias r, CancellationToken ct)
     {
-        await privileged.EnsureMayChangeAsync(me.TenantId, r.Id, me.UserId, ct);
+        await EnsureMayChangeAsync(r.Id, ct);
         return await queries.GroupDtoAsync(await writer.RemoveGroupAliasAsync(me.TenantId, r.Id, r.Address, me.Actor, ct), ct);
     }
 
     public async Task<Unit> Handle(DeleteGroup r, CancellationToken ct)
     {
-        await privileged.EnsureMayChangeAsync(me.TenantId, r.Id, me.UserId, ct);
+        await EnsureMayChangeAsync(r.Id, ct);
         await writer.DeleteGroupAsync(me.TenantId, r.Id, me.Actor, ct);
         return Unit.Value;
     }
@@ -266,14 +291,25 @@ public sealed class GroupHandlers(IDirectoryWriter writer, ICurrentUser me, Dire
 
     public async Task<Unit> Handle(AddGroupMember r, CancellationToken ct)
     {
-        await privileged.EnsureMayChangeAsync(me.TenantId, r.Id, me.UserId, ct);
+        await EnsureMayChangeAsync(r.Id, ct);
+        // The new member must be someone, or a group, this administrator reaches (contract 1.48); removing one needs only the group.
+        if (r.UserId is { } user)
+        {
+            await reach.UserAsync(Permissions.UsersRead, user, ct);
+        }
+
+        if (r.GroupId is { } nested)
+        {
+            await reach.GroupAsync(Permissions.GroupsRead, nested, ct);
+        }
+
         await writer.AddMemberAsync(me.TenantId, r.Id, r.UserId, r.GroupId, me.Actor, ct);
         return Unit.Value;
     }
 
     public async Task<Unit> Handle(RemoveGroupMember r, CancellationToken ct)
     {
-        await privileged.EnsureMayChangeAsync(me.TenantId, r.Id, me.UserId, ct);
+        await EnsureMayChangeAsync(r.Id, ct);
         await writer.RemoveMemberAsync(me.TenantId, r.Id, r.MemberId, me.Actor, ct);
         return Unit.Value;
     }
@@ -282,14 +318,15 @@ public sealed class GroupHandlers(IDirectoryWriter writer, ICurrentUser me, Dire
 
     public async Task<Unit> Handle(AddGroupOwner r, CancellationToken ct)
     {
-        await privileged.EnsureMayChangeAsync(me.TenantId, r.Id, me.UserId, ct);
+        await EnsureMayChangeAsync(r.Id, ct);
+        await reach.UserAsync(Permissions.UsersRead, r.UserId, ct);
         await writer.AddOwnerAsync(me.TenantId, r.Id, r.UserId, me.Actor, ct);
         return Unit.Value;
     }
 
     public async Task<Unit> Handle(RemoveGroupOwner r, CancellationToken ct)
     {
-        await privileged.EnsureMayChangeAsync(me.TenantId, r.Id, me.UserId, ct);
+        await EnsureMayChangeAsync(r.Id, ct);
         await writer.RemoveOwnerAsync(me.TenantId, r.Id, r.UserId, me.Actor, ct);
         return Unit.Value;
     }
@@ -312,7 +349,14 @@ public sealed class GroupHandlers(IDirectoryWriter writer, ICurrentUser me, Dire
         return Unit.Value;
     }
 
-    private async Task<Group> Find(Guid id, CancellationToken ct) => await queries.FindGroupAsync(me.TenantId, id, ct) ?? throw AppException.NotFound("group_not_found");
+    private Task<Group> Find(Guid id, CancellationToken ct) => reach.GroupAsync(Permissions.GroupsRead, id, ct);
+
+    /// <summary>Within reach, and not a privileged group unless a global administrator asks.</summary>
+    private async Task EnsureMayChangeAsync(Guid id, CancellationToken ct)
+    {
+        await reach.GroupAsync(Permissions.GroupsWrite, id, ct);
+        await privileged.EnsureMayChangeAsync(me.TenantId, id, me.UserId, ct);
+    }
 }
 
 // ---------------- Org units, domains ----------------

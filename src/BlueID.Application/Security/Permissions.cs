@@ -40,8 +40,12 @@ public static class Permissions
     public const string LifecycleRead = "lifecycle.read";
     public const string LifecycleWrite = "lifecycle.write";
 
-    /// <summary>Permissions an org-unit-scoped role can use (user administration of the unit's people).</summary>
-    public static readonly IReadOnlySet<string> OrgUnitScoped = new HashSet<string>(StringComparer.Ordinal) { UsersRead, UsersWrite, UsersSecurity };
+    /// <summary>
+    /// Permissions an org-unit-scoped role can use: the unit's people, and since contract 1.48 (docs/00 D126) its groups. The group ones open only
+    /// endpoints marked <c>[RequirePermission(…, Units = true)]</c>, whose handlers check the group (<see cref="AdminReach.GroupAsync"/>).
+    /// </summary>
+    public static readonly IReadOnlySet<string> OrgUnitScoped =
+        new HashSet<string>(StringComparer.Ordinal) { UsersRead, UsersWrite, UsersSecurity, GroupsRead, GroupsWrite };
 
     /// <summary>
     /// docs/00 D100: what a tenant's custom role may grant — the tenant permissions of the global administrator except roles.write (a custom

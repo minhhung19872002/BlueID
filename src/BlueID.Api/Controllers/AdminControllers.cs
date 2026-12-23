@@ -225,42 +225,42 @@ public sealed class AdminUsersController(ISender mediator) : ControllerBase
 public sealed class AdminGroupsController(ISender mediator) : ControllerBase
 {
     [HttpGet]
-    [RequirePermission(Permissions.GroupsRead)]
+    [RequirePermission(Permissions.GroupsRead, Units = true)]
     public async Task<ApiResponse<Page<DirectoryGroupDto>>> List([FromQuery] string? search, [FromQuery] string? filter, [FromQuery] int top = 100,
         [FromQuery] string? cursor = null, [FromQuery] bool count = false, CancellationToken ct = default) =>
         ApiResponses.Ok(await mediator.Send(new ListGroups(search, filter, top, cursor, count), ct));
 
     /// <summary>Contract 1.25 (B-19): deleted groups that can still be restored, newest first.</summary>
     [HttpGet("deleted")]
-    [RequirePermission(Permissions.GroupsWrite)]
+    [RequirePermission(Permissions.GroupsWrite, Units = true)]
     public async Task<ApiResponse<IReadOnlyList<DeletedGroupDto>>> Deleted(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListDeletedGroups(), ct));
 
     [HttpPost("{id:guid}/restore")]
-    [RequirePermission(Permissions.GroupsWrite)]
+    [RequirePermission(Permissions.GroupsWrite, Units = true)]
     public async Task<ApiResponse<RestoredGroupDto>> Restore(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new RestoreGroup(id), ct));
 
     [HttpDelete("{id:guid}/permanent")]
-    [RequirePermission(Permissions.GroupsWrite)]
+    [RequirePermission(Permissions.GroupsWrite, Units = true)]
     public async Task<ApiResponse<object?>> Purge(Guid id, CancellationToken ct) => Done(await mediator.Send(new PurgeGroup(id), ct));
 
     /// <summary>Contract 1.28 (B-22): whether the group expires under the tenant's group policy, and when.</summary>
     [HttpGet("{id:guid}/expiration")]
-    [RequirePermission(Permissions.GroupsRead)]
+    [RequirePermission(Permissions.GroupsRead, Units = true)]
     public async Task<ApiResponse<GroupExpirationDto>> Expiration(Guid id, CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(new Application.Features.Policies.GetGroupExpiration(id), ct));
 
     /// <summary>Contract 1.28 (B-22): renews the group now (group.renewed).</summary>
     [HttpPost("{id:guid}/renew")]
-    [RequirePermission(Permissions.GroupsWrite)]
+    [RequirePermission(Permissions.GroupsWrite, Units = true)]
     public async Task<ApiResponse<GroupExpirationDto>> Renew(Guid id, CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(new Application.Features.Policies.RenewGroup(id), ct));
 
     [HttpGet("{id:guid}")]
-    [RequirePermission(Permissions.GroupsRead)]
+    [RequirePermission(Permissions.GroupsRead, Units = true)]
     public async Task<ApiResponse<DirectoryGroupDto>> Get(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetGroup(id), ct));
 
     [HttpPost]
-    [RequirePermission(Permissions.GroupsWrite)]
+    [RequirePermission(Permissions.GroupsWrite, Units = true)]
     public async Task<ActionResult<ApiResponse<DirectoryGroupDto>>> Create([FromBody] CreateGroup body, CancellationToken ct)
     {
         var g = await mediator.Send(body, ct);
@@ -268,53 +268,59 @@ public sealed class AdminGroupsController(ISender mediator) : ControllerBase
     }
 
     [HttpPatch("{id:guid}")]
-    [RequirePermission(Permissions.GroupsWrite)]
+    [RequirePermission(Permissions.GroupsWrite, Units = true)]
     public async Task<ApiResponse<DirectoryGroupDto>> Update(Guid id, [FromBody] GroupPatch body, CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(new UpdateGroup(id, body), ct));
 
+    /// <summary>Contract 1.48 (B-40, docs/00 D126): puts the group in an org unit (null: takes it out); the unit's GROUPS_ADMIN then manages it.</summary>
+    [HttpPut("{id:guid}/org-unit")]
+    [RequirePermission(Permissions.GroupsWrite, Units = true)]
+    public async Task<ApiResponse<DirectoryGroupDto>> SetOrgUnit(Guid id, [FromBody] AdminUsersController.OrgUnitBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new SetGroupOrgUnit(id, body.OrgUnitId), ct));
+
     /// <summary>Contract 1.44 (B-36): another address of a group with mail; the primary one is changed with PATCH mail.</summary>
     [HttpPost("{id:guid}/aliases")]
-    [RequirePermission(Permissions.GroupsWrite)]
+    [RequirePermission(Permissions.GroupsWrite, Units = true)]
     public async Task<ApiResponse<DirectoryGroupDto>> AddAlias(Guid id, [FromBody] AdminUsersController.AddressBody body, CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(new AddGroupAlias(id, body.Address), ct));
 
     [HttpDelete("{id:guid}/aliases/{address}")]
-    [RequirePermission(Permissions.GroupsWrite)]
+    [RequirePermission(Permissions.GroupsWrite, Units = true)]
     public async Task<ApiResponse<DirectoryGroupDto>> RemoveAlias(Guid id, string address, CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(new RemoveGroupAlias(id, address), ct));
 
     [HttpDelete("{id:guid}")]
-    [RequirePermission(Permissions.GroupsWrite)]
+    [RequirePermission(Permissions.GroupsWrite, Units = true)]
     public async Task<ApiResponse<object?>> Delete(Guid id, CancellationToken ct) => Done(await mediator.Send(new DeleteGroup(id), ct));
 
     [HttpGet("{id:guid}/members")]
-    [RequirePermission(Permissions.GroupsRead)]
+    [RequirePermission(Permissions.GroupsRead, Units = true)]
     public async Task<ApiResponse<IReadOnlyList<MemberDto>>> Members(Guid id, [FromQuery] bool transitive = false, CancellationToken ct = default) =>
         ApiResponses.Ok(await mediator.Send(new GroupMembers(id, transitive), ct));
 
     [HttpPost("{id:guid}/members")]
-    [RequirePermission(Permissions.GroupsWrite)]
+    [RequirePermission(Permissions.GroupsWrite, Units = true)]
     public async Task<ApiResponse<object?>> AddMember(Guid id, [FromBody] MemberBody body, CancellationToken ct) =>
         Done(await mediator.Send(new AddGroupMember(id, body.UserId, body.GroupId), ct));
 
     [HttpDelete("{id:guid}/members/{memberId:guid}")]
-    [RequirePermission(Permissions.GroupsWrite)]
+    [RequirePermission(Permissions.GroupsWrite, Units = true)]
     public async Task<ApiResponse<object?>> RemoveMember(Guid id, Guid memberId, CancellationToken ct) => Done(await mediator.Send(new RemoveGroupMember(id, memberId), ct));
 
     [HttpGet("{id:guid}/owners")]
-    [RequirePermission(Permissions.GroupsRead)]
+    [RequirePermission(Permissions.GroupsRead, Units = true)]
     public async Task<ApiResponse<IReadOnlyList<MemberDto>>> Owners(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GroupOwners(id), ct));
 
     [HttpPost("{id:guid}/owners")]
-    [RequirePermission(Permissions.GroupsWrite)]
+    [RequirePermission(Permissions.GroupsWrite, Units = true)]
     public async Task<ApiResponse<object?>> AddOwner(Guid id, [FromBody] OwnerBody body, CancellationToken ct) => Done(await mediator.Send(new AddGroupOwner(id, body.UserId), ct));
 
     [HttpDelete("{id:guid}/owners/{userId:guid}")]
-    [RequirePermission(Permissions.GroupsWrite)]
+    [RequirePermission(Permissions.GroupsWrite, Units = true)]
     public async Task<ApiResponse<object?>> RemoveOwner(Guid id, Guid userId, CancellationToken ct) => Done(await mediator.Send(new RemoveGroupOwner(id, userId), ct));
 
     [HttpGet("{id:guid}/licenses")]
-    [RequirePermission(Permissions.GroupsRead)]
+    [RequirePermission(Permissions.GroupsRead, Units = true)]
     public async Task<ApiResponse<IReadOnlyList<string>>> Licenses(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GroupLicenses(id), ct));
 
     [HttpPost("{id:guid}/licenses")]

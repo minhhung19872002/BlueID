@@ -321,4 +321,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   through `AssignLicenseAsync` in the same transaction. Tests: `Contract146Tests`.
 - Support approval (1.47, D125, B-39): `tenants.support_approval_required` + `auth.support_requests`, writer `DirectoryWriter.SupportApproval.cs`; `GrantSupportAsync` itself
   refuses without an approved request, so any new way to open support passes there. Deciding needs `roles.write`. Tests: `Contract147Tests`.
+- Groups in org units (1.48, D126, B-40): `groups.org_unit_id`; a group endpoint opens to unit roles only with `[RequirePermission(…, Units = true)]` and its handler must go
+  through `AdminReach.GroupAsync` (new members/owners: `UserAsync`/`GroupAsync`); add it to the list in `Contract148Tests`.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

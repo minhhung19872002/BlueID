@@ -324,6 +324,9 @@
     "codes_saved": "Tôi đã lưu"
   },
   "groups": {
+    "unit": "Đơn vị tổ chức",
+    "no_unit": "Không thuộc đơn vị",
+    "unit_help": "Quản trị viên của đơn vị này (và đơn vị cấp trên) quản lý nhóm.",
     "alias_help": "Thư gửi tới địa chỉ nào ở đây cũng đến nhóm.",
     "title": "Nhóm",
     "search": "Tìm nhóm",

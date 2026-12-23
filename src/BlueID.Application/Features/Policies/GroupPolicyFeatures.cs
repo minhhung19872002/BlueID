@@ -85,13 +85,21 @@ public sealed record ListMyOwnedGroups : IRequest<IReadOnlyList<MyOwnedGroupDto>
 /// <summary>Contract 1.28: an owner renews their group.</summary>
 public sealed record RenewMyGroup(Guid Id) : IRequest<GroupExpirationDto>;
 
-public sealed class GroupExpiryHandlers(BlueIdDbContext db, GroupExpiry expiry, ICurrentUser me) :
+public sealed class GroupExpiryHandlers(BlueIdDbContext db, GroupExpiry expiry, ICurrentUser me, Security.AdminReach reach) :
     IRequestHandler<GetGroupExpiration, GroupExpirationDto>, IRequestHandler<RenewGroup, GroupExpirationDto>,
     IRequestHandler<ListMyOwnedGroups, IReadOnlyList<MyOwnedGroupDto>>, IRequestHandler<RenewMyGroup, GroupExpirationDto>
 {
-    public Task<GroupExpirationDto> Handle(GetGroupExpiration r, CancellationToken ct) => expiry.OfAsync(me.TenantId, r.Id, ct);
+    public async Task<GroupExpirationDto> Handle(GetGroupExpiration r, CancellationToken ct)
+    {
+        await reach.GroupAsync(Security.Permissions.GroupsRead, r.Id, ct);
+        return await expiry.OfAsync(me.TenantId, r.Id, ct);
+    }
 
-    public Task<GroupExpirationDto> Handle(RenewGroup r, CancellationToken ct) => expiry.RenewAsync(me.TenantId, r.Id, me.Actor, ct);
+    public async Task<GroupExpirationDto> Handle(RenewGroup r, CancellationToken ct)
+    {
+        await reach.GroupAsync(Security.Permissions.GroupsWrite, r.Id, ct);
+        return await expiry.RenewAsync(me.TenantId, r.Id, me.Actor, ct);
+    }
 
     public async Task<IReadOnlyList<MyOwnedGroupDto>> Handle(ListMyOwnedGroups r, CancellationToken ct)
     {

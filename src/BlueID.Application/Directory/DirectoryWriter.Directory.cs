@@ -17,7 +17,8 @@ public sealed record NewGroup(
     string? DynamicRule = null,
     GroupVisibility Visibility = GroupVisibility.Private,
     string? ExternalId = null,
-    UserSource Source = UserSource.Local);
+    UserSource Source = UserSource.Local,
+    Guid? OrgUnitId = null);
 
 /// <summary>Null = unchanged; "" clears an optional text.</summary>
 public sealed record GroupPatch(string? DisplayName = null, string? Description = null, GroupVisibility? Visibility = null, string? DynamicRule = null,
@@ -62,6 +63,8 @@ public partial interface IDirectoryWriter
     Task<Group> RemoveGroupAliasAsync(Guid tenantId, Guid groupId, string address, Actor actor, CancellationToken ct);
     /// <param name="reason">Contract 1.28: "expired" when the group expiry policy deletes it (group.deleted.reason); null otherwise.</param>
     Task DeleteGroupAsync(Guid tenantId, Guid groupId, Actor actor, CancellationToken ct, string? reason = null);
+    /// <summary>Contract 1.48 (B-40, docs/00 D126): puts the group in an org unit, or takes it out (null).</summary>
+    Task<Group> SetGroupOrgUnitAsync(Guid tenantId, Guid groupId, Guid? orgUnitId, Actor actor, CancellationToken ct);
     Task AddMemberAsync(Guid tenantId, Guid groupId, Guid? userId, Guid? memberGroupId, Actor actor, CancellationToken ct);
     Task RemoveMemberAsync(Guid tenantId, Guid groupId, Guid memberId, Actor actor, CancellationToken ct);
     Task AddOwnerAsync(Guid tenantId, Guid groupId, Guid userId, Actor actor, CancellationToken ct);
@@ -660,10 +663,16 @@ public sealed partial class DirectoryWriter
         var mail = await GroupMailAsync(tenantId, input.Type, input.Mail, ct);
         var rule = input.Membership == GroupMembership.Dynamic ? ValidateRule(input.DynamicRule) : input.DynamicRule is null ? null
             : throw new ValidationFailedException([new FieldError("dynamicRule", "group_rule_only_dynamic")]);
+        if (input.OrgUnitId is { } ou)
+        {
+            await FindOrgUnitAsync(tenantId, ou, ct);
+        }
+
         var group = new Group
         {
             TenantId = tenantId,
             DisplayName = name,
+            OrgUnitId = input.OrgUnitId,
             Description = Clean(input.Description),
             Mail = mail,
             Type = input.Type,
@@ -684,7 +693,7 @@ public sealed partial class DirectoryWriter
             await SaveUniqueAsync(ct, ("ux_user_addresses_address", "group_mail_taken"), ("ux_groups_external_id", "external_id_taken"));
             await ChangeAsync(tenantId, "group", group.Id, "created",
                 new { name, type = EnumConversions.ToUpperName(group.Type), mail }, ct, "group.created");
-            await audit.WriteAsync(Audit(actor, tenantId, "group.created", "group", group.Id, null, new { name, type = group.Type.ToString(), mail, rule }), ct);
+            await audit.WriteAsync(Audit(actor, tenantId, "group.created", "group", group.Id, null, new { name, type = group.Type.ToString(), mail, rule, group.OrgUnitId }), ct);
             if (rule is not null)
             {
                 await RecomputeDynamicGroupAsync(group, actor, ct);
@@ -788,6 +797,30 @@ public sealed partial class DirectoryWriter
                 await RecomputeDynamicGroupAsync(group, actor, ct);
             }
 
+            return group;
+        }, ct);
+    }
+
+    public async Task<Group> SetGroupOrgUnitAsync(Guid tenantId, Guid groupId, Guid? orgUnitId, Actor actor, CancellationToken ct)
+    {
+        var group = await FindGroupAsync(tenantId, groupId, ct);
+        if (orgUnitId is { } ou)
+        {
+            await FindOrgUnitAsync(tenantId, ou, ct);
+        }
+
+        if (group.OrgUnitId == orgUnitId)
+        {
+            return group;
+        }
+
+        var before = group.OrgUnitId;
+        return await InTransactionAsync(async () =>
+        {
+            group.OrgUnitId = orgUnitId;
+            await db.SaveChangesAsync(ct);
+            await ChangeAsync(tenantId, "group", groupId, "updated", new { changed = ChangedOrgUnit }, ct, "group.updated");
+            await audit.WriteAsync(Audit(actor, tenantId, "group.org_unit_set", "group", groupId, new { orgUnitId = before }, new { orgUnitId }), ct);
             return group;
         }, ct);
     }
@@ -1189,6 +1222,7 @@ public sealed partial class DirectoryWriter
         var ou = await FindOrgUnitAsync(tenantId, id, ct);
         if (await db.OrgUnits.IgnoreQueryFilters().AnyAsync(o => o.ParentId == id && o.DeletedAt == null, ct) ||
             await db.Users.IgnoreQueryFilters().AnyAsync(u => u.OrgUnitId == id && u.DeletedAt == null, ct) ||
+            await db.Groups.IgnoreQueryFilters().AnyAsync(g => g.OrgUnitId == id && g.DeletedAt == null, ct) ||
             await db.AdminRoleAssignments.IgnoreQueryFilters().AnyAsync(a => a.ScopeId == id && a.DeletedAt == null, ct))
         {
             throw AppException.Conflict("org_unit_not_empty");

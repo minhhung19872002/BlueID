@@ -455,7 +455,8 @@ public sealed class Phase4Tests(StackFixture stack)
         (await stack.ApiAsync(cookie, HttpMethod.Patch, $"/admin/v1/users/{inside.Id}", new { jobTitle = "Trưởng nhóm" })).Status.Should().Be(HttpStatusCode.OK);
         (await stack.ApiAsync(cookie, HttpMethod.Post, $"/admin/v1/users/{outside.Id}/disable")).Status.Should().Be(HttpStatusCode.NotFound);
         (await stack.ApiAsync(cookie, HttpMethod.Put, $"/admin/v1/users/{inside.Id}/org-unit", new { orgUnitId = southId })).Status.Should().Be(HttpStatusCode.Forbidden);
-        (await stack.ApiAsync(cookie, HttpMethod.Get, "/admin/v1/groups")).Status.Should().Be(HttpStatusCode.Forbidden, "group administration needs a tenant-wide role");
+        (await stack.ApiAsync(cookie, HttpMethod.Get, "/admin/v1/groups")).Body.GetProperty("data").GetProperty("items").GetArrayLength()
+            .Should().Be(0, "since contract 1.48 a unit role reaches the groups placed in its units, and there are none");
         (await stack.ApiAsync(admin, HttpMethod.Delete, $"/admin/v1/org-units/{northId}")).Status.Should().Be(HttpStatusCode.Conflict);
     }
 

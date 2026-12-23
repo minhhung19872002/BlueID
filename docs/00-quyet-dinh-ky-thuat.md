@@ -2260,3 +2260,14 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Chỉ người đã xin dùng được duyệt đó. Người điều hành khác nhận 404. Tổ chức tắt chính sách thì yêu cầu cũ vẫn giữ nguyên kết quả của nó.
 - Không có đường khẩn cấp vượt duyệt: không ai trả lời thì không ai vào. Tổ chức bật chính sách nên giữ ít nhất hai quản trị viên toàn cục.
 - Migration `SupportApproval`: thêm cột `tenant.tenants.support_approval_required` (mặc định false) và bảng `auth.support_requests`.
+
+## D126. Nhóm trong đơn vị tổ chức (hợp đồng 1.48, 2026-12-23, B-40 của BlueAdmin)
+
+- Một nhóm một đơn vị (cột `directory.groups.org_unit_id`, migration `GroupOrgUnits`, chỉ thêm), giống người; Microsoft cho một nhóm vào nhiều đơn vị, nhưng cây đơn vị của
+  BlueID đã cho cấp trên quản lý nhóm của cấp dưới.
+- Đặt nhóm vào đơn vị không kéo thành viên theo: quản trị viên đơn vị quản lý nhóm, không quản lý những người trong nhóm nằm ngoài đơn vị (như Microsoft 365).
+- `[RequirePermission(…, Units = true)]` phải ghi rõ trên từng endpoint nhóm: các endpoint khác dùng `directory.groups.read` (tài nguyên, vai trò ứng dụng của cả tổ
+  chức) không tự mở theo. `Contract148Tests` đếm số endpoint đã mở và thử từng đường với nhóm ngoài phạm vi.
+- Quy tắc động chỉ cho quản trị viên toàn tổ chức: quy tắc quét mọi người nên lách được giới hạn "chỉ thêm người trong phạm vi".
+- `USER_ADMIN` theo đơn vị cũng quản lý nhóm của đơn vị, vì vai trò đó toàn tổ chức vốn có quyền nhóm. Nâng cấp không cho ai thêm gì: chưa nhóm nào thuộc đơn vị.
+- `/directory/v1` ghi nhóm vẫn cần vai trò toàn tổ chức.

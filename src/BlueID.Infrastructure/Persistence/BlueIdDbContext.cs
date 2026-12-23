@@ -339,6 +339,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.Source).UpperEnum().HasMaxLength(16);
             e.Property(x => x.DynamicRule).HasMaxLength(2048);
             e.HasIndex(x => new { x.TenantId, x.DisplayName, x.Id });
+            e.HasIndex(x => x.OrgUnitId);
             e.HasIndex(x => new { x.TenantId, x.ExternalId }, "ux_groups_external_id").IsUnique()
                 .HasFilter("external_id IS NOT NULL AND deleted_at IS NULL").HasDatabaseName("ux_groups_external_id");
         });

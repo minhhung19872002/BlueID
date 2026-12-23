@@ -324,6 +324,9 @@
     "codes_saved": "I have saved them"
   },
   "groups": {
+    "unit": "Organisational unit",
+    "no_unit": "No unit",
+    "unit_help": "Administrators of this unit (and of the units above it) manage the group.",
     "alias_help": "Mail to any of these addresses reaches the group.",
     "title": "Groups",
     "search": "Search groups",
