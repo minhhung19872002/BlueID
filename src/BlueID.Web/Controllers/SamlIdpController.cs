@@ -208,6 +208,8 @@ public sealed class SamlIdpController(
         var (nameId, format) = SamlIdpMessages.NameIdOf(app, user);
         await slo.RecordAppAsync(tenantId, session.Id, app.Id, nameId, format, ct);
         log.LogInformation("SAML sign-in of {User} to {EntityId}", user.Id, app.EntityId);
+        await signIn.LogTokenIssuedAsync(user, tenantId, app.EntityId, null, HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString(),
+            SignInKind.NonInteractive, ct);
 
         // Auto-submitting form to the registered ACS; form-action widened to that origin for this response only (BUG-024).
         var html = HtmlEncoder.Default;

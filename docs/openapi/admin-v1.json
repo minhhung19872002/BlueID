@@ -7179,6 +7179,75 @@
         }
       }
     },
+    "/admin/v1/reports/application-usage": {
+      "get": {
+        "tags": [
+          "AdminInsight"
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 30
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfIReadOnlyListOfApplicationUsageDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfIReadOnlyListOfApplicationUsageDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfIReadOnlyListOfApplicationUsageDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1/reports/authentication-methods": {
+      "get": {
+        "tags": [
+          "AdminInsight"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfAuthenticationMethodsReportDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfAuthenticationMethodsReportDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfAuthenticationMethodsReportDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1/reports/inactive-users": {
       "get": {
         "tags": [
@@ -15214,6 +15283,28 @@
         },
         "additionalProperties": false
       },
+      "ApiResponseOfAuthenticationMethodsReportDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/AuthenticationMethodsReportDto"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "ApiResponseOfAuthenticationStrengthDto": {
         "type": "object",
         "properties": {
@@ -16036,6 +16127,32 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AppRoleAssignmentDto"
+            },
+            "nullable": true
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ApiResponseOfIReadOnlyListOfApplicationUsageDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApplicationUsageDto"
             },
             "nullable": true
           },
@@ -18676,6 +18793,40 @@
         },
         "additionalProperties": false
       },
+      "ApplicationUsageDto": {
+        "type": "object",
+        "properties": {
+          "clientId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "nullable": true
+          },
+          "kind": {
+            "type": "string"
+          },
+          "people": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lastUsedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lastOwnUseAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "refused": {
+            "type": "integer",
+            "format": "int32"
+          }
+        },
+        "additionalProperties": false
+      },
       "AssignAdminRole": {
         "type": "object",
         "properties": {
@@ -18825,6 +18976,30 @@
           "DENIED"
         ],
         "type": "string"
+      },
+      "AuthenticationMethodsReportDto": {
+        "type": "object",
+        "properties": {
+          "members": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "phishingResistant": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "none": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "methods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MethodUseDto"
+            }
+          }
+        },
+        "additionalProperties": false
       },
       "AuthenticationStrengthDto": {
         "type": "object",
@@ -21130,6 +21305,23 @@
           "mail": {
             "type": "string",
             "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "MethodUseDto": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string"
+          },
+          "people": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "usedRecently": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false

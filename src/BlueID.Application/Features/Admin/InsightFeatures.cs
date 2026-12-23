@@ -53,6 +53,23 @@ public sealed record FailedSignInsDto(Guid? UserId, string? UserPrincipalName, i
 public sealed record ListFailedSignIns(int Days = 7, int Minimum = 5) : IRequest<IReadOnlyList<FailedSignInsDto>>;
 
 /// <summary>
+/// Contract 1.58 (docs/00 D136): use of one application in the period. Kind "oidc" or "saml" (ClientId = the entity id). People = different people who
+/// opened it or refreshed its tokens; LastUsedAt the latest of that; LastOwnUseAt = it acted as itself (client credentials); Refused = attempts turned away.
+/// </summary>
+public sealed record ApplicationUsageDto(string ClientId, string? Name, string Kind, int People, DateTimeOffset? LastUsedAt, DateTimeOffset? LastOwnUseAt, int Refused);
+
+/// <summary>Applications people of the tenant used, and the tenant's own ones nobody did; most people first, at most 500.</summary>
+public sealed record ListApplicationUsage(int Days = 30) : IRequest<IReadOnlyList<ApplicationUsageDto>>;
+
+/// <summary>Method: PASSKEY, SECURITY_KEY, TOTP, EMAIL_OTP, RECOVERY_CODES. UsedRecently = people who used it in the last 30 days.</summary>
+public sealed record MethodUseDto(string Method, int People, int UsedRecently);
+
+/// <summary>Contract 1.58 (docs/00 D136): active members by the confirmed methods they hold. PhishingResistant = at least a passkey or security key.</summary>
+public sealed record AuthenticationMethodsReportDto(int Members, int PhishingResistant, int None, IReadOnlyList<MethodUseDto> Methods);
+
+public sealed record GetAuthenticationMethodsReport : IRequest<AuthenticationMethodsReportDto>;
+
+/// <summary>
 /// Something with an end date the tenant must renew in time (PROMPT 6.5): Kind "client_secret" (ApplicationId = the application),
 /// "saml_signing_certificate" (BlueID as the tenant's SAML IdP; ClientId = thumbprint), "idp_signing_certificate" (a customer SAML IdP's
 /// signing certificate; ApplicationId = the provider, Name = its name, ClientId = thumbprint).
@@ -72,8 +89,10 @@ public sealed class InsightHandlers(BlueIdDbContext db, ICurrentUser me, Auth.Po
     : IRequestHandler<ListSignInLogs, IReadOnlyList<AdminSignInDto>>, IRequestHandler<ListAuditLogs, IReadOnlyList<AuditDto>>,
       IRequestHandler<GetMfaCoverage, MfaCoverageDto>, IRequestHandler<ListInactiveUsers, IReadOnlyList<PersonRef>>,
       IRequestHandler<ListFailedSignIns, IReadOnlyList<FailedSignInsDto>>, IRequestHandler<ListExpiringSecrets, IReadOnlyList<ExpiringSecretDto>>,
-      IRequestHandler<GetOverview, OverviewDto>
+      IRequestHandler<GetOverview, OverviewDto>, IRequestHandler<ListApplicationUsage, IReadOnlyList<ApplicationUsageDto>>,
+      IRequestHandler<GetAuthenticationMethodsReport, AuthenticationMethodsReportDto>
 {
+    private static readonly string[] MethodNames = ["PASSKEY", "SECURITY_KEY", "TOTP", "EMAIL_OTP", "RECOVERY_CODES"];
     private static readonly JsonElement EmptyObject = JsonDocument.Parse("{}").RootElement.Clone();
 
     public async Task<IReadOnlyList<AdminSignInDto>> Handle(ListSignInLogs r, CancellationToken ct)
@@ -126,6 +145,65 @@ public sealed class InsightHandlers(BlueIdDbContext db, ICurrentUser me, Auth.Po
         var without = await members.Where(u => !withMfa.Select(w => w.Id).Contains(u.Id)).OrderBy(u => u.DisplayName).ThenBy(u => u.Id).Take(200)
             .Select(u => new PersonRef(u.Id, u.UserPrincipalName, u.DisplayName, u.LastSignInAt)).ToListAsync(ct);
         return new MfaCoverageDto(total, covered, total == 0 ? 100 : Math.Round(100.0 * covered / total, 1), (await policies.MfaAsync(me.TenantId, ct)).Required, without);
+    }
+
+    public async Task<IReadOnlyList<ApplicationUsageDto>> Handle(ListApplicationUsage r, CancellationToken ct)
+    {
+        var since = clock.GetUtcNow().AddDays(-Math.Clamp(r.Days, 1, 90));
+        var used = await db.SignInLogs.IgnoreQueryFilters().AsNoTracking().Where(l => l.TenantId == me.TenantId && l.OccurredAt >= since && l.ClientId != null)
+            .GroupBy(l => l.ClientId!)
+            .Select(g => new
+            {
+                ClientId = g.Key,
+                People = g.Where(l => l.Result == SignInResult.Success && l.UserId != null).Select(l => l.UserId).Distinct().Count(),
+                Last = g.Where(l => l.Result == SignInResult.Success && l.UserId != null).Max(l => (DateTimeOffset?)l.OccurredAt),
+                Own = g.Where(l => l.Result == SignInResult.Success && l.Kind == SignInKind.Application).Max(l => (DateTimeOffset?)l.OccurredAt),
+                Refused = g.Count(l => l.Result == SignInResult.Failure || l.Result == SignInResult.Blocked),
+            }).ToDictionaryAsync(x => x.ClientId, ct);
+        var ids = used.Keys.ToList();
+        var oidc = await db.ClientApplications.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => ids.Contains(a.ClientId) || (a.TenantId == me.TenantId && !a.FirstParty && a.DeletedAt == null))
+            .Select(a => new { a.ClientId, a.Name, a.DeletedAt }).ToListAsync(ct);
+        var saml = await db.SamlApplications.IgnoreQueryFilters().AsNoTracking()
+            .Where(a => a.TenantId == me.TenantId && (ids.Contains(a.EntityId) || a.DeletedAt == null))
+            .Select(a => new { ClientId = a.EntityId, a.Name, a.DeletedAt }).ToListAsync(ct);
+        // A SAML application registered again under the same entity id: the live name wins.
+        var known = oidc.Select(a => (a.ClientId, a.Name, Kind: "oidc", Live: a.DeletedAt == null)).Concat(saml.Select(a => (a.ClientId, a.Name, Kind: "saml", Live: a.DeletedAt == null)))
+            .GroupBy(a => a.ClientId).ToDictionary(g => g.Key, g => g.OrderByDescending(a => a.Live).First());
+        return ids.Union(known.Keys).Select(id =>
+            {
+                var u = used.GetValueOrDefault(id);
+                var app = known.TryGetValue(id, out var k) ? k : (ClientId: id, Name: null!, Kind: "oidc", Live: false);
+                return new ApplicationUsageDto(id, app.Name, app.Kind, u?.People ?? 0, u?.Last, u?.Own, u?.Refused ?? 0);
+            })
+            .OrderByDescending(a => a.People).ThenByDescending(a => a.LastUsedAt ?? a.LastOwnUseAt).ThenBy(a => a.ClientId, StringComparer.Ordinal).Take(500).ToList();
+    }
+
+    public async Task<AuthenticationMethodsReportDto> Handle(GetAuthenticationMethodsReport r, CancellationToken ct)
+    {
+        var since = clock.GetUtcNow().AddDays(-30);
+        var members = db.Users.IgnoreQueryFilters().AsNoTracking()
+            .Where(u => u.TenantId == me.TenantId && u.DeletedAt == null && u.AccountType == AccountType.Member && u.Status == UserStatus.Active);
+        var held = await (from m in db.MfaMethods.IgnoreQueryFilters().AsNoTracking()
+                          join u in members on m.UserId equals u.Id
+                          where m.ConfirmedAt != null && m.DeletedAt == null
+                          group m by new { m.UserId, m.Type, m.IsPasskey } into g
+                          select new { g.Key.UserId, g.Key.Type, g.Key.IsPasskey, Last = g.Max(x => x.LastUsedAt) }).ToListAsync(ct);
+        string NameOf(MfaMethodType type, bool passkey) => type switch
+        {
+            MfaMethodType.Webauthn => passkey ? "PASSKEY" : "SECURITY_KEY",
+            MfaMethodType.Totp => "TOTP",
+            MfaMethodType.EmailOtp => "EMAIL_OTP",
+            _ => "RECOVERY_CODES",
+        };
+        var rows = held.Select(x => (x.UserId, Method: NameOf(x.Type, x.IsPasskey), Recent: x.Last >= since)).ToList();
+        var total = await members.CountAsync(ct);
+        return new AuthenticationMethodsReportDto(total,
+            held.Where(x => x.Type == MfaMethodType.Webauthn).Select(x => x.UserId).Distinct().Count(),
+            total - held.Where(x => x.Type != MfaMethodType.RecoveryCodes).Select(x => x.UserId).Distinct().Count(),
+            MethodNames.Select(m => new MethodUseDto(m,
+                rows.Where(x => x.Method == m).Select(x => x.UserId).Distinct().Count(),
+                rows.Where(x => x.Method == m && x.Recent).Select(x => x.UserId).Distinct().Count())).ToList());
     }
 
     public async Task<IReadOnlyList<PersonRef>> Handle(ListInactiveUsers r, CancellationToken ct)

@@ -240,6 +240,13 @@ public sealed class OidcController(
         principal.SetClaim(TokenClaims.ClientType, ClientTypeOf(app, request));
         await managedDevices.ApplyAsync(principal, session, ct);
         await SupportActorAsync(principal, session, ct);
+        if (session.SupportGrantId is null)
+        {
+            // Contract 1.58 (docs/00 D136): who uses which application. The sign-in page's own row names none (one session opens many applications).
+            await signIn.LogTokenIssuedAsync(user, user.TenantId, app.ClientId, resource, HttpContext.Connection.RemoteIpAddress?.ToString(),
+                Request.Headers.UserAgent.ToString(), SignInKind.NonInteractive, ct);
+        }
+
         return SignIn(principal, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);
     }
 
@@ -430,9 +437,10 @@ public sealed class OidcController(
                 // From what the session and the resource reads already brought (P12-08): the same rule as TokenLifetimes.ForAsync.
                 var life = TokenLifetimes.From(tenantAccess, tenantRefresh, facts.LifetimeOverrides, publicClient: app.Kind == ApplicationKind.Public);
                 principal.SetAccessTokenLifetime(life.Access).SetRefreshTokenLifetime(life.Refresh);
-                if (request.IsRefreshTokenGrantType())
+                if (!request.IsAuthorizationCodeGrantType())
                 {
-                    // docs/00 D90 (docs/13 row 13b): refreshes are sign-ins without the person; the code redemption was logged at authorize.
+                    // docs/00 D90 (docs/13 row 13b): refreshes are sign-ins without the person; a device's sign-in shows here (D136). The code redemption
+                    // was logged at authorize.
                     await signIn.LogTokenIssuedAsync(user, user.TenantId, app.ClientId, resource, HttpContext.Connection.RemoteIpAddress?.ToString(),
                         Request.Headers.UserAgent.ToString(), SignInKind.NonInteractive, ct);
                 }

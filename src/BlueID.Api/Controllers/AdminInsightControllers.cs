@@ -57,6 +57,18 @@ public sealed class AdminInsightController(ISender mediator) : ControllerBase
     [RequirePermission(Permissions.SignInLogsRead)]
     public async Task<ApiResponse<MfaCoverageDto>> MfaCoverage(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetMfaCoverage(), ct));
 
+    /// <summary>Contract 1.58 (docs/00 D136): which applications people use, and the organisation's own ones nobody does.</summary>
+    [HttpGet("reports/application-usage")]
+    [RequirePermission(Permissions.SignInLogsRead)]
+    public async Task<ApiResponse<IReadOnlyList<ApplicationUsageDto>>> ApplicationUsage([FromQuery] int days = 30, CancellationToken ct = default) =>
+        ApiResponses.Ok(await mediator.Send(new ListApplicationUsage(days), ct));
+
+    /// <summary>Contract 1.58 (docs/00 D136): how many members hold and use each authentication method.</summary>
+    [HttpGet("reports/authentication-methods")]
+    [RequirePermission(Permissions.SignInLogsRead)]
+    public async Task<ApiResponse<AuthenticationMethodsReportDto>> AuthenticationMethods(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new GetAuthenticationMethodsReport(), ct));
+
     [HttpGet("reports/inactive-users")]
     [RequirePermission(Permissions.SignInLogsRead)]
     public async Task<ApiResponse<IReadOnlyList<PersonRef>>> Inactive([FromQuery] int days = 90, CancellationToken ct = default) =>

@@ -203,6 +203,9 @@ interface Person {
   lastSignInAt: string | null;
 }
 
+interface AppUsage { clientId: string; name: string | null; kind: "oidc" | "saml"; people: number; lastUsedAt: string | null; lastOwnUseAt: string | null; refused: number }
+interface MethodsReport { members: number; phishingResistant: number; none: number; methods: { method: string; people: number; usedRecently: number }[] }
+
 /** PROMPT 6.8: reports — MFA coverage, inactive accounts, many failed sign-ins, secrets about to expire. */
 export function ReportsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
   const { t } = useTranslation();
@@ -212,6 +215,9 @@ export function ReportsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
   const inactive = useQuery({ queryKey: ["report", "inactive", days], queryFn: () => api<Person[]>(`/admin/v1/reports/inactive-users?days=${days}`) });
   const failed = useQuery({ queryKey: ["report", "failed"], queryFn: () => api<{ userId: string | null; userPrincipalName: string | null; failures: number; last: string; distinctIps: number }[]>("/admin/v1/reports/failed-sign-ins") });
   const secrets = useQuery({ queryKey: ["report", "secrets"], queryFn: () => api<{ applicationId: string; clientId: string; name: string; expiresAt: string; expired: boolean; kind: string }[]>("/admin/v1/reports/expiring-secrets"), enabled: can("apps.read") });
+  const [period, setPeriod] = useState(30);
+  const usage = useQuery({ queryKey: ["report", "usage", period], queryFn: () => api<AppUsage[]>(`/admin/v1/reports/application-usage?days=${period}`) });
+  const methods = useQuery({ queryKey: ["report", "methods"], queryFn: () => api<MethodsReport>("/admin/v1/reports/authentication-methods") });
   const people = (rows: Person[] | undefined, loading: boolean) => (
     <Table<Person> rowKey="id" dataSource={rows ?? []} loading={loading} size="small" pagination={{ pageSize: 20 }} style={{ overflowX: "auto" }}
       columns={[
@@ -230,6 +236,29 @@ export function ReportsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
         ]} />
         <Progress aria-label={t("reports.mfa")} percent={coverage.data?.percent ?? 0} />
         {people(coverage.data?.without, coverage.isPending)}
+      </Card>
+      <Card title={t("reports.methods")} loading={methods.isPending}>
+        <Descriptions size="small" column={{ xs: 1, md: 3 }} items={[
+          { key: "m", label: t("overview.members"), children: methods.data?.members },
+          { key: "p", label: t("reports.phishing_resistant"), children: methods.data?.phishingResistant },
+          { key: "n", label: t("reports.no_method"), children: methods.data?.none },
+        ]} />
+        <Table rowKey="method" dataSource={methods.data?.methods ?? []} size="small" pagination={false} style={{ overflowX: "auto" }}
+          columns={[
+            { title: t("reports.method"), dataIndex: "method", render: (v: string) => t(`reports.method_${v}`) },
+            { title: t("reports.people"), dataIndex: "people" },
+            { title: t("reports.used_recently"), dataIndex: "usedRecently" },
+          ]} />
+      </Card>
+      <Card title={t("reports.usage")} extra={<Space><span>{t("reports.period")}</span><InputNumber aria-label={t("reports.period")} min={1} max={90} value={period} onChange={(v) => setPeriod(v ?? 30)} /></Space>}>
+        <Typography.Paragraph type="secondary">{t("reports.usage_help")}</Typography.Paragraph>
+        <Table<AppUsage> rowKey="clientId" dataSource={usage.data ?? []} loading={usage.isPending} size="small" pagination={{ pageSize: 20, hideOnSinglePage: true }} style={{ overflowX: "auto" }}
+          columns={[
+            { title: t("apps.name"), render: (_, a) => <Space direction="vertical" size={0}><Space wrap><bdi>{a.name ?? "—"}</bdi>{a.kind === "saml" && <Tag>SAML</Tag>}</Space><Typography.Text code style={{ overflowWrap: "anywhere" }}>{a.clientId}</Typography.Text></Space> },
+            { title: t("reports.people"), dataIndex: "people" },
+            { title: t("reports.last_used"), render: (_, a) => (a.lastUsedAt ? formatDateTime(a.lastUsedAt, prefs) : a.lastOwnUseAt ? t("reports.own_use", { at: formatDateTime(a.lastOwnUseAt, prefs) }) : t("reports.not_used")) },
+            { title: t("reports.refused"), dataIndex: "refused" },
+          ]} />
       </Card>
       <Card title={t("reports.inactive")} extra={<Space><span>{t("reports.days")}</span><InputNumber aria-label={t("reports.days")} min={1} max={3650} value={days} onChange={(v) => setDays(v ?? 90)} /></Space>}>
         {people(inactive.data, inactive.isPending)}

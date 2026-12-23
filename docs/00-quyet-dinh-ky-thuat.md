@@ -2363,3 +2363,12 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Chặn ở writer chứ không chỉ ẩn nút: ứng dụng cũ gọi thẳng API cũng bị từ chối. Yêu cầu đang chờ vẫn duyệt được, vì người gửi đã làm đúng cách lúc đó.
 - Đường dẫn chỉ https và mở ở thẻ mới không kèm trang nguồn; lời nhắn là văn bản thuần, không HTML: quản trị viên không chèn được mã vào trang tài khoản của người khác.
 - Lời nhắn chỉ hiện với người còn gì để xin; người đã đủ giấy phép không cần đọc.
+
+## D136. Báo cáo mức dùng ứng dụng và phương thức đăng nhập (hợp đồng 1.58, 2026-12-24, docs/13 dòng 13h)
+
+- D90 ghi rằng lần đổi mã "đã ghi ở authorize", nhưng dòng ở trang đăng nhập không mang ứng dụng nào (một phiên mở nhiều ứng dụng): quản trị viên không biết ai dùng ứng dụng nào trừ khi
+  ứng dụng làm mới thẻ. Nay authorize thành công, device code và phản hồi SAML ghi một dòng `NON_INTERACTIVE`, gộp mỗi giờ như D90.
+- Ghi ở authorize chứ không ở lần đổi mã: ở đó địa chỉ mạng là của người dùng, không phải của máy chủ ứng dụng. Phiên hỗ trợ (D41) không ghi: không phải người đó dùng.
+- Vẫn là `NON_INTERACTIVE`, không phải loại mới: danh sách "Đăng nhập của tôi", mạng quen và tổng quan chỉ đọc `INTERACTIVE` nên không đổi.
+- Báo số **người**, không báo số lần: dòng gộp mỗi giờ nên số lần không đúng. Ứng dụng của tổ chức không ai dùng cũng hiện, vì đó là thứ cần dọn.
+- Mật khẩu không có trong báo cáo phương thức: hầu như ai cũng có, và lần dùng không được ghi riêng.

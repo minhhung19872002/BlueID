@@ -184,7 +184,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | 13e | Thời hạn lưu | Có | D88 (1.40) | Nhật ký đăng nhập 30–3650 ngày hoặc mãi mãi (mặc định); nhật ký kiểm toán luôn giữ (chuỗi băm) | A-04 |
 | 13f | Nhật ký kiểm toán | Có | Chuỗi băm (D82) | Có giá trị trước khi đổi | B-13 |
 | 13g | Đẩy sang SIEM | Có | D101 (1.40) | Luồng HTTPS (JSON theo dòng, Splunk HEC) cho nhật ký kiểm toán và đăng nhập | |
-| 13h | Báo cáo sử dụng | Một phần | D22 | Độ phủ MFA, người không hoạt động, đăng nhập sai, bí mật sắp hết hạn | |
+| 13h | Báo cáo sử dụng | Có | D22, D136 (1.58) | Độ phủ MFA, người không hoạt động, đăng nhập sai, bí mật sắp hết hạn; mức dùng từng ứng dụng, phương thức đã đăng ký và có dùng | |
 
 ### Bảo vệ danh tính
 | # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú |
@@ -237,7 +237,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 
 ## 13.4. Số liệu và kế hoạch
 
-Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 121**, **Một phần 6**, **Chưa 0**, **Cố ý khác 4**, **Ngoài phạm vi 7**.
+Lập bảng: Có 75, Một phần 25, Chưa 28, Cố ý khác 3, Ngoài phạm vi 7. Hiện tại (138 dòng): **Có 122**, **Một phần 5**, **Chưa 0**, **Cố ý khác 4**, **Ngoài phạm vi 7**.
 
 Các dòng Chưa/Một phần thuộc BlueID được làm theo thứ tự dưới đây; mỗi dòng xong sửa bảng trên (trạng thái + căn cứ) và
 ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồng đi qua docs/05 (MINOR).
@@ -280,6 +280,7 @@ ghi vào docs/08 hoặc docs/00 khi có quyết định. Thay đổi hợp đồ
   Không còn dòng "Chưa".
 - 14e (D119, hợp đồng 1.42) xong 2026-12-22. Sáu dòng Một phần còn lại (8a, 12b, 12e, 13h, 14a, 14d) là giới hạn đã quyết (D22, D23, D17: không GeoIP,
   không học máy, không nguồn ngoài) hoặc thuộc sản phẩm khác.
+- 13h (D136, hợp đồng 1.58) xong 2026-12-24: xem lại thì không quyết định nào chặn. Còn năm dòng Một phần (8a, 12b, 12e, 14a, 14d).
 - Tag `v1.42.0` đã gắn ở 91f84bf (gói phát hành xanh); bản thật đã nâng lên 1.42 ngày 2026-12-22 (kiểm sau nâng PASS).
 
 Giao diện quản trị thuộc BlueAdmin (BlueID làm API, BlueAdmin làm màn hình). Mã gửi BlueAdmin:
