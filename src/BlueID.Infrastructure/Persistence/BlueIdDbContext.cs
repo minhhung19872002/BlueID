@@ -66,6 +66,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<SupportGrant> SupportGrants => Set<SupportGrant>();
     public DbSet<SupportRequest> SupportRequests => Set<SupportRequest>();
     public DbSet<TenantAppLink> TenantAppLinks => Set<TenantAppLink>();
+    public DbSet<ExpiryNotice> ExpiryNotices => Set<ExpiryNotice>();
     public DbSet<MailMessage> MailMessages => Set<MailMessage>();
     public DbSet<Group> Groups => Set<Group>();
     public DbSet<GroupMember> GroupMembers => Set<GroupMember>();
@@ -294,6 +295,13 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.Ip).HasMaxLength(64);
             e.Property(x => x.UserAgent).HasMaxLength(512);
             e.HasIndex(x => new { x.UserId, x.DeviceHash }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_known_devices_user_device");
+        });
+        b.Entity<ExpiryNotice>(e =>
+        {
+            e.ToTable("expiry_notices", "auth");
+            e.Property(x => x.Credential).HasMaxLength(400);
+            e.HasIndex(x => new { x.TenantId, x.Credential, x.ExpiresAt, x.Days }).IsUnique().HasDatabaseName("ux_expiry_notices_reminder");
+            e.HasIndex(x => x.ExpiresAt);
         });
         b.Entity<MailMessage>(e =>
         {

@@ -154,7 +154,8 @@ Tên đăng nhập lấy từ IdP OIDC theo mặc định: `email` khi IdP báo 
   (Vai trò ứng dụng → chọn ứng dụng, ví dụ `Chat.Bot` của BlueChat); gỡ vai trò hoặc chặn ứng dụng là thôi cấp thẻ mới (từ 1.36).
   **Chứng chỉ** (từ 1.39): ứng dụng bí mật có thể xác thực bằng chứng chỉ thay cho bí mật — mở ứng dụng → Chứng chỉ → dán chứng chỉ (PEM,
   chỉ phần công khai; tối đa 3 để thay dần). Ứng dụng ký assertion bằng khoá riêng của nó và ghi `kid` là mã hiện bên cạnh chứng chỉ.
-  Báo cáo "Bí mật sắp hết hạn" nhắc trước 30 ngày; hết hạn là ứng dụng không lấy được thẻ.
+  Báo cáo "Bí mật sắp hết hạn" liệt kê trước 30 ngày; từ 1.72 BlueID còn gửi thư khi còn 30, 7 và 1 ngày cho quản trị viên và chủ ứng
+  dụng (gồm cả chứng chỉ SAML, chứng chỉ IdP liên kết và CA). Hết hạn là ứng dụng không lấy được thẻ.
   **Chủ ứng dụng** (từ 1.41, D105): nút **Chủ ứng dụng** của từng ứng dụng → thêm thành viên (tối đa 20). Người chủ tự xoay bí mật, sửa
   địa chỉ chuyển hướng, trang chủ và chứng chỉ ở trang tài khoản của họ (thẻ "Ứng dụng tôi làm chủ"), không cần vai trò quản trị; họ không
   xoá được ứng dụng, không đổi API, phạm vi, đồng ý hay phân công. Mọi việc ghi nhật ký kiểm toán với tên người chủ.

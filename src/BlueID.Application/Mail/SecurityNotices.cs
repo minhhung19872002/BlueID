@@ -146,6 +146,49 @@ public sealed class SecurityNotices(BlueIdDbContext db, MailQueue queue, TimePro
         }
     }
 
+    /// <summary>
+    /// Contract 1.72 (docs/00 D154): credentials that end soon. Administrators who may renew them hear of all, owners of an application of its own secret
+    /// and certificates. Returns the number of mails.
+    /// </summary>
+    public async Task<int> CredentialsExpiringAsync(Guid tenantId, IReadOnlyList<Features.Admin.ExpiringSecretDto> due, CancellationToken ct)
+    {
+        var tenant = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstAsync(t => t.Id == tenantId, ct);
+        string[] roles = [Security.AdminRoles.GlobalAdmin, Security.AdminRoles.PlatformAdmin, Security.AdminRoles.AppAdmin];
+        var holders = await db.AdminRoleAssignments.IgnoreQueryFilters()
+            .Where(a => a.TenantId == tenantId && a.DeletedAt == null && a.UserId != null && a.Scope == AdminScope.Tenant && roles.Contains(a.RoleCode))
+            .Select(a => new { UserId = a.UserId!.Value, a.RoleCode }).ToListAsync(ct);
+        // Those who activate the role only when needed must hear it too: they may be the only administrators.
+        holders.AddRange(await db.AdminRoleEligibilities.IgnoreQueryFilters()
+            .Where(a => a.TenantId == tenantId && a.DeletedAt == null && a.Scope == AdminScope.Tenant && roles.Contains(a.RoleCode))
+            .Select(a => new { a.UserId, a.RoleCode }).ToListAsync(ct));
+        var admins = holders.Select(h => h.UserId).ToHashSet();
+        var readsReports = holders.Where(h => h.RoleCode != Security.AdminRoles.AppAdmin).Select(h => h.UserId).ToHashSet();
+        var applications = due.Where(c => c.Kind is "client_secret" or "client_certificate").Select(c => c.ApplicationId).ToList();
+        var owners = (await db.AppOwners.IgnoreQueryFilters().Where(o => o.DeletedAt == null && applications.Contains(o.ApplicationId))
+            .Select(o => new { o.UserId, o.ApplicationId }).ToListAsync(ct)).ToLookup(o => o.UserId, o => o.ApplicationId);
+        var ids = admins.Concat(owners.Select(o => o.Key)).Distinct().ToList();
+        var people = await db.Users.IgnoreQueryFilters().AsNoTracking()
+            .Where(u => ids.Contains(u.Id) && u.TenantId == tenantId && u.DeletedAt == null && u.Mail != null && u.Status == UserStatus.Active).ToListAsync(ct);
+        foreach (var person in people)
+        {
+            var admin = admins.Contains(person.Id);
+            var language = LanguageOf(person, tenant);
+            var culture = CultureInfo.GetCultureInfo(language);
+            var mine = admin ? due : [.. due.Where(c => c.Kind is "client_secret" or "client_certificate" && owners[person.Id].Contains(c.ApplicationId))];
+            await queue.EnqueueAsync(tenantId, person.Id, "credentials_expiring", person.Mail!, language, new Dictionary<string, object?>
+            {
+                ["name"] = person.DisplayName,
+                ["tenant"] = tenant.Name,
+                ["count"] = mine.Count,
+                ["items"] = string.Join("\n", mine.Select(c =>
+                    $"- {JsonStringLocalizerFactory.Get("mail.credentials_expiring.kind_" + c.Kind, culture)}: {c.Name} — {FormatTime(c.ExpiresAt, person, tenant, language)}")),
+                ["link"] = settings.Issuer + (readsReports.Contains(person.Id) ? "/portal/admin/reports" : "/portal/"),
+            }, ct);
+        }
+
+        return people.Count;
+    }
+
     /// <summary>Contract 1.47 (docs/00 D125): an operator asks for a support session; every global administrator of the tenant may answer.</summary>
     public async Task SupportRequestedAsync(SupportRequest request, CancellationToken ct)
     {

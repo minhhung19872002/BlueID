@@ -2517,3 +2517,13 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
   với BlueID bản cũ; `pg_dump` không chép chú thích này, nên bản phục hồi đúng là "chưa sao lưu lần nào".
 - Trễ sau 26 giờ: đủ cho lịch mỗi ngày. Nơi sao lưu bằng công cụ khác đặt `BID_BACKUP_LATE_HOURS=0`; môi trường dev cũng vậy.
 - Đây chỉ là dấu "script đã chạy xong", không chứng minh phục hồi được hay đã chép ra máy khác: vẫn phải thử phục hồi định kỳ (docs/03).
+
+## D154. Nhắc trước khi bí mật, chứng chỉ hết hạn (contract 1.72, 2026-12-25, BUG-186)
+
+- **Vấn đề**: thứ có hạn dùng (bí mật và chứng chỉ ứng dụng, chứng chỉ ký SAML, chứng chỉ IdP, CA) hết hạn là ngừng đăng nhập, mà chỉ có một
+  báo cáo phải tự mở mới thấy.
+- **Quyết định**: thư khi còn 30, 7, 1 ngày, đọc đúng danh sách của báo cáo (`ExpiringCredentials.ListAsync`), nên loại mới chỉ thêm một chỗ. Mỗi
+  người một thư gộp mỗi lượt. Dòng đánh dấu (`auth.expiry_notices`, khoá duy nhất) và thư nằm trong một giao dịch: không gửi hai lần, không mất.
+- **Khoá theo ngày hết hạn**: gia hạn thì ngày đổi, việc nhắc bắt đầu lại; không phải dọn đánh dấu khi sửa ứng dụng.
+- **Không nhắc**: tenant đang tạm ngưng, ứng dụng đã tắt, chứng chỉ ứng dụng đã có bản mới. Thứ **đã** hết hạn không gửi thư nữa, vẫn đỏ trong báo cáo.
+- **Phương án bỏ**: đánh dấu trên từng bảng (sáu bảng, dễ quên khi thêm loại); sự kiện cho sản phẩm (không sản phẩm nào cần).

@@ -644,6 +644,7 @@
     "kind_idp_signing_certificate": "Identity provider certificate",
     "kind_saml_app_signing_certificate": "SAML application signing certificate",
     "kind_saml_app_encryption_certificate": "SAML application encryption certificate",
+    "kind_certificate_authority": "Certificate authority (sign-in, devices)",
     "kind_client_certificate": "Application certificate",
     "methods": "Sign-in methods people hold",
     "phishing_resistant": "With a passkey or security key",

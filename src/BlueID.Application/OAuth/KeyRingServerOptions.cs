@@ -111,6 +111,7 @@ public sealed class KeyRingRefresher(KeyRing ring, Microsoft.Extensions.Dependen
         // The last message sent tells the mail health page when mail last worked: it stays until a newer one is sent.
         var lastSent = await db.MailMessages.Where(m => m.Status == Domain.MailStatus.Sent).MaxAsync(m => (long?)m.Id, ct) ?? 0;
         await db.MailMessages.Where(m => m.CreatedAt < mail && m.Status != Domain.MailStatus.Pending && m.Id != lastSent).ExecuteDeleteAsync(ct);
+        await db.ExpiryNotices.IgnoreQueryFilters().Where(n => n.ExpiresAt < mail).ExecuteDeleteAsync(ct);
         await db.EmailTokens.IgnoreQueryFilters().Where(t => t.ExpiresAt < mail).ExecuteDeleteAsync(ct);
         await db.SignUpRequests.IgnoreQueryFilters().Where(r => r.ExpiresAt < mail).ExecuteDeleteAsync(ct);
         await db.PassThroughRequests.IgnoreQueryFilters().Where(r => r.ExpiresAt < now.AddDays(-1)).ExecuteDeleteAsync(ct);

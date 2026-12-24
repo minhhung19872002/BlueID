@@ -338,6 +338,22 @@ public sealed class TokenPolicy : Entity
 public enum MailStatus { Pending, Sent, Failed }
 
 /// <summary>
+/// Contract 1.72 (docs/00 D154): a reminder that was sent for a credential about to end. The unique key makes each reminder go out once; a renewed
+/// credential has another end, so it starts anew.
+/// </summary>
+public sealed class ExpiryNotice
+{
+    public long Id { get; set; }
+    public Guid TenantId { get; set; }
+    /// <summary>Kind, id and name of the credential in the report (client id or thumbprint).</summary>
+    public string Credential { get; set; } = "";
+    public DateTimeOffset ExpiresAt { get; set; }
+    /// <summary>Which reminder: 30, 7 or 1 days before.</summary>
+    public int Days { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+/// <summary>
 /// A message waiting for the SMTP sender. Subject and body are encrypted (purpose "mail-outbox"): reset links and codes
 /// must not sit in the database in clear. The body is wiped once the message is sent.
 /// </summary>

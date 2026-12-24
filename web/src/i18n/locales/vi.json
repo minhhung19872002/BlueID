@@ -644,6 +644,7 @@
     "kind_idp_signing_certificate": "Chứng chỉ của IdP liên kết",
     "kind_saml_app_signing_certificate": "Chứng chỉ ký của ứng dụng SAML",
     "kind_saml_app_encryption_certificate": "Chứng chỉ mã hoá của ứng dụng SAML",
+    "kind_certificate_authority": "CA phát chứng thư (đăng nhập, thiết bị)",
     "kind_client_certificate": "Chứng chỉ của ứng dụng",
     "methods": "Phương thức đăng nhập đã đăng ký",
     "phishing_resistant": "Có passkey hoặc khoá bảo mật",

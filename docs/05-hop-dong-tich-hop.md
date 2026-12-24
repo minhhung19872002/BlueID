@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.71** · Ngày: 2026-12-25 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.72** · Ngày: 2026-12-25 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -2249,6 +2249,15 @@ Duyệt trước khi kích hoạt vai trò quản trị (docs/00 D141), bật ch
 - `GET /admin/v1/platform/backup-health` (`platform.tenants.read`): `{ state, lastBackupAt, lateAfterHours }`. `state`: `NONE` (chưa từng sao lưu bằng `scripts/ops/backup.sh`), `OK`,
   `LATE` (quá `lateAfterHours` giờ), `OFF` (người vận hành đặt `BID_BACKUP_LATE_HOURS=0`).
 
+### 13.45. Thêm ở 1.72 (BUG-186): nhắc trước khi bí mật, chứng chỉ hết hạn
+
+- `GET /admin/v1/reports/expiring-secrets` có thêm loại `certificate_authority`: CA mà tổ chức đăng ký cho đăng nhập bằng chứng thư và cho
+  thiết bị (`applicationId` = mã của CA, `clientId` = vân tay SHA-256, `name` = tên CA). Màn hình đọc `kind` phải chịu được loại lạ. Số
+  `expiringSecrets` của `GET overview` đếm cả loại này.
+- BlueID gửi thư khi còn 30, 7 và 1 ngày: quản trị viên toàn tổ chức, quản trị viên ứng dụng (kể cả người chỉ kích hoạt vai trò khi cần) và quản
+  trị viên nền tảng (tenant nền tảng) nhận mọi thứ sắp hết hạn; chủ ứng dụng nhận bí mật và chứng chỉ của ứng dụng mình. Mỗi mốc một lần, gộp
+  một thư mỗi người. Ứng dụng đã tắt và chứng chỉ ứng dụng đã có bản mới (còn hơn 30 ngày) không nhắc. API không đổi.
+
 ## 14. Lịch sử thay đổi hợp đồng
 
 | Phiên bản | Ngày | Thay đổi |
@@ -2279,6 +2288,7 @@ Duyệt trước khi kích hoạt vai trò quản trị (docs/00 D141), bật ch
 | 1.65 | 2026-12-24 | Thêm (tự rà, BUG-164; docs/00 D144; mục 13.39): `GET /admin/v1/platform/mail-health`. Phép thử: `Contract165Tests`. Gói 1.65.0 (không đổi API) |
 | 1.66 | 2026-12-24 | Thêm (docs/13 dòng 7l; docs/00 D145; mục 13.40): thuộc tính mở rộng của tổ chức qua SCIM đi vào. Phép thử: `Phase10OrganisationTests`. Gói 1.66.0 (không đổi API) |
 | 1.67 | 2026-12-24 | Thêm (docs/13 dòng 10e; docs/00 D146; mục 13.41): đẩy SCIM gửi thêm trường do quản trị viên chọn (`attributes`). Phép thử: `Phase11Tests`. Gói 1.67.0 (không đổi API) |
+| 1.72 | 2026-12-25 | Thêm (tự rà, BUG-186; docs/00 D154; mục 13.45): `GET /admin/v1/reports/expiring-secrets` có loại `certificate_authority`; thư nhắc trước 30, 7, 1 ngày. Gói 1.72.0 (không đổi API). Phép thử: `Contract172Tests` |
 | 1.71 | 2026-12-25 | Thêm (tự rà, BUG-185; docs/00 D153; mục 13.44): `GET /admin/v1/platform/backup-health`. Gói 1.71.0 (không đổi API). Phép thử: `Contract171Tests` |
 | 1.70 | 2026-12-25 | Thêm (BlueDrive báo, BUG-182; docs/00 D151; mục 13.43): `GET /admin/v1/platform/event-health` có `state`, `lastDeliveredAt`; `GET /internal/v1/tenants` nhận `includeSuspended` (mục 3.4, 10). Gói 1.70.0: `IBlueIdTenants.ListAsync(cursor, includeSuspended, ct)`, `EventBearerToken` rỗng coi như không đặt. Phép thử: `Contract170Tests` |
 | 1.69 | 2026-12-24 | Ghi rõ (docs/00 D148; mục 7.5): thu hồi phải kết thúc cả phiên trình duyệt riêng của sản phẩm, mục "đã thu hồi" giữ ít nhất bằng tuổi thọ cookie. Gói 1.69.0: `RevocationRetention` mặc định 31 ngày (trước 75 phút, BUG-177), sửa kéo sự kiện (BUG-174), `@blueid/client` 1.69.0 sửa BUG-176. Mục 8.5: `delta_token_expired` cũng trả sau khi BlueID được phục hồi từ bản sao lưu (docs/00 D150, BUG-181). Không đổi claim, sự kiện hay API |

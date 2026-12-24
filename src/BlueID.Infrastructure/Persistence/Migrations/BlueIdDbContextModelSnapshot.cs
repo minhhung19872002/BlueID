@@ -2497,6 +2497,50 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.ToTable("exchange_rules", "apps");
                 });
 
+            modelBuilder.Entity("BlueID.Domain.ExpiryNotice", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Credential")
+                        .IsRequired()
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("credential");
+
+                    b.Property<int>("Days")
+                        .HasColumnType("integer")
+                        .HasColumnName("days");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_expiry_notices");
+
+                    b.HasIndex("ExpiresAt")
+                        .HasDatabaseName("ix_expiry_notices_expires_at");
+
+                    b.HasIndex("TenantId", "Credential", "ExpiresAt", "Days")
+                        .IsUnique()
+                        .HasDatabaseName("ux_expiry_notices_reminder");
+
+                    b.ToTable("expiry_notices", "auth");
+                });
+
             modelBuilder.Entity("BlueID.Domain.ExtensionAttribute", b =>
                 {
                     b.Property<Guid>("Id")
