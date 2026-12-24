@@ -83,8 +83,12 @@ public sealed record PlatformResourceDto(Guid Id, string Identifier, string Name
 
 public sealed record ListPlatformResources : IRequest<IReadOnlyList<PlatformResourceDto>>;
 
+/// <summary>
+/// Whether a product gets its security events. Contract 1.70 (docs/00 D151, BUG-182): State is IDLE (none yet), OK, or FAILING (an event made after the
+/// last delivery was refused or could not be delivered, or waits longer than <see cref="PlatformHandlers.EventsLate"/>).
+/// </summary>
 public sealed record EventHealthDto(Guid ResourceId, string Identifier, string Name, int Pending, int Failed, int DeliveredLastHour,
-    DateTimeOffset? OldestPendingAt, string? LastError);
+    DateTimeOffset? OldestPendingAt, string? LastError, string State, DateTimeOffset? LastDeliveredAt);
 
 public sealed record GetEventHealth : IRequest<IReadOnlyList<EventHealthDto>>;
 
@@ -182,6 +186,9 @@ public sealed partial class PlatformHandlers(BlueIdDbContext db, ICurrentUser me
                select new PlatformResourceDto(res.Id, res.Identifier, res.Name, t.Name, res.EventEndpoint, res.EventsEnabled,
                    db.ClientApplications.IgnoreQueryFilters().Count(a => a.ResourceId == res.Id && a.DeletedAt == null))).AsNoTracking().ToListAsync(ct);
 
+    /// <summary>An event is delivered in seconds; one still waiting after this is not getting through.</summary>
+    public static readonly TimeSpan EventsLate = TimeSpan.FromMinutes(15);
+
     public async Task<IReadOnlyList<EventHealthDto>> Handle(GetEventHealth r, CancellationToken ct)
     {
         var hourAgo = clock.GetUtcNow().AddHours(-1);
@@ -190,12 +197,16 @@ public sealed partial class PlatformHandlers(BlueIdDbContext db, ICurrentUser me
         foreach (var res in resources)
         {
             var d = db.EventDeliveries.AsNoTracking().Where(x => x.ResourceId == res.Id);
+            var last = await d.Where(x => x.Status == DeliveryStatus.Delivered).MaxAsync(x => x.DeliveredAt, ct);
+            var oldest = await d.Where(x => x.Status == DeliveryStatus.Pending).MinAsync(x => (DateTimeOffset?)x.CreatedAt, ct);
+            var refused = await d.AnyAsync(x => x.Status == DeliveryStatus.Failed && (last == null || x.CreatedAt > last), ct);
+            var state = refused || oldest < clock.GetUtcNow() - EventsLate ? "FAILING" : last is null && oldest is null ? "IDLE" : "OK";
             list.Add(new EventHealthDto(res.Id, res.Identifier, res.Name,
                 await d.CountAsync(x => x.Status == DeliveryStatus.Pending, ct),
                 await d.CountAsync(x => x.Status == DeliveryStatus.Failed, ct),
                 await d.CountAsync(x => x.Status == DeliveryStatus.Delivered && x.DeliveredAt >= hourAgo, ct),
-                await d.Where(x => x.Status == DeliveryStatus.Pending).OrderBy(x => x.CreatedAt).Select(x => (DateTimeOffset?)x.CreatedAt).FirstOrDefaultAsync(ct),
-                await d.Where(x => x.LastError != null).OrderByDescending(x => x.Id).Select(x => x.LastError).FirstOrDefaultAsync(ct)));
+                oldest,
+                await d.Where(x => x.LastError != null).OrderByDescending(x => x.Id).Select(x => x.LastError).FirstOrDefaultAsync(ct), state, last));
         }
 
         return list;

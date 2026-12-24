@@ -96,12 +96,13 @@ public sealed class InternalController(BlueIdDbContext db, AppPasswords appPassw
     /// <summary>
     /// Contract 1.19 (R5, R7): the tenants the calling product serves — active or trial, with a live subscription of one of its SKUs —
     /// with those subscriptions (seats, dates, trial). Ordered by id, cursor = the last id of the previous page. Contract 1.23 (B-06 c):
-    /// the admin center serves every active or trial tenant and sees every live subscription.
+    /// the admin center serves every active or trial tenant and sees every live subscription. Contract 1.70: <c>includeSuspended=true</c> adds the
+    /// suspended ones that hold or held a subscription, so a product that missed events can tell "suspended" from "not mine".
     /// </summary>
     [HttpGet("tenants")]
     [RequireScope("internal.tenants.read")]
     public async Task<IActionResult> Tenants([FromServices] BlueID.Infrastructure.Configuration.BidSettings settings, [FromQuery] Guid? cursor,
-        [FromQuery] int top = 200, CancellationToken ct = default)
+        [FromQuery] int top = 200, [FromQuery] bool includeSuspended = false, CancellationToken ct = default)
     {
         var product = await ProductAsync(ct);
         var adminCenter = await BlueID.Application.OAuth.AdminCenter.IsApplicationAsync(db, product, settings.AdminCenterResource, ct);
@@ -112,6 +113,13 @@ public sealed class InternalController(BlueIdDbContext db, AppPasswords appPassw
         var now = DateTimeOffset.UtcNow;
         top = Math.Clamp(top, 1, 1000);
         var served = adminCenter ? BlueID.Application.OAuth.ProductTenants.Active(db) : BlueID.Application.OAuth.ProductTenants.Served(db, skus, now);
+        if (includeSuspended)
+        {
+            var suspended = BlueID.Application.OAuth.ProductTenants.Suspended(db, adminCenter ? null : skus).Select(t => t.Id);
+            var live = served.Select(t => t.Id);
+            served = db.Tenants.IgnoreQueryFilters().Where(t => live.Contains(t.Id) || suspended.Contains(t.Id));
+        }
+
         var page = await served.AsNoTracking()
             .Where(t => cursor == null || t.Id.CompareTo(cursor.Value) > 0).OrderBy(t => t.Id).Take(top + 1)
             .Select(t => new { t.Id, t.Name, t.Status, t.DefaultLocale, t.DefaultTimeZone, t.DataRegion }).ToListAsync(ct);

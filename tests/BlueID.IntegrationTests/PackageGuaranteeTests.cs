@@ -306,6 +306,65 @@ public sealed class PackageGuaranteeTests(StackFixture stack)
         (await host.Services.GetRequiredService<IBlueIdDirectoryClient>().GetUserAsync(upn, default)).Should().BeNull();
     }
 
+    /// <summary>Contract 1.70: a product that missed events finds suspended tenants when it asks for them, and only its own.</summary>
+    [Fact]
+    public async Task Suspended_tenants_are_listed_only_when_asked_for_and_only_with_a_subscription_of_the_product()
+    {
+        var (tenant, _) = await ServedTenantAsync();
+        var (active, _) = await ServedTenantAsync();
+        Guid stranger;
+        await using (var scope = stack.WebScope())
+        {
+            var w = scope.ServiceProvider.GetRequiredService<BlueID.Application.Directory.IDirectoryWriter>();
+            var slug = "pkg" + Guid.NewGuid().ToString("N")[..8];
+            stranger = (await w.CreateTenantAsync("S " + slug, slug, TenantType.Customer, "en", "UTC", BlueID.Application.Directory.Actor.System, default)).Id;
+            await w.SetTenantSuspendedAsync(stranger, true, "unpaid", BlueID.Application.Directory.Actor.System, default);
+            await w.SetTenantSuspendedAsync(tenant, true, "unpaid", BlueID.Application.Directory.Actor.System, default);
+        }
+
+        await using var host = await HostAsync(resource: "https://api.drive.test", clientId: "bluedrive", key: stack.DriveKey, kid: "drive-test");
+        var tenants = host.Services.GetRequiredService<IBlueIdTenants>();
+        async Task<List<BlueIdServedTenant>> All(bool suspended)
+        {
+            var all = new List<BlueIdServedTenant>();
+            string? cursor = null;
+            do
+            {
+                var page = await tenants.ListAsync(cursor, suspended, default);
+                all.AddRange(page.Items);
+                cursor = page.NextCursor;
+            }
+            while (cursor is not null);
+            return all;
+        }
+
+        (await All(false)).Should().Contain(t => t.Id == active.ToString("D")).And.NotContain(t => t.Id == tenant.ToString("D")).And.OnlyContain(t => t.Status == "ACTIVE" || t.Status == "TRIAL");
+        var with = await All(true);
+        with.Single(t => t.Id == active.ToString("D")).Status.Should().Be("ACTIVE");
+        with.Single(t => t.Id == tenant.ToString("D")).Status.Should().Be("SUSPENDED");
+        with.Should().NotContain(t => t.Id == stranger.ToString("D"), "never a customer of this product");
+        with.Select(t => t.Id).Should().OnlyHaveUniqueItems();
+        await FluentActions.Awaiting(() => tenants.Directory(tenant.ToString("D")).GetUserAsync("x", default)).Should().ThrowAsync<BlueIdException>("still not served");
+    }
+
+    /// <summary>BUG-182: compose passes an unset variable as an empty string; that must not refuse every event.</summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public async Task An_empty_event_bearer_means_none_is_required(string? bearer)
+    {
+        await using var app = await HostAsync(bearer: bearer);
+        using var client = app.GetTestClient();
+        async Task<HttpStatusCode> Push(string set)
+        {
+            using var content = new StringContent(set, Encoding.UTF8, "application/secevent+jwt");
+            return (await client.PostAsync("/blueid/events", content)).StatusCode;
+        }
+
+        (await Push(Set(Guid.NewGuid(), 1))).Should().Be(HttpStatusCode.Accepted);
+        (await Push("not-a-set")).Should().Be(HttpStatusCode.BadRequest, "the signature is what counts");
+    }
+
     // ---- helpers -------------------------------------------------------------------------------------------------------------------
 
     private async Task<WebApplication> HostAsync(Action<IServiceCollection>? services = null, string? bearer = null, string resource = StackFixture.SampleApi,

@@ -101,7 +101,7 @@ public sealed class ApplicationRegistry(
         row.EventTypes = JsonSerializer.Serialize(d.EventTypes ?? []);
         // docs/05 5.4: the resource may shorten token lifetimes (TokenLifetimes takes the shorter of tenant and resource).
         row.TokenLifetimeOverrides = TokenLifetimes.Overrides(d.AccessTokenMinutes, d.RefreshTokenDays, d.PublicClientRefreshTokenDays);
-        row.EventAuth = d.EventBearerToken is { } bearer ? Events.EventAuth.Bearer(bearer, master) : "{}";
+        row.EventAuth = d.EventBearerToken is { Length: > 0 } bearer ? Events.EventAuth.Bearer(bearer, master) : "{}";
         foreach (var s in d.Scopes)
         {
             if (OidcScopes.Contains(s.Value, StringComparer.Ordinal))

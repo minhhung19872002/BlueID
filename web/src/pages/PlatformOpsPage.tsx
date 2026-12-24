@@ -6,7 +6,7 @@ import { api, ApiFailure, type Me } from "../api/client";
 import { formatDateTime, type DisplayPrefs } from "../format";
 
 interface Resource { id: string; identifier: string; name: string; owner: string; eventEndpoint: string | null; eventsEnabled: boolean; clients: number }
-interface Health { resourceId: string; identifier: string; name: string; pending: number; failed: number; deliveredLastHour: number; oldestPendingAt: string | null; lastError: string | null }
+interface Health { resourceId: string; identifier: string; name: string; pending: number; failed: number; deliveredLastHour: number; oldestPendingAt: string | null; lastError: string | null; state: "IDLE" | "OK" | "FAILING"; lastDeliveredAt: string | null }
 interface MailHealth { state: "IDLE" | "OK" | "FAILING"; pending: number; failed: number; sent: number; lastSentAt: string | null; oldestPendingAt: string | null; lastError: string | null }
 /** docs/05 9: which product may call which on a user's behalf (Token Exchange), with which scopes of the callee. */
 interface Rule { id: string; from: string; to: string; scopes: string[]; updatedAt: string }
@@ -51,9 +51,11 @@ export function PlatformOpsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) 
         <Table<Health> rowKey="resourceId" dataSource={health.data ?? []} loading={health.isPending} pagination={false} size="small" style={{ overflowX: "auto" }}
           columns={[
             { title: t("platform.product"), render: (_, h) => <Space direction="vertical" size={0}><bdi>{h.name}</bdi><Typography.Text type="secondary">{h.identifier}</Typography.Text></Space> },
+            { title: t("guests.state"), render: (_, h) => <Tag color={h.state === "FAILING" ? "red" : h.state === "OK" ? "green" : "default"}>{t(`platform.state_${h.state}`)}</Tag> },
             { title: t("platform.pending"), render: (_, h) => <Tag color={h.pending > 0 ? "orange" : "green"}>{h.pending}</Tag> },
             { title: t("platform.failed"), render: (_, h) => <Tag color={h.failed > 0 ? "red" : "green"}>{h.failed}</Tag> },
             { title: t("platform.delivered_hour"), dataIndex: "deliveredLastHour" },
+            { title: t("platform.last_delivered"), dataIndex: "lastDeliveredAt", render: (v: string | null) => (v ? formatDateTime(v, prefs) : "—") },
             { title: t("platform.oldest"), dataIndex: "oldestPendingAt", render: (v: string | null) => (v ? formatDateTime(v, prefs) : "—") },
             { title: t("platform.last_error"), dataIndex: "lastError", render: (v: string | null) => <Typography.Text type="secondary" ellipsis style={{ maxWidth: 240 }}>{v ?? "—"}</Typography.Text> },
           ]} />

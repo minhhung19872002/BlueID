@@ -283,7 +283,8 @@ public static class BlueIdEndpointExtensions
     public static IEndpointConventionBuilder MapBlueIdEvents(this IEndpointRouteBuilder app, string pattern = "/blueid/events") =>
         app.MapPost(pattern, async (HttpContext http, BlueIdEventProcessor processor, IOptions<BlueIdOptions> options, ILogger<BlueIdEventProcessor> log) =>
         {
-            if (options.Value.EventBearerToken is { } expected &&
+            // Empty is "not set": compose and .NET configuration pass an unset variable as "" (BUG-182).
+            if (options.Value.EventBearerToken is { Length: > 0 } expected &&
                 !(http.Request.Headers.Authorization.ToString() is { } auth && auth.StartsWith("Bearer ", StringComparison.Ordinal) && Fixed.Equal(auth[7..], expected)))
             {
                 return Results.Json(new { err = "authentication_failed", description = "bearer token required" }, statusCode: StatusCodes.Status400BadRequest);

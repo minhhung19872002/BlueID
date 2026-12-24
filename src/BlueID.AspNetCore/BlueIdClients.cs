@@ -155,14 +155,17 @@ public sealed class BlueIdDirectoryClient : IBlueIdDirectoryClient
 /// <param name="Limits">Contract 1.20: the SKU's named limits for this tenant (the product's defaults, overridden by the subscription).</param>
 public sealed record BlueIdSubscription(string Sku, int Seats, DateTimeOffset ValidFrom, DateTimeOffset? ValidTo, bool Trial, IReadOnlyDictionary<string, long> Limits);
 
-/// <summary>A tenant the product serves: active or trial, with a live subscription of one of the product's SKUs (docs/05 3.4).</summary>
+/// <summary>
+/// A tenant the product serves: active or trial, with a live subscription of one of the product's SKUs (docs/05 3.4) — or, only when asked for,
+/// a suspended one.
+/// </summary>
 /// <param name="Id">The tenant id (<c>tid</c>).</param>
 /// <param name="Name">The tenant's name.</param>
-/// <param name="Status"><c>ACTIVE</c> or <c>TRIAL</c> (treat other values as "other", docs/05 1).</param>
+/// <param name="Status"><c>ACTIVE</c> or <c>TRIAL</c>; <c>SUSPENDED</c> only with <c>includeSuspended</c> (treat other values as "other", docs/05 1).</param>
 /// <param name="Subscriptions">Its live subscriptions of the product's SKUs.</param>
 public sealed record BlueIdServedTenant(string Id, string Name, string Status, IReadOnlyList<BlueIdSubscription> Subscriptions);
 
-/// <summary>A page of <see cref="IBlueIdTenants.ListAsync"/>.</summary>
+/// <summary>A page of <see cref="IBlueIdTenants.ListAsync(string?, CancellationToken)"/>.</summary>
 /// <param name="Items">The tenants of this page, ordered by id.</param>
 /// <param name="NextCursor">The cursor of the next page; null on the last page.</param>
 public sealed record ServedTenantsPage(IReadOnlyList<BlueIdServedTenant> Items, string? NextCursor);
@@ -178,6 +181,14 @@ public interface IBlueIdTenants
     Task<ServedTenantsPage> ListAsync(string? cursor, CancellationToken ct);
 
     /// <summary>
+    /// Contract 1.70: as <see cref="ListAsync(string?, CancellationToken)"/>; with <paramref name="includeSuspended"/> also the suspended tenants that hold
+    /// or held a subscription of the product (<c>Status</c> = <c>SUSPENDED</c>, perhaps without a live subscription). For catching up after missed
+    /// events: a tenant that is absent is not suspended, only not served. Their directory cannot be read.
+    /// </summary>
+    Task<ServedTenantsPage> ListAsync(string? cursor, bool includeSuspended, CancellationToken ct) =>
+        includeSuspended ? throw new NotSupportedException("This implementation does not list suspended tenants.") : ListAsync(cursor, ct);
+
+    /// <summary>
     /// The directory of one served tenant (client credentials with <c>tenant=&lt;tid&gt;</c>). Its calls throw
     /// <see cref="BlueIdException"/> once the tenant is no longer served (subscription ended, tenant suspended).
     /// </summary>
@@ -188,12 +199,15 @@ public interface IBlueIdTenants
 public sealed class BlueIdTenants(IOptions<BlueIdOptions> options, BlueIdTokenClient tokens, IHttpClientFactory http) : IBlueIdTenants
 {
     /// <inheritdoc />
-    public async Task<ServedTenantsPage> ListAsync(string? cursor, CancellationToken ct)
+    public Task<ServedTenantsPage> ListAsync(string? cursor, CancellationToken ct) => ListAsync(cursor, false, ct);
+
+    /// <inheritdoc />
+    public async Task<ServedTenantsPage> ListAsync(string? cursor, bool includeSuspended, CancellationToken ct)
     {
         var o = options.Value;
         var token = await tokens.GetAsync(o.IssuerWithSlash + "directory", "internal.tenants.read", ct);
         using var client = http.CreateClient(BlueIdDefaults.HttpClient);
-        using var req = new HttpRequestMessage(HttpMethod.Get, o.IssuerWithSlash + "internal/v1/tenants?top=200" +
+        using var req = new HttpRequestMessage(HttpMethod.Get, o.IssuerWithSlash + "internal/v1/tenants?top=200" + (includeSuspended ? "&includeSuspended=true" : "") +
             (cursor is null ? "" : "&cursor=" + Uri.EscapeDataString(cursor)));
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         using var res = await client.SendAsync(req, ct);

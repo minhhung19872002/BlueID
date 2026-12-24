@@ -2496,3 +2496,10 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Khoảng số bị mất được ghi thành một dòng `restore` trong nhật ký thay đổi của từng tổ chức (sống 60 ngày, lâu hơn mã delta 30 ngày); không cần cột mới, nên phục hồi được cả bản sao lưu của phiên bản cũ.
 - Mã delta trong khoảng đó nhận `410 delta_token_expired`, mã lỗi sản phẩm đã biết xử lý.
 - Mã delta cấp trước lúc sao lưu vẫn dùng được: tới đó hai CSDL giống nhau.
+
+## D151. Cảnh báo khi sản phẩm không nhận sự kiện (contract 1.70, 2026-12-25, BUG-182)
+
+- Cảnh báo hiện trong cổng, trên mọi trang của người điều hành nền tảng, chứ không chỉ bằng thư: thư cũng có thể đang hỏng, và cả hai đã cùng hỏng trên bản thật.
+- `FAILING` tính từ lần giao được gần nhất: một sự kiện bị từ chối rồi các sự kiện sau vẫn giao được thì cảnh báo tự tắt.
+- Không thêm nút gửi lại: sự kiện cũ không bù được phần đã quá hạn giữ. Sản phẩm đồng bộ lại trạng thái hiện tại (hợp đồng 13.43).
+- `EventBearerToken` rỗng coi như không đặt là an toàn: chữ ký của SET mới là thứ xác thực, bearer chỉ là lớp thêm.

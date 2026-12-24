@@ -20674,6 +20674,14 @@
           "lastError": {
             "type": "string",
             "nullable": true
+          },
+          "state": {
+            "type": "string"
+          },
+          "lastDeliveredAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
           }
         },
         "additionalProperties": false

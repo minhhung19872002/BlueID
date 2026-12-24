@@ -368,6 +368,8 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   identity provider becomes a `FederationException` (refused sign-in), never a 500; an identity without a subject is nobody. Tests: `Phase9Tests`.
 - Retention (D149, BUG-180): a new table that only grows (a queue, a log, mailed links) gets its line in `KeyRingRefresher.ForgetOldRowsAsync`; `ChangesKept` must stay longer than
   `DeltaTokenLifetime`. Tests: `Phase12HousekeepingTests`.
+- Event health (1.70, D151): what operators must notice goes into `web/src/pages/PlatformAlerts.tsx` (every page), never only into a mail. Optional string options of the package treat
+  "" as not set. Tests: `Contract170Tests`.
 - BlueID Connect (BUG-172, 173): `PassThroughWorker` answers up to 16 checks at once (one poller, slot first); a run that stops still sends its report, and `SyncReport.Error` keeps reports under the
   16 KB the server takes. The portal shows the report's `errors`: what an administrator must know goes there, not only into the agent's log. Tests: `Phase10ConnectTests`.
 - Settings (BUG-163): what Application/Infrastructure/Api read must be in `appenv` of `deploy/docker-compose.yml` (`ComposeSettingsTests`); a stack where web and api share settings hides the gap.

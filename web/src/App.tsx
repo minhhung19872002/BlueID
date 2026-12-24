@@ -18,6 +18,7 @@ import { TenantsPage } from "./pages/TenantsPage";
 import { TenantDetailPage } from "./pages/TenantDetailPage";
 import { GuestsPage } from "./pages/GuestsPage";
 import { ResourceAccountsPage } from "./pages/ResourceAccountsPage";
+import { PlatformAlerts } from "./pages/PlatformAlerts";
 import { AuditPage, OverviewPage, ReportsPage, SignInLogsPage } from "./pages/InsightPages";
 import { AppsPage } from "./pages/AppsPage";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -122,6 +123,7 @@ function Shell({ me }: { me: Me }) {
         </Header>
         <Content style={{ padding: 16 }}>
           <main>
+            {canTenants && location.pathname !== "/platform/operations" && <PlatformAlerts />}
             <Routes>
               <Route path="/" element={<AccountPage me={me} prefs={prefs} />} />
               <Route path="/claim-group" element={<ClaimGroupPage prefs={prefs} />} />

@@ -346,6 +346,8 @@ về; mất token → `DeltaAsync(kind, null)` lại.
 
 Đảm bảo: chỉ tenant đang hoạt động/dùng thử có gói còn hiệu lực; khi tenant thôi được phục vụ (gói hết, tạm ngừng) các lời gọi của
 `Directory(tid)` ném `BlueIdException` ngay cả với thẻ đã có; thẻ được giữ riêng cho từng tenant.
+(1.70) `ListAsync(cursor, includeSuspended: true, ct)` trả thêm tenant `SUSPENDED` đang có hoặc từng có gói của sản phẩm, để sản phẩm từng mất
+sự kiện đồng bộ lại (hợp đồng 13.43). Tenant vắng mặt là không được phục vụ, **không** phải bị tạm ngừng.
 
 Không được dựa vào: thứ tự trang ngoài "theo `id`"; số tenant mỗi trang.
 

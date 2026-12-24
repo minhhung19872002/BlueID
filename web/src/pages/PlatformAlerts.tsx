@@ -1,0 +1,26 @@
+import { useQuery } from "@tanstack/react-query";
+import { Alert, Space } from "antd";
+import { useTranslation } from "react-i18next";
+import { Link } from "react-router-dom";
+import { api } from "../api/client";
+
+/** Contract 1.70 (docs/00 D151): what operators must know on every page — the notice by mail does not arrive when mail itself is broken. */
+export function PlatformAlerts() {
+  const { t } = useTranslation();
+  const events = useQuery({ queryKey: ["platform", "health"], queryFn: () => api<{ name: string; state: string }[]>("/admin/v1/platform/event-health"), refetchInterval: 300_000 });
+  const mail = useQuery({ queryKey: ["platform", "mail"], queryFn: () => api<{ state: string }>("/admin/v1/platform/mail-health"), refetchInterval: 300_000 });
+  const failing = (events.data ?? []).filter((h) => h.state === "FAILING").map((h) => h.name);
+  const mailFails = mail.data?.state === "FAILING";
+  if (failing.length === 0 && !mailFails) return null;
+  return (
+    <Space direction="vertical" style={{ width: "100%", marginBottom: 16 }}>
+      {failing.length > 0 && (
+        <Alert showIcon type="error" message={t("platform.events_FAILING", { products: failing.join(", ") })}
+          description={<>{t("platform.events_help")} <Link to="/platform/operations">{t("platform.open_operations")}</Link></>} />
+      )}
+      {mailFails && (
+        <Alert showIcon type="error" message={t("platform.mail_FAILING")} description={<Link to="/platform/operations">{t("platform.open_operations")}</Link>} />
+      )}
+    </Space>
+  );
+}

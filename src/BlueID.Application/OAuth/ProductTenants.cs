@@ -30,6 +30,14 @@ public static class ProductTenants
             db.Subscriptions.IgnoreQueryFilters().Any(s => s.TenantId == t.Id && skus.Contains(s.ProductSku) && s.DeletedAt == null &&
                 s.Status == SubscriptionStatus.Active && s.ValidFrom <= now && (s.ValidTo == null || s.ValidTo > now)));
 
+    /// <summary>
+    /// Contract 1.70 (BUG-182): suspended tenants that hold or held one of <paramref name="skus"/> (null: any tenant, for the admin center). Only for
+    /// a product that catches up on what it missed: nothing is served to them.
+    /// </summary>
+    public static IQueryable<Tenant> Suspended(BlueIdDbContext db, IReadOnlyList<string>? skus) =>
+        db.Tenants.IgnoreQueryFilters().Where(t => t.DeletedAt == null && t.Status == TenantStatus.Suspended &&
+            (skus == null || db.Subscriptions.IgnoreQueryFilters().Any(s => s.TenantId == t.Id && skus.Contains(s.ProductSku) && s.DeletedAt == null)));
+
     public static async Task<bool> ServesAsync(BlueIdDbContext db, ClientApplication app, Guid tenantId, DateTimeOffset now, string? adminCenterResource,
         CancellationToken ct)
     {

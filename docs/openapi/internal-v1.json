@@ -144,6 +144,14 @@
               "format": "int32",
               "default": 200
             }
+          },
+          {
+            "name": "includeSuspended",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           }
         ],
         "responses": {

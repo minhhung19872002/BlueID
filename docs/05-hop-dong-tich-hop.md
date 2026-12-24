@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.69** · Ngày: 2026-12-24 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.70** · Ngày: 2026-12-25 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -190,7 +190,7 @@ grant_type=client_credentials & client_assertion=… & resource={issuer}/directo
 - Kiểm lại ở **mỗi** lời gọi `/directory/v1`: gói hết hạn/bị ngừng, tenant tạm ngừng → thẻ đang cầm bị từ chối ngay (401/403), không
   chờ hết hạn thẻ.
 - Danh sách tenant sản phẩm phục vụ: `GET /internal/v1/tenants` (phạm vi `internal.tenants.read`, mục 10), cùng sự kiện
-  `tenant.subscription_changed` (mục 7.2) để biết tenant mới.
+  `tenant.subscription_changed` (mục 7.2) để biết tenant mới. (1.70) `includeSuspended=true`: thêm tenant **tạm ngừng** đang có hoặc từng có gói của sản phẩm.
 - Máy khách công khai không dùng được (không có client credentials).
 
 ### 3.5. Trung tâm quản trị BlueAdmin (1.23, docs/00 D56)
@@ -1649,7 +1649,7 @@ Giới hạn tốc độ theo máy khách. Khuôn trả lời như 8.1.
 | POST | `/internal/v1/app-passwords/verify` | `internal.app_passwords.verify` | `{ "username": "lan@acme.vn", "password": "…", "clientIp": "203.0.113.5", "protocol": "imap" }` → `200 { "valid": true, "sub", "tid", "appPasswordId" }` hoặc `200 { "valid": false, "reason": "invalid" | "locked" | "disabled_by_policy" | "blocked_by_policy" (1.7) | "federated_domain" (1.18: tên miền đã giao cho IdP của tổ chức, BUG-083) }`. Mật khẩu ứng dụng chỉ hợp lệ cho **tài nguyên của máy khách gọi**; tài khoản/tenant bị khoá → `invalid` (không lộ lý do). Cùng kiểm tra trạng thái tài khoản, tenant và chính sách như đăng nhập web. Giới hạn dò theo tài khoản và `clientIp` |
 | GET | `/internal/v1/users/by-address?address=lan@acme.vn` | `internal.users.lookup` | `{ "sub", "tid", "status", "primary": "lan@acme.vn", "isAlias": false, "accountType": "MEMBER", "resource": null }` hoặc 404 `address_not_found`. Cho máy chủ thư nhận thư (địa chỉ duy nhất toàn hệ thống; nhóm có thư trả `"groupId"` thay `sub`). (1.19) `accountType` và `resource` (`{ "kind", "capacity", "location" }` cho hộp thư dùng chung/phòng/thiết bị, mục 8.6) |
 | GET | `/internal/v1/sessions/{sid}` | `internal.sessions.read` | `{ "active": true, "sub", "tid", "revokedAt": null, "revokeReason": null }` — `active` = phiên chưa thu hồi, chưa hết hạn, người dùng còn hoạt động; 404 `session_not_found` |
-| GET | `/internal/v1/tenants?top=200&cursor=…` | `internal.tenants.read` | (1.19) Tenant sản phẩm phục vụ (mục 3.4): `{ "items": [{ "id", "name", "status", "defaultLocale", "defaultTimeZone", "dataRegion", "subscriptions": [{ "sku", "seats", "validFrom", "validTo", "trial", "limits": { … } }] }], "nextCursor" }` (`limits` từ 1.20) — chỉ SKU của tài nguyên người gọi; sắp theo `id`. (1.23) Với ứng dụng BlueAdmin: **mọi** tenant đang hoạt động/dùng thử và mọi gói còn hiệu lực của chúng (mục 3.5) |
+| GET | `/internal/v1/tenants?top=200&cursor=…` | `internal.tenants.read` | (1.19) Tenant sản phẩm phục vụ (mục 3.4): `{ "items": [{ "id", "name", "status", "defaultLocale", "defaultTimeZone", "dataRegion", "subscriptions": [{ "sku", "seats", "validFrom", "validTo", "trial", "limits": { … } }] }], "nextCursor" }` (`limits` từ 1.20) — chỉ SKU của tài nguyên người gọi; sắp theo `id`. (1.23) Với ứng dụng BlueAdmin: **mọi** tenant đang hoạt động/dùng thử và mọi gói còn hiệu lực của chúng (mục 3.5). (1.70) `&includeSuspended=true`: thêm tenant `SUSPENDED` đang có hoặc từng có gói của sản phẩm (`subscriptions` có thể rỗng); không có tham số thì như cũ |
 | PUT | `/internal/v1/users/{sub}/legal-hold` | `internal.users.legal_hold` | (1.4) `{ "until": "2027-11-29T00:00:00Z" }` (hoặc `null` để bỏ) → `204`. Sản phẩm phải giữ dữ liệu của người này vì lý do pháp lý: khi bị xoá hẳn, BlueID xoá mật khẩu, MFA, phiên, mật khẩu ứng dụng, địa chỉ và thông tin cá nhân nhưng **giữ một bản ghi tối thiểu** (`sub`, `tid`) tới `until`, rồi mới xoá hẳn |
 
 Người gọi phải là ứng dụng first-party **bí mật gắn với tài nguyên** (`resource` của ứng dụng, mục 3.1); ứng dụng khác — kể cả
@@ -2235,6 +2235,15 @@ Duyệt trước khi kích hoạt vai trò quản trị (docs/00 D141), bật ch
 - Nhóm trùng tên mà BlueID không tạo (khác `externalId`) không bị đụng tới, báo trong `lastReport.errors`. Bỏ gán hoặc xoá nhóm → danh sách thành viên ở ứng dụng thành rỗng, nhóm không bị xoá.
   Tắt `pushGroups` → các nhóm ở ứng dụng giữ nguyên như lượt cuối.
 
+### 13.43. Thêm ở 1.70 (BUG-182): sản phẩm có nhận được sự kiện không
+
+- `GET /admin/v1/platform/event-health` thêm `state` và `lastDeliveredAt` cho từng sản phẩm. `state`: `IDLE` (chưa có sự kiện nào), `OK`, `FAILING` (có sự kiện tạo sau lần giao được gần
+  nhất mà sản phẩm từ chối hoặc không giao được; hoặc có sự kiện chờ quá 15 phút, kể cả sản phẩm chỉ kéo mà không kéo).
+- Sản phẩm từng mất sự kiện (sai cấu hình, ngừng lâu) **NÊN** đồng bộ lại trạng thái thay vì trông vào sự kiện cũ: `GET /internal/v1/tenants?includeSuspended=true` cho biết
+  tổ chức nào `SUSPENDED` (xử lý như `tenant.suspended`) và tổ chức nào hoạt động lại; **vắng mặt không có nghĩa là tạm ngừng** (chỉ là không được phục vụ), nên đừng khoá theo
+  vắng mặt. Người dùng: một vòng
+  delta đầu của người dùng (mục 8.5). Nên chạy định kỳ, ví dụ mỗi ngày.
+
 ## 14. Lịch sử thay đổi hợp đồng
 
 | Phiên bản | Ngày | Thay đổi |
@@ -2265,6 +2274,7 @@ Duyệt trước khi kích hoạt vai trò quản trị (docs/00 D141), bật ch
 | 1.65 | 2026-12-24 | Thêm (tự rà, BUG-164; docs/00 D144; mục 13.39): `GET /admin/v1/platform/mail-health`. Phép thử: `Contract165Tests`. Gói 1.65.0 (không đổi API) |
 | 1.66 | 2026-12-24 | Thêm (docs/13 dòng 7l; docs/00 D145; mục 13.40): thuộc tính mở rộng của tổ chức qua SCIM đi vào. Phép thử: `Phase10OrganisationTests`. Gói 1.66.0 (không đổi API) |
 | 1.67 | 2026-12-24 | Thêm (docs/13 dòng 10e; docs/00 D146; mục 13.41): đẩy SCIM gửi thêm trường do quản trị viên chọn (`attributes`). Phép thử: `Phase11Tests`. Gói 1.67.0 (không đổi API) |
+| 1.70 | 2026-12-25 | Thêm (BlueDrive báo, BUG-182; docs/00 D151; mục 13.43): `GET /admin/v1/platform/event-health` có `state`, `lastDeliveredAt`; `GET /internal/v1/tenants` nhận `includeSuspended` (mục 3.4, 10). Gói 1.70.0: `IBlueIdTenants.ListAsync(cursor, includeSuspended, ct)`, `EventBearerToken` rỗng coi như không đặt. Phép thử: `Contract170Tests` |
 | 1.69 | 2026-12-24 | Ghi rõ (docs/00 D148; mục 7.5): thu hồi phải kết thúc cả phiên trình duyệt riêng của sản phẩm, mục "đã thu hồi" giữ ít nhất bằng tuổi thọ cookie. Gói 1.69.0: `RevocationRetention` mặc định 31 ngày (trước 75 phút, BUG-177), sửa kéo sự kiện (BUG-174), `@blueid/client` 1.69.0 sửa BUG-176. Mục 8.5: `delta_token_expired` cũng trả sau khi BlueID được phục hồi từ bản sao lưu (docs/00 D150, BUG-181). Không đổi claim, sự kiện hay API |
 | 1.68 | 2026-12-24 | Thêm (docs/13 dòng 10e; docs/00 D147; mục 13.42): đẩy SCIM gửi cả nhóm được gán (`pushGroups`). Phép thử: `Phase11GroupPushTests`. Gói 1.68.0 (không đổi API) |
 | 1.63 | 2026-12-24 | Thêm (docs/13 dòng 18d; docs/00 D141; mục 13.37): duyệt trước khi kích hoạt vai trò quản trị — `approvalRequired`, `PUT /admin/v1/admin-role-eligibilities/{id}/approval`, `/admin/v1/role-activation-requests` + `approve\|deny`, `requestId`, `requestedAt` ở `/me/v1/roles`, `POST /me/v1/roles/activation-requests/{id}/withdraw`; mã lỗi `role_activation_already_requested`, `role_activation_request_not_found`, `role_activation_own_request`, `role_activation_no_approver`. OpenAPI cập nhật. Phép thử: `Contract163Tests`. Gói 1.63.0 (không đổi API) |
