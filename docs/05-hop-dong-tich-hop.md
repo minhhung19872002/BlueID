@@ -2196,6 +2196,7 @@ Duyệt trước khi kích hoạt vai trò quản trị (docs/00 D141), bật ch
 - `GET /me/v1/export` thêm `directLicences`, `licenceRequests`, `groupJoinRequests`, `accessPackages`, `adminRoles`, `productRoles`, `eligibleAdminRoles`, `roleActivationRequests`, `acceptedTerms`,
   `ownedApplications`. Không nêu tên người quyết định (dữ liệu của người khác); lời nhắn họ gửi cho người đó thì có.
 - Đợt soát xét quyền không kết thúc khi tổ chức bị tạm ngưng; lúc mở lại, đợt còn mở có ít nhất 7 ngày để trả lời (`endsAt` có thể dời ra sau).
+- `POST /admin/v1/access/policies` và `PUT …/{id}`: người hoặc nhóm không thuộc tổ chức → 400 `policy_condition_invalid` (BUG-162).
 
 ## 14. Lịch sử thay đổi hợp đồng
 

@@ -2432,3 +2432,11 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
   loại trừ **có lý do**. Không xuất: thuộc tính bảo mật tuỳ chỉnh (D110), mức rủi ro và kết quả soát xét (đánh giá của tổ chức), bí mật và hàng đợi kỹ thuật.
 - **Đợt soát xét quyền đứng yên khi tổ chức bị tạm ngưng**: không ai đăng nhập để trả lời được, mà mặc định có thể là gỡ quyền. Mở lại thì đợt còn mở có ít nhất 7 ngày;
   `planned_days` giữ độ dài gốc để đợt lặp sau không dài theo.
+
+## D143. Quét tách biệt tổ chức trên mọi thao tác quản trị (2026-12-24)
+
+- `TenantIsolationSweepTests` lấy danh sách thao tác từ `docs/openapi/admin-v1.json`: quản trị viên toàn cục của tổ chức A gọi mọi thao tác nhận mã bằng mã của tổ chức B (trên đường
+  dẫn, trong nội dung, và "lưu đè" qua `id`). Sau đó: dữ liệu của B không đổi (băm từng bảng), không câu trả lời nào chứa tên miền của B, không dòng nào của A trỏ tới B.
+- API mới tự vào danh sách. Loại đối tượng mới không có trong `Kinds`/`Seeds` thì phép thử trượt; thao tác chỉ trả 400 cũng trượt, vì chưa chứng minh được gì.
+- Lần chạy đầu tìm ra BUG-162: chính sách truy cập có điều kiện nhận người và nhóm không thuộc tổ chức. Nay trả `policy_condition_invalid`; mã đã có trong chính sách đang lưu vẫn được
+  giữ (người đó có thể đã bị xoá vĩnh viễn).

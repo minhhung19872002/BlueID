@@ -226,6 +226,22 @@ public sealed class AccessHandlers(BlueIdDbContext db, ICurrentUser me, IDirecto
             errors.Add(new FieldError("conditions.locations", "location_not_found"));
         }
 
+        // docs/00 D143: a person or group that is not of this organisation would make a policy that looks like it covers somebody. What the saved policy
+        // already names stays (it may have been purged since).
+        var saved = r.Id is { } policyId
+            ? await db.AccessPolicies.AsNoTracking().Where(p => p.Id == policyId && p.TenantId == me.TenantId).Select(p => p.Conditions).FirstOrDefaultAsync(ct) ?? ""
+            : "";
+        var users = New(c.Users.Include?.Users, c.Users.Exclude?.Users);
+        var groups = New(c.Users.Include?.Groups, c.Users.Exclude?.Groups);
+        if (await db.Users.IgnoreQueryFilters().CountAsync(u => users.Contains(u.Id) && u.TenantId == me.TenantId, ct) != users.Length ||
+            await db.Groups.IgnoreQueryFilters().CountAsync(x => groups.Contains(x.Id) && x.TenantId == me.TenantId, ct) != groups.Length)
+        {
+            errors.Add(new FieldError("conditions.users", "policy_condition_invalid"));
+        }
+
+        Guid[] New(Guid[]? include, Guid[]? exclude) =>
+            [.. (include ?? []).Concat(exclude ?? []).Distinct().Where(i => !saved.Contains(i.ToString("D"), StringComparison.OrdinalIgnoreCase))];
+
         if (g.RequireTermsOfUse is { } termsId && !await db.TermsOfUse.AsNoTracking().AnyAsync(t => t.Id == termsId && t.TenantId == me.TenantId, ct))
         {
             errors.Add(new FieldError("grant.requireTermsOfUse", "terms_not_found"));
