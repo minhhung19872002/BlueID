@@ -127,11 +127,60 @@ public sealed class MyAccountHandlers(BlueIdDbContext db, ICurrentUser me, IDire
                               join app in db.SamlApplications.AsNoTracking() on x.AppId equals app.Id
                               where x.UserId == me.UserId
                               select new { application = app.Name, x.CreatedAt }).ToListAsync(ct);
+        // Contract 1.64 (BUG-161): what the person asked for, holds and accepted. Deciders are other people and are left out; what they told the person is not.
+        var licences = await db.LicenseAssignments.AsNoTracking().Where(x => x.UserId == me.UserId).OrderBy(x => x.CreatedAt)
+            .Select(x => new { sku = x.ProductSku, x.CreatedAt }).ToListAsync(ct);
+        var licenceRequests = await db.LicenseRequests.AsNoTracking().Where(x => x.UserId == me.UserId).OrderBy(x => x.RequestedAt)
+            .Select(x => new { sku = x.ProductSku, x.Reason, Status = x.Status.ToString(), x.RequestedAt, x.DecidedAt, message = x.DecisionMessage }).ToListAsync(ct);
+        var joinRequests = await (from x in db.GroupJoinRequests.AsNoTracking()
+                                  join g in db.Groups.IgnoreQueryFilters() on x.GroupId equals g.Id
+                                  where x.UserId == me.UserId
+                                  orderby x.RequestedAt
+                                  select new { @group = g.DisplayName, x.Reason, Status = x.Status.ToString(), x.RequestedAt, x.DecidedAt, message = x.DecisionMessage }).ToListAsync(ct);
+        var packages = await (from x in db.AccessPackageAssignments.AsNoTracking()
+                              join p in db.AccessPackages.IgnoreQueryFilters() on x.PackageId equals p.Id
+                              where x.UserId == me.UserId
+                              orderby x.CreatedAt
+                              select new { package = p.Name, x.Status, reason = x.Justification, requestedAt = x.CreatedAt, x.DecidedAt, x.DeliveredAt, x.ExpiresAt, x.EndedAt })
+            .ToListAsync(ct);
+        var roles = await db.AdminRoleAssignments.AsNoTracking().Where(x => x.UserId == me.UserId).OrderBy(x => x.CreatedAt)
+            .Select(x => new { role = x.RoleCode, Scope = x.Scope.ToString(), x.CreatedAt, x.ExpiresAt }).ToListAsync(ct);
+        var eligibleRoles = await db.AdminRoleEligibilities.AsNoTracking().Where(x => x.UserId == me.UserId).OrderBy(x => x.CreatedAt)
+            .Select(x => new { role = x.RoleCode, Scope = x.Scope.ToString(), x.CreatedAt, x.ExpiresAt }).ToListAsync(ct);
+        var roleRequests = await (from x in db.RoleActivationRequests.AsNoTracking()
+                                  join e in db.AdminRoleEligibilities.IgnoreQueryFilters() on x.EligibilityId equals e.Id
+                                  where x.UserId == me.UserId
+                                  orderby x.RequestedAt
+                                  select new { role = e.RoleCode, x.Hours, reason = x.Justification, Status = x.Status.ToString(), x.RequestedAt, x.DecidedAt, message = x.DecisionNote })
+            .ToListAsync(ct);
+        var terms = await (from x in db.TermsAcceptances.AsNoTracking()
+                           join d in db.TermsOfUse.IgnoreQueryFilters() on x.TermsId equals d.Id
+                           where x.UserId == me.UserId
+                           orderby x.AcceptedAt
+                           select new { terms = d.Name, x.Version, x.AcceptedAt, x.Ip }).ToListAsync(ct);
+        var ownedApplications = await (from x in db.AppOwners.AsNoTracking()
+                                       join app in db.ClientApplications.IgnoreQueryFilters() on x.ApplicationId equals app.Id
+                                       where x.UserId == me.UserId
+                                       select new { application = app.Name, x.CreatedAt }).ToListAsync(ct);
+        var productRoles = await (from x in db.AppRoleAssignments.AsNoTracking()
+                                  join r1 in db.ApiResources.IgnoreQueryFilters() on x.ResourceId equals r1.Id
+                                  where x.UserId == me.UserId
+                                  select new { product = r1.Name, role = x.Role, x.CreatedAt }).ToListAsync(ct);
         var export = new
         {
             exportedAt = clock.GetUtcNow(),
             identityProviderLinks = federated,
             assignedApplications = assigned,
+            directLicences = licences,
+            licenceRequests,
+            groupJoinRequests = joinRequests,
+            accessPackages = packages,
+            adminRoles = roles,
+            productRoles,
+            eligibleAdminRoles = eligibleRoles,
+            roleActivationRequests = roleRequests,
+            acceptedTerms = terms,
+            ownedApplications,
             profile,
             groups = await Handle(new ListMyGroups(), ct),
             signInMethods = methods,

@@ -353,4 +353,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   (`first_decided_*`). Tests: `Contract162Tests`.
 - Approval of role activations (1.63, D141): `policy.role_activation_requests`; which ones count and who decides come from `Directory/RoleActivationRequests.cs`; a role becomes
   active only in `DirectoryWriter.StartActivationAsync`. Tests: `Contract163Tests`.
+- My data export (1.64, D142): a new entity with `UserId` goes into `ExportMyData` or, with its reason, into the list of `Contract164Tests`. Jobs that take something from people
+  because nobody answered must skip suspended tenants (BUG-160).
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

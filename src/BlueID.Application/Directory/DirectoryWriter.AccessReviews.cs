@@ -268,7 +268,9 @@ public sealed partial class DirectoryWriter
     {
         var now = clock.GetUtcNow();
         var due = await db.AccessReviews.IgnoreQueryFilters().AsNoTracking()
-            .Where(r => r.DeletedAt == null && ((r.Status == "ACTIVE" && r.EndsAt <= now) || (r.Status == "COMPLETED" && r.AppliedAt == null)))
+            .Where(r => r.DeletedAt == null && ((r.Status == "ACTIVE" && r.EndsAt <= now) || (r.Status == "COMPLETED" && r.AppliedAt == null)) &&
+                        // BUG-160: in a suspended organisation nobody can answer, and an unanswered item may cost its person the access.
+                        db.Tenants.IgnoreQueryFilters().Any(t => t.Id == r.TenantId && t.DeletedAt == null && t.Status != TenantStatus.Suspended && t.Status != TenantStatus.Deleted))
             .OrderBy(r => r.EndsAt).Take(50).ToListAsync(ct);
         foreach (var review in due)
         {
@@ -281,6 +283,20 @@ public sealed partial class DirectoryWriter
         }
 
         return due.Count;
+    }
+
+    /// <summary>BUG-160: when an organisation is resumed, its open reviews leave the reviewers at least a week to answer.</summary>
+    private async Task GiveOpenReviewsTimeAsync(Guid tenantId, CancellationToken ct)
+    {
+        var until = clock.GetUtcNow().AddDays(7);
+        foreach (var review in await db.AccessReviews.IgnoreQueryFilters().Where(r => r.TenantId == tenantId && r.DeletedAt == null && r.Status == "ACTIVE" && r.EndsAt < until)
+                     .ToListAsync(ct))
+        {
+            review.PlannedDays ??= (int)Math.Round((review.EndsAt - review.CreatedAt).TotalDays);
+            review.EndsAt = until;
+        }
+
+        await db.SaveChangesAsync(ct);
     }
 
     public async Task<IReadOnlyList<AccessReview>> RepeatAccessReviewsAsync(CancellationToken ct)
@@ -316,7 +332,7 @@ public sealed partial class DirectoryWriter
                     // Reviewers who left meanwhile are left out; a SELECTED review without any cannot start.
                     var reviewers = await db.Users.IgnoreQueryFilters().Where(u => last.ReviewerIds.Contains(u.Id) && u.TenantId == last.TenantId && u.DeletedAt == null &&
                                                                                  u.Status == UserStatus.Active && u.AccountType != AccountType.Resource).Select(u => u.Id).ToListAsync(ct);
-                    var days = (int)Math.Round((last.EndsAt - last.CreatedAt).TotalDays);
+                    var days = last.PlannedDays ?? (int)Math.Round((last.EndsAt - last.CreatedAt).TotalDays);
                     var review = await StartAccessReviewAsync(last.TenantId,
                         new AccessReviewInput(last.Name, last.Kind, last.GroupId, last.Reviewers, reviewers, last.DefaultDecision, days, months), Actor.System, ct);
                     review.NextStartAt = next;

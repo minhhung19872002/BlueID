@@ -739,6 +739,8 @@ public sealed class AccessReview : Entity
     public DateTimeOffset? NextStartAt { get; set; }
     /// <summary>The round before this one.</summary>
     public Guid? PreviousReviewId { get; set; }
+    /// <summary>Days this round was meant to last, kept when a suspension moved its end (BUG-160); null = the end never moved.</summary>
+    public int? PlannedDays { get; set; }
     /// <summary>Error code of the last round that could not start (that round was left out); null after one that did.</summary>
     public string? RepeatProblem { get; set; }
 }

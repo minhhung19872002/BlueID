@@ -2425,3 +2425,10 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Một yêu cầu chờ mỗi dòng đủ điều kiện (chỉ mục duy nhất). Hai người quyết định cùng lúc: UPDATE có điều kiện, người đầu thắng. Gỡ dòng đủ điều kiện, xoá người, đổi thành hộp
   thư chung: yêu cầu mất theo.
 - `StartActivationAsync` là chỗ duy nhất biến đủ điều kiện thành đang giữ.
+
+## D142. Rà các phần thêm từ 1.42: xuất dữ liệu cá nhân, soát xét quyền khi tạm ngưng (hợp đồng 1.64, 2026-12-24)
+
+- **Xuất dữ liệu của tôi** phải theo kịp mọi bảng có dữ liệu của một người. `Contract164Tests` quét các thực thể có `UserId`: bảng mới phải nằm trong bản xuất hoặc trong danh sách
+  loại trừ **có lý do**. Không xuất: thuộc tính bảo mật tuỳ chỉnh (D110), mức rủi ro và kết quả soát xét (đánh giá của tổ chức), bí mật và hàng đợi kỹ thuật.
+- **Đợt soát xét quyền đứng yên khi tổ chức bị tạm ngưng**: không ai đăng nhập để trả lời được, mà mặc định có thể là gỡ quyền. Mở lại thì đợt còn mở có ít nhất 7 ngày;
+  `planned_days` giữ độ dài gốc để đợt lặp sau không dài theo.

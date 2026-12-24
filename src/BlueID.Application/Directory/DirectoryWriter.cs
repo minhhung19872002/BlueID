@@ -563,6 +563,10 @@ public sealed partial class DirectoryWriter(
             {
                 await EndTenantSessionsAsync(tenantId, "tenant_suspended", ct);
             }
+            else
+            {
+                await GiveOpenReviewsTimeAsync(tenantId, ct);
+            }
 
             await ChangeAsync(tenantId, "tenant", tenantId, suspended ? "suspended" : "resumed", suspended ? new { reason = why } : new { }, ct,
                 suspended ? "tenant.suspended" : "tenant.resumed");

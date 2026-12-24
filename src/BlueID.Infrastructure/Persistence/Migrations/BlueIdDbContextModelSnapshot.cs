@@ -392,6 +392,10 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("next_start_at");
 
+                    b.Property<int?>("PlannedDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("planned_days");
+
                     b.Property<Guid?>("PreviousReviewId")
                         .HasColumnType("uuid")
                         .HasColumnName("previous_review_id");

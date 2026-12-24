@@ -46,7 +46,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | 2c | My Sign-ins, "không phải tôi" | Có | `me/v1/sign-ins/{id}/report` (1.40) | Kết thúc phiên khác, ghi nhật ký kiểm toán, dẫn sang đổi mật khẩu |
 | 2d | Thiết bị | Có | `me/v1/devices`; D22 | Thiết bị trình duyệt: người dùng và quản trị viên (1.40) xem, quên; BitLocker ngoài phạm vi (MDM) |
 | 2e | Tổ chức, rời tổ chức | Có | `me/v1/organizations` (1.40); D21, D85 | Liệt kê tổ chức nhà và tổ chức làm khách, rời tổ chức làm khách |
-| 2f | Tải dữ liệu của tôi | Có | `me/v1/export`; D22, D27 | JSON, không có bí mật, có nhật ký |
+| 2f | Tải dữ liệu của tôi | Có | `me/v1/export`; D22, D27, D142 (1.64) | JSON, không có bí mật, có nhật ký |
 | 2g | Mật khẩu ứng dụng | Có | D19 | Tối đa 20, mỗi mật khẩu một tài nguyên |
 
 ### My Apps, My Groups, My Access
