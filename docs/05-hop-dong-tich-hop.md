@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.68** · Ngày: 2026-12-24 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.69** · Ngày: 2026-12-24 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -742,6 +742,11 @@ sẽ chặn các sự kiện mới hơn. Ứng dụng không gắn tài nguyên 
 | `user.credentials_changed` (kind = app_password_revoked) | Đóng kết nối dùng mật khẩu ứng dụng đó |
 
 Giữ mục "đã thu hồi" ít nhất bằng thời hạn access token tối đa (60 phút).
+
+(1.69, ghi rõ) Sản phẩm có **phiên trình duyệt riêng** (cookie của BFF) PHẢI kết thúc cả phiên đó khi thu hồi, theo cùng bảng trên với `sub`,
+`sid`, `tid` và `iat` của lần đăng nhập. Nếu làm bằng cách kiểm cookie với mục "đã thu hồi" thì mục đó PHẢI được giữ, qua cả khởi động lại,
+ít nhất bằng thời gian một cookie không dùng tới vẫn còn hiệu lực (cookie 14 ngày → giữ hơn 14 ngày); không thì người bị vô hiệu hoá chỉ
+cần chờ là vào lại được. Cách khác: xoá phiên phía máy chủ ngay khi nhận sự kiện.
 
 ### 7.5a. Người bị xoá vĩnh viễn (1.11)
 
@@ -2259,6 +2264,7 @@ Duyệt trước khi kích hoạt vai trò quản trị (docs/00 D141), bật ch
 | 1.65 | 2026-12-24 | Thêm (tự rà, BUG-164; docs/00 D144; mục 13.39): `GET /admin/v1/platform/mail-health`. Phép thử: `Contract165Tests`. Gói 1.65.0 (không đổi API) |
 | 1.66 | 2026-12-24 | Thêm (docs/13 dòng 7l; docs/00 D145; mục 13.40): thuộc tính mở rộng của tổ chức qua SCIM đi vào. Phép thử: `Phase10OrganisationTests`. Gói 1.66.0 (không đổi API) |
 | 1.67 | 2026-12-24 | Thêm (docs/13 dòng 10e; docs/00 D146; mục 13.41): đẩy SCIM gửi thêm trường do quản trị viên chọn (`attributes`). Phép thử: `Phase11Tests`. Gói 1.67.0 (không đổi API) |
+| 1.69 | 2026-12-24 | Ghi rõ (docs/00 D148; mục 7.5): thu hồi phải kết thúc cả phiên trình duyệt riêng của sản phẩm, mục "đã thu hồi" giữ ít nhất bằng tuổi thọ cookie. Gói 1.69.0: `RevocationRetention` mặc định 31 ngày (trước 75 phút, BUG-177), sửa kéo sự kiện (BUG-174), `@blueid/client` 1.69.0 sửa BUG-176. Không đổi claim, sự kiện hay API |
 | 1.68 | 2026-12-24 | Thêm (docs/13 dòng 10e; docs/00 D147; mục 13.42): đẩy SCIM gửi cả nhóm được gán (`pushGroups`). Phép thử: `Phase11GroupPushTests`. Gói 1.68.0 (không đổi API) |
 | 1.63 | 2026-12-24 | Thêm (docs/13 dòng 18d; docs/00 D141; mục 13.37): duyệt trước khi kích hoạt vai trò quản trị — `approvalRequired`, `PUT /admin/v1/admin-role-eligibilities/{id}/approval`, `/admin/v1/role-activation-requests` + `approve\|deny`, `requestId`, `requestedAt` ở `/me/v1/roles`, `POST /me/v1/roles/activation-requests/{id}/withdraw`; mã lỗi `role_activation_already_requested`, `role_activation_request_not_found`, `role_activation_own_request`, `role_activation_no_approver`. OpenAPI cập nhật. Phép thử: `Contract163Tests`. Gói 1.63.0 (không đổi API) |
 | 1.62 | 2026-12-24 | Thêm (docs/13 dòng 18f; docs/00 D140; mục 13.36): gói truy cập duyệt hai bước — `secondApproverIds`, `secondApprovalRequired`, `firstDecided*` ở `/admin/v1/access-packages`; `approvalSteps`, `waitingStep`, `step`, `firstApprovedBy`, `firstNote` ở `/me/v1`; mã lỗi `access_package_second_approver_missing`. OpenAPI cập nhật. Phép thử: `Contract162Tests`. Gói 1.62.0 (không đổi API) |

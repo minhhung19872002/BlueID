@@ -2473,3 +2473,10 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Không nhận nhóm trùng tên có sẵn (khác với người, vốn khớp theo tên đăng nhập): nhóm ở ứng dụng thường mở quyền, ví dụ "Administrators"; nhận nó là vừa xoá thành viên cũ vừa trao quyền
   chỉ vì trùng tên. Chỉ nhận lại nhóm mang đúng `externalId` của BlueID (lượt trước tạo được mà chưa kịp ghi nhớ).
 - Bỏ gán thì làm rỗng chứ không xoá nhóm: quyền gắn với nhóm là cấu hình của ứng dụng.
+
+## D148. Thu hồi được nhớ lâu bằng phiên của sản phẩm (contract 1.69, 2026-12-24, BUG-177)
+
+- `RevocationRetention` mặc định 31 ngày: sản phẩm Blue dùng cookie 14 ngày và kiểm cookie bằng chính kho thu hồi của gói; 75 phút chỉ đủ cho thẻ truy cập.
+- Đặt trong mặc định của gói chứ không chỉ trong tài liệu: quên cấu hình thì phải nghiêng về phía an toàn. Cái giá là vài trăm byte cho mỗi lần thu hồi.
+- Thu hồi vẫn chỉ từ chối lần đăng nhập có `iat` ≤ thời điểm sự kiện, nên giữ lâu không cản người đăng nhập lại.
+- Kho trong bộ nhớ mất khi khởi động lại: chỉ đủ cho API chỉ nhận thẻ. Sản phẩm có cookie cần kho bền, kể cả khi chỉ chạy một tiến trình.

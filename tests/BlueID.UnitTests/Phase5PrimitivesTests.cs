@@ -49,6 +49,23 @@ public sealed class RevocationTests
     }
 
     [Fact]
+    public async Task A_revocation_outlives_a_fortnights_cookie()
+    {
+        // BUG-177: products check 14-day cookies against this store; other revocations meanwhile must not push it out.
+        var clock = new FixedClock(Toe);
+        var r = new InMemoryRevocations(Options.Create(new BlueIdOptions()), clock);
+        await r.RevokeUserAsync("t1", "u1", Toe, "user_disabled", default);
+        await r.RevokeSessionsAsync(["s9"], Toe, "sessions_revoked", default);
+        clock.Now = Toe.AddDays(15);
+        await r.RevokeUserAsync("t1", "u2", clock.Now, "user_disabled", default);
+        (await r.CheckAsync(Token(Toe.AddMinutes(-5)), default)).Should().NotBeNull();
+        (await r.CheckAsync(Token(Toe.AddMinutes(-5), sid: "s9", sub: "u3"), default)).Should().NotBeNull();
+        clock.Now = Toe.AddDays(40);
+        await r.RevokeUserAsync("t1", "u2", clock.Now, "user_disabled", default);
+        (await r.CheckAsync(Token(Toe.AddMinutes(-5)), default)).Should().BeNull("it does not grow for ever");
+    }
+
+    [Fact]
     public void The_challenge_names_the_time_of_the_event()
     {
         var header = BlueIdServiceCollectionExtensions.Challenge(new Revocation("user_disabled", Toe));
@@ -62,6 +79,8 @@ public sealed class RevocationTests
 
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => now;
+        public DateTimeOffset Now { get; set; } = now;
+
+        public override DateTimeOffset GetUtcNow() => Now;
     }
 }

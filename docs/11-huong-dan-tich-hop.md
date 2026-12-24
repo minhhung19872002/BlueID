@@ -290,8 +290,12 @@ buộc. Giá trị `reason` mới có thể xuất hiện ở bản MINOR.
 - Thẻ bị từ chối → 401 với `insufficient_claims` và `nbf` = thời điểm thu hồi
   (`Guards_answer_401_without_a_token_403_without_the_value_and_insufficient_claims_once_revoked`).
 
-Không được dựa vào: thu hồi người dùng/phiên còn sau `RevocationRetention` (mặc định 75 phút — dài hơn thẻ truy cập dài nhất, 60
-phút); khoá lưu và cách gói tra.
+Không được dựa vào: thu hồi người dùng/phiên còn sau `RevocationRetention` (mặc định 31 ngày; tới gói 1.68 là 75 phút); khoá lưu và cách
+gói tra.
+
+**Kiểm cookie bằng `CheckAsync`** (BUG-177): `RevocationRetention` phải **dài hơn** `ExpireTimeSpan` của cookie, và kho phải **bền** qua khởi
+động lại, kể cả khi chỉ có một tiến trình (kho trong bộ nhớ chỉ đủ cho API chỉ nhận thẻ). Không thì người đã bị vô hiệu hoá mở lại trình
+duyệt sau khi thu hồi bị quên là vào được bằng cookie cũ. Gói cũ hơn 1.69: đặt `o.RevocationRetention = TimeSpan.FromDays(31)`.
 
 Nhiều máy chủ: **bắt buộc bản dùng chung** — sự kiện đẩy tới một tiến trình, các tiến trình khác phải từ chối cùng thẻ
 (`Two_processes_sharing_a_store_see_each_others_revocations_and_handled_events`). `PollEvents` **không** thay
@@ -313,7 +317,7 @@ await PostgresBlueIdStores.EnsureSchemaAsync(data, CancellationToken.None);   //
 builder.Services.AddSingleton<IBlueIdEventStore>(new PostgresBlueIdEventStore(data));
 builder.Services.AddSingleton<IBlueIdRevocations>(sp => new PostgresBlueIdRevocations(data, sp.GetRequiredService<IOptions<BlueIdOptions>>()));
 
-// Valkey (StackExchange.Redis) — Valkey phải giữ dữ liệu qua khởi động lại (AOF/RDB), không thì quên thu hồi tới 75 phút
+// Valkey (StackExchange.Redis) — Valkey phải giữ dữ liệu qua khởi động lại (AOF/RDB), không thì quên thu hồi
 var valkey = await ConnectionMultiplexer.ConnectAsync(builder.Configuration["Valkey"]!);
 builder.Services.AddSingleton<IBlueIdEventStore>(new ValkeyBlueIdEventStore(valkey));
 builder.Services.AddSingleton<IBlueIdRevocations>(sp => new ValkeyBlueIdRevocations(valkey, sp.GetRequiredService<IOptions<BlueIdOptions>>()));

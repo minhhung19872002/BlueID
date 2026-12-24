@@ -39,8 +39,12 @@ public sealed class BlueIdOptions
     /// <summary>Fetch events by polling (RFC 8936) as well as receiving pushes — the fallback of docs/05 7.4.</summary>
     public bool PollEvents { get; set; }
 
-    /// <summary>How long a revocation is kept: at least the longest access token lifetime (docs/05 7.5: 60 minutes).</summary>
-    public TimeSpan RevocationRetention { get; set; } = TimeSpan.FromMinutes(75);
+    /// <summary>
+    /// How long a revocation is kept: longer than an unused browser session (cookie) of the product stays valid, and never less than the
+    /// longest access token lifetime, 60 minutes (docs/05 7.5). A cookie checked against revocations that are already forgotten would let a
+    /// disabled person back in. The in-memory store forgets everything on a restart: a product with cookies registers a durable one.
+    /// </summary>
+    public TimeSpan RevocationRetention { get; set; } = TimeSpan.FromDays(31);
 
     /// <summary>Tests and special networks: the handler used to reach BlueID.</summary>
     public HttpMessageHandler? BackchannelHandler { get; set; }
