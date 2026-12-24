@@ -356,6 +356,7 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - My data export (1.64, D142): a new entity with `UserId` goes into `ExportMyData` or, with its reason, into the list of `Contract164Tests`. Jobs that take something from people
   because nobody answered must skip suspended tenants (BUG-160).
 - Mail health (1.65, D144): `GET /admin/v1/platform/mail-health`, rules in `PlatformHandlers.Handle(GetMailHealth)`; a broken mail server never fails `/health/ready`. Tests: `Contract165Tests`.
+- Extension attributes over SCIM (1.66, D145): `ScimService.ReadOrganisationAsync`; block absent on PUT/POST = untouched, present = the whole set. Never the security attributes. Tests: `Phase10OrganisationTests`.
 - Settings (BUG-163): what Application/Infrastructure/Api read must be in `appenv` of `deploy/docker-compose.yml` (`ComposeSettingsTests`); a stack where web and api share settings hides the gap.
 - Tenant isolation (D143): `TenantIsolationSweepTests` calls every admin, account and directory operation of docs/openapi (and SCIM) with somebody else's ids; a new kind of object goes into its `Kinds` and `Seeds`.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

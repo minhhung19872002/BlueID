@@ -83,7 +83,7 @@ public static class ScimPatch
     private static bool IsSchemaUrn(string key)
     {
         var k = key.ToLowerInvariant() + ":";
-        return k == ScimFilter.Enterprise || k == ScimFilter.Hr || k == ScimFilter.CoreUser || k == ScimFilter.CoreGroup;
+        return k == ScimFilter.Enterprise || k == ScimFilter.Hr || k == ScimFilter.Organisation || k == ScimFilter.CoreUser || k == ScimFilter.CoreGroup;
     }
 
     private static JsonElement? Prop(JsonElement e, string name)
@@ -111,11 +111,16 @@ public static class ScimPatch
             !lower.StartsWith(ScimFilter.CoreGroup[..^1], StringComparison.Ordinal))
         {
             // The extension object itself ("urn:…:enterprise:2.0:User"): its "2.0" is not a path dot (BUG-034).
-            return new Path(resource, Key(resource, lower + ":" == ScimFilter.Hr ? ScimResources.HrSchema : ScimResources.EnterpriseSchema), null, null);
+            return new Path(resource, Key(resource, lower + ":" == ScimFilter.Hr ? ScimResources.HrSchema
+                : lower + ":" == ScimFilter.Organisation ? ScimResources.OrganisationSchema : ScimResources.EnterpriseSchema), null, null);
         }
 
         // Extension attributes (enterprise; contract 1.42 the HR extension, docs/00 D116) live in the extension's object.
-        foreach (var (prefix, schema) in new[] { (ScimFilter.Enterprise, ScimResources.EnterpriseSchema), (ScimFilter.Hr, ScimResources.HrSchema) })
+        foreach (var (prefix, schema) in new[]
+                 {
+                     (ScimFilter.Enterprise, ScimResources.EnterpriseSchema), (ScimFilter.Hr, ScimResources.HrSchema),
+                     (ScimFilter.Organisation, ScimResources.OrganisationSchema),
+                 })
         {
             if (!lower.StartsWith(prefix, StringComparison.Ordinal))
             {

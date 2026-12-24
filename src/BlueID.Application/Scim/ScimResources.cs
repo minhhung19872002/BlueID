@@ -11,6 +11,8 @@ public static class ScimResources
     public const string EnterpriseSchema = "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User";
     /// <summary>Contract 1.42 (docs/00 D116): hire and leave dates for HR-driven provisioning; <c>managerEmployeeNumber</c> is write-only.</summary>
     public const string HrSchema = "urn:blueid:params:scim:schemas:extension:hr:1.0:User";
+    /// <summary>Contract 1.66 (docs/00 D145): the extension attributes the organisation defined (D107); there only when it defined some.</summary>
+    public const string OrganisationSchema = "urn:blueid:params:scim:schemas:extension:organisation:1.0:User";
     public const string GroupSchema = "urn:ietf:params:scim:schemas:core:2.0:Group";
     public const string ListSchema = "urn:ietf:params:scim:api:messages:2.0:ListResponse";
     public const string ErrorSchema = "urn:ietf:params:scim:api:messages:2.0:Error";
@@ -121,6 +123,13 @@ public static class ScimResources
             o[HrSchema] = hr;
             o["schemas"]!.AsArray().Add(HrSchema);
         }
+
+        if (Directory.ExtensionAttributes.Read(u.Extensions) is { } own)
+        {
+            o[OrganisationSchema] = new JsonObject(own.Select(x => KeyValuePair.Create(x.Key, JsonNode.Parse(x.Value.GetRawText()))));
+            o["schemas"]!.AsArray().Add(OrganisationSchema);
+        }
+
         if (groups is not null)
         {
             o["groups"] = new JsonArray([.. groups.Select(g => (JsonNode)new JsonObject
@@ -209,7 +218,8 @@ public static class ScimResources
         }
 
         static string TopOf(string key) => key.Equals(EnterpriseSchema, StringComparison.OrdinalIgnoreCase) ? "enterprise"
-            : key.Equals(HrSchema, StringComparison.OrdinalIgnoreCase) ? "hr" : key.ToLowerInvariant();
+            : key.Equals(HrSchema, StringComparison.OrdinalIgnoreCase) ? "hr"
+            : key.Equals(OrganisationSchema, StringComparison.OrdinalIgnoreCase) ? "organisation" : key.ToLowerInvariant();
 
         static void OnlySubs(JsonNode? node, HashSet<string> subs)
         {
@@ -294,9 +304,9 @@ public static class ScimResources
         ["meta"] = new JsonObject { ["resourceType"] = "ServiceProviderConfig", ["location"] = baseUrl + "/ServiceProviderConfig" },
     };
 
-    public static JsonObject ResourceTypes(string baseUrl) => List(
+    public static JsonObject ResourceTypes(string baseUrl, bool organisation) => List(
     [
-        ResourceType("User", "/Users", UserSchema, baseUrl, EnterpriseSchema, HrSchema),
+        ResourceType("User", "/Users", UserSchema, baseUrl, organisation ? [EnterpriseSchema, HrSchema, OrganisationSchema] : [EnterpriseSchema, HrSchema]),
         ResourceType("Group", "/Groups", GroupSchema, baseUrl),
     ], 2, 1);
 
@@ -316,9 +326,13 @@ public static class ScimResources
         return o;
     }
 
-    public static JsonObject Schemas(string baseUrl) => List([.. AllSchemas(baseUrl)], 4, 1);
+    public static JsonObject Schemas(string baseUrl, IReadOnlyList<ExtensionAttribute> organisation)
+    {
+        var all = AllSchemas(baseUrl, organisation).ToList();
+        return List(all, all.Count, 1);
+    }
 
-    public static IEnumerable<JsonObject> AllSchemas(string baseUrl)
+    public static IEnumerable<JsonObject> AllSchemas(string baseUrl, IReadOnlyList<ExtensionAttribute> organisation)
     {
         yield return Schema(UserSchema, "User", baseUrl,
         [
@@ -341,6 +355,17 @@ public static class ScimResources
             Attr("hireDate"), Attr("leaveDate"), // yyyy-MM-dd: a calendar day, not a dateTime
             Attr("managerEmployeeNumber", mutability: "writeOnly", returned: "never"),
         ]);
+        if (organisation.Count > 0)
+        {
+            yield return Schema(OrganisationSchema, "OrganisationUser", baseUrl, [.. organisation.Select(x =>
+            {
+                // DATE is a string yyyy-MM-dd: a calendar day, not a dateTime.
+                var a = Attr(x.Name, x.Type switch { "INTEGER" => "integer", "BOOLEAN" => "boolean", _ => "string" });
+                a["description"] = x.DisplayName;
+                return a;
+            })]);
+        }
+
         yield return Schema(GroupSchema, "Group", baseUrl,
         [
             Attr("displayName", required: true),

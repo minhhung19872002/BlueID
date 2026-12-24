@@ -26,27 +26,27 @@ public sealed class ScimController(ScimService scim, ScimBulk bulk, BidSettings 
 
     [HttpGet("ResourceTypes")]
     public Task<IActionResult> ResourceTypes(Guid tenantId, CancellationToken ct) =>
-        Run((_, _) => Task.FromResult<(int, JsonObject?)>((200, ScimResources.ResourceTypes(BaseUrl(tenantId)))));
+        Run(async (c, _) => (200, ScimResources.ResourceTypes(BaseUrl(tenantId), (await scim.OrganisationAttributesAsync(c.TenantId, ct)).Count > 0)));
 
     [HttpGet("ResourceTypes/{name}")]
     public Task<IActionResult> ResourceType(Guid tenantId, string name, CancellationToken ct) =>
-        Run((_, _) =>
+        Run(async (c, _) =>
         {
-            var match = ScimResources.ResourceTypes(BaseUrl(tenantId))["Resources"]!.AsArray().OfType<JsonObject>()
+            var match = ScimResources.ResourceTypes(BaseUrl(tenantId), (await scim.OrganisationAttributesAsync(c.TenantId, ct)).Count > 0)["Resources"]!.AsArray().OfType<JsonObject>()
                             .FirstOrDefault(r => string.Equals(r["id"]?.ToString(), name, StringComparison.OrdinalIgnoreCase))
                         ?? throw ScimException.NotFound($"Resource type {name} not found.");
-            return Task.FromResult<(int, JsonObject?)>((200, (JsonObject)match.DeepClone()));
+            return (200, (JsonObject)match.DeepClone());
         });
 
     [HttpGet("Schemas")]
     public Task<IActionResult> Schemas(Guid tenantId, CancellationToken ct) =>
-        Run((_, _) => Task.FromResult<(int, JsonObject?)>((200, ScimResources.Schemas(BaseUrl(tenantId)))));
+        Run(async (c, _) => (200, ScimResources.Schemas(BaseUrl(tenantId), await scim.OrganisationAttributesAsync(c.TenantId, ct))));
 
     [HttpGet("Schemas/{id}")]
     public Task<IActionResult> Schema(Guid tenantId, string id, CancellationToken ct) =>
-        Run((_, _) => Task.FromResult<(int, JsonObject?)>((200,
-            ScimResources.AllSchemas(BaseUrl(tenantId)).FirstOrDefault(s => string.Equals(s["id"]?.ToString(), id, StringComparison.OrdinalIgnoreCase))
-            ?? throw ScimException.NotFound($"Schema {id} not found."))));
+        Run(async (c, _) => (200,
+            ScimResources.AllSchemas(BaseUrl(tenantId), await scim.OrganisationAttributesAsync(c.TenantId, ct)).FirstOrDefault(s => string.Equals(s["id"]?.ToString(), id, StringComparison.OrdinalIgnoreCase))
+            ?? throw ScimException.NotFound($"Schema {id} not found.")));
 
     [HttpGet("Users")]
     public Task<IActionResult> ListUsers(Guid tenantId, [FromQuery] string? filter, [FromQuery] int? startIndex, [FromQuery] int? count,

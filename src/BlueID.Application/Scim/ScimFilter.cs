@@ -39,6 +39,9 @@ public static class ScimFilter
     /// <summary>Contract 1.42 (docs/00 D116): BlueID's HR extension (hire and leave dates, manager by employee number).</summary>
     public const string Hr = "urn:blueid:params:scim:schemas:extension:hr:1.0:user:";
 
+    /// <summary>Contract 1.66 (docs/00 D145): the organisation's own extension attributes.</summary>
+    public const string Organisation = "urn:blueid:params:scim:schemas:extension:organisation:1.0:user:";
+
     public static Expression<Func<T, bool>> Parse<T>(string text, IReadOnlyDictionary<string, ScimComparison> attributes)
     {
         if (string.IsNullOrWhiteSpace(text) || text.Length > MaxLength)
@@ -69,6 +72,16 @@ public static class ScimFilter
         if (s.StartsWith(Hr, StringComparison.Ordinal))
         {
             return "hr." + s[Hr.Length..];
+        }
+
+        if (s.StartsWith(Organisation, StringComparison.Ordinal))
+        {
+            return "organisation." + s[Organisation.Length..];
+        }
+
+        if (s + ":" == Organisation)
+        {
+            return "organisation";
         }
 
         // The extension object itself: its version ("2.0", "1.0") is not a path dot.

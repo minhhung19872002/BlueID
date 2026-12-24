@@ -57,6 +57,31 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
         ["enterprise.department"] = ScimCompare.Text<User>(u => u.Department),
     };
 
+    /// <summary>
+    /// The organisation's extension attributes (contract 1.66, docs/00 D145), never its security attributes (D110). SCIM names ignore case: two that
+    /// differ only in case cannot be told apart in a filter and are left out there.
+    /// </summary>
+    public Task<List<ExtensionAttribute>> OrganisationAttributesAsync(Guid tenantId, CancellationToken ct) =>
+        db.ExtensionAttributes.IgnoreQueryFilters().AsNoTracking().Where(x => x.TenantId == tenantId && !x.Security).OrderBy(x => x.Name).ToListAsync(ct);
+
+    private async Task<Dictionary<string, ScimComparison>> UserAttributesAsync(ScimCaller c, string filter, CancellationToken ct)
+    {
+        var all = UserAttributes();
+        if (filter.Contains(ScimFilter.Organisation, StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (var same in (await OrganisationAttributesAsync(c.TenantId, ct)).GroupBy(x => x.Name.ToLowerInvariant()).Where(x => x.Count() == 1))
+            {
+                var (name, type) = (same.First().Name, same.First().Type);
+                var text = ScimCompare.Text<User>(u => JsonText.Of(u.Extensions, name));
+                all["organisation." + same.Key] = type is "INTEGER" or "BOOLEAN"
+                    ? (p, op, value) => op is "eq" or "ne" or "pr" ? text(p, op, value) : throw ScimException.InvalidFilter($"Only eq / ne / pr for {name}.")
+                    : text;
+            }
+        }
+
+        return all;
+    }
+
     private Dictionary<string, ScimComparison> GroupAttributes()
     {
         var members = db.GroupMembers.IgnoreQueryFilters();
@@ -100,7 +125,7 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
         var q = Users(c);
         if (!string.IsNullOrWhiteSpace(filter))
         {
-            q = q.Where(ScimFilter.Parse<User>(filter, UserAttributes()));
+            q = q.Where(ScimFilter.Parse<User>(filter, await UserAttributesAsync(c, filter, ct)));
         }
 
         var (start, take) = Page(startIndex, count);
@@ -141,8 +166,9 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
 
     public async Task<(JsonObject Body, string Version)> CreateUserAsync(ScimCaller c, string baseUrl, JsonElement body, CancellationToken ct)
     {
-        var input = ReadUser(body.ValueKind == JsonValueKind.Object ? JsonNode.Parse(body.GetRawText())!.AsObject() : throw ScimException.InvalidValue("A JSON object is expected."));
-        // Resolved before the account exists: a manager that cannot be found refuses the whole create.
+        var doc = body.ValueKind == JsonValueKind.Object ? JsonNode.Parse(body.GetRawText())!.AsObject() : throw ScimException.InvalidValue("A JSON object is expected.");
+        // Resolved before the account exists: a manager that cannot be found, or an organisation attribute that does not fit, refuses the whole create.
+        var input = await ReadAsync(c, doc, false, ct);
         var manager = input.Hr?.ManagerEmployeeNumber is { Length: > 0 } number ? await ManagerByNumberAsync(c, number, Guid.Empty, ct)
             : input.Manager is { } m && await Users(c).AnyAsync(u => u.Id == m, ct) ? m : (Guid?)null;
         var user = await Translate(() => writer.CreateUserAsync(c.TenantId, new NewUser(input.UserName, input.DisplayName, input.GivenName, input.FamilyName,
@@ -150,7 +176,8 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
         await Translate(async () =>
         {
             await writer.UpdateUserAsync(c.TenantId, user.Id, new UserPatch(MobilePhone: input.Mobile ?? "", BusinessPhone: input.WorkPhone ?? "",
-                EmployeeId: input.EmployeeNumber ?? "", EmployeeHireDate: input.Hr?.HireDate, EmployeeLeaveDate: input.Hr?.LeaveDate), c.Actor, ct);
+                EmployeeId: input.EmployeeNumber ?? "", EmployeeHireDate: input.Hr?.HireDate, EmployeeLeaveDate: input.Hr?.LeaveDate,
+                Extensions: input.Organisation), c.Actor, ct);
             if (manager is { } mid)
             {
                 await writer.SetManagerAsync(c.TenantId, user.Id, mid, c.Actor, ct);
@@ -178,7 +205,7 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
 
         await ScimVersions.GuardedAsync(db, c.TenantId, group: false, id, ifMatch, () => UserVersionAsync(c, id, ct), async () =>
         {
-            await SaveUserAsync(c, await UserAsync(c, id, ct), ReadUser(JsonNode.Parse(body.GetRawText())!.AsObject()), ct);
+            await SaveUserAsync(c, await UserAsync(c, id, ct), await ReadAsync(c, JsonNode.Parse(body.GetRawText())!.AsObject(), false, ct), ct);
             return true;
         }, ct);
         return await UserResultAsync(c, baseUrl, id, ct);
@@ -193,7 +220,7 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
             var user = await UserAsync(c, id, ct);
             var doc = await UserJsonAsync(c, baseUrl, user, ct);
             ScimPatch.Apply(doc, body);
-            await SaveUserAsync(c, user, ReadUser(doc, patching: true), ct);
+            await SaveUserAsync(c, user, await ReadAsync(c, doc, true, ct), ct);
             return true;
         }, ct);
         return await UserResultAsync(c, baseUrl, id, ct);
@@ -270,7 +297,71 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
     }
 
     private sealed record UserInput(string UserName, string DisplayName, string? GivenName, string? FamilyName, string? Title, string? Department, string? Locale,
-        string? TimeZone, string? ExternalId, bool? Active, string? Mobile, string? WorkPhone, string? EmployeeNumber, Guid? Manager, HrInput? Hr = null);
+        string? TimeZone, string? ExternalId, bool? Active, string? Mobile, string? WorkPhone, string? EmployeeNumber, Guid? Manager, HrInput? Hr = null,
+        IReadOnlyDictionary<string, JsonElement>? Organisation = null);
+
+    private async Task<UserInput> ReadAsync(ScimCaller c, JsonObject doc, bool patching, CancellationToken ct) =>
+        ReadUser(doc, patching) with { Organisation = await ReadOrganisationAsync(c, doc, patching, ct) };
+
+    /// <summary>
+    /// The organisation's own attributes (contract 1.66, docs/00 D145) as a complete set: what the extension leaves out is cleared. A PUT or POST without
+    /// the extension leaves them alone, so clients that do not know it keep working; after a PATCH its absence means it was removed.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<string, JsonElement>?> ReadOrganisationAsync(ScimCaller c, JsonObject o, bool patching, CancellationToken ct)
+    {
+        var sent = Get(o, ScimResources.OrganisationSchema);
+        if (sent is null && !patching)
+        {
+            return null;
+        }
+
+        if (sent is not (null or JsonObject))
+        {
+            throw ScimException.InvalidValue($"{ScimResources.OrganisationSchema} must be an object.");
+        }
+
+        var defined = await OrganisationAttributesAsync(c.TenantId, ct);
+        var values = defined.ToDictionary(x => x.Name, _ => default(JsonElement), StringComparer.Ordinal);
+        foreach (var (key, node) in sent as JsonObject ?? [])
+        {
+            var match = defined.FirstOrDefault(x => x.Name == key)
+                        ?? (defined.Where(x => string.Equals(x.Name, key, StringComparison.OrdinalIgnoreCase)).ToList() is [var only] ? only : null)
+                        ?? throw ScimException.InvalidValue($"{key} is not an attribute the organisation defined.");
+            if (node is null || (node.GetValueKind() == JsonValueKind.String && node.GetValue<string>().Length == 0))
+            {
+                continue;
+            }
+
+            var value = ExtensionAttributes.Normalize(match.Type, JsonSerializer.SerializeToElement(Lenient(match.Type, node)))
+                        ?? throw ScimException.InvalidValue($"{match.Name} does not fit its type ({match.Type}).");
+            values[match.Name] = JsonSerializer.SerializeToElement(value);
+        }
+
+        return values;
+    }
+
+    /// <summary>Numbers and booleans arrive as strings from some identity providers, days as full dateTimes, numbers for text.</summary>
+    private static JsonNode Lenient(string type, JsonNode node)
+    {
+        if (node.GetValueKind() == JsonValueKind.Number && type == "STRING")
+        {
+            return JsonValue.Create(node.ToJsonString());
+        }
+
+        if (node.GetValueKind() != JsonValueKind.String)
+        {
+            return node;
+        }
+
+        var s = node.GetValue<string>().Trim();
+        return type switch
+        {
+            "INTEGER" when long.TryParse(s, System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out var n) => JsonValue.Create(n),
+            "BOOLEAN" when bool.TryParse(s, out var b) => JsonValue.Create(b),
+            "DATE" when s.Length > 10 && s[10] == 'T' => JsonValue.Create(s[..10]),
+            _ => JsonValue.Create(s),
+        };
+    }
 
     /// <summary>
     /// The HR extension when the resource carries it (docs/00 D116): dates as "yyyy-MM-dd" or "" (cleared); absent extension = dates untouched,
@@ -389,7 +480,7 @@ public sealed class ScimService(BlueIdDbContext db, IDirectoryWriter writer)
             await writer.UpdateUserAsync(c.TenantId, user.Id, new UserPatch(input.DisplayName, input.GivenName ?? "", input.FamilyName ?? "", input.Title ?? "",
                 input.Department ?? "", MobilePhone: input.Mobile ?? "", BusinessPhone: input.WorkPhone ?? "", Locale: input.Locale ?? "",
                 TimeZone: input.TimeZone ?? "", EmployeeId: input.EmployeeNumber ?? "", EmployeeHireDate: input.Hr?.HireDate,
-                EmployeeLeaveDate: input.Hr?.LeaveDate), c.Actor, ct);
+                EmployeeLeaveDate: input.Hr?.LeaveDate, Extensions: input.Organisation), c.Actor, ct);
             await writer.SetExternalIdAsync(c.TenantId, "user", user.Id, input.ExternalId, c.Actor, ct);
             Guid? manager = input.Hr?.ManagerEmployeeNumber is { Length: > 0 } number ? await ManagerByNumberAsync(c, number, user.Id, ct)
                 : input.Manager is { } m && m != user.Id && await Users(c).AnyAsync(u => u.Id == m, ct) ? m : null;

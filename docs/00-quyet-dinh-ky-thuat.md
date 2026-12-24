@@ -2450,3 +2450,11 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
   ra khỏi Caddy, người ta vẫn đăng nhập được.
 - Một người nhận sai địa chỉ không phải sự cố: chỉ báo hỏng khi 3 thư liền không gửi được sau thư gửi được gần nhất (chưa từng gửi được thì 1), hoặc thư chờ quá 10 phút mà chưa ai thử.
 - Lỗi trả ra đã bỏ địa chỉ thư: người điều hành nền tảng không cần biết ai của tổ chức nào nhận thư.
+
+## D145. Thuộc tính mở rộng qua SCIM (contract 1.66, 2026-12-24, docs/13 dòng 7l)
+
+- Một khối riêng của BlueID, tên cố định, nội dung theo định nghĩa của từng tổ chức. Không nhét vào khối HR (D116): khối đó có nghĩa cố định, còn đây là lược đồ của tổ chức.
+- Cùng quy tắc với khối HR: máy khách không biết khối này thì không làm mất giá trị quản trị viên đã nhập; có gửi khối thì nó là trọn bộ.
+- Kiểm trước khi tạo tài khoản, nên bản ghi sai không để lại tài khoản dở dang.
+- Thuộc tính bảo mật (D110) không hiện, không nhận và không lọc được: lọc cũng làm lộ giá trị.
+- So lớn/nhỏ trên số bị từ chối vì giá trị lưu là chữ trong JSON, so theo chữ sẽ cho 12 < 7.
