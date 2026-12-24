@@ -120,4 +120,44 @@ public sealed class Phase12HousekeepingTests(StackFixture stack)
         (await q.DeltaAsync(t, "users", before.DeltaToken, null, 100, default)).Items.Select(i => i.GetProperty("id").GetGuid()).Should().BeEquivalentTo([person, other]);
         await db.MailMessages.Where(m => m.TenantId == t).ExecuteDeleteAsync();
     }
+
+    /// <summary>BUG-181 (docs/00 D150): after a restore new events are above every number products saw, and a delta token from the lost time starts again.</summary>
+    [Fact]
+    public async Task After_a_restore_no_event_is_skipped_and_a_delta_token_from_the_lost_time_is_refused()
+    {
+        var slug = "rst" + Guid.NewGuid().ToString("N")[..8];
+        await using var scope = stack.WebScope();
+        var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
+        var w = scope.ServiceProvider.GetRequiredService<IDirectoryWriter>();
+        var q = scope.ServiceProvider.GetRequiredService<DirectoryQueries>();
+        var t = (await w.CreateTenantAsync("Restored", slug, TenantType.Customer, "en", "UTC", Actor.System, default)).Id;
+        await w.AddDomainAsync(t, slug + ".test", true, true, Actor.System, default);
+        var person = (await w.CreateUserAsync(t, new NewUser("p@" + slug + ".test", "Person"), Actor.System, default)).Id;
+        var kept = (await q.DeltaAsync(t, "users", null, null, 100, default)).DeltaToken;
+        var backedUp = await db.TenantSequences.Where(s => s.TenantId == t).Select(s => s.LastSeq).SingleAsync();
+
+        // Seen by a product after the backup, then lost.
+        await w.UpdateUserAsync(t, person, new UserPatch { DisplayName = "Lost" }, Actor.System, default);
+        var lost = (await q.DeltaAsync(t, "users", null, null, 100, default)).DeltaToken;
+        var seen = await db.Outbox.IgnoreQueryFilters().Where(o => o.SubjectId == person).MaxAsync(o => o.SubjectSeq);
+
+        // The backup's numbers, then what restore.sh runs; the transaction keeps the shared database as it was.
+        await using var tx = await db.Database.BeginTransactionAsync();
+        await db.ChangeLog.IgnoreQueryFilters().Where(c => c.TenantId == t && c.ChangeSeq > backedUp).ExecuteDeleteAsync();
+        await db.TenantSequences.Where(s => s.TenantId == t).ExecuteUpdateAsync(s => s.SetProperty(x => x.LastSeq, backedUp));
+        await db.Outbox.IgnoreQueryFilters().Where(o => o.SubjectId == person).ExecuteDeleteAsync();
+        await db.Database.ExecuteSqlAsync($"DELETE FROM events.subject_sequences WHERE subject_id = {person}");
+        await db.Database.ExecuteSqlRawAsync(await File.ReadAllTextAsync(Path.Combine(StackFixture.RepoRoot(), "scripts", "ops", "after-restore.sql")));
+        db.ChangeTracker.Clear();
+
+        var gone = await ((Func<Task>)(() => q.DeltaAsync(t, "users", lost, null, 100, default))).Should().ThrowAsync<BlueID.Application.Common.AppException>();
+        gone.Which.Code.Should().Be("delta_token_expired");
+        var quiet = await q.DeltaAsync(t, "users", kept, null, 100, default);
+        quiet.Items.Should().BeEmpty("nothing changed in the backup after this token");
+        await w.UpdateUserAsync(t, person, new UserPatch { DisplayName = "After" }, Actor.System, default);
+        (await db.Outbox.IgnoreQueryFilters().Where(o => o.SubjectId == person).Select(o => o.SubjectSeq).ToListAsync()).Should().NotBeEmpty().And.OnlyContain(n => n > seen);
+        (await q.DeltaAsync(t, "users", kept, null, 100, default)).Items.Should().ContainSingle();
+        (await q.DeltaAsync(t, "users", quiet.DeltaToken, null, 100, default)).Items.Should().ContainSingle();
+        await tx.RollbackAsync();
+    }
 }

@@ -406,6 +406,11 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
             // The counter, not the newest row: old rows are cleaned up (docs/00 D149).
             var to = await db.TenantSequences.Where(s => s.TenantId == tenantId).Select(s => (long?)s.LastSeq).FirstOrDefaultAsync(ct) ?? 0;
             var from = string.IsNullOrEmpty(deltaToken) ? -1 : ReadDelta(deltaToken, tenantId, kind, page: false).To;
+            if (from >= 0 && await IsLostAsync(tenantId, from, ct))
+            {
+                throw new AppException(HttpStatusCode.Gone, "delta_token_expired");
+            }
+
             state = new DeltaState(kind, tenantId, from, to, null, null, clock.GetUtcNow().UtcTicks);
         }
 
@@ -451,6 +456,21 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
         }
 
         return new DeltaPage(items, null, WriteDelta(new DeltaState(kind, tenantId, state.To, state.To, null, null, clock.GetUtcNow().UtcTicks)));
+    }
+
+    /// <summary>
+    /// Whether this number was given out after the backup this database was restored from (docs/00 D150, scripts/ops/after-restore.sql): the
+    /// caller then knows changes this database does not, and must start again.
+    /// </summary>
+    private async Task<bool> IsLostAsync(Guid tenantId, long seq, CancellationToken ct)
+    {
+        var restores = await db.ChangeLog.IgnoreQueryFilters().AsNoTracking()
+            .Where(c => c.TenantId == tenantId && c.ObjectType == "restore" && c.ChangeSeq > seq).Select(c => c.Payload).ToListAsync(ct);
+        return restores.Any(p =>
+        {
+            using var doc = JsonDocument.Parse(p!);
+            return doc.RootElement.GetProperty("from").GetInt64() < seq;
+        });
     }
 
     /// <summary>Contract 1.20: an org unit as GET /orgUnits shows it, or @removed (units are only soft-deleted: "deleted").</summary>

@@ -45,9 +45,16 @@ sao lưu cũ hơn mã — một nút một lúc nhờ khoá tư vấn), rồi `a
 2. `/.well-known/jwks.json` công bố các khoá như trước (thẻ đang lưu hành vẫn kiểm được).
 3. Đăng nhập một tài khoản thật, gọi `/me/v1`.
 
-Sau khi đổi sang bản phục hồi: các phiên tạo **sau** thời điểm sao lưu không còn (người dùng đăng nhập lại); sự kiện chưa giao
-trong khoảng đó được tạo lại từ thay đổi về sau, nhưng thay đổi bị mất cùng khoảng đó thì không — báo cho sản phẩm chạy lại đồng bộ
-delta từ đầu (`/directory/v1/.../delta` không có token).
+Script cũng đẩy số thứ tự sự kiện và thay đổi vượt lên (`after-restore.sql`, D150), để sản phẩm không bỏ qua sự kiện mới và mã delta cấp
+sau lúc sao lưu nhận 410. Đừng phục hồi bằng `pg_restore` tay mà bỏ bước này.
+
+Sau khi đổi sang bản phục hồi, mọi thay đổi **sau** lúc sao lưu đã mất. Phải làm lại, theo thứ tự:
+
+1. **Khoá lại** người đã bị khoá, hạ quyền hay thu phiên trong khoảng đó: ở bản phục hồi họ lại hoạt động, và phiên đã bị thu lại dùng được.
+2. Xoá lại người đã bị xoá hẳn theo yêu cầu trong khoảng đó.
+3. Báo các sản phẩm đồng bộ delta lại từ đầu (không token): sản phẩm có thể đã nhận sự kiện của những thay đổi bị mất.
+
+Người đăng nhập sau lúc sao lưu phải đăng nhập lại.
 
 **Mục tiêu RTO** (một máy, CSDL vài GB): ≤ 30 phút — phần lớn là chép tệp và `pg_restore`.
 

@@ -2489,3 +2489,10 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Giữ lại: thư đang chờ, thư gửi được gần nhất (trang tình trạng thư cần), và các sự kiện của chính tổ chức (huỷ lịch xoá cần biết vì sao tổ chức bị tạm ngừng).
 - Nhật ký kiểm toán không đổi: đó là nơi tra cứu lâu dài, có chuỗi băm. Nhật ký đăng nhập theo hạn của từng tổ chức như trước.
 - Hạn cố định trong mã, không thêm cấu hình: chúng suy từ hạn của mã delta và hạn gửi sự kiện, đặt ngắn hơn là hỏng đồng bộ.
+
+## D150. Số thứ tự sau khi phục hồi (2026-12-25, BUG-181)
+
+- Hợp đồng buộc sản phẩm bỏ qua `bid_seq` không lớn hơn số đã xử lý và cho phép có khoảng trống, nên cách đúng là nhảy vượt lên, không cần sản phẩm làm gì.
+- Khoảng số bị mất được ghi thành một dòng `restore` trong nhật ký thay đổi của từng tổ chức (sống 60 ngày, lâu hơn mã delta 30 ngày); không cần cột mới, nên phục hồi được cả bản sao lưu của phiên bản cũ.
+- Mã delta trong khoảng đó nhận `410 delta_token_expired`, mã lỗi sản phẩm đã biết xử lý.
+- Mã delta cấp trước lúc sao lưu vẫn dùng được: tới đó hai CSDL giống nhau.

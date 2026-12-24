@@ -62,6 +62,9 @@ check(restore.returncode == 0, f"restored into a new database, checksum verified
 counts = "SELECT (SELECT count(*) FROM directory.users) || '/' || (SELECT count(*) FROM directory.groups) || '/' || (SELECT count(*) FROM auth.sessions)"
 check(psql(db, counts) == psql(RESTORED, counts), f"same people / groups / sessions in the copy ({psql(RESTORED, counts)})")
 
+ahead = "SELECT (SELECT min(r.last_seq) FROM events.subject_sequences r) >= 1000000 AND (SELECT min(last_seq) FROM directory.tenant_sequences) >= 1000000"
+check(psql(RESTORED, ahead) == "t", "event and change numbers are past those products may have seen (BUG-181)")
+
 procs = []
 try:
     run_env = {**os.environ, "BID_RUN_DB": RESTORED, "BID_RUN_WEB_PORT": "5190", "BID_RUN_API_PORT": "5191"}
