@@ -67,6 +67,12 @@ public sealed class FederatedSignIn(BlueIdDbContext db, IDirectoryWriter writer,
     /// <summary>The BlueID user of a verified external identity (linking or creating as the rules say).</summary>
     public async Task<User> ResolveAsync(IdentityProvider provider, ExternalIdentity identity, CancellationToken ct)
     {
+        if (string.IsNullOrWhiteSpace(identity.Subject))
+        {
+            // BUG-178: everybody without an identifier would share one link, and sign in as the first of them.
+            throw new FederationException("federated_subject_missing");
+        }
+
         var linked = await (from f in db.FederatedIdentities.IgnoreQueryFilters()
                             join u in db.Users.IgnoreQueryFilters() on f.UserId equals u.Id
                             where f.ProviderId == provider.Id && f.Subject == identity.Subject && f.DeletedAt == null && u.DeletedAt == null

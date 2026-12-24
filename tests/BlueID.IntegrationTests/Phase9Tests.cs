@@ -277,12 +277,20 @@ public sealed partial class Phase9Tests(StackFixture stack)
     private sealed class FakeOidcIdp(Func<string, string, string> idToken) : HttpMessageHandler
     {
         public string? Challenge { get; set; }
+        /// <summary>What the token endpoint does instead of answering properly.</summary>
+        public Func<HttpResponseMessage>? TokenAnswer { get; set; }
+        public Func<HttpResponseMessage>? MetadataAnswer { get; set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var path = request.RequestUri!.AbsolutePath;
             if (path == "/.well-known/openid-configuration")
             {
+                if (MetadataAnswer is { } odd)
+                {
+                    return odd();
+                }
+
                 return Json(new { issuer = OidcAuthority, authorization_endpoint = OidcAuthority + "/authorize", token_endpoint = OidcAuthority + "/token",
                     jwks_uri = OidcAuthority + "/jwks" });
             }
@@ -295,6 +303,11 @@ public sealed partial class Phase9Tests(StackFixture stack)
 
             if (path == "/token")
             {
+                if (TokenAnswer is { } odd)
+                {
+                    return odd();
+                }
+
                 var form = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(await request.Content!.ReadAsStringAsync(cancellationToken));
                 var basic = Encoding.UTF8.GetString(Convert.FromBase64String(request.Headers.Authorization!.Parameter!));
                 var pkce = Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(form["code_verifier"].ToString())));
@@ -383,6 +396,35 @@ public sealed partial class Phase9Tests(StackFixture stack)
             using (cu)
             {
                 Refused(await cu.GetAsync($"/federation/oidc/callback?code=abc&state={stateU}"));
+            }
+
+            // BUG-178: a provider that is slow, down or answers nonsense is a refused sign-in, not an error page; nor is a person without "sub" anybody.
+            token = _ => IdToken("", "kenji@" + OidcDomain, nonce);
+            var (cn, stateN) = await StartAsync();
+            using (cn)
+            {
+                Refused(await cn.GetAsync($"/federation/oidc/callback?code=abc&state={stateN}"));
+            }
+
+            token = _ => IdToken("kenji-sub", "kenji@" + OidcDomain, nonce);
+            foreach (var answer in new Func<HttpResponseMessage>[]
+                     {
+                         () => throw new TaskCanceledException("HttpClient.Timeout"),
+                         () => throw new HttpRequestException("connection refused"),
+                         () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("<html>maintenance</html>") },
+                         () => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("[]") },
+                     })
+            {
+                var (c, state) = await StartAsync();
+                using (c)
+                {
+                    idp.TokenAnswer = answer;
+                    Refused(await c.GetAsync($"/federation/oidc/callback?code=abc&state={state}"));
+                    idp.TokenAnswer = null;
+                    idp.MetadataAnswer = answer;
+                    Refused(await c.GetAsync($"/federation/{_oidc}/start"));
+                    idp.MetadataAnswer = null;
+                }
             }
 
             // No JIT on this provider: an unknown person is refused, and a wrong state never reaches the IdP.

@@ -364,6 +364,8 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Loops of a `BackgroundService` catch `when (e is not OperationCanceledException || !stoppingToken.IsCancellationRequested)` (BUG-174): an HttpClient timeout is an OperationCanceledException, and one that
   escapes stops the host. `BackgroundWorkTests` scans the sources for the short form.
 - Contract 1.69 (D148, BUG-177): products check 14-day cookies against the package's revocation store, so `RevocationRetention` is 31 days; never lower the default to the access token lifetime.
+- Calls to addresses customers type in (BUG-178): register the HttpClient with `Limit(c, timeout, MB)` in `OAuthServer.cs`; a body read as a stream needs its own time limit; every failure of a customer's
+  identity provider becomes a `FederationException` (refused sign-in), never a 500; an identity without a subject is nobody. Tests: `Phase9Tests`.
 - BlueID Connect (BUG-172, 173): `PassThroughWorker` answers up to 16 checks at once (one poller, slot first); a run that stops still sends its report, and `SyncReport.Error` keeps reports under the
   16 KB the server takes. The portal shows the report's `errors`: what an administrator must know goes there, not only into the agent's log. Tests: `Phase10ConnectTests`.
 - Settings (BUG-163): what Application/Infrastructure/Api read must be in `appenv` of `deploy/docker-compose.yml` (`ComposeSettingsTests`); a stack where web and api share settings hides the gap.

@@ -29,8 +29,23 @@ public static class OutboundGuard
     public static bool Allowed(IPAddress address, IReadOnlyList<IPNetwork> allowed)
     {
         var a = address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
-        return allowed.Any(n => n.Contains(a)) || !Blocked.Any(n => n.Contains(a));
+        return allowed.Any(n => n.Contains(a)) || !(Blocked.Any(n => n.Contains(a)) || (Embedded(a) is { } v4 && !Allowed(v4, allowed)));
     }
+
+    /// <summary>The IPv4 address a gateway would deliver to: NAT64 (RFC 6052, 64:ff9b::/96) and 6to4 (RFC 3056, 2002::/16).</summary>
+    private static IPAddress? Embedded(IPAddress a)
+    {
+        if (a.AddressFamily != AddressFamily.InterNetworkV6)
+        {
+            return null;
+        }
+
+        var b = a.GetAddressBytes();
+        return Nat64.Contains(a) ? new IPAddress(b.AsSpan(12, 4)) : SixToFour.Contains(a) ? new IPAddress(b.AsSpan(2, 4)) : null;
+    }
+
+    private static readonly IPNetwork Nat64 = IPNetwork.Parse("64:ff9b::/96");
+    private static readonly IPNetwork SixToFour = IPNetwork.Parse("2002::/16");
 
     public static void Apply(SocketsHttpHandler handler, IReadOnlyDictionary<string, IPAddress> devHosts, IReadOnlyList<IPNetwork> allowed)
     {

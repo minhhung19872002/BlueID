@@ -19,6 +19,8 @@ public sealed class OutboundGuardTests
     [InlineData("fe80::1")]
     [InlineData("::ffff:10.0.0.1")]
     [InlineData("224.0.0.251")]
+    [InlineData("64:ff9b::a9fe:a9fe")]
+    [InlineData("2002:a00:1::1")]
     public void Internal_addresses_are_refused(string address) =>
         OutboundGuard.Allowed(IPAddress.Parse(address), []).Should().BeFalse();
 
@@ -26,6 +28,7 @@ public sealed class OutboundGuardTests
     [InlineData("8.8.8.8")]
     [InlineData("203.0.114.10")]
     [InlineData("2606:4700:4700::1111")]
+    [InlineData("64:ff9b::808:808")]
     public void Public_addresses_are_allowed(string address) =>
         OutboundGuard.Allowed(IPAddress.Parse(address), []).Should().BeTrue();
 

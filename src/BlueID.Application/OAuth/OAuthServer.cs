@@ -180,7 +180,7 @@ public static class OAuthServer
             services.AddHostedService(sp => sp.GetRequiredService<BackchannelLogoutSender>());
         }
 
-        services.AddHttpClient(BackchannelLogoutSender.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(5))
+        services.AddHttpClient(BackchannelLogoutSender.HttpClientName, c => Limit(c, TimeSpan.FromSeconds(5), 1))
             .ConfigurePrimaryHttpMessageHandler(() => WithDevHosts(new SocketsHttpHandler
             {
                 AllowAutoRedirect = false,
@@ -192,11 +192,11 @@ public static class OAuthServer
         // Customers' identity providers (PROMPT 6.9): discovery, JWKS and token requests.
         // URLs typed by tenant administrators: no internal addresses (SSRF guard, docs/00 D27).
         var allowedNetworks = Infrastructure.Net.OutboundGuard.ParseAllowed(settings.OutboundAllowedNetworks);
-        services.AddHttpClient(Federation.OidcFederation.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(10))
+        services.AddHttpClient(Federation.OidcFederation.HttpClientName, c => Limit(c, TimeSpan.FromSeconds(10), 4))
             .ConfigurePrimaryHttpMessageHandler(() => Guarded(new SocketsHttpHandler { AllowAutoRedirect = false }, devHosts, allowedNetworks));
         services.AddSingleton<Federation.OidcFederation>();
         // Third-party applications (PROMPT 6.11): pushing assigned people into them over SCIM.
-        services.AddHttpClient(Apps.OutboundScim.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30))
+        services.AddHttpClient(Apps.OutboundScim.HttpClientName, c => Limit(c, TimeSpan.FromSeconds(30), 4))
             .ConfigurePrimaryHttpMessageHandler(() => Guarded(new SocketsHttpHandler { AllowAutoRedirect = false }, devHosts, allowedNetworks));
         services.AddSingleton<Apps.OutboundScim>();
         if (settings.RunsBackgroundWork)
@@ -205,7 +205,7 @@ public static class OAuthServer
         }
 
         // Log streams to the organisations' SIEM (docs/00 D101): addresses they type, so through the outbound guard.
-        services.AddHttpClient(Monitoring.LogStreamPusher.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(30))
+        services.AddHttpClient(Monitoring.LogStreamPusher.HttpClientName, c => Limit(c, TimeSpan.FromSeconds(30), 1))
             .ConfigurePrimaryHttpMessageHandler(() => Guarded(new SocketsHttpHandler { AllowAutoRedirect = false }, devHosts, allowedNetworks));
         services.AddSingleton<Monitoring.LogStreamPusher>();
         if (settings.RunsBackgroundWork)
@@ -220,9 +220,16 @@ public static class OAuthServer
             services.AddHostedService(sp => sp.GetRequiredService<Events.EventPusher>());
         }
 
-        services.AddHttpClient(Events.EventPusher.HttpClientName, c => c.Timeout = TimeSpan.FromSeconds(15))
+        services.AddHttpClient(Events.EventPusher.HttpClientName, c => Limit(c, TimeSpan.FromSeconds(15), 1))
             .ConfigurePrimaryHttpMessageHandler(() => WithDevHosts(new SocketsHttpHandler { AllowAutoRedirect = false }, devHosts));
         return services;
+    }
+
+    /// <summary>Time and size of what the other side may answer: its answers are small, and an endless one must not fill BlueID's memory (BUG-178).</summary>
+    private static void Limit(HttpClient client, TimeSpan timeout, int megabytes)
+    {
+        client.Timeout = timeout;
+        client.MaxResponseContentBufferSize = megabytes * 1024L * 1024;
     }
 
     private static SocketsHttpHandler Guarded(SocketsHttpHandler h, string? devHosts, IReadOnlyList<System.Net.IPNetwork> allowed)

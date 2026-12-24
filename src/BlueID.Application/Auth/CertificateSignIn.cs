@@ -376,19 +376,22 @@ public sealed class CertificateSignIn(BlueIdDbContext db, IDataProtectionProvide
     {
         try
         {
+            // The client's own limit ends with the headers: this one covers the body too (somebody is waiting to sign in).
+            using var patience = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            patience.CancelAfter(TimeSpan.FromSeconds(15));
             using var client = http.CreateClient(Federation.OidcFederation.HttpClientName);
-            using var res = await client.GetAsync(ca.CrlUrl, HttpCompletionOption.ResponseHeadersRead, ct);
+            using var res = await client.GetAsync(ca.CrlUrl, HttpCompletionOption.ResponseHeadersRead, patience.Token);
             if (!res.IsSuccessStatusCode || res.Content.Headers.ContentLength > MaxCrlBytes)
             {
                 log.LogWarning("Revocation list of CA {Ca} not fetched: HTTP {Status}", ca.Id, (int)res.StatusCode);
                 return;
             }
 
-            await using var stream = await res.Content.ReadAsStreamAsync(ct);
+            await using var stream = await res.Content.ReadAsStreamAsync(patience.Token);
             using var buffer = new MemoryStream();
             var chunk = new byte[81920];
             int read;
-            while ((read = await stream.ReadAsync(chunk, ct)) > 0)
+            while ((read = await stream.ReadAsync(chunk, patience.Token)) > 0)
             {
                 if (buffer.Length + read > MaxCrlBytes)
                 {
@@ -420,7 +423,7 @@ public sealed class CertificateSignIn(BlueIdDbContext db, IDataProtectionProvide
                 .ExecuteUpdateAsync(s => s.SetProperty(c => c.Crl, bytes).SetProperty(c => c.CrlNextUpdate, list.NextUpdate)
                     .SetProperty(c => c.CrlFetchedAt, ca.CrlFetchedAt), ct);
         }
-        catch (Exception e) when (e is HttpRequestException or TaskCanceledException or IOException)
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException)
         {
             log.LogWarning(e, "Revocation list of CA {Ca} not fetched", ca.Id);
         }

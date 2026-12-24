@@ -22,7 +22,30 @@ public sealed class OidcFederation(IHttpClientFactory http, TimeProvider clock)
 {
     public const string HttpClientName = "blueid-federation";
 
-    public async Task<OidcProviderMetadata> MetadataAsync(string authority, CancellationToken ct)
+    public Task<OidcProviderMetadata> MetadataAsync(string authority, CancellationToken ct) =>
+        AnsweredAsync("oidc_metadata_unreachable", "oidc_metadata_invalid", () => ReadMetadataAsync(authority, ct), ct);
+
+    /// <summary>
+    /// The customer's provider may be slow, down or answer nonsense (BUG-178): each is a refused sign-in with a reason in the log, never an
+    /// error page of BlueID.
+    /// </summary>
+    private static async Task<T> AnsweredAsync<T>(string unreachable, string invalid, Func<Task<T>> work, CancellationToken ct)
+    {
+        try
+        {
+            return await work();
+        }
+        catch (Exception e) when (e is HttpRequestException or IOException || (e is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            throw new FederationException(unreachable);
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException or UriFormatException or ArgumentException)
+        {
+            throw new FederationException(invalid);
+        }
+    }
+
+    private async Task<OidcProviderMetadata> ReadMetadataAsync(string authority, CancellationToken ct)
     {
         using var client = http.CreateClient(HttpClientName);
         var baseUrl = authority.TrimEnd('/');
@@ -56,7 +79,11 @@ public sealed class OidcFederation(IHttpClientFactory http, TimeProvider clock)
         return Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(m.AuthorizationEndpoint, q.Where(kv => kv.Value is not null)!);
     }
 
-    public async Task<OidcIdentity> RedeemAsync(OidcProviderMetadata m, string clientId, string clientSecret, string redirectUri, string code, string verifier,
+    public Task<OidcIdentity> RedeemAsync(OidcProviderMetadata m, string clientId, string clientSecret, string redirectUri, string code, string verifier,
+        string nonce, CancellationToken ct) =>
+        AnsweredAsync("oidc_token_unreachable", "oidc_token_invalid", () => ExchangeCodeAsync(m, clientId, clientSecret, redirectUri, code, verifier, nonce, ct), ct);
+
+    private async Task<OidcIdentity> ExchangeCodeAsync(OidcProviderMetadata m, string clientId, string clientSecret, string redirectUri, string code, string verifier,
         string nonce, CancellationToken ct)
     {
         using var client = http.CreateClient(HttpClientName);
@@ -115,21 +142,14 @@ public sealed class OidcFederation(IHttpClientFactory http, TimeProvider clock)
 
     private static async Task<JsonElement> GetJsonAsync(HttpClient client, string url, CancellationToken ct)
     {
-        try
-        {
-            using var res = await client.GetAsync(url, ct);
-            if (!res.IsSuccessStatusCode)
-            {
-                throw new FederationException("oidc_metadata_unreachable");
-            }
-
-            using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
-            return doc.RootElement.Clone();
-        }
-        catch (Exception e) when (e is HttpRequestException or JsonException or TaskCanceledException)
+        using var res = await client.GetAsync(url, ct);
+        if (!res.IsSuccessStatusCode)
         {
             throw new FederationException("oidc_metadata_unreachable");
         }
+
+        using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
+        return doc.RootElement.Clone();
     }
 }
 
