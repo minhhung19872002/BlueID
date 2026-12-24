@@ -160,6 +160,34 @@ public sealed partial class Phase11Tests
             (await push.RunAsync(provisioning, default)).GroupsCreated.Should().Be(1);
             target.PeopleOf(sales).Should().HaveCount(2);
 
+            // BUG-166: an account removed at the application is created again, not reported as an error for ever.
+            var gone = target.Users.Single(u => u.Value["userName"]!.ToString() == $"mai.push@{Domain}").Key;
+            target.Users.TryRemove(gone, out _);
+            await using (var scope = stack.WebScope())
+            {
+                await scope.ServiceProvider.GetRequiredService<IDirectoryWriter>().UpdateUserAsync(tenant, mai, new UserPatch(JobTitle: "Lead"), Actor.System, default);
+            }
+
+            (await push.RunAsync(provisioning, default)).Failed.Should().Be(1);
+            var healed = await push.RunAsync(provisioning, default);
+            (healed.Created, healed.Failed).Should().Be((1, 0), string.Join(" | ", healed.Errors));
+            target.PeopleOf(sales).Should().HaveCount(2);
+
+            // BUG-167: another application at a new address may use the same ids for other people: nobody there is overwritten.
+            var other = new FakeGroupApp();
+            foreach (var id in target.Users.Keys)
+            {
+                other.Users[id] = new JsonObject { ["id"] = id, ["userName"] = "stranger-" + id };
+            }
+
+            stack.OutboundTarget = other;
+            (await stack.ApiAsync(admin, HttpMethod.Put, $"/admin/v1/enterprise-apps/{appId}/provisioning",
+                new { targetUrl = "https://crm2.apps11.example/scim/v2", token = "crm2-token", enabled = true })).Status.Should().Be(HttpStatusCode.OK);
+            var moved = await push.RunAsync(provisioning, default);
+            (moved.Created, moved.Updated, moved.GroupsCreated, moved.Failed).Should().Be((2, 0, 1, 0), string.Join(" | ", moved.Errors));
+            other.Users.Values.Count(u => u["userName"]!.ToString().StartsWith("stranger-", StringComparison.Ordinal)).Should().Be(target.Users.Count);
+            target = other;
+
             // The group is deleted in BlueID: nobody stays in it there, the group itself stays.
             await using (var scope = stack.WebScope())
             {

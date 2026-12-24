@@ -168,6 +168,12 @@ public sealed class OutboundScim(IServiceScopeFactory scopes, IHttpClientFactory
                 else if (row.Hash != hash || !row.Active)
                 {
                     var (ps, pb) = await SendAsync(HttpMethod.Put, $"/Users/{row.RemoteId}", json);
+                    if (ps == HttpStatusCode.NotFound)
+                    {
+                        // BUG-166: removed at the application. Forgotten here, so the next run looks the person up by name or creates them again.
+                        db.ProvisionedObjects.Remove(row);
+                    }
+
                     if (ps != HttpStatusCode.OK)
                     {
                         throw new HttpRequestException(Fail(ps, pb));

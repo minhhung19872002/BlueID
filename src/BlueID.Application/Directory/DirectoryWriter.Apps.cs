@@ -243,6 +243,13 @@ public sealed partial class DirectoryWriter
                 throw new ValidationFailedException([new FieldError("token", "outbound_token_required_for_new_url")]);
             }
 
+            if (row.TargetUrl.Length > 0 && !string.Equals(row.TargetUrl, targetUrl, StringComparison.Ordinal))
+            {
+                // BUG-167: ids belong to the application that gave them. At another address the same id can be somebody else, so everyone is looked up anew.
+                await db.ProvisionedObjects.IgnoreQueryFilters().Where(o => o.ProvisioningId == row.Id).ExecuteDeleteAsync(ct);
+                await db.ProvisionedGroups.IgnoreQueryFilters().Where(o => o.ProvisioningId == row.Id).ExecuteDeleteAsync(ct);
+            }
+
             row.TargetUrl = targetUrl;
             row.Enabled = enabled;
             row.Attributes = attributes ?? row.Attributes;
