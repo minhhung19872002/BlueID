@@ -125,6 +125,108 @@ public sealed class TenantIsolationSweepTests(StackFixture stack)
         string.Join('\n', shallow).Should().BeEmpty("a body the sweep cannot build hides whether the id was looked up");
     }
 
+    /// <summary>
+    /// The same inside one organisation: a colleague without any role calls every account operation that takes an id with the ids of somebody else's
+    /// sessions, devices, sign-in methods, requests, groups and applications.
+    /// </summary>
+    [Fact]
+    public async Task No_account_operation_reaches_a_colleague()
+    {
+        var org = await OrgAsync("staff");
+        var person = org.Refs["userId"];
+        var (theirCookie, theirSession) = (await stack.CookieOfAsync("person@" + org.Domain), Guid.Empty);
+        await using (var scope = stack.WebScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<IDirectoryWriter>()
+                .CreateUserAsync(org.Id, new NewUser("peer@" + org.Domain, "Peer", Password: StackFixture.UserPassword), Actor.System, default);
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var world = new DirectoryWorld(stack);
+        var resource = await world.DbAsync(db => db.ApiResources.IgnoreQueryFilters().Select(r => r.Id).FirstAsync());
+        var eligibility = await world.DbAsync(db => db.AdminRoleEligibilities.IgnoreQueryFilters().Where(e => e.TenantId == org.Id).Select(e => e.Id).FirstAsync());
+        var method = new MfaMethod { TenantId = org.Id, UserId = person, Type = MfaMethodType.EmailOtp, Name = "Mail", Email = "person@" + org.Domain };
+        var device = new KnownDevice { TenantId = org.Id, UserId = person, DeviceHash = Guid.NewGuid().ToByteArray(), LastSeenAt = now };
+        var password = new AppPassword { TenantId = org.Id, UserId = person, ResourceId = resource, Name = "Old mail", Hash = Guid.NewGuid().ToByteArray() };
+        var ownership = new AppOwner { TenantId = org.Id, ApplicationId = org.Refs["applicationId"], UserId = person };
+        var certificate = new AppCertificate { TenantId = org.Id, ApplicationId = org.Refs["applicationId"], Thumbprint = "ab", Certificate = "x", NotAfter = now.AddYears(1) };
+        var active = new AdminRoleAssignment { TenantId = org.Id, UserId = person, RoleCode = AdminRoles.HelpdeskAdmin, EligibilityId = eligibility, ExpiresAt = now.AddHours(1) };
+        var signIn = await world.DbAsync(async db =>
+        {
+            db.AddRange(method, device, password, ownership, certificate, active);
+            await db.AccessPackages.IgnoreQueryFilters().Where(p => p.TenantId == org.Id).ExecuteUpdateAsync(s => s.SetProperty(p => p.Requestable, false));
+            await db.SaveChangesAsync();
+            theirSession = await db.Sessions.IgnoreQueryFilters().Where(s => s.UserId == person && s.RevokedAt == null).Select(s => s.Id).FirstAsync();
+            return await db.SignInLogs.IgnoreQueryFilters().Where(l => l.UserId == person).Select(l => l.Id).FirstAsync();
+        });
+        var ids = await IdsAsync(org.Id);
+        var item = await world.DbAsync(db => db.AccessReviewItems.IgnoreQueryFilters().Where(i => i.TenantId == org.Id).Select(i => i.Id).FirstAsync());
+        var join = await world.DbAsync(db => db.GroupJoinRequests.IgnoreQueryFilters().Where(i => i.TenantId == org.Id).Select(i => i.Id).FirstAsync());
+        var peer = await stack.CookieOfAsync("peer@" + org.Domain);
+        string Target(string path)
+        {
+            var parts = path["/me/v1/".Length..].Split('/');
+            var first = parts[0] switch
+            {
+                "roles" when parts[1] == "activation-requests" => ids["policy.role_activation_requests"][0],
+                "roles" when parts[1] == "activations" => active.Id,
+                "roles" => eligibility,
+                "access-reviews" => item,
+                "access-packages" when parts[1] == "assignments" => ids["policy.access_package_assignments"][0],
+                "access-packages" => ids["policy.access_packages"][0],
+                "access-package-approvals" => ids["policy.access_package_assignments"][0],
+                "sessions" => theirSession,
+                "security" => method.Id,
+                "organizations" => org.Id,
+                "apps" => ids["apps.consents"][0],
+                "groups" => org.Refs["groupId"],
+                "devices" => device.Id,
+                "app-passwords" => password.Id,
+                "owned-applications" => org.Refs["applicationId"],
+                "sign-ins" => (object)signIn,
+                _ => throw new InvalidOperationException("whose id is it in " + path),
+            };
+            var second = new Dictionary<string, Guid> { ["{requestId}"] = join, ["{userId}"] = person, ["{certificateId}"] = certificate.Id };
+            return "/me/v1/" + string.Join('/', parts.Select((p, i) => !p.StartsWith('{') ? p : parts.Take(i).Any(x => x.StartsWith('{')) ? second[p].ToString() : first.ToString()));
+        }
+
+        var before = await FingerprintAsync(org.Id);
+        var found = new List<string>();
+        var operations = Operations("me-v1.json").Where(o => o.Path.Contains('{')).ToList();
+        operations.Count.Should().BeGreaterThan(30);
+        foreach (var op in operations)
+        {
+            var body = op.Path switch
+            {
+                "/me/v1/access-reviews/items/{itemId}/decision" => JsonSerializer.SerializeToNode(new { decision = "DENY", justification = "x" }),
+                "/me/v1/groups/{id}/members" => JsonSerializer.SerializeToNode(new { userPrincipalName = "peer@" + org.Domain }),
+                "/me/v1/groups/{id}/guests" => JsonSerializer.SerializeToNode(new { email = "guest@elsewhere.example" }),
+                "/me/v1/owned-applications/{id}/redirect-uris" => JsonSerializer.SerializeToNode(new { redirectUris = new[] { "https://evil.example/cb" }, postLogoutRedirectUris = Array.Empty<string>() }),
+                "/me/v1/owned-applications/{id}/home-page" => JsonSerializer.SerializeToNode(new { homePageUrl = "https://evil.example/" }),
+                _ => Body(op, org),
+            };
+            var (status, answer) = await stack.ApiAsync(peer, op.Method, Target(op.Path), body);
+            // Two refusals are about the caller: their own organisation cannot be left, a private group cannot be joined by oneself.
+            var expected = op.Path switch { "/me/v1/organizations/{tenantId}/leave" => "organization_is_home", "/me/v1/groups/{id}/join" => "group_not_joinable", _ => null };
+            if (expected is null ? status is not (HttpStatusCode.NotFound or HttpStatusCode.Forbidden) : answer.GetProperty("errors")[0].GetProperty("code").GetString() != expected)
+            {
+                found.Add($"{(int)status} {op.Method} {op.Path}: {answer}");
+            }
+        }
+
+        using var together = new FluentAssertions.Execution.AssertionScope();
+        string.Join('\n', found).Should().BeEmpty();
+        var after = await FingerprintAsync(org.Id);
+        after.Where(t => before.GetValueOrDefault(t.Key) != t.Value).Select(t => t.Key).Should().BeEmpty("nothing of the colleague may change");
+
+        // The ids were the right ones: their owner gets through with them.
+        foreach (var (verb, path) in new[] { ("DELETE", $"devices/{device.Id}"), ("DELETE", $"app-passwords/{password.Id}"), ("DELETE", $"apps/{ids["apps.consents"][0]}"), ("DELETE", $"sessions/{theirSession}") })
+        {
+            var (status, answer) = await stack.ApiAsync(theirCookie, new HttpMethod(verb), "/me/v1/" + path);
+            status.Should().Be(HttpStatusCode.OK, path + ": " + answer);
+        }
+    }
+
     private static string KindOf(string path)
     {
         var parts = path["/admin/v1/".Length..].Split('/');
@@ -251,9 +353,9 @@ public sealed class TenantIsolationSweepTests(StackFixture stack)
         data.TryGetProperty("id", out var id) ? id.GetString()
         : data.EnumerateObject().Where(p => p.Value.ValueKind == JsonValueKind.Object).Select(p => FindId(p.Value)).FirstOrDefault(x => x is not null);
 
-    private static List<Operation> Operations()
+    private static List<Operation> Operations(string document = "admin-v1.json")
     {
-        var doc = JsonNode.Parse(File.ReadAllText(Path.Combine(StackFixture.RepoRoot(), "docs", "openapi", "admin-v1.json")))!;
+        var doc = JsonNode.Parse(File.ReadAllText(Path.Combine(StackFixture.RepoRoot(), "docs", "openapi", document)))!;
         var result = new List<Operation>();
         foreach (var (path, item) in doc["paths"]!.AsObject())
         {

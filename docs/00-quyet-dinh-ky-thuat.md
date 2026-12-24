@@ -2437,6 +2437,7 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 
 - `TenantIsolationSweepTests` lấy danh sách thao tác từ `docs/openapi/admin-v1.json`: quản trị viên toàn cục của tổ chức A gọi mọi thao tác nhận mã bằng mã của tổ chức B (trên đường
   dẫn, trong nội dung, và "lưu đè" qua `id`). Sau đó: dữ liệu của B không đổi (băm từng bảng), không câu trả lời nào chứa tên miền của B, không dòng nào của A trỏ tới B.
+- Cùng lớp phép thử quét `/me/v1`: một đồng nghiệp không có vai trò gọi mọi thao tác nhận mã bằng mã phiên, thiết bị, phương thức, yêu cầu, nhóm, ứng dụng của người khác.
 - API mới tự vào danh sách. Loại đối tượng mới không có trong `Kinds`/`Seeds` thì phép thử trượt; thao tác chỉ trả 400 cũng trượt, vì chưa chứng minh được gì.
 - Lần chạy đầu tìm ra BUG-162: chính sách truy cập có điều kiện nhận người và nhóm không thuộc tổ chức. Nay trả `policy_condition_invalid`; mã đã có trong chính sách đang lưu vẫn được
   giữ (người đó có thể đã bị xoá vĩnh viễn).
