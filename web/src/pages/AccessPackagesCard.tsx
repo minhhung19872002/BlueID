@@ -9,12 +9,14 @@ import { formatDateTime, type DisplayPrefs } from "../format";
 interface AccessPackage {
   id: string; name: string; description: string | null; groupIds: string[]; appIds: string[]; requestable: boolean; requestorGroupIds: string[];
   approvalRequired: boolean; approvers: "MANAGER" | "SELECTED"; approverIds: string[]; requireJustification: boolean; durationDays: number; delivered: number; pending: number;
+  /** Contract 1.62 (docs/00 D140): people who approve after the first approval. */
+  secondApprovalRequired: boolean; secondApproverIds: string[];
 }
 interface PackageAssignment {
   id: string; userId: string; userPrincipalName: string | null; displayName: string | null; status: string; justification: string | null; decidedBy: string | null;
-  decidedAt: string | null; decisionNote: string | null; createdAt: string; expiresAt: string | null;
+  decidedAt: string | null; decisionNote: string | null; createdAt: string; expiresAt: string | null; firstDecidedBy: string | null; firstDecisionNote: string | null;
 }
-type Draft = Omit<AccessPackage, "id" | "delivered" | "pending"> & { id?: string };
+type Draft = Omit<AccessPackage, "id" | "delivered" | "pending" | "secondApprovalRequired"> & { id?: string };
 interface EnterpriseApps { saml: { id: string; name: string }[]; oidc: { id: string; name: string }[] }
 
 const statusColour: Record<string, string> = { PENDING: "gold", DELIVERED: "green", DENIED: "red" };
@@ -48,7 +50,7 @@ export function AccessPackagesCard({ me, prefs }: { me: Me; prefs: DisplayPrefs 
   return (
     <Card title={t("packages.title")} extra={can("policies.write") && (
       <Button onClick={() => setDraft({ name: "", description: "", groupIds: [], appIds: [], requestable: true, requestorGroupIds: [], approvalRequired: true, approvers: "MANAGER",
-        approverIds: [], requireJustification: true, durationDays: 90 })}>{t("packages.new")}</Button>
+        approverIds: [], secondApproverIds: [], requireJustification: true, durationDays: 90 })}>{t("packages.new")}</Button>
     )}>
       <Typography.Paragraph type="secondary">{t("packages.intro")}</Typography.Paragraph>
       <Table<AccessPackage> rowKey="id" dataSource={packages.data ?? []} pagination={false} scroll={{ x: 820 }}
@@ -57,6 +59,7 @@ export function AccessPackagesCard({ me, prefs }: { me: Me; prefs: DisplayPrefs 
           { title: t("packages.contents"), render: (_, p) => <>{p.groupIds.map((g) => <Tag key={g}>{groupName(g)}</Tag>)}{p.appIds.map((a) => <Tag key={a} color="blue">{appName(a)}</Tag>)}</> },
           { title: t("packages.policy"), render: (_, p) => <>
             <div>{p.requestable ? (p.approvalRequired ? t(`packages.approval_${p.approvers.toLowerCase()}`) : t("packages.no_approval")) : t("packages.admin_only")}</div>
+            {p.requestable && p.approvalRequired && p.secondApprovalRequired && <div>{t("packages.then_second")}</div>}
             <Typography.Text type="secondary">{t("packages.days", { days: p.durationDays })}</Typography.Text></> },
           { title: t("packages.holders"), render: (_, p) => t("packages.holders_value", { delivered: p.delivered, pending: p.pending }) },
           { title: t("common.actions"), render: (_, p) => (
@@ -83,8 +86,8 @@ export function AccessPackagesCard({ me, prefs }: { me: Me; prefs: DisplayPrefs 
         <Table<PackageAssignment> rowKey="id" dataSource={assignments.data ?? []} loading={assignments.isLoading} pagination={{ pageSize: 20, hideOnSinglePage: true }} scroll={{ x: 760 }}
           columns={[
             { title: t("user.upn"), render: (_, a) => <><div>{a.displayName ?? "—"}</div><Typography.Text type="secondary"><bdi>{a.userPrincipalName ?? "—"}</bdi></Typography.Text></> },
-            { title: t("packages.status"), dataIndex: "status", render: (v: string) => <Tag color={statusColour[v]}>{t(`packages.status_${v.toLowerCase()}`)}</Tag> },
-            { title: t("packages.reason"), render: (_, a) => <>{a.justification ?? "—"}{a.decidedBy && <div><Typography.Text type="secondary">{a.decidedBy}{a.decisionNote ? `: ${a.decisionNote}` : ""}</Typography.Text></div>}</> },
+            { title: t("packages.status"), dataIndex: "status", render: (v: string, a) => <Tag color={statusColour[v]}>{v === "PENDING" && a.firstDecidedBy ? t("packages.step_two") : t(`packages.status_${v.toLowerCase()}`)}</Tag> },
+            { title: t("packages.reason"), render: (_, a) => <>{a.justification ?? "—"}{a.firstDecidedBy && <div><Typography.Text type="secondary">{t("packages.first_by", { name: a.firstDecidedBy })}{a.firstDecisionNote ? `: ${a.firstDecisionNote}` : ""}</Typography.Text></div>}{a.decidedBy && <div><Typography.Text type="secondary">{a.decidedBy}{a.decisionNote ? `: ${a.decisionNote}` : ""}</Typography.Text></div>}</> },
             { title: t("packages.until"), dataIndex: "expiresAt", render: (v: string | null) => formatDateTime(v, prefs) },
             { title: t("common.actions"), render: (_, a) => can("policies.write") && (a.status === "PENDING" || a.status === "DELIVERED") && (
               <Popconfirm title={t("packages.end_confirm")} onConfirm={() => call.mutate({ path: `/admin/v1/access-packages/assignments/${a.id}/end` })} okText={t("common.yes")} cancelText={t("common.no")}>
@@ -132,6 +135,10 @@ export function AccessPackagesCard({ me, prefs }: { me: Me; prefs: DisplayPrefs 
                 <Form.Item label={draft.approvers === "SELECTED" ? t("packages.approver_people") : t("packages.fallback_people")} htmlFor="ap-people">
                   <Select id="ap-people" mode="multiple" showSearch filterOption={false} onSearch={setQ} value={draft.approverIds} onChange={(v: string[]) => setDraft({ ...draft, approverIds: v })}
                     options={[...personOptions, ...draft.approverIds.filter((id) => !personOptions.some((o) => o.value === id)).map((id) => ({ value: id, label: id }))]} />
+                </Form.Item>
+                <Form.Item label={t("packages.second_people")} htmlFor="ap-second" extra={t("packages.second_help")}>
+                  <Select id="ap-second" mode="multiple" showSearch filterOption={false} onSearch={setQ} value={draft.secondApproverIds} onChange={(v: string[]) => setDraft({ ...draft, secondApproverIds: v })}
+                    options={[...personOptions, ...draft.secondApproverIds.filter((id) => !personOptions.some((o) => o.value === id)).map((id) => ({ value: id, label: id }))]} />
                 </Form.Item>
               </>}
             </>}

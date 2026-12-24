@@ -1262,7 +1262,12 @@
     "request": "Request",
     "request_title": "Request {{name}}",
     "request_help": "Your approver receives your request by mail.",
-    "to_approve": "Requests to approve"
+    "to_approve": "Requests to approve",
+    "second_people": "Second approval by (optional)",
+    "second_help": "After the first approval, one of these people must approve too. It is never the person who gave the first approval, so name at least two.",
+    "then_second": "then a second approval",
+    "step_two": "First approval given, waiting for the second",
+    "first_by": "First approval: {{name}}"
   },
   "ownedapps": {
     "title": "Applications I own",

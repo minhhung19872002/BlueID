@@ -104,6 +104,17 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("require_justification");
 
+                    b.Property<bool>("SecondApprovalRequired")
+                        .HasColumnType("boolean")
+                        .HasColumnName("second_approval_required");
+
+                    b.PrimitiveCollection<List<Guid>>("SecondApproverIds")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("second_approver_ids")
+                        .HasDefaultValueSql("'{}'::uuid[]");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid")
                         .HasColumnName("tenant_id");
@@ -187,6 +198,19 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("ExpiresAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expires_at");
+
+                    b.Property<DateTimeOffset?>("FirstDecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("first_decided_at");
+
+                    b.Property<Guid?>("FirstDecidedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("first_decided_by");
+
+                    b.Property<string>("FirstDecisionNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("first_decision_note");
 
                     b.Property<string>("Justification")
                         .HasMaxLength(500)

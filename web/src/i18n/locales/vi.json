@@ -1262,7 +1262,12 @@
     "request": "Xin",
     "request_title": "Xin {{name}}",
     "request_help": "Người phê duyệt sẽ nhận yêu cầu của bạn qua thư.",
-    "to_approve": "Yêu cầu chờ duyệt"
+    "to_approve": "Yêu cầu chờ duyệt",
+    "second_people": "Duyệt bước hai (không bắt buộc)",
+    "second_help": "Sau khi bước một được duyệt, một trong những người này phải duyệt tiếp. Người đã duyệt bước một không duyệt được bước hai, nên hãy chọn ít nhất hai người.",
+    "then_second": "rồi duyệt bước hai",
+    "step_two": "Đã qua bước một, chờ duyệt bước hai",
+    "first_by": "Đã duyệt bước một: {{name}}"
   },
   "ownedapps": {
     "title": "Ứng dụng tôi làm chủ",

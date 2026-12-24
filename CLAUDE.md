@@ -349,4 +349,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   through `StartAccessReviewAsync`; a round that cannot start is skipped with `repeat_problem`. Tests: `Contract160Tests`.
 - Requests to join private groups (1.61, D139): `directory.group_join_requests`, opt-in per group by an owner; which groups and requests count comes only from
   `Directory/GroupJoinRequests.cs` (`Open`, `Waiting`), writer `DirectoryWriter.JoinRequests.cs`. A group that takes none answers 404. Tests: `Contract161Tests`.
+- Access packages with two approvals (1.62, D140): who decides comes only from `AccessPackageRules.MayApprove` / `AtSecondStep`; a request stays PENDING between the steps
+  (`first_decided_*`). Tests: `Contract162Tests`.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

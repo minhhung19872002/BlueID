@@ -4,9 +4,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BlueID.Application.Directory;
 
-/// <summary>What an administrator sets on an access package (docs/00 D104).</summary>
+/// <summary>
+/// What an administrator sets on an access package (docs/00 D104). SecondApproverIds (contract 1.62): null keeps what the package has, empty = one approval.
+/// </summary>
 public sealed record AccessPackageInput(string Name, string? Description, IReadOnlyList<Guid>? GroupIds, IReadOnlyList<Guid>? AppIds, bool Requestable,
-    IReadOnlyList<Guid>? RequestorGroupIds, bool ApprovalRequired, string Approvers, IReadOnlyList<Guid>? ApproverIds, bool RequireJustification, int DurationDays);
+    IReadOnlyList<Guid>? RequestorGroupIds, bool ApprovalRequired, string Approvers, IReadOnlyList<Guid>? ApproverIds, bool RequireJustification, int DurationDays,
+    IReadOnlyList<Guid>? SecondApproverIds = null);
 
 /// <summary>docs/00 D104: who may ask for a package and who may decide a request. One rule for the writer and the queries.</summary>
 public static class AccessPackageRules
@@ -15,7 +18,7 @@ public static class AccessPackageRules
     public const string Selected = "SELECTED";
     public const int MaxResources = 20;
     public const int MaxPeople = 20;
-    /// <summary>A request nobody decided ends after this many days (as in Entra).</summary>
+    /// <summary>A request nobody decided ends after this many days (as in Entra); the second approval has its own.</summary>
     public const int PendingDays = 14;
 
     /// <summary>Members only (never guests or resource accounts), and, when the package names groups, direct members of one of them.</summary>
@@ -23,10 +26,17 @@ public static class AccessPackageRules
         package.Requestable && user.AccountType == AccountType.Member && user.Status == UserStatus.Active && user.DeletedAt == null &&
         (package.RequestorGroupIds.Count == 0 || package.RequestorGroupIds.Any(directGroups.Contains));
 
-    /// <summary>Nobody approves their own request; the manager decides, or the chosen approvers (also for people without a manager).</summary>
-    public static bool MayApprove(AccessPackage package, Guid requesterId, Guid? requesterManager, Guid approverId) =>
-        approverId != requesterId &&
-        (package.Approvers == Manager && requesterManager is { } m ? m == approverId : package.ApproverIds.Contains(approverId));
+    /// <summary>Contract 1.62: the request has its first approval and waits for the second.</summary>
+    public static bool AtSecondStep(AccessPackage package, AccessPackageAssignment request) => package.SecondApprovalRequired && request.FirstDecidedAt is not null;
+
+    /// <summary>
+    /// Nobody approves their own request; the manager decides, or the chosen approvers (also for people without a manager). The second step (contract
+    /// 1.62) belongs to its own approvers, without the person who gave the first approval.
+    /// </summary>
+    public static bool MayApprove(AccessPackage package, AccessPackageAssignment request, Guid? requesterManager, Guid approverId) =>
+        approverId != request.UserId && (AtSecondStep(package, request)
+            ? approverId != request.FirstDecidedBy && package.SecondApproverIds.Contains(approverId)
+            : package.Approvers == Manager && requesterManager is { } m ? m == approverId : package.ApproverIds.Contains(approverId));
 }
 
 public partial interface IDirectoryWriter
@@ -40,7 +50,10 @@ public partial interface IDirectoryWriter
     /// <summary>docs/00 D104: a member asks for a package; delivered at once when it needs no approval.</summary>
     Task<AccessPackageAssignment> RequestAccessPackageAsync(Guid tenantId, Guid packageId, Guid userId, string? justification, Actor actor, CancellationToken ct);
 
-    /// <summary>docs/00 D104: an approver approves (delivers) or denies a pending request.</summary>
+    /// <summary>
+    /// docs/00 D104: an approver approves (delivers) or denies a pending request. Contract 1.62: with two steps the first approval leaves it PENDING for
+    /// the second approvers; 409 <c>access_package_second_approver_missing</c> when nobody else could give that one.
+    /// </summary>
     Task<AccessPackageAssignment> DecideAccessPackageRequestAsync(Guid tenantId, Guid assignmentId, Guid approverId, bool approve, string? note, Actor actor,
         CancellationToken ct);
 
@@ -69,6 +82,7 @@ public sealed partial class DirectoryWriter
         var appIds = (input.AppIds ?? []).Distinct().ToList();
         var requestorGroups = (input.RequestorGroupIds ?? []).Distinct().ToList();
         var approverIds = (input.ApproverIds ?? []).Distinct().ToList();
+        var secondIds = input.ApprovalRequired ? input.SecondApproverIds?.Distinct().ToList() : [];
         var errors = new List<FieldError>();
         if (name.Length is 0 or > 200)
         {
@@ -86,6 +100,7 @@ public sealed partial class DirectoryWriter
         }
 
         if (input.Approvers is not (AccessPackageRules.Manager or AccessPackageRules.Selected) || approverIds.Count > AccessPackageRules.MaxPeople ||
+            secondIds?.Count > AccessPackageRules.MaxPeople ||
             (input.ApprovalRequired && input.Approvers == AccessPackageRules.Selected && approverIds.Count == 0) ||
             requestorGroups.Count > AccessPackageRules.MaxResources)
         {
@@ -123,6 +138,13 @@ public sealed partial class DirectoryWriter
             throw new ValidationFailedException([new FieldError("approverIds", "access_package_approvers_invalid")]);
         }
 
+        if (secondIds is { Count: > 0 } &&
+            await db.Users.IgnoreQueryFilters().CountAsync(u => secondIds.Contains(u.Id) && u.TenantId == tenantId && u.DeletedAt == null &&
+                                                                u.Status == UserStatus.Active && u.AccountType == AccountType.Member, ct) != secondIds.Count)
+        {
+            throw new ValidationFailedException([new FieldError("secondApproverIds", "access_package_approvers_invalid")]);
+        }
+
         return await InTransactionAsync(async () =>
         {
             AccessPackage row;
@@ -148,6 +170,12 @@ public sealed partial class DirectoryWriter
             row.ApprovalRequired = input.ApprovalRequired;
             row.Approvers = input.Approvers;
             row.ApproverIds = approverIds;
+            if (secondIds is not null)
+            {
+                row.SecondApprovalRequired = secondIds.Count > 0;
+                row.SecondApproverIds = secondIds;
+            }
+
             row.RequireJustification = input.RequireJustification;
             row.DurationDays = input.DurationDays;
             await SaveUniqueAsync(ct, ("ux_access_packages_name", "access_package_name_taken"));
@@ -218,7 +246,7 @@ public sealed partial class DirectoryWriter
                   ?? throw AppException.NotFound("access_package_request_not_found");
         var package = await LivePackageAsync(tenantId, row.PackageId, ct);
         var manager = await db.Users.IgnoreQueryFilters().Where(u => u.Id == row.UserId).Select(u => u.ManagerId).FirstOrDefaultAsync(ct);
-        if (!AccessPackageRules.MayApprove(package, row.UserId, manager, approverId))
+        if (!AccessPackageRules.MayApprove(package, row, manager, approverId))
         {
             throw AppException.NotFound("access_package_request_not_found");
         }
@@ -229,11 +257,17 @@ public sealed partial class DirectoryWriter
             throw new ValidationFailedException([new FieldError("note", "access_package_justification_required")]);
         }
 
+        if (approve && package.SecondApprovalRequired && !AccessPackageRules.AtSecondStep(package, row))
+        {
+            return await ApproveFirstStepAsync(package, row, approverId, text.Length == 0 ? null : text, actor, ct);
+        }
+
+        var step = row.FirstDecidedAt;
         return await InTransactionAsync(async () =>
         {
             await LockTenantAsync(tenantId, ct);
-            // Re-read under the lock: two approvers may answer at once; the first one decides.
-            var changed = await db.AccessPackageAssignments.IgnoreQueryFilters().Where(a => a.Id == assignmentId && a.Status == "PENDING")
+            // Re-read under the lock: two approvers may answer at once; the first one decides. The same step as the one checked above.
+            var changed = await db.AccessPackageAssignments.IgnoreQueryFilters().Where(a => a.Id == assignmentId && a.Status == "PENDING" && a.FirstDecidedAt == step)
                 .ExecuteUpdateAsync(s => s.SetProperty(a => a.Status, approve ? "APPROVED" : "DENIED").SetProperty(a => a.DecidedBy, approverId)
                     .SetProperty(a => a.DecidedAt, clock.GetUtcNow()).SetProperty(a => a.DecisionNote, text.Length == 0 ? null : text), ct);
             if (changed == 0)
@@ -254,6 +288,35 @@ public sealed partial class DirectoryWriter
                 await db.SaveChangesAsync(ct);
             }
 
+            return row;
+        }, ct);
+    }
+
+    /// <summary>Contract 1.62: the first of two approvals; nothing is given yet.</summary>
+    private async Task<AccessPackageAssignment> ApproveFirstStepAsync(AccessPackage package, AccessPackageAssignment row, Guid approverId, string? note, Actor actor,
+        CancellationToken ct)
+    {
+        // Better told now than a request that waits for nobody.
+        if (!await db.Users.IgnoreQueryFilters().AnyAsync(u => package.SecondApproverIds.Contains(u.Id) && u.Id != approverId && u.Id != row.UserId &&
+                                                               u.TenantId == package.TenantId && u.DeletedAt == null && u.Status == UserStatus.Active, ct))
+        {
+            throw AppException.Conflict("access_package_second_approver_missing");
+        }
+
+        return await InTransactionAsync(async () =>
+        {
+            await LockTenantAsync(package.TenantId, ct);
+            var now = clock.GetUtcNow();
+            var changed = await db.AccessPackageAssignments.IgnoreQueryFilters().Where(a => a.Id == row.Id && a.Status == "PENDING" && a.FirstDecidedAt == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(a => a.FirstDecidedBy, approverId).SetProperty(a => a.FirstDecidedAt, now).SetProperty(a => a.FirstDecisionNote, note), ct);
+            if (changed == 0)
+            {
+                throw AppException.NotFound("access_package_request_not_found");
+            }
+
+            await db.Entry(row).ReloadAsync(ct);
+            await audit.WriteAsync(Audit(actor, package.TenantId, "access_package.first_approved", "access_package", package.Id, null,
+                new { assignment = row.Id, row.UserId, note }), ct);
             return row;
         }, ct);
     }
@@ -298,7 +361,7 @@ public sealed partial class DirectoryWriter
         var now = clock.GetUtcNow();
         var staleBefore = now.AddDays(-AccessPackageRules.PendingDays);
         var due = await db.AccessPackageAssignments.IgnoreQueryFilters().AsNoTracking()
-            .Where(a => a.DeletedAt == null && ((a.Status == "DELIVERED" && a.ExpiresAt <= now) || (a.Status == "PENDING" && a.CreatedAt <= staleBefore)))
+            .Where(a => a.DeletedAt == null && ((a.Status == "DELIVERED" && a.ExpiresAt <= now) || (a.Status == "PENDING" && (a.FirstDecidedAt ?? a.CreatedAt) <= staleBefore)))
             .Select(a => new { a.Id, a.TenantId }).Take(500).ToListAsync(ct);
         foreach (var x in due)
         {
@@ -427,7 +490,8 @@ public sealed partial class DirectoryWriter
 
     private static object Snapshot(AccessPackage p) => new
     {
-        p.Name, p.Description, p.GroupIds, p.AppIds, p.Requestable, p.RequestorGroupIds, p.ApprovalRequired, p.Approvers, p.ApproverIds, p.RequireJustification,
+        p.Name, p.Description, p.GroupIds, p.AppIds, p.Requestable, p.RequestorGroupIds, p.ApprovalRequired, p.Approvers, p.ApproverIds, p.SecondApprovalRequired,
+        p.SecondApproverIds, p.RequireJustification,
         p.DurationDays,
     };
 }

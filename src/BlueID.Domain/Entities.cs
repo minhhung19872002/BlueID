@@ -760,6 +760,12 @@ public sealed class AccessPackage : Entity
     /// <summary>MANAGER (the requester's manager; ApproverIds answer for people without one) or SELECTED (ApproverIds).</summary>
     public string Approvers { get; set; } = "MANAGER";
     public List<Guid> ApproverIds { get; set; } = [];
+    /// <summary>
+    /// Contract 1.62 (docs/00 D140): after the first approval one of SecondApproverIds decides too, never the same person. Kept apart from the list: when
+    /// its last person is erased nobody can finish, instead of one approval becoming enough.
+    /// </summary>
+    public bool SecondApprovalRequired { get; set; }
+    public List<Guid> SecondApproverIds { get; set; } = [];
     public bool RequireJustification { get; set; } = true;
     public int DurationDays { get; set; } = 90;
 }
@@ -772,6 +778,10 @@ public sealed class AccessPackageAssignment : Entity
     /// <summary>PENDING, DELIVERED, DENIED, CANCELLED, EXPIRED or REMOVED.</summary>
     public string Status { get; set; } = "PENDING";
     public string? Justification { get; set; }
+    /// <summary>Contract 1.62: the first of two approvals; while the request is PENDING it waits for the second one.</summary>
+    public Guid? FirstDecidedBy { get; set; }
+    public DateTimeOffset? FirstDecidedAt { get; set; }
+    public string? FirstDecisionNote { get; set; }
     public Guid? DecidedBy { get; set; }
     public DateTimeOffset? DecidedAt { get; set; }
     public string? DecisionNote { get; set; }

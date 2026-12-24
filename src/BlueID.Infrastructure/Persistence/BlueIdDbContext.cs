@@ -831,6 +831,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.AppIds).HasDefaultValueSql("'{}'::uuid[]");
             e.Property(x => x.RequestorGroupIds).HasDefaultValueSql("'{}'::uuid[]");
             e.Property(x => x.ApproverIds).HasDefaultValueSql("'{}'::uuid[]");
+            e.Property(x => x.SecondApproverIds).HasDefaultValueSql("'{}'::uuid[]");
             e.HasIndex(x => new { x.TenantId, x.Name }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_access_packages_name");
         });
         Owned<AccessPackageAssignment>(b, "policy", "access_package_assignments", e =>
@@ -838,6 +839,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.Status).HasMaxLength(16);
             e.Property(x => x.Justification).HasMaxLength(500);
             e.Property(x => x.DecisionNote).HasMaxLength(500);
+            e.Property(x => x.FirstDecisionNote).HasMaxLength(500);
             e.Property(x => x.AddedGroupIds).HasDefaultValueSql("'{}'::uuid[]");
             e.Property(x => x.AddedAppIds).HasDefaultValueSql("'{}'::uuid[]");
             e.HasIndex(x => new { x.PackageId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL AND status IN ('PENDING', 'DELIVERED')")

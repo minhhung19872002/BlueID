@@ -100,6 +100,7 @@
   "error.access_package_resources_invalid": "Choose 1 to 20 assigned groups (not dynamic, not synchronised, not privileged) and/or applications of the organisation.",
   "error.access_package_approvers_invalid": "Choose valid approvers (1 to 20 members; at least one when selected people approve) and at most 20 requestor groups.",
   "error.access_package_duration_invalid": "Access lasts 1 to 365 days.",
+  "error.access_package_second_approver_missing": "Nobody else can give the second approval. Ask an administrator to add a second approver to this package.",
   "error.access_package_name_taken": "Another access package has this name.",
   "error.access_package_not_found": "This access package does not exist or is not available to you.",
   "error.access_package_in_use": "People hold or have asked for this package; end those first.",

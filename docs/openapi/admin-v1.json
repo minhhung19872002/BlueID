@@ -13929,6 +13929,19 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "firstDecidedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "firstDecidedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "firstDecisionNote": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -13998,6 +14011,17 @@
           "pending": {
             "type": "integer",
             "format": "int32"
+          },
+          "secondApprovalRequired": {
+            "type": "boolean"
+          },
+          "secondApproverIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -22894,6 +22918,14 @@
           "durationDays": {
             "type": "integer",
             "format": "int32"
+          },
+          "secondApproverIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false

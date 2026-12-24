@@ -2404,3 +2404,13 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
   lời thì yêu cầu không còn tính (tính lúc đọc, không cần tác vụ nền).
 - Cho vào = `AddMemberAsync` trong cùng giao dịch: hết ghế giấy phép thì 409 và yêu cầu vẫn chờ. Nhóm thành đặc quyền sau khi xin: không cho vào được bằng đường này (D93).
 - Xoá người, đổi thành hộp thư chung: yêu cầu của họ bị xoá; yêu cầu họ đã quyết định thì ẩn danh người quyết định.
+
+## D140. Gói truy cập duyệt hai bước (hợp đồng 1.62, 2026-12-24, docs/13 dòng 18f)
+
+- D104 để lại phần này. Bước hai tuỳ chọn, chỉ là danh sách người được chọn; tối đa hai bước (Entra cho ba, chưa ai cần).
+- **Hai người khác nhau**: người đã duyệt bước một không duyệt được bước hai, dù có tên ở cả hai nơi. Khi không còn ai khác duyệt được, bước một bị từ chối nhận (409) để người
+  duyệt biết ngay, thay vì yêu cầu chờ mãi.
+- Cờ `second_approval_required` tách khỏi danh sách: xoá người cuối cùng trong danh sách thì yêu cầu dừng lại, không tự thành một bước.
+- `secondApproverIds` không gửi = giữ như cũ: client viết theo hợp đồng cũ sửa gói không vô tình bỏ bước hai.
+- Trạng thái vẫn `PENDING` giữa hai bước (client cũ hiểu đúng: chưa có quyền). Mỗi bước có 14 ngày. Người xin chỉ nhận thư khi có kết quả cuối.
+- Quản trị viên bỏ bước hai khi có yêu cầu đang ở bước hai: yêu cầu quay về luật một bước, người duyệt bước một quyết định.

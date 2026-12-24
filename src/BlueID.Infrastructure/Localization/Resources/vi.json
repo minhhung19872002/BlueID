@@ -100,6 +100,7 @@
   "error.access_package_resources_invalid": "Chọn 1–20 nhóm gán tay (không động, không đồng bộ, không đặc quyền) và/hoặc ứng dụng của tổ chức.",
   "error.access_package_approvers_invalid": "Chọn người phê duyệt hợp lệ (1–20 thành viên; ít nhất một người khi phê duyệt bởi người được chọn) và tối đa 20 nhóm được xin.",
   "error.access_package_duration_invalid": "Quyền kéo dài 1–365 ngày.",
+  "error.access_package_second_approver_missing": "Không còn ai khác duyệt được bước hai. Hãy nhờ quản trị viên thêm người duyệt bước hai cho gói này.",
   "error.access_package_name_taken": "Đã có gói truy cập trùng tên.",
   "error.access_package_not_found": "Gói truy cập không tồn tại hoặc bạn không được xin.",
   "error.access_package_in_use": "Đang có người giữ hoặc xin gói này; hãy kết thúc trước.",

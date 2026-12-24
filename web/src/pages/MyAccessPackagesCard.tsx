@@ -8,9 +8,9 @@ import { formatDateTime, type DisplayPrefs } from "../format";
 /** docs/00 D104: a package the person may ask for, or holds. */
 interface MyPackage {
   id: string; name: string; description: string | null; groups: string[]; applications: string[]; approvalRequired: boolean; requireJustification: boolean;
-  durationDays: number; assignmentId: string | null; status: string | null; expiresAt: string | null;
+  durationDays: number; assignmentId: string | null; status: string | null; expiresAt: string | null; waitingStep: number | null;
 }
-interface Approval { assignmentId: string; packageId: string; packageName: string; userId: string; userPrincipalName: string; displayName: string; justification: string | null; requestedAt: string }
+interface Approval { assignmentId: string; packageId: string; packageName: string; userId: string; userPrincipalName: string; displayName: string; justification: string | null; requestedAt: string; step: number; firstApprovedBy: string | null; firstNote: string | null }
 
 /** "Request access" (packages) and "Requests to approve"; each part is hidden when empty. */
 export function MyAccessPackagesCard({ prefs }: { prefs: DisplayPrefs }) {
@@ -36,7 +36,7 @@ export function MyAccessPackagesCard({ prefs }: { prefs: DisplayPrefs }) {
               { title: t("packages.contents"), render: (_, p) => <>{p.groups.map((g) => <Tag key={g}>{g}</Tag>)}{p.applications.map((a) => <Tag key={a} color="blue">{a}</Tag>)}</> },
               { title: t("packages.status"), render: (_, p) => p.status === "DELIVERED"
                 ? <Tag color="green">{t("packages.held_until", { time: formatDateTime(p.expiresAt, prefs) })}</Tag>
-                : p.status === "PENDING" ? <Tag color="gold">{t("packages.status_pending")}</Tag>
+                : p.status === "PENDING" ? <Tag color="gold">{p.waitingStep === 2 ? t("packages.step_two") : t("packages.status_pending")}</Tag>
                 : <Typography.Text type="secondary">{p.approvalRequired ? t("packages.needs_approval", { days: p.durationDays }) : t("packages.days", { days: p.durationDays })}</Typography.Text> },
               { title: t("common.actions"), render: (_, p) => p.assignmentId
                 ? <Button size="small" onClick={() => call.mutate({ path: `/me/v1/access-packages/assignments/${p.assignmentId}/end` })}>{p.status === "PENDING" ? t("packages.withdraw") : t("packages.give_up")}</Button>
@@ -50,7 +50,7 @@ export function MyAccessPackagesCard({ prefs }: { prefs: DisplayPrefs }) {
             columns={[
               { title: t("reviews.person"), render: (_, a) => <><div>{a.displayName}</div><Typography.Text type="secondary"><bdi>{a.userPrincipalName}</bdi></Typography.Text></> },
               { title: t("packages.name"), dataIndex: "packageName" },
-              { title: t("packages.reason"), render: (_, a) => <>{a.justification ?? "—"}<div><Typography.Text type="secondary">{formatDateTime(a.requestedAt, prefs)}</Typography.Text></div></> },
+              { title: t("packages.reason"), render: (_, a) => <>{a.justification ?? "—"}{a.step === 2 && <div>{t("packages.first_by", { name: a.firstApprovedBy ?? "—" })}{a.firstNote ? `: ${a.firstNote}` : ""}</div>}<div><Typography.Text type="secondary">{formatDateTime(a.requestedAt, prefs)}</Typography.Text></div></> },
               { title: t("reviews.decision"), render: (_, a) => (
                 <Space wrap>
                   <Button size="small" type="primary" onClick={() => call.mutate({ path: `/me/v1/access-package-approvals/${a.assignmentId}`, body: { approve: true } })}>{t("reviews.approve")}</Button>

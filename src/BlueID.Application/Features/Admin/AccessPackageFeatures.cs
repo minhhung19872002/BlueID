@@ -13,15 +13,18 @@ namespace BlueID.Application.Features.Admin;
 /// <summary>docs/00 D104 (docs/13 rows 18f, 3c, 10g): an access package as administrators see it.</summary>
 public sealed record AccessPackageDto(Guid Id, string Name, string? Description, IReadOnlyList<Guid> GroupIds, IReadOnlyList<Guid> AppIds, bool Requestable,
     IReadOnlyList<Guid> RequestorGroupIds, bool ApprovalRequired, string Approvers, IReadOnlyList<Guid> ApproverIds, bool RequireJustification, int DurationDays,
-    int Delivered, int Pending);
+    int Delivered, int Pending, bool SecondApprovalRequired = false, IReadOnlyList<Guid>? SecondApproverIds = null);
 
 public sealed record AccessPackageAssignmentDto(Guid Id, Guid PackageId, Guid UserId, string? UserPrincipalName, string? DisplayName, string Status,
-    string? Justification, string? DecidedBy, DateTimeOffset? DecidedAt, string? DecisionNote, DateTimeOffset CreatedAt, DateTimeOffset? ExpiresAt);
+    string? Justification, string? DecidedBy, DateTimeOffset? DecidedAt, string? DecisionNote, DateTimeOffset CreatedAt, DateTimeOffset? ExpiresAt,
+    string? FirstDecidedBy = null, DateTimeOffset? FirstDecidedAt = null, string? FirstDecisionNote = null);
 
 public sealed record ListAccessPackages : IRequest<IReadOnlyList<AccessPackageDto>>;
 
+/// <remarks>SecondApproverIds (contract 1.62): people who approve after the first approval; left out = unchanged, empty = one approval.</remarks>
 public sealed record SaveAccessPackage(Guid? Id, string Name, string? Description, IReadOnlyList<Guid>? GroupIds, IReadOnlyList<Guid>? AppIds, bool Requestable,
-    IReadOnlyList<Guid>? RequestorGroupIds, bool ApprovalRequired, string Approvers, IReadOnlyList<Guid>? ApproverIds, bool RequireJustification, int DurationDays)
+    IReadOnlyList<Guid>? RequestorGroupIds, bool ApprovalRequired, string Approvers, IReadOnlyList<Guid>? ApproverIds, bool RequireJustification, int DurationDays,
+    IReadOnlyList<Guid>? SecondApproverIds = null)
     : IRequest<AccessPackageDto>;
 
 public sealed record DeleteAccessPackage(Guid Id) : IRequest<Unit>;
@@ -32,12 +35,17 @@ public sealed record AssignAccessPackage(Guid PackageId, Guid UserId) : IRequest
 
 public sealed record EndAccessPackageAssignment(Guid AssignmentId) : IRequest<Unit>;
 
-/// <summary>A package the signed-in person may ask for (or holds), with what it gives.</summary>
+/// <summary>
+/// A package the signed-in person may ask for (or holds), with what it gives. Contract 1.62: how many approvals it takes, and which one a waiting request
+/// waits for.
+/// </summary>
 public sealed record MyAccessPackageDto(Guid Id, string Name, string? Description, IReadOnlyList<string> Groups, IReadOnlyList<string> Applications,
-    bool ApprovalRequired, bool RequireJustification, int DurationDays, Guid? AssignmentId, string? Status, DateTimeOffset? ExpiresAt);
+    bool ApprovalRequired, bool RequireJustification, int DurationDays, Guid? AssignmentId, string? Status, DateTimeOffset? ExpiresAt,
+    int ApprovalSteps = 0, int? WaitingStep = null);
 
+/// <remarks>Contract 1.62: Step 2 = someone (FirstApprovedBy) already approved, with FirstNote.</remarks>
 public sealed record MyApprovalDto(Guid AssignmentId, Guid PackageId, string PackageName, Guid UserId, string UserPrincipalName, string DisplayName,
-    string? Justification, DateTimeOffset RequestedAt);
+    string? Justification, DateTimeOffset RequestedAt, int Step = 1, string? FirstApprovedBy = null, string? FirstNote = null);
 
 public sealed record GetMyAccessPackages : IRequest<IReadOnlyList<MyAccessPackageDto>>;
 
@@ -80,7 +88,7 @@ public sealed class AccessPackageHandlers(BlueIdDbContext db, ICurrentUser me, I
         }
 
         var row = await writer.SaveAccessPackageAsync(me.TenantId, r.Id, new AccessPackageInput(r.Name, r.Description, r.GroupIds, r.AppIds, r.Requestable,
-            r.RequestorGroupIds, r.ApprovalRequired, r.Approvers, r.ApproverIds, r.RequireJustification, r.DurationDays), me.Actor, ct);
+            r.RequestorGroupIds, r.ApprovalRequired, r.Approvers, r.ApproverIds, r.RequireJustification, r.DurationDays, r.SecondApproverIds), me.Actor, ct);
         return (await DtosAsync(row.Id, ct))[0];
     }
 
@@ -96,10 +104,13 @@ public sealed class AccessPackageHandlers(BlueIdDbContext db, ICurrentUser me, I
                from u in us.DefaultIfEmpty()
                join d in db.Users.IgnoreQueryFilters() on a.DecidedBy equals d.Id into ds
                from d in ds.DefaultIfEmpty()
+               join f in db.Users.IgnoreQueryFilters() on a.FirstDecidedBy equals f.Id into fs
+               from f in fs.DefaultIfEmpty()
                where a.PackageId == r.PackageId && a.TenantId == me.TenantId
                orderby a.CreatedAt descending
                select new AccessPackageAssignmentDto(a.Id, a.PackageId, a.UserId, u != null ? u.UserPrincipalName : null, u != null ? u.DisplayName : null, a.Status,
-                   a.Justification, d != null ? d.UserPrincipalName : null, a.DecidedAt, a.DecisionNote, a.CreatedAt, a.ExpiresAt)).Take(1000).ToListAsync(ct);
+                   a.Justification, d != null ? d.UserPrincipalName : null, a.DecidedAt, a.DecisionNote, a.CreatedAt, a.ExpiresAt,
+                   f != null ? f.UserPrincipalName : null, a.FirstDecidedAt, a.FirstDecisionNote)).Take(1000).ToListAsync(ct);
 
     public async Task<AccessPackageAssignmentDto> Handle(AssignAccessPackage r, CancellationToken ct)
     {
@@ -131,7 +142,8 @@ public sealed class AccessPackageHandlers(BlueIdDbContext db, ICurrentUser me, I
             var a = mine.FirstOrDefault(x => x.PackageId == p.Id);
             return new MyAccessPackageDto(p.Id, p.Name, p.Description, p.GroupIds.Where(groupNames.ContainsKey).Select(g => groupNames[g]).ToList(),
                 p.AppIds.Where(appNames.ContainsKey).Select(x => appNames[x]).ToList(), p.ApprovalRequired, p.RequireJustification, p.DurationDays, a?.Id, a?.Status,
-                a?.ExpiresAt);
+                a?.ExpiresAt, !p.ApprovalRequired ? 0 : p.SecondApprovalRequired ? 2 : 1,
+                a?.Status != "PENDING" ? null : AccessPackageRules.AtSecondStep(p, a) ? 2 : 1);
         }).ToList();
     }
 
@@ -160,17 +172,29 @@ public sealed class AccessPackageHandlers(BlueIdDbContext db, ICurrentUser me, I
         var pending = await (from a in db.AccessPackageAssignments.AsNoTracking()
                              join p in db.AccessPackages.AsNoTracking() on a.PackageId equals p.Id
                              join u in db.Users.AsNoTracking() on a.UserId equals u.Id
+                             join f in db.Users.IgnoreQueryFilters() on a.FirstDecidedBy equals f.Id into fs
+                             from f in fs.DefaultIfEmpty()
                              where a.TenantId == me.TenantId && a.Status == "PENDING"
                              orderby a.CreatedAt
-                             select new { a, p, u.UserPrincipalName, u.DisplayName, u.ManagerId }).Take(1000).ToListAsync(ct);
-        return pending.Where(x => AccessPackageRules.MayApprove(x.p, x.a.UserId, x.ManagerId, me.UserId))
-            .Select(x => new MyApprovalDto(x.a.Id, x.p.Id, x.p.Name, x.a.UserId, x.UserPrincipalName, x.DisplayName, x.a.Justification, x.a.CreatedAt)).ToList();
+                             select new { a, p, u.UserPrincipalName, u.DisplayName, u.ManagerId, First = f != null ? f.DisplayName : null }).Take(1000).ToListAsync(ct);
+        return pending.Where(x => AccessPackageRules.MayApprove(x.p, x.a, x.ManagerId, me.UserId))
+            .Select(x => new MyApprovalDto(x.a.Id, x.p.Id, x.p.Name, x.a.UserId, x.UserPrincipalName, x.DisplayName, x.a.Justification, x.a.CreatedAt,
+                AccessPackageRules.AtSecondStep(x.p, x.a) ? 2 : 1, x.First, x.a.FirstDecisionNote)).ToList();
     }
 
     public async Task<Unit> Handle(DecideMyApproval r, CancellationToken ct)
     {
         var row = await writer.DecideAccessPackageRequestAsync(me.TenantId, r.AssignmentId, me.UserId, r.Approve, r.Note, me.Actor, ct);
         var package = await db.AccessPackages.IgnoreQueryFilters().AsNoTracking().FirstAsync(p => p.Id == row.PackageId, ct);
+        if (row.Status == "PENDING")
+        {
+            // Contract 1.62: the first approval; the second approvers hear of the request now, the person once it is settled.
+            var requester = await db.Users.AsNoTracking().FirstAsync(u => u.Id == row.UserId, ct);
+            await notices.AccessPackageRequestedAsync(package, requester, row.Justification,
+                package.SecondApproverIds.Where(a => a != row.UserId && a != me.UserId).ToList(), ct);
+            return Unit.Value;
+        }
+
         await notices.AccessPackageDecidedAsync(package, row, ct);
         return Unit.Value;
     }
@@ -185,7 +209,7 @@ public sealed class AccessPackageHandlers(BlueIdDbContext db, ICurrentUser me, I
         {
             var c = counts.GetValueOrDefault(p.Id);
             return new AccessPackageDto(p.Id, p.Name, p.Description, p.GroupIds, p.AppIds, p.Requestable, p.RequestorGroupIds, p.ApprovalRequired, p.Approvers,
-                p.ApproverIds, p.RequireJustification, p.DurationDays, c?.Delivered ?? 0, c?.Pending ?? 0);
+                p.ApproverIds, p.RequireJustification, p.DurationDays, c?.Delivered ?? 0, c?.Pending ?? 0, p.SecondApprovalRequired, p.SecondApproverIds);
         }).ToList();
     }
 }

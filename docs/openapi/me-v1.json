@@ -4908,6 +4908,15 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "approvalSteps": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "waitingStep": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -5029,6 +5038,18 @@
           "requestedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "step": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "firstApprovedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "firstNote": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
