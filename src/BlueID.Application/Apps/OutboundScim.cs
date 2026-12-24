@@ -59,7 +59,34 @@ public sealed class OutboundScim(IServiceScopeFactory scopes, IHttpClientFactory
 
         foreach (var id in ids)
         {
-            await RunAsync(id, ct);
+            // BUG-168: one application that cannot be served (another organisation's, perhaps) never keeps the others waiting.
+            try
+            {
+                await RunAsync(id, ct);
+            }
+            catch (Exception e) when (!ct.IsCancellationRequested)
+            {
+                log.LogError(e, "Outbound provisioning {Id} stopped", id);
+                await RecordStoppedAsync(id, e, ct);
+            }
+        }
+    }
+
+    /// <summary>The administrator sees that the run stopped; what exactly happened is for the operator's log.</summary>
+    private async Task RecordStoppedAsync(Guid id, Exception e, CancellationToken ct)
+    {
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var now = clock.GetUtcNow();
+            var report = System.Text.Json.JsonSerializer.Serialize(new Report(now, 0, 0, 0, 0, 0, 0, 1, [$"the run stopped ({e.GetType().Name}); saving the token again may help"]),
+                System.Text.Json.JsonSerializerOptions.Web);
+            await scope.ServiceProvider.GetRequiredService<BlueIdDbContext>().OutboundProvisionings.IgnoreQueryFilters().Where(p => p.Id == id)
+                .ExecuteUpdateAsync(p => p.SetProperty(x => x.LastRunAt, now).SetProperty(x => x.LastReport, report), ct);
+        }
+        catch (Exception again) when (!ct.IsCancellationRequested)
+        {
+            log.LogError(again, "The report of outbound provisioning {Id} could not be saved", id);
         }
     }
 

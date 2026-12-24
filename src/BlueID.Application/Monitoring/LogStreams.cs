@@ -60,7 +60,15 @@ public sealed class LogStreamPusher(IServiceScopeFactory scopes, IHttpClientFact
 
         foreach (var id in ids)
         {
-            await RunAsync(id, ct);
+            // BUG-168: one stream that cannot be served never keeps the other organisations' streams waiting.
+            try
+            {
+                await RunAsync(id, ct);
+            }
+            catch (Exception e) when (!ct.IsCancellationRequested)
+            {
+                log.LogError(e, "Log stream {Id} stopped", id);
+            }
         }
     }
 

@@ -25,10 +25,18 @@ public sealed class TenantPurger(IServiceScopeFactory scopes, TimeProvider clock
         foreach (var id in due)
         {
             await using var each = scopes.CreateAsyncScope();
-            if (await each.ServiceProvider.GetRequiredService<IDirectoryWriter>().PurgeTenantAsync(id, ct))
+            try
             {
-                purged++;
-                log.LogInformation("Tenant {TenantId} purged", id);
+                if (await each.ServiceProvider.GetRequiredService<IDirectoryWriter>().PurgeTenantAsync(id, ct))
+                {
+                    purged++;
+                    log.LogInformation("Tenant {TenantId} purged", id);
+                }
+            }
+            catch (Exception e) when (!ct.IsCancellationRequested)
+            {
+                // BUG-168: the others are purged all the same.
+                log.LogError(e, "Tenant {TenantId} could not be purged; tried again in ten minutes", id);
             }
         }
 

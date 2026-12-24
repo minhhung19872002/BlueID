@@ -265,6 +265,11 @@ public sealed class DeletedUserPurger(IServiceScopeFactory scopes, TimeProvider 
             {
                 // Purged meanwhile by another node.
             }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                // BUG-168: oldest first, so one that cannot be purged would hold up everyone after it for ever.
+                log.LogError(ex, "Account {Id} could not be purged; tried again on the next pass", u.Id);
+            }
         }
 
         // Contract 1.25 (B-19): groups past their restore window are deleted for good (group.deleted, permanent = true).
@@ -281,6 +286,11 @@ public sealed class DeletedUserPurger(IServiceScopeFactory scopes, TimeProvider 
             catch (AppException)
             {
                 // Purged meanwhile by another node.
+            }
+            catch (Exception ex) when (!ct.IsCancellationRequested)
+            {
+                // BUG-168: oldest first, so one that cannot be purged would hold up everyone after it for ever.
+                log.LogError(ex, "Group {Id} could not be purged; tried again on the next pass", g.Id);
             }
         }
 

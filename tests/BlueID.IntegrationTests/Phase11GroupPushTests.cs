@@ -188,6 +188,30 @@ public sealed partial class Phase11Tests
             other.Users.Values.Count(u => u["userName"]!.ToString().StartsWith("stranger-", StringComparison.Ordinal)).Should().Be(target.Users.Count);
             target = other;
 
+            // BUG-168: an application whose token cannot be read is reported and does not stop the others, whichever comes first.
+            var stuck = new List<Guid>();
+            await using (var scope = stack.WebScope())
+            {
+                var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
+                foreach (var id in new[] { Guid.Parse("00000000-0000-0000-0000-0000000000a1"), Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffa1") })
+                {
+                    db.OutboundProvisionings.Add(new OutboundProvisioning { Id = id, TenantId = tenant, AppId = Guid.NewGuid(), TargetUrl = "https://stuck.apps11.example/scim", TokenCiphertext = [1] });
+                    stuck.Add(id);
+                }
+
+                await db.SaveChangesAsync();
+                await db.OutboundProvisionings.IgnoreQueryFilters().Where(o => o.Id == provisioning).ExecuteUpdateAsync(o => o.SetProperty(x => x.LastRunAt, (DateTimeOffset?)null));
+            }
+
+            await push.RunOnceAsync(default);
+            await using (var scope = stack.WebScope())
+            {
+                var all = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>().OutboundProvisionings.IgnoreQueryFilters();
+                (await all.Where(o => o.Id == provisioning).Select(o => o.LastRunAt).SingleAsync()).Should().NotBeNull("it ran");
+                (await all.Where(o => stuck.Contains(o.Id)).Select(o => o.LastReport).ToListAsync()).Should().HaveCount(2).And.OnlyContain(r => r!.Contains("the run stopped"));
+                await all.Where(o => stuck.Contains(o.Id)).ExecuteDeleteAsync();
+            }
+
             // The group is deleted in BlueID: nobody stays in it there, the group itself stays.
             await using (var scope = stack.WebScope())
             {
