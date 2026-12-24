@@ -126,7 +126,7 @@ public sealed class StackFixture : IAsyncLifetime
             .ConfigureServices(s =>
             {
                 s.AddHttpClient(BlueID.Application.OAuth.BackchannelLogoutSender.HttpClientName)
-                    .ConfigurePrimaryHttpMessageHandler(() => new ForwardingHandler(() => Sample.Server.CreateHandler()));
+                    .ConfigurePrimaryHttpMessageHandler(() => new SwitchHandler(() => LogoutTarget ?? (_sampleHandler ??= Sample.Server.CreateHandler())));
                 // Security events are pushed to the sample's test server; anything else is unreachable.
                 s.AddHttpClient(BlueID.Application.Events.EventPusher.HttpClientName)
                     .ConfigurePrimaryHttpMessageHandler(() => new SwitchHandler(() => EventTarget ?? (_sampleHandler ??= Sample.Server.CreateHandler())));
@@ -161,6 +161,8 @@ public sealed class StackFixture : IAsyncLifetime
 
     /// <summary>The fake SCIM application that outbound provisioning reaches (Phase 11 tests).</summary>
     public HttpMessageHandler? OutboundTarget { get; set; }
+    /// <summary>Where back-channel logout tokens go; null = the sample product.</summary>
+    public HttpMessageHandler? LogoutTarget { get; set; }
     public HttpMessageHandler? LogStreamTarget { get; set; }
 
     /// <summary>The fake IdP that federation HTTP calls reach (Phase 9 tests).</summary>

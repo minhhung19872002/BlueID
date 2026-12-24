@@ -210,6 +210,61 @@ public sealed class Phase2SessionTests(StackFixture stack)
         rows.Select(r => r.LastError).Should().Contain(["refused HTTP 404", "backchannel_logout_uri changed"]);
     }
 
+    /// <summary>One application never answers, every other one does.</summary>
+    private sealed class OneHangs : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/hangs", StringComparison.Ordinal))
+            {
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.OK);
+        }
+    }
+
+    [Fact]
+    public async Task An_application_that_hangs_delays_only_its_own_logouts()
+    {
+        await using var scope = stack.WebScope();
+        var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
+        var platform = (await db.Tenants.IgnoreQueryFilters().FirstAsync(t => t.Type == TenantType.Platform)).Id;
+        LogoutDelivery To(string client, string path) => new()
+        {
+            SessionId = Guid.NewGuid(), UserId = Guid.NewGuid(), TenantId = platform, ClientId = client, Uri = StackFixture.SampleUrl + path,
+            Status = DeliveryStatus.Pending, NextAttemptAt = DateTimeOffset.UtcNow.AddMinutes(-1), CreatedAt = DateTimeOffset.UtcNow,
+        };
+        stack.LogoutTarget = new OneHangs();
+        try
+        {
+            // BUG-169: queued first, these used to be tried one after the other, five seconds each, before anybody else's.
+            db.LogoutDeliveries.AddRange(Enumerable.Range(0, 20).Select(_ => To("t-hangs", "/hangs")));
+            await db.SaveChangesAsync();
+            db.LogoutDeliveries.Add(To("t-answers", "/answers"));
+            await db.SaveChangesAsync();
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var run = stack.Web.Services.GetRequiredService<BackchannelLogoutSender>().RunOnceAsync(default);
+            while (!await db.LogoutDeliveries.AsNoTracking().AnyAsync(d => d.ClientId == "t-answers" && d.Status == DeliveryStatus.Delivered))
+            {
+                watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(30), "the other application's logout does not wait for the one that hangs");
+                await Task.Delay(100);
+            }
+
+            await run;
+            while (await db.LogoutDeliveries.AsNoTracking().AnyAsync(d => d.ClientId == "t-hangs" && d.Attempts == 0))
+            {
+                watch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(60), "a batch goes out at once: one timeout, not twenty");
+                await Task.Delay(200);
+            }
+        }
+        finally
+        {
+            await db.LogoutDeliveries.Where(d => d.ClientId == "t-hangs" || d.ClientId == "t-answers").ExecuteDeleteAsync();
+            stack.LogoutTarget = null;
+        }
+    }
+
     [Fact]
     public async Task Disabling_a_user_stops_refresh_and_tells_the_product()
     {

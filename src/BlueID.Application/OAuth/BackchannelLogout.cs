@@ -51,46 +51,98 @@ public sealed class BackchannelLogoutQueue(BlueIdDbContext db, TimeProvider cloc
 
 /// <summary>
 /// Delivers queued logout tokens. Rows are claimed with FOR UPDATE SKIP LOCKED, so several nodes can run it without
-/// sending twice. Back-off 1 s, 2 s, 4 s … capped at 10 minutes, for 72 hours (same schedule as events, docs/05 7.3).
+/// sending twice. Each application has its own lane and a batch goes out at once (BUG-169, as events since BUG-130): one that
+/// hangs delays only its own logouts. Back-off 1 s, 2 s, 4 s … capped at 10 minutes, for 72 hours (same schedule as events, docs/05 7.3).
 /// </summary>
 public sealed class BackchannelLogoutSender(IServiceScopeFactory scopes, IHttpClientFactory http, KeyRing keys, BidSettings settings,
     TimeProvider clock, ILogger<BackchannelLogoutSender> log) : BackgroundService
 {
     public const string HttpClientName = "backchannel-logout";
+    /// <summary>Applications served at the same time; each lane holds a database connection while it sends.</summary>
+    private const int MaxLanes = 32;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte> busy = new(StringComparer.Ordinal);
     private const string PermanentPrefix = "refused HTTP ";
     private static readonly TimeSpan GiveUpAfter = TimeSpan.FromHours(72);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        var lanes = new List<Task>();
         using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(500));
-        while (await timer.WaitForNextTickAsync(stoppingToken))
+        try
         {
-            try
+            while (await timer.WaitForNextTickAsync(stoppingToken))
             {
-                while (await RunOnceAsync(stoppingToken) > 0)
+                lanes.RemoveAll(t => t.IsCompleted);
+                try
                 {
+                    foreach (var client in lanes.Count < MaxLanes ? await DueClientsAsync(stoppingToken) : [])
+                    {
+                        if (lanes.Count < MaxLanes && busy.TryAdd(client, 0))
+                        {
+                            lanes.Add(Task.Run(() => DrainAsync(client, stoppingToken), CancellationToken.None));
+                        }
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    log.LogError(ex, "Back-channel logout delivery loop failed");
                 }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
-            {
-                log.LogError(ex, "Back-channel logout delivery loop failed");
-            }
+        }
+        finally
+        {
+            await Task.WhenAll(lanes);
         }
     }
 
-    /// <summary>Claims and sends one batch; returns how many rows were processed (tests call it directly).</summary>
-    public async Task<int> RunOnceAsync(CancellationToken ct)
+    private async Task DrainAsync(string clientId, CancellationToken ct)
+    {
+        try
+        {
+            while (await RunOnceAsync(clientId, ct) > 0)
+            {
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            log.LogError(ex, "Back-channel logout delivery to {ClientId} failed", clientId);
+        }
+        finally
+        {
+            busy.TryRemove(clientId, out _);
+        }
+    }
+
+    /// <summary>Applications with a delivery due, the longest waiting first.</summary>
+    private async Task<List<string>> DueClientsAsync(CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var now = clock.GetUtcNow();
+        return await scope.ServiceProvider.GetRequiredService<BlueIdDbContext>().LogoutDeliveries
+            .Where(d => d.Status == DeliveryStatus.Pending && d.NextAttemptAt <= now)
+            .GroupBy(d => d.ClientId).OrderBy(g => g.Min(d => d.NextAttemptAt)).Select(g => g.Key).ToListAsync(ct);
+    }
+
+    /// <summary>One batch for every application with something due; returns how many rows were processed (tests call it directly).</summary>
+    public async Task<int> RunOnceAsync(CancellationToken ct) =>
+        (await Task.WhenAll((await DueClientsAsync(ct)).Select(c => RunOnceAsync(c, ct)))).Sum();
+
+    /// <summary>Claims and sends one batch of one application.</summary>
+    public async Task<int> RunOnceAsync(string clientId, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         var now = clock.GetUtcNow();
         var batch = await db.LogoutDeliveries
-            .FromSql($"SELECT * FROM auth.logout_deliveries WHERE status = 'PENDING' AND next_attempt_at <= {now} ORDER BY id LIMIT 20 FOR UPDATE SKIP LOCKED")
+            .FromSql($"SELECT * FROM auth.logout_deliveries WHERE client_id = {clientId} AND status = 'PENDING' AND next_attempt_at <= {now} ORDER BY id LIMIT 20 FOR UPDATE SKIP LOCKED")
             .ToListAsync(ct);
-        foreach (var d in batch)
+        var errors = await Task.WhenAll(batch.Select(d => SendAsync(d, ct)));
+        foreach (var (d, error) in batch.Zip(errors))
         {
-            var error = await SendAsync(d, ct);
             d.Attempts++;
             if (error is null)
             {
