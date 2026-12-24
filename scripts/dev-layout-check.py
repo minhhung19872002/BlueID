@@ -89,6 +89,9 @@ if "--only" in args:
     i = args.index("--only"); only = {tuple(int(n) for n in s.split("x")) for s in args[i + 1].split(",")}; del args[i:i + 2]
 if "--pages" in args:
     i = args.index("--pages"); pages_only = set(args[i + 1].split(",")); del args[i:i + 2]
+if pages_only and (unknown := pages_only - set(SIGNED_OUT + SIGNED_IN + PLATFORM)):
+    # Git Bash turns a leading /portal into a Windows path: without this the page would be skipped and the run would look clean.
+    sys.exit(f"unknown pages: {', '.join(sorted(unknown))} (in Git Bash put MSYS_NO_PATHCONV=1 in front)")
 SHOTS = args[0] if args else None
 if SHOTS:
     os.makedirs(SHOTS, exist_ok=True)
@@ -126,6 +129,9 @@ def visit(page, path, label):
         if link.count() == 0:
             return
         link.click()
+        # The network is still idle right after the click: wait for the details page itself, else the check measures an empty page.
+        page.locator("main a[href$='/portal/platform/tenants'], .ant-layout-content a[href$='/portal/platform/tenants']").first.wait_for()
+        page.locator(".ant-card-body, .ant-descriptions").first.wait_for()
         page.wait_for_load_state("networkidle")
     page.wait_for_timeout(400)
     m = page.evaluate(MEASURE)

@@ -74,3 +74,8 @@ a:focus-visible, button:focus-visible, [role="tab"]:focus-visible, [role="menuit
   .ant-list .ant-list-empty-text, .ant-table .ant-table-placeholder, .ant-table .ant-table-placeholder td, .ant-empty .ant-empty-description { color: rgba(255, 255, 255, 0.7); }
   .ant-menu-item-selected, .ant-menu-item-selected a { color: #e8f0fe !important; }
 }
+
+/* A link inside a notice stands in running text: colour alone does not show it (WCAG 1.4.1, BUG-184). */
+.ant-alert-description a {
+  text-decoration: underline;
+}
