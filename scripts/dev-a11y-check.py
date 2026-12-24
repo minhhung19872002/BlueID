@@ -15,7 +15,7 @@ Needs: pip install playwright && python -m playwright install chromium
 import os
 import sys
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -170,6 +170,11 @@ def keyboard_sign_in(page, label):
     page.keyboard.type("admin@acme.test")
     page.keyboard.press("Enter")
     page.wait_for_selector("#Password")
+    # The browser applies autofocus at its first rendering, which on a busy machine comes after the field is in the page.
+    try:
+        page.wait_for_function("() => document.activeElement && document.activeElement.id === 'Password'", timeout=5000)
+    except PlaywrightTimeout:
+        pass
     focused = page.evaluate("() => document.activeElement && document.activeElement.id")
     if focused != "Password":
         failures.append(f"{label} /login: after the name step focus is on '{focused}', not on the password")
