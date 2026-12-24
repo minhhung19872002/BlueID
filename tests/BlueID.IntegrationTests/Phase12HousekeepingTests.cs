@@ -65,4 +65,59 @@ public sealed class Phase12HousekeepingTests(StackFixture stack)
             (await db.Lockouts.IgnoreQueryFilters().AnyAsync(l => l.Key == busy)).Should().BeTrue();
         }
     }
+
+    /// <summary>BUG-180 (docs/00 D149): what nobody can use any more goes — it holds addresses and names — and what is still needed stays.</summary>
+    [Fact]
+    public async Task Old_events_changes_mail_and_mailed_links_are_forgotten_and_delta_still_works()
+    {
+        var slug = "old" + Guid.NewGuid().ToString("N")[..8];
+        var long_ago = DateTimeOffset.UtcNow.AddDays(-61);
+        await using var scope = stack.WebScope();
+        var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
+        var w = scope.ServiceProvider.GetRequiredService<IDirectoryWriter>();
+        var q = scope.ServiceProvider.GetRequiredService<DirectoryQueries>();
+        var t = (await w.CreateTenantAsync("Old rows", slug, TenantType.Customer, "en", "UTC", Actor.System, default)).Id;
+        await w.AddDomainAsync(t, slug + ".test", true, true, Actor.System, default);
+        var person = (await w.CreateUserAsync(t, new NewUser("old@" + slug + ".test", "Old"), Actor.System, default)).Id;
+        await w.SetTenantSuspendedAsync(t, true, "deletion_scheduled", Actor.System, default);
+
+        await db.ChangeLog.IgnoreQueryFilters().Where(c => c.TenantId == t).ExecuteUpdateAsync(c => c.SetProperty(x => x.OccurredAt, long_ago));
+        await db.Outbox.IgnoreQueryFilters().Where(o => o.TenantId == t).ExecuteUpdateAsync(o => o.SetProperty(x => x.CreatedAt, long_ago));
+        await db.EventDeliveries.Where(d => d.TenantId == t).ExecuteUpdateAsync(d => d.SetProperty(x => x.CreatedAt, long_ago));
+
+        MailMessage Mail(MailStatus status, int days) => new()
+        {
+            TenantId = t, Template = "t", ToAddress = "outsider@" + slug + ".example", Status = status, CreatedAt = DateTimeOffset.UtcNow.AddDays(-days),
+            // Not due while the test runs: the sender leaves the waiting one alone.
+            NextAttemptAt = DateTimeOffset.UtcNow.AddDays(1),
+        };
+        MailMessage oldFailed = Mail(MailStatus.Failed, 31), oldSent = Mail(MailStatus.Sent, 31), oldWaiting = Mail(MailStatus.Pending, 31), fresh = Mail(MailStatus.Failed, 29),
+            lastSent = Mail(MailStatus.Sent, 31);
+        db.MailMessages.AddRange(oldFailed, oldSent, oldWaiting, fresh);
+        await db.SaveChangesAsync();
+        db.MailMessages.Add(lastSent);
+        SignUpRequest SignUp(int days) => new() { TenantId = t, Email = "outsider" + days + "@" + slug + ".example", TokenHash = Guid.NewGuid().ToByteArray(), ExpiresAt = DateTimeOffset.UtcNow.AddDays(-days) };
+        db.SignUpRequests.AddRange(SignUp(31), SignUp(29));
+        await db.SaveChangesAsync();
+
+        var before = await q.DeltaAsync(t, "users", null, null, 100, default);
+        await KeyRingRefresher.HousekeepingAsync(scope.ServiceProvider, default);
+
+        (await db.ChangeLog.IgnoreQueryFilters().CountAsync(c => c.TenantId == t)).Should().Be(0);
+        (await db.EventDeliveries.CountAsync(d => d.TenantId == t)).Should().Be(0);
+        (await db.Outbox.IgnoreQueryFilters().Where(o => o.TenantId == t).Select(o => o.SubjectType).Distinct().ToListAsync()).Should().Equal("tenant");
+        var mail = await db.MailMessages.Where(m => m.TenantId == t).Select(m => m.Id).ToListAsync();
+        mail.Should().Contain([oldWaiting.Id, fresh.Id]).And.NotContain([oldFailed.Id, oldSent.Id]);
+        (await db.SignUpRequests.IgnoreQueryFilters().Where(r => r.TenantId == t).Select(r => r.Email).ToListAsync()).Should().Equal("outsider29@" + slug + ".example");
+        db.ChangeTracker.Clear();
+
+        // A token from before the clean-up, and one from a round over an empty change log, see exactly what changed since.
+        var quiet = await q.DeltaAsync(t, "users", before.DeltaToken, null, 100, default);
+        quiet.Items.Should().BeEmpty();
+        await w.UpdateUserAsync(t, person, new UserPatch { DisplayName = "Renamed" }, Actor.System, default);
+        (await q.DeltaAsync(t, "users", quiet.DeltaToken, null, 100, default)).Items.Should().ContainSingle();
+        var other = (await w.CreateUserAsync(t, new NewUser("new@" + slug + ".test", "New"), Actor.System, default)).Id;
+        (await q.DeltaAsync(t, "users", before.DeltaToken, null, 100, default)).Items.Select(i => i.GetProperty("id").GetGuid()).Should().BeEquivalentTo([person, other]);
+        await db.MailMessages.Where(m => m.TenantId == t).ExecuteDeleteAsync();
+    }
 }

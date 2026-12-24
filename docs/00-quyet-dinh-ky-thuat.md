@@ -2480,3 +2480,12 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Đặt trong mặc định của gói chứ không chỉ trong tài liệu: quên cấu hình thì phải nghiêng về phía an toàn. Cái giá là vài trăm byte cho mỗi lần thu hồi.
 - Thu hồi vẫn chỉ từ chối lần đăng nhập có `iat` ≤ thời điểm sự kiện, nên giữ lâu không cản người đăng nhập lại.
 - Kho trong bộ nhớ mất khi khởi động lại: chỉ đủ cho API chỉ nhận thẻ. Sản phẩm có cookie cần kho bền, kể cả khi chỉ chạy một tiến trình.
+
+## D149. Hạn giữ của dữ liệu vận hành (2026-12-25, BUG-180)
+
+- Việc dọn mỗi giờ (D27) xoá thêm những dòng không ai còn dùng được:
+  - nhật ký thay đổi, sự kiện và lượt gửi: 60 ngày. Mã delta sống 30 ngày, cộng 30 ngày cho một vòng đọc đang dở; sự kiện chỉ gửi trong 72 giờ và cho kéo thêm 7 ngày;
+  - thư đã gửi hoặc đã bỏ: 30 ngày; liên kết, mã gửi qua thư và yêu cầu tự đăng ký: 30 ngày sau khi hết hạn; yêu cầu kiểm mật khẩu qua tác tử: 1 ngày sau khi hết hạn.
+- Giữ lại: thư đang chờ, thư gửi được gần nhất (trang tình trạng thư cần), và các sự kiện của chính tổ chức (huỷ lịch xoá cần biết vì sao tổ chức bị tạm ngừng).
+- Nhật ký kiểm toán không đổi: đó là nơi tra cứu lâu dài, có chuỗi băm. Nhật ký đăng nhập theo hạn của từng tổ chức như trước.
+- Hạn cố định trong mã, không thêm cấu hình: chúng suy từ hạn của mã delta và hạn gửi sự kiện, đặt ngắn hơn là hỏng đồng bộ.

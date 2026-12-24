@@ -52,6 +52,15 @@ public sealed class KeyRingRefresher(KeyRing ring, Microsoft.Extensions.Dependen
     public static readonly TimeSpan EndedSessionsKept = TimeSpan.FromDays(30);
 
     /// <summary>
+    /// Change log and events (docs/00 D149): longer than a delta token lives (<see cref="Directory.DirectoryQueries.DeltaTokenLifetime"/>, plus as much
+    /// again for a round in progress) and than an event can still be delivered or polled.
+    /// </summary>
+    public static readonly TimeSpan ChangesKept = Directory.DirectoryQueries.DeltaTokenLifetime * 2;
+
+    /// <summary>Finished mail, and mailed links and sign-up requests after they expired: they hold addresses, also of people who never got an account.</summary>
+    public static readonly TimeSpan MailKept = TimeSpan.FromDays(30);
+
+    /// <summary>
     /// Hourly housekeeping (docs/00 D27): single-use records whose token has expired, token rows older than
     /// <see cref="TokenRowsKept"/> that are expired, redeemed, revoked or belong to an invalid authorization, and ad-hoc
     /// authorizations left without tokens (OpenIddict's own pruning; permanent authorizations — consents — stay). Without it
@@ -85,6 +94,26 @@ public sealed class KeyRingRefresher(KeyRing ring, Microsoft.Extensions.Dependen
                 DELETE FROM auth.federated_sessions WHERE session_id IN (SELECT id FROM gone))
             DELETE FROM auth.logout_deliveries WHERE session_id IN (SELECT id FROM gone) AND status <> 'PENDING'
             """, ct);
+        await ForgetOldRowsAsync(db, ct);
+    }
+
+    /// <summary>Rows nobody can use any more (BUG-180): without this they stay forever, with the personal data they hold.</summary>
+    private static async Task ForgetOldRowsAsync(Infrastructure.Persistence.BlueIdDbContext db, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var changes = now - ChangesKept;
+        await db.EventDeliveries.Where(d => d.CreatedAt < changes).ExecuteDeleteAsync(ct);
+        // The latest tenant.suspended event says why a tenant is suspended (CancelTenantDeletionAsync): the few tenant events stay.
+        await db.Outbox.IgnoreQueryFilters().Where(o => o.CreatedAt < changes && o.SubjectType != "tenant").ExecuteDeleteAsync(ct);
+        await db.ChangeLog.IgnoreQueryFilters().Where(c => c.OccurredAt < changes).ExecuteDeleteAsync(ct);
+
+        var mail = now - MailKept;
+        // The last message sent tells the mail health page when mail last worked: it stays until a newer one is sent.
+        var lastSent = await db.MailMessages.Where(m => m.Status == Domain.MailStatus.Sent).MaxAsync(m => (long?)m.Id, ct) ?? 0;
+        await db.MailMessages.Where(m => m.CreatedAt < mail && m.Status != Domain.MailStatus.Pending && m.Id != lastSent).ExecuteDeleteAsync(ct);
+        await db.EmailTokens.IgnoreQueryFilters().Where(t => t.ExpiresAt < mail).ExecuteDeleteAsync(ct);
+        await db.SignUpRequests.IgnoreQueryFilters().Where(r => r.ExpiresAt < mail).ExecuteDeleteAsync(ct);
+        await db.PassThroughRequests.IgnoreQueryFilters().Where(r => r.ExpiresAt < now.AddDays(-1)).ExecuteDeleteAsync(ct);
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)

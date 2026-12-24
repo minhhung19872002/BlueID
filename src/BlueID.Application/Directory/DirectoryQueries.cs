@@ -403,7 +403,8 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
         }
         else
         {
-            var to = await db.ChangeLog.IgnoreQueryFilters().Where(c => c.TenantId == tenantId).MaxAsync(c => (long?)c.ChangeSeq, ct) ?? 0;
+            // The counter, not the newest row: old rows are cleaned up (docs/00 D149).
+            var to = await db.TenantSequences.Where(s => s.TenantId == tenantId).Select(s => (long?)s.LastSeq).FirstOrDefaultAsync(ct) ?? 0;
             var from = string.IsNullOrEmpty(deltaToken) ? -1 : ReadDelta(deltaToken, tenantId, kind, page: false).To;
             state = new DeltaState(kind, tenantId, from, to, null, null, clock.GetUtcNow().UtcTicks);
         }
