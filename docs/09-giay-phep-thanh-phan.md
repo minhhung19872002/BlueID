@@ -7,8 +7,8 @@ Mọi gói NuGet/npm và image phải có ở đây trước khi dùng (từ Pha
 | Thành phần | Phiên bản | Giấy phép | Dùng cho |
 |---|---|---|---|
 | PostgreSQL (image `postgres:16.16-alpine`) | 16.16 | PostgreSQL License | CSDL |
-| Valkey (image `valkey/valkey:8.1.12-alpine3.24`) | 8.1.12 | BSD-3-Clause | Đệm, giới hạn tốc độ |
-| Caddy (image `caddy:2.10.2-alpine`) | 2.10.2 | Apache-2.0 | TLS, reverse proxy |
+| Valkey (image `valkey/valkey:8.1.13-alpine3.25`) | 8.1.13 | BSD-3-Clause | Đệm, giới hạn tốc độ |
+| Caddy (image `caddy:2.11.9-alpine`) | 2.11.9 | Apache-2.0 | TLS, reverse proxy |
 
 ## Chỉ trong dev / kiểm thử (không nằm trong image chạy thật)
 

@@ -25,7 +25,7 @@ services:
     restart: unless-stopped
 
   valkey:
-    image: valkey/valkey:8.1.12-alpine3.24
+    image: valkey/valkey:8.1.13-alpine3.25
     command: ["valkey-server", "--save", "", "--appendonly", "no"]
     ports: ["127.0.0.1:${BID_DEV_VALKEY_PORT:-54379}:6379"]
     networks: { bidnet: { ipv4_address: 10.78.0.12 } }
@@ -46,7 +46,7 @@ services:
 
   # TLS front for the host-run BlueID processes and the sample product (internal CA, dev only).
   caddy:
-    image: caddy:2.10.2-alpine
+    image: caddy:2.11.9-alpine
     volumes:
       - ./caddy/Caddyfile.dev:/etc/caddy/Caddyfile:ro
       - caddydata:/data

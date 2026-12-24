@@ -1,6 +1,11 @@
 # Production front: TLS (automatic certificates) for BID_HOST; API paths to the api service, the rest to web.
 {
 	email {$BID_ACME_EMAIL}
+	servers {
+		# What the copies behind take (Kestrel: 32 KB of headers and an 8 KB request line). Caddy's own 16 KiB since 2.11.6 would refuse
+		# long authorize requests and cookies that BlueID accepts (BUG-183).
+		max_header_size 40KiB
+	}
 }
 
 # The named copies of a service (deploy/docker-compose.yml), round robin among the ready ones: each is asked for /health/ready

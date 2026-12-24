@@ -2503,3 +2503,10 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - `FAILING` tính từ lần giao được gần nhất: một sự kiện bị từ chối rồi các sự kiện sau vẫn giao được thì cảnh báo tự tắt.
 - Không thêm nút gửi lại: sự kiện cũ không bù được phần đã quá hạn giữ. Sản phẩm đồng bộ lại trạng thái hiện tại (hợp đồng 13.43).
 - `EventBearerToken` rỗng coi như không đặt là an toàn: chữ ký của SET mới là thứ xác thực, bearer chỉ là lớp thêm.
+
+## D152. Quét lỗ hổng của image (2026-12-25, BUG-183)
+
+- `scripts/ops/scan-images.sh` quét mọi image bên thứ ba trong `deploy/docker-compose.yml` và image BlueID; workflow `scan-images` chạy hằng tuần và khi các image đổi.
+- Chỉ **trượt** khi có lỗ hổng nghiêm trọng (CRITICAL) đã có bản vá; mức cao được in ra để người đọc xét. Tách khỏi workflow `ci`: một công bố mới không được chặn việc đang làm.
+- Bỏ qua `gosu` trong image PostgreSQL: nó chỉ đổi người dùng lúc khởi động, không mở kết nối nào.
+- Nâng Caddy: đọc mục "Breaking changes" của từng bản. 2.11 tự thay `Host` khi nói TLS với phía sau; BlueID không bị ảnh hưởng vì đọc `X-Forwarded-Host`.

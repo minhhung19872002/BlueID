@@ -5,6 +5,9 @@
 	skip_install_trust
 	https_port 54443
 	http_port 54480
+	servers {
+		max_header_size 40KiB
+	}
 }
 
 id.blue.test:54443 {

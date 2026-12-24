@@ -9,7 +9,7 @@ namespace BlueID.IntegrationTests;
 /// <summary>docs/00 D29: the request-rate limit is shared by every copy through Valkey, and falls back per copy without it.</summary>
 public sealed class SharedRateLimitTests : IAsyncLifetime
 {
-    private readonly IContainer _valkey = new ContainerBuilder("valkey/valkey:8.1.12-alpine3.24")
+    private readonly IContainer _valkey = new ContainerBuilder("valkey/valkey:8.1.13-alpine3.25")
         .WithCommand("valkey-server", "--save", "", "--appendonly", "no")
         .WithPortBinding(6379, true)
         .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("Ready to accept connections"))

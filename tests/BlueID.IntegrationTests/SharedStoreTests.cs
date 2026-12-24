@@ -26,7 +26,7 @@ public sealed class SharedStoreTests : IAsyncLifetime
         _postgres = new ContainerBuilder("postgres:16.16-alpine").WithEnvironment("POSTGRES_PASSWORD", "stores").WithPortBinding(5432, true)
             .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("database system is ready to accept connections", w => w.WithTimeout(TimeSpan.FromMinutes(2))))
             .Build();
-        _valkey = new ContainerBuilder("valkey/valkey:8.1.12-alpine3.24").WithPortBinding(6379, true)
+        _valkey = new ContainerBuilder("valkey/valkey:8.1.13-alpine3.25").WithPortBinding(6379, true)
             .WithWaitStrategy(Wait.ForUnixContainer().UntilMessageIsLogged("Ready to accept connections")).Build();
         await Task.WhenAll(_postgres.StartAsync(), _valkey.StartAsync());
         _data = NpgsqlDataSource.Create($"Host=127.0.0.1;Port={_postgres.GetMappedPublicPort(5432)};Username=postgres;Password=stores;Database=postgres");

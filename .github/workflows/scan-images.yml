@@ -1,0 +1,21 @@
+# Every week, and when the images change: known vulnerabilities in what a production install runs (docs/00 D152).
+name: scan-images
+on:
+  schedule:
+    - cron: "17 2 * * 1"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [deploy/docker-compose.yml, deploy/docker/blueid.Dockerfile, scripts/ops/scan-images.sh, .github/workflows/scan-images.yml]
+permissions:
+  contents: read
+jobs:
+  scan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the BlueID image
+        run: docker build -f deploy/docker/blueid.Dockerfile -t blueid/server:scan .
+      - name: Scan
+        run: sh scripts/ops/scan-images.sh blueid/server:scan
