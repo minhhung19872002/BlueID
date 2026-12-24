@@ -120,7 +120,8 @@ public sealed class LogStreamPusher(IServiceScopeFactory scopes, IHttpClientFact
                 stream.LastError = null;
                 stream.FailureCount = 0;
                 stream.NextAttemptAt = null;
-                await db.SaveChangesAsync(ct);
+                // Never cancelled: rows that left and are not recorded would be sent again after a restart (BUG-179).
+                await db.SaveChangesAsync(CancellationToken.None);
                 sent += lines.Count;
             }
 

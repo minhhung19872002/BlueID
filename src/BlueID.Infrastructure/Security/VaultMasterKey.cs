@@ -81,9 +81,9 @@ public static class VaultMasterKey
                 revoke.Headers.Add("X-Vault-Token", token);
                 http.Send(revoke).Dispose();
             }
-            catch (HttpRequestException)
+            catch (Exception e) when (e is HttpRequestException or OperationCanceledException)
             {
-                // The token expires by its own TTL.
+                // The key is here: a slow answer to this last courtesy must not stop the server from starting (BUG-179). The token expires by its own TTL.
             }
         }
     }
