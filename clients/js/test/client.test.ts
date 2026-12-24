@@ -141,6 +141,39 @@ describe("@blueid/client", () => {
     expect(mergeClaims()).toBe('{"access_token":{"xms_cc":{"values":["cp1"]}}}');
   });
 
+  it("asks for the metadata again after a lost connection", async () => {
+    const fake = fakeBlueId();
+    let offline = true;
+    const client = new BlueIdClient({
+      issuer, clientId: "spa", redirectUri: "https://app.test/cb", scope: "openid", storage: memoryStorage(),
+      fetch: (i, init) => (offline ? Promise.reject(new TypeError("Failed to fetch")) : fake.fetchImpl(i, init)),
+    });
+    await expect(client.signIn({ navigate: false })).rejects.toBeInstanceOf(TypeError);
+    offline = false;
+    expect(await client.signIn({ navigate: false })).toContain("/connect/authorize");
+  });
+
+  it("refreshes again after a refresh without a session failed", async () => {
+    const fake = fakeBlueId();
+    const { client } = await signedIn(fake);
+    const inner = client as unknown as { tokens: unknown };
+    const tokens = inner.tokens;
+    inner.tokens = undefined;
+    await expect(client.refresh()).rejects.toMatchObject({ code: "login_required" });
+    inner.tokens = tokens;
+    expect((await client.refresh()).accessToken).toBe("at-2");
+  });
+
+  it("stays signed out when a refresh was under way", async () => {
+    const fake = fakeBlueId();
+    const { client } = await signedIn(fake);
+    const refresh = client.refresh();
+    const outcome = expect(refresh).rejects.toMatchObject({ code: "login_required" });
+    await client.signOut({ navigate: false });
+    await outcome;
+    expect(client.signedIn).toBe(false);
+  });
+
   it("revokes the refresh token and ends the BlueID session on sign-out", async () => {
     const fake = fakeBlueId();
     const { client } = await signedIn(fake);

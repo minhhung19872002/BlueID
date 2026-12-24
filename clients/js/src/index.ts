@@ -93,7 +93,8 @@ export class BlueIdClient {
   }
 
   private metadata(): Promise<Discovery> {
-    this.discovery ??= (async () => {
+    if (this.discovery) return this.discovery;
+    const loading = (async () => {
       const base = this.o.issuer.endsWith("/") ? this.o.issuer : this.o.issuer + "/";
       const res = await this.http(base + ".well-known/openid-configuration");
       if (!res.ok) throw new BlueIdError("discovery_failed", `discovery: HTTP ${res.status}`);
@@ -101,7 +102,12 @@ export class BlueIdClient {
       if (d.issuer.replace(/\/$/, "") !== this.o.issuer.replace(/\/$/, "")) throw new BlueIdError("issuer_mismatch");
       return d;
     })();
-    return this.discovery;
+    this.discovery = loading;
+    // One lost connection must not last: the next call asks again.
+    loading.catch(() => {
+      if (this.discovery === loading) this.discovery = undefined;
+    });
+    return loading;
   }
 
   /** Builds the authorization request and stores what the callback needs; navigates unless told not to. */
@@ -166,24 +172,35 @@ export class BlueIdClient {
   }
 
   refresh(): Promise<Tokens> {
-    this.refreshing ??= (async () => {
+    if (this.refreshing) return this.refreshing;
+    const running = (async () => {
+      const before = this.tokens;
       try {
-        const rt = this.tokens?.refreshToken;
+        const rt = before?.refreshToken;
         if (!rt) throw new BlueIdError("login_required");
         const body: Record<string, string> = { grant_type: "refresh_token", refresh_token: rt, client_id: this.o.clientId };
         if (this.o.resource) body.resource = this.o.resource;
         const next = await this.tokenRequest(body);
-        this.tokens = { ...next, refreshToken: next.refreshToken ?? rt, idToken: next.idToken ?? this.tokens?.idToken };
+        if (this.tokens !== before) {
+          // Signed out (or in again) meanwhile: this answer must not bring the old sign-in back.
+          if (!this.tokens) throw new BlueIdError("login_required");
+          return this.tokens;
+        }
+
+        this.tokens = { ...next, refreshToken: next.refreshToken ?? rt, idToken: next.idToken ?? before?.idToken };
         return this.tokens;
       } catch (e) {
         // invalid_grant: the chain was revoked (sign-out elsewhere, password change, reuse); sign in again.
-        if (e instanceof BlueIdError && e.code === "invalid_grant") this.tokens = undefined;
+        if (e instanceof BlueIdError && e.code === "invalid_grant" && this.tokens === before) this.tokens = undefined;
         throw e;
-      } finally {
-        this.refreshing = undefined;
       }
     })();
-    return this.refreshing;
+    this.refreshing = running;
+    const done = () => {
+      if (this.refreshing === running) this.refreshing = undefined;
+    };
+    running.then(done, done);
+    return running;
   }
 
   /**
@@ -216,17 +233,18 @@ export class BlueIdClient {
 
   /** Ends the BlueID session too (RP-initiated logout) and forgets the tokens. */
   async signOut(opts: { navigate?: boolean } = {}): Promise<string | undefined> {
+    // Forgotten first: signed out here even when BlueID cannot be reached, and a refresh under way cannot undo it.
+    const { idToken, refreshToken } = this.tokens ?? {};
+    this.tokens = undefined;
     const d = await this.metadata();
-    const idToken = this.tokens?.idToken;
-    if (this.tokens?.refreshToken && d.revocation_endpoint) {
+    if (refreshToken && d.revocation_endpoint) {
       await this.http(d.revocation_endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ token: this.tokens.refreshToken, token_type_hint: "refresh_token", client_id: this.o.clientId }),
+        body: new URLSearchParams({ token: refreshToken, token_type_hint: "refresh_token", client_id: this.o.clientId }),
       }).catch(() => undefined);
     }
 
-    this.tokens = undefined;
     if (!d.end_session_endpoint) return undefined;
     const url = new URL(d.end_session_endpoint);
     url.searchParams.set("client_id", this.o.clientId);
