@@ -141,7 +141,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | 10b | SSO SAML | Có | D26, D51 | Đăng xuất đơn, mã hoá | |
 | 10c | SSO OIDC | Có | Giai đoạn 2; D26 | | |
 | 10d | Bắt buộc gán người dùng | Có | D26 | | |
-| 10e | Cấp phát ra ngoài (SCIM) | Có | D26 | Vô hiệu hoá, không xoá | |
+| 10e | Cấp phát ra ngoài (SCIM) | Có | D26, D146 (1.67) | Vô hiệu hoá, không xoá; ánh xạ trường gửi thêm, kể cả thuộc tính mở rộng | |
 | 10f | Application Proxy | Ngoài phạm vi | D83 | Proxy ngược vào mạng nội bộ không phải việc của BlueID | |
 | 10g | Tự phục vụ (người dùng xin quyền) | Có | D104 (1.40) | Xin gói gồm nhóm và ứng dụng; quản lý hoặc người được chọn duyệt | |
 | 10h | Nhật ký đăng nhập theo ứng dụng | Có | `ListSignInLogs(ClientId)` | | |

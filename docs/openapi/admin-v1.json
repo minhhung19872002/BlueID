@@ -14917,6 +14917,13 @@
           },
           "enabled": {
             "type": "boolean"
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OutboundAttribute"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -22037,6 +22044,18 @@
         },
         "additionalProperties": false
       },
+      "OutboundAttribute": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
       "OutboundDto": {
         "type": "object",
         "properties": {
@@ -22051,7 +22070,14 @@
             "format": "date-time",
             "nullable": true
           },
-          "lastReport": {}
+          "lastReport": {},
+          "attributes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OutboundAttribute"
+            },
+            "nullable": true
+          }
         },
         "additionalProperties": false
       },

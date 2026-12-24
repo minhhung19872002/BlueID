@@ -1,3 +1,4 @@
+using BlueID.Application.Apps;
 using BlueID.Application.Features.Apps;
 using BlueID.Application.Security;
 using BlueID.Application.Web;
@@ -63,13 +64,13 @@ public sealed class AdminEnterpriseAppsController(ISender mediator) : Controller
         return ApiResponses.Ok<object?>(null);
     }
 
-    public sealed record OutboundBody(string TargetUrl, string? Token, bool Enabled);
+    public sealed record OutboundBody(string TargetUrl, string? Token, bool Enabled, IReadOnlyList<OutboundAttribute>? Attributes = null);
 
     [HttpPut("{appId:guid}/provisioning")]
     [RequirePermission(Permissions.AppsWrite)]
     public async Task<ApiResponse<object?>> SaveProvisioning(Guid appId, [FromBody] OutboundBody body, CancellationToken ct)
     {
-        await mediator.Send(new SaveOutbound(appId, body.TargetUrl, body.Token, body.Enabled), ct);
+        await mediator.Send(new SaveOutbound(appId, body.TargetUrl, body.Token, body.Enabled, body.Attributes), ct);
         return ApiResponses.Ok<object?>(null);
     }
 

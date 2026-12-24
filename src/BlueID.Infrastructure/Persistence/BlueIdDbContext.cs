@@ -792,6 +792,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
         Owned<OutboundProvisioning>(b, "apps", "outbound_provisioning", e =>
         {
             e.Property(x => x.TargetUrl).HasMaxLength(2048);
+            e.Property(x => x.Attributes).HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb");
             e.Property(x => x.LastReport).HasColumnType("jsonb");
             e.HasIndex(x => x.AppId).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_outbound_provisioning_app");
         });

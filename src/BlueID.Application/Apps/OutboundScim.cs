@@ -89,6 +89,7 @@ public sealed class OutboundScim(IServiceScopeFactory scopes, IHttpClientFactory
         var p = await db.OutboundProvisionings.IgnoreQueryFilters().FirstAsync(x => x.Id == provisioningId, ct);
         var token = Encoding.UTF8.GetString(master.Decrypt(Purpose, p.TokenCiphertext));
         var baseUrl = p.TargetUrl.TrimEnd('/');
+        var extra = OutboundAttributes.Read(p.Attributes);
         using var client = http.CreateClient(HttpClientName);
         var errors = new List<string>();
         int created = 0, adopted = 0, updated = 0, deactivated = 0, unchanged = 0, failed = 0;
@@ -126,7 +127,7 @@ public sealed class OutboundScim(IServiceScopeFactory scopes, IHttpClientFactory
 
         foreach (var u in users)
         {
-            var json = UserJson(u);
+            var json = OutboundAttributes.Apply(UserJson(u), u, extra);
             var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json.ToJsonString())));
             try
             {

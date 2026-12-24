@@ -2458,3 +2458,10 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Kiểm trước khi tạo tài khoản, nên bản ghi sai không để lại tài khoản dở dang.
 - Thuộc tính bảo mật (D110) không hiện, không nhận và không lọc được: lọc cũng làm lộ giá trị.
 - So lớn/nhỏ trên số bị từ chối vì giá trị lưu là chữ trong JSON, so theo chữ sẽ cho 12 < 7.
+
+## D146. Đẩy SCIM gửi thêm trường do quản trị viên chọn (contract 1.67, 2026-12-24, docs/13 dòng 10e)
+
+- Mặc định không gửi thêm gì: hồ sơ nhân sự chỉ rời BlueID khi quản trị viên chọn từng trường cho từng ứng dụng. Nhật ký ghi lại ánh xạ.
+- Quản trị viên đặt được tên đích, vì mỗi ứng dụng có lược đồ riêng; một khối cố định của BlueID thì hầu hết ứng dụng không hiểu.
+- Đích không bao giờ là danh tính, trạng thái, mật khẩu, nhóm hay vai trò của tài khoản: ánh xạ một trường hồ sơ không được trở thành cách cấp quyền ở ứng dụng.
+- Thuộc tính bảo mật (D110) không chọn được.

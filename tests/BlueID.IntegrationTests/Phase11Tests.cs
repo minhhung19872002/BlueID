@@ -315,6 +315,52 @@ public sealed partial class Phase11Tests(StackFixture stack)
             target.Users["pre"]["active"]!.GetValue<bool>().Should().BeFalse();
             target.Users.Values.Single(u => u["userName"]!.ToString() == "ha@" + Domain)["title"]!.ToString().Should().Be("Accountant");
             target.Users.Should().HaveCount(2, "nothing is deleted at the application");
+
+            // Contract 1.67 (docs/00 D146): extra fields only when an administrator chose them, to the attribute the application expects.
+            const string enterprise = "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User";
+            JsonObject Ha() => target.Users.Values.Single(u => u["userName"]!.ToString() == "ha@" + Domain);
+            Ha()["schemas"]!.AsArray().Should().HaveCount(1);
+            await using (var scope = stack.WebScope())
+            {
+                var w = scope.ServiceProvider.GetRequiredService<IDirectoryWriter>();
+                await w.SaveExtensionAttributeAsync(tenant, null, "badge11", "Badge", "INTEGER", null, Actor.System, default);
+                await w.SaveExtensionAttributeAsync(tenant, null, "secret11", "Clearance", "STRING", null, Actor.System, default, true);
+                await w.UpdateUserAsync(tenant, _member, new UserPatch(Department: "Finance",
+                    Extensions: new Dictionary<string, JsonElement> { ["badge11"] = JsonSerializer.SerializeToElement(42) }), Actor.System, default);
+            }
+
+            (await push.RunAsync(provisioning, default)).Updated.Should().Be(0, "a change of a field nobody chose is not sent");
+            async Task<HttpStatusCode> MapAsync(object? attributes) => (await stack.ApiAsync(admin, HttpMethod.Put, $"/admin/v1/enterprise-apps/{appId}/provisioning",
+                new { targetUrl = "https://hr.apps11.example/scim/v2", enabled = true, attributes })).Status;
+            foreach (var (source, to) in new[]
+                     {
+                         ("ext.secret11", "urn:x:y:User:a"), ("ext.nothing", "urn:x:y:User:a"), ("password", "urn:x:y:User:a"), ("department", "active"),
+                         ("department", "userName"), ("department", "urn:ietf:params:scim:schemas:core:2.0:User:userName"), ("department", "roles"),
+                     })
+            {
+                (await MapAsync(new[] { new { source, target = to } })).Should().Be(HttpStatusCode.BadRequest, source + " → " + to);
+            }
+
+            (await MapAsync(new[] { new { source = "department", target = "nickName" }, new { source = "ext.badge11", target = "nickName" } })).Should().Be(HttpStatusCode.BadRequest);
+            (await MapAsync(new[]
+            {
+                new { source = "department", target = enterprise + ":department" }, new { source = "employee_id", target = enterprise + ":employeeNumber" },
+                new { source = "ext.badge11", target = "urn:hr:scim:User:badge" },
+            })).Should().Be(HttpStatusCode.OK);
+            (await push.RunAsync(provisioning, default)).Updated.Should().Be(1);
+            Ha()[enterprise]!.ToJsonString().Should().Be("{\"department\":\"Finance\"}", "a field the person does not have is left out");
+            Ha()["urn:hr:scim:User"]!["badge"]!.GetValue<int>().Should().Be(42);
+            Ha()["schemas"]!.AsArray().Select(x => x!.ToString()).Should().BeEquivalentTo(["urn:ietf:params:scim:schemas:core:2.0:User", enterprise, "urn:hr:scim:User"]);
+
+            // A client that does not know the field keeps the choice; an empty list takes it back.
+            (await MapAsync(null)).Should().Be(HttpStatusCode.OK);
+            (await push.RunAsync(provisioning, default)).Unchanged.Should().Be(1);
+            var listed = (await stack.ApiAsync(admin, HttpMethod.Get, "/admin/v1/enterprise-apps")).Body.GetProperty("data").GetProperty("saml").EnumerateArray()
+                .Single(a => a.GetProperty("id").GetGuid() == appId);
+            listed.GetProperty("provisioning").GetProperty("attributes").GetArrayLength().Should().Be(3);
+            (await MapAsync(Array.Empty<object>())).Should().Be(HttpStatusCode.OK);
+            (await push.RunAsync(provisioning, default)).Updated.Should().Be(1);
+            Ha().ContainsKey(enterprise).Should().BeFalse();
         }
         finally
         {

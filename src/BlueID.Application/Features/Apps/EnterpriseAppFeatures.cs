@@ -23,7 +23,8 @@ public sealed record IdpInfo(string EntityId, string SsoUrl, string MetadataUrl,
 /// <summary>A certificate an application registered, by thumbprint (the base64 is only ever written, never read back).</summary>
 public sealed record AppCertificateInfo(string Thumbprint, string Subject, DateTimeOffset NotAfter);
 
-public sealed record OutboundDto(string TargetUrl, bool Enabled, DateTimeOffset? LastRunAt, JsonElement? LastReport);
+public sealed record OutboundDto(string TargetUrl, bool Enabled, DateTimeOffset? LastRunAt, JsonElement? LastReport,
+    IReadOnlyList<OutboundAttribute>? Attributes = null);
 
 /// <summary>
 /// SloUrl, SigningCertificate, EncryptionCertificate, EncryptionMethod (1.21, docs/00 D51): Single Logout with the application, its requests
@@ -61,7 +62,7 @@ public sealed record AddAssignment(Guid AppId, Guid? UserId, Guid? GroupId) : IR
 public sealed record RemoveAssignment(Guid Id) : IRequest<Unit>;
 
 /// <summary>Token null keeps the stored one.</summary>
-public sealed record SaveOutbound(Guid AppId, string TargetUrl, string? Token, bool Enabled) : IRequest<Unit>;
+public sealed record SaveOutbound(Guid AppId, string TargetUrl, string? Token, bool Enabled, IReadOnlyList<OutboundAttribute>? Attributes = null) : IRequest<Unit>;
 
 public sealed record DeleteOutbound(Guid AppId) : IRequest<Unit>;
 
@@ -94,7 +95,8 @@ public sealed class EnterpriseAppHandlers(BlueIdDbContext db, ICurrentUser me, I
             .ToDictionaryAsync(x => x.Key, x => x.N, ct);
         var outbound = await db.OutboundProvisionings.AsNoTracking().Where(o => ids.Contains(o.AppId)).ToDictionaryAsync(o => o.AppId, ct);
         OutboundDto? Out(Guid id) => outbound.TryGetValue(id, out var o)
-            ? new OutboundDto(o.TargetUrl, o.Enabled, o.LastRunAt, o.LastReport is null ? null : JsonDocument.Parse(o.LastReport).RootElement.Clone())
+            ? new OutboundDto(o.TargetUrl, o.Enabled, o.LastRunAt, o.LastReport is null ? null : JsonDocument.Parse(o.LastReport).RootElement.Clone(),
+                OutboundAttributes.Read(o.Attributes))
             : null;
         return new EnterpriseAppsDto(idp,
             saml.Select(a => SamlDto(a, counts.GetValueOrDefault(a.Id), Out(a.Id))).ToList(),
@@ -264,8 +266,36 @@ public sealed class EnterpriseAppHandlers(BlueIdDbContext db, ICurrentUser me, I
             throw new ValidationFailedException([new FieldError("targetUrl", "outbound_invalid")]);
         }
 
+        string? attributes = null;
+        if (r.Attributes is { } wanted)
+        {
+            if (wanted.Count > OutboundAttributes.Max)
+            {
+                throw new ValidationFailedException([new FieldError("attributes", "outbound_attributes_too_many")]);
+            }
+
+            // Security attributes (D110) are "unknown" here: they never leave BlueID.
+            var defined = await db.ExtensionAttributes.AsNoTracking().Where(x => x.TenantId == me.TenantId && !x.Security).Select(x => x.Name).ToListAsync(ct);
+            var clean = wanted.Select(a => new OutboundAttribute((a?.Source ?? "").Trim(), (a?.Target ?? "").Trim())).ToList();
+            var errors = clean.SelectMany((a, i) => new[]
+            {
+                OutboundAttributes.Sources.Contains(a.Source, StringComparer.Ordinal) ||
+                (a.Source.StartsWith(OutboundAttributes.ExtensionPrefix, StringComparison.Ordinal) && defined.Contains(a.Source[OutboundAttributes.ExtensionPrefix.Length..], StringComparer.Ordinal))
+                    ? null : new FieldError($"attributes[{i}].source", "outbound_attribute_source_unknown"),
+                !OutboundAttributes.TargetAllowed(a.Target) ? new FieldError($"attributes[{i}].target", "outbound_attribute_target_invalid")
+                    : clean.Take(i).Any(b => string.Equals(b.Target, a.Target, StringComparison.OrdinalIgnoreCase))
+                        ? new FieldError($"attributes[{i}].target", "outbound_attribute_target_twice") : null,
+            }).OfType<FieldError>().ToList();
+            if (errors.Count > 0)
+            {
+                throw new ValidationFailedException(errors);
+            }
+
+            attributes = OutboundAttributes.Write(clean);
+        }
+
         var token = r.Token is { Length: > 0 } t ? master.Encrypt(OutboundScim.Purpose, System.Text.Encoding.UTF8.GetBytes(t)) : null;
-        await writer.SaveOutboundProvisioningAsync(me.TenantId, r.AppId, r.TargetUrl.Trim().TrimEnd('/'), token, r.Enabled, me.Actor, ct);
+        await writer.SaveOutboundProvisioningAsync(me.TenantId, r.AppId, r.TargetUrl.Trim().TrimEnd('/'), token, r.Enabled, me.Actor, ct, attributes);
         return Unit.Value;
     }
 

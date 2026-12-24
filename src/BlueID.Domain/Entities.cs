@@ -672,6 +672,8 @@ public sealed class OutboundProvisioning : Entity
     public string TargetUrl { get; set; } = "";
     public byte[] TokenCiphertext { get; set; } = [];
     public bool Enabled { get; set; } = true;
+    /// <summary>Extra fields the application gets (contract 1.67, docs/00 D146): JSON array of { source, target }. Empty = the basic profile only.</summary>
+    public string Attributes { get; set; } = "[]";
     public DateTimeOffset? LastRunAt { get; set; }
     public string? LastReport { get; set; }
 }

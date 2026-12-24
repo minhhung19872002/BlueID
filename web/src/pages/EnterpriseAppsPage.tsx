@@ -4,10 +4,23 @@ import { App, Button, Card, Checkbox, Descriptions, Drawer, Form, Input, List, P
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type DirectoryUser, type Group, type Me, type Page } from "../api/client";
 import { formatDateTime, type DisplayPrefs } from "../format";
+import { useAttributes } from "./ExtensionAttributes";
+
+/** Contract 1.67: an extra field of the SCIM push and the attribute the application knows it by. */
+interface OutboundAttribute {
+  source: string;
+  target: string;
+}
+
+const enterpriseUser = "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User";
+const usualTarget = (source: string) => source === "department" ? `${enterpriseUser}:department`
+  : source === "employee_id" ? `${enterpriseUser}:employeeNumber`
+    : `urn:blueid:params:scim:schemas:extension:organisation:1.0:User:${source === "office_location" ? "officeLocation" : source.replace(/^ext\./, "")}`;
 
 interface Outbound {
   targetUrl: string;
   enabled: boolean;
+  attributes?: OutboundAttribute[] | null;
   lastRunAt: string | null;
   lastReport: { created: number; adopted: number; updated: number; deactivated: number; failed: number } | null;
 }
@@ -270,6 +283,12 @@ function AccessDrawer({ app, canWrite, prefs, onClose, onChanged }: {
   const [url, setUrl] = useState(app.provisioning?.targetUrl ?? "");
   const [token, setToken] = useState("");
   const [enabled, setEnabled] = useState(app.provisioning?.enabled ?? true);
+  const [extra, setExtra] = useState<OutboundAttribute[]>(app.provisioning?.attributes ?? []);
+  const defined = useAttributes();
+  const sources = [
+    ...(["department", "employee_id", "office_location"] as const).map((c) => ({ value: c as string, label: t(`claims.${c}`) })),
+    ...(defined.data ?? []).map((a) => ({ value: `ext.${a.name}`, label: a.displayName })),
+  ];
   const done = async () => {
     await qc.invalidateQueries({ queryKey: ["app-assignments", app.id] });
     onChanged();
@@ -284,7 +303,7 @@ function AccessDrawer({ app, canWrite, prefs, onClose, onChanged }: {
   });
   const unassign = useMutation({ mutationFn: (id: string) => api(`/admin/v1/enterprise-apps/assignments/${id}`, { method: "DELETE" }), onSuccess: done, onError });
   const saveProvisioning = useMutation({
-    mutationFn: () => api(`/admin/v1/enterprise-apps/${app.id}/provisioning`, { method: "PUT", body: { targetUrl: url, token: token || null, enabled } }),
+    mutationFn: () => api(`/admin/v1/enterprise-apps/${app.id}/provisioning`, { method: "PUT", body: { targetUrl: url, token: token || null, enabled, attributes: extra } }),
     onSuccess: async () => {
       void message.success(t("common.saved"));
       setToken("");
@@ -324,6 +343,22 @@ function AccessDrawer({ app, canWrite, prefs, onClose, onChanged }: {
         <Form.Item label={t("eapps.scim_token")} htmlFor="eapp-scim-token" required={!app.provisioning} extra={app.provisioning ? t("eapps.token_keep") : undefined}>
           <Input.Password id="eapp-scim-token" value={token} autoComplete="new-password" onChange={(e) => setToken(e.target.value)} />
         </Form.Item>
+        <Typography.Text strong>{t("eapps.scim_extra")}</Typography.Text>
+        <Typography.Paragraph type="secondary">{t("eapps.scim_extra_help")}</Typography.Paragraph>
+        {extra.map((a, i) => (
+          <Space key={a.source} direction="vertical" size={4} style={{ width: "100%", marginBottom: 12 }}>
+            <Space wrap>
+              <Typography.Text>{sources.find((s) => s.value === a.source)?.label ?? a.source}</Typography.Text>
+              <Button size="small" aria-label={`${t("common.remove")}: ${sources.find((s) => s.value === a.source)?.label ?? a.source}`}
+                onClick={() => setExtra(extra.filter((_, n) => n !== i))}>{t("common.remove")}</Button>
+            </Space>
+            <Input dir="ltr" aria-label={`${t("eapps.scim_extra_target")}: ${sources.find((s) => s.value === a.source)?.label ?? a.source}`} value={a.target}
+              onChange={(e) => setExtra(extra.map((x, n) => n === i ? { ...x, target: e.target.value } : x))} />
+          </Space>
+        ))}
+        <Select aria-label={t("eapps.scim_extra_add")} placeholder={t("eapps.scim_extra_add")} value={null} style={{ width: "100%", marginBottom: 12 }}
+          options={sources.filter((s) => !extra.some((x) => x.source === s.value))}
+          onChange={(v: string | null) => v && setExtra([...extra, { source: v, target: usualTarget(v) }])} />
         <Checkbox checked={enabled} onChange={(e) => setEnabled(e.target.checked)}>{t("eapps.enabled")}</Checkbox>
         <div style={{ marginTop: 12 }}>
           <Button type="primary" htmlType="submit" loading={saveProvisioning.isPending} disabled={!url.trim() || (!app.provisioning && !token)}>{t("common.save")}</Button>

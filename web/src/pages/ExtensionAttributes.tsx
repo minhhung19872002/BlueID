@@ -12,7 +12,7 @@ type Value = string | number | boolean | null;
 // docs/00 D110: custom security attributes share the shape and rules; only their endpoints (and who may use them) differ.
 const baseOf = (security?: boolean) => (security ? "/admin/v1/security-attributes" : "/admin/v1/extension-attributes");
 const keyOf = (security?: boolean) => [security ? "security-attributes" : "extension-attributes"];
-const useAttributes = (security?: boolean) => useQuery({ queryKey: keyOf(security), queryFn: () => api<ExtensionAttribute[]>(baseOf(security)) });
+export const useAttributes = (security?: boolean) => useQuery({ queryKey: keyOf(security), queryFn: () => api<ExtensionAttribute[]>(baseOf(security)) });
 
 /** Settings: the definitions (create, rename, delete — deleting erases every value). */
 export function ExtensionAttributesCard({ canWrite, security }: { canWrite: boolean; security?: boolean }) {

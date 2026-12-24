@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.66** · Ngày: 2026-12-24 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.67** · Ngày: 2026-12-24 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -1833,6 +1833,7 @@ nút); sản phẩm nhiều nút đăng ký `IBlueIdRevocations` / `IBlueIdEvent
 | `provisioning_client_not_found` | 404 | (1.9) |
 | `assignment_not_found`, `outbound_not_found` | 404 | (1.10) |
 | `saml_entity_taken`, `assignment_exists`, `outbound_exists` | 409 | (1.10) |
+| `outbound_attributes_too_many`, `outbound_attribute_source_unknown`, `outbound_attribute_target_invalid`, `outbound_attribute_target_twice` | 400 | (1.67) Trong `errors[].code` của `validation_failed` |
 | `saml_app_invalid`, `outbound_invalid`, `outbound_token_required`, `outbound_token_required_for_new_url` | 400 | (1.10; 1.18 thêm mã cuối, BUG-077) Trong `errors[].code` của `validation_failed` |
 | `user_still_provisioned` | 409 | (1.18) Xoá hẳn người dùng còn hoạt động ở ứng dụng nhận SCIM (BUG-076) |
 | `provisioning_client_name_taken`, `provisioning_client_has_no_token`, `external_id_taken` | 409 | (1.9) |
@@ -2210,7 +2211,14 @@ Duyệt trước khi kích hoạt vai trò quản trị (docs/00 D141), bật ch
   (`/admin/v1/extension-attributes`), tên và kiểu như ở đó. `Schemas` và `ResourceTypes` chỉ nêu khối này khi tổ chức có định nghĩa. Thuộc tính bảo mật (1.41) không bao giờ có mặt.
 - Ghi: có khối thì khối là **trọn bộ** (thiếu tên nào thì tên đó bị xoá); PUT/POST **không có** khối thì giá trị giữ nguyên. PATCH theo từng tên, hoặc cả khối. Rỗng/`null` = xoá.
   Chấp nhận số và đúng/sai ở dạng chuỗi, ngày ở dạng dateTime (chỉ giữ ngày). Tên không có định nghĩa hoặc giá trị sai kiểu → 400 `invalidValue`, không tạo/sửa gì.
-- Lọc `…:User:<tên>`: chuỗi và ngày mọi toán tử; số và đúng/sai chỉ `eq`, `ne`, `pr`. Không sắp xếp theo các thuộc tính này. SCIM **đi ra** (sang ứng dụng khác) chưa gửi khối này.
+- Lọc `…:User:<tên>`: chuỗi và ngày mọi toán tử; số và đúng/sai chỉ `eq`, `ne`, `pr`. Không sắp xếp theo các thuộc tính này. SCIM **đi ra** (sang ứng dụng khác): mục 13.41.
+
+### 13.41. Thêm ở 1.67 (docs/13 dòng 10e): trường gửi thêm khi đẩy SCIM
+
+- `PUT /admin/v1/enterprise-apps/{appId}/provisioning` nhận thêm `attributes: [{ source, target }]` (tối đa 20); vắng/`null` = giữ như cũ, `[]` = không gửi thêm gì. `GET` trả lại trong
+  `provisioning.attributes`. Mặc định rỗng: ứng dụng chỉ nhận hồ sơ cơ bản như trước.
+- `source`: `department`, `employee_id`, `office_location`, `ext.<tên thuộc tính mở rộng>` (thuộc tính bảo mật bị từ chối). `target`: `<URN lược đồ>:<thuộc tính>` hoặc `nickName`, `userType`; không nhận
+  lược đồ lõi của SCIM và các thuộc tính quyết định danh tính, trạng thái, mật khẩu, nhóm hay vai trò. Người không có giá trị thì thuộc tính không được gửi. Đổi ánh xạ → lượt sau cập nhật mọi người.
 
 ## 14. Lịch sử thay đổi hợp đồng
 
@@ -2241,6 +2249,7 @@ Duyệt trước khi kích hoạt vai trò quản trị (docs/00 D141), bật ch
 | 1.64 | 2026-12-24 | Thêm (tự rà, BUG-160, BUG-161; docs/00 D142; mục 13.38): `GET /me/v1/export` có thêm giấy phép, yêu cầu, gói truy cập, vai trò, điều khoản đã đồng ý, ứng dụng sở hữu; đợt soát xét quyền chờ khi tổ chức bị tạm ngưng. Phép thử: `Contract164Tests`. Gói 1.64.0 (không đổi API) |
 | 1.65 | 2026-12-24 | Thêm (tự rà, BUG-164; docs/00 D144; mục 13.39): `GET /admin/v1/platform/mail-health`. Phép thử: `Contract165Tests`. Gói 1.65.0 (không đổi API) |
 | 1.66 | 2026-12-24 | Thêm (docs/13 dòng 7l; docs/00 D145; mục 13.40): thuộc tính mở rộng của tổ chức qua SCIM đi vào. Phép thử: `Phase10OrganisationTests`. Gói 1.66.0 (không đổi API) |
+| 1.67 | 2026-12-24 | Thêm (docs/13 dòng 10e; docs/00 D146; mục 13.41): đẩy SCIM gửi thêm trường do quản trị viên chọn (`attributes`). Phép thử: `Phase11Tests`. Gói 1.67.0 (không đổi API) |
 | 1.63 | 2026-12-24 | Thêm (docs/13 dòng 18d; docs/00 D141; mục 13.37): duyệt trước khi kích hoạt vai trò quản trị — `approvalRequired`, `PUT /admin/v1/admin-role-eligibilities/{id}/approval`, `/admin/v1/role-activation-requests` + `approve\|deny`, `requestId`, `requestedAt` ở `/me/v1/roles`, `POST /me/v1/roles/activation-requests/{id}/withdraw`; mã lỗi `role_activation_already_requested`, `role_activation_request_not_found`, `role_activation_own_request`, `role_activation_no_approver`. OpenAPI cập nhật. Phép thử: `Contract163Tests`. Gói 1.63.0 (không đổi API) |
 | 1.62 | 2026-12-24 | Thêm (docs/13 dòng 18f; docs/00 D140; mục 13.36): gói truy cập duyệt hai bước — `secondApproverIds`, `secondApprovalRequired`, `firstDecided*` ở `/admin/v1/access-packages`; `approvalSteps`, `waitingStep`, `step`, `firstApprovedBy`, `firstNote` ở `/me/v1`; mã lỗi `access_package_second_approver_missing`. OpenAPI cập nhật. Phép thử: `Contract162Tests`. Gói 1.62.0 (không đổi API) |
 | 1.61 | 2026-12-24 | Thêm (docs/13 dòng 3d; docs/00 D139; mục 13.35): xin vào nhóm riêng tư — `GET /me/v1/groups/requestable`, `GET\|POST\|PUT /me/v1/groups/{id}/join-requests`, `POST …/{requestId}/approve\|deny`, `acceptsJoinRequests`, `waitingJoinRequests` ở `GET /me/v1/groups/owned`; mã lỗi `group_join_*`. OpenAPI cập nhật. Phép thử: `Contract161Tests`. Gói 1.61.0 (không đổi API) |
