@@ -30,6 +30,14 @@ public sealed class MeController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<Application.Features.Admin.MyRoleDto>> ActivateRole(Guid eligibilityId, [FromBody] ActivateBody body, CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(new Application.Features.Admin.ActivateMyRole(eligibilityId, body.Hours, body.Justification), ct));
 
+    /// <summary>Contract 1.63 (docs/00 D141): takes back my request that waits for an administrator.</summary>
+    [HttpPost("roles/activation-requests/{requestId:guid}/withdraw")]
+    public async Task<ApiResponse<object?>> WithdrawRoleActivation(Guid requestId, CancellationToken ct)
+    {
+        await mediator.Send(new Application.Features.Admin.WithdrawMyRoleActivation(requestId), ct);
+        return ApiResponses.Ok<object?>(null);
+    }
+
     [HttpPost("roles/activations/{activationId:guid}/deactivate")]
     public async Task<ApiResponse<object?>> DeactivateRole(Guid activationId, CancellationToken ct)
     {

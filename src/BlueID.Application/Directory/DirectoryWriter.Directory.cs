@@ -547,6 +547,11 @@ public sealed partial class DirectoryWriter
             await db.TemporaryAccessPasses.IgnoreQueryFilters().Where(x => x.CreatedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.CreatedBy, (Guid?)null), ct);
             await db.TermsAcceptances.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             await db.UserRisks.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            // Contract 1.63 (D141): requests to activate a role; those they decided keep the decision without naming them.
+            await db.RoleActivationRequests.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            await db.RoleActivationRequests.IgnoreQueryFilters().Where(x => x.DecidedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.DecidedBy, (Guid?)null), ct);
+            await db.RoleActivationRequests.IgnoreQueryFilters().Where(x => x.CreatedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.CreatedBy, (Guid?)null), ct);
+            await db.RoleActivationRequests.IgnoreQueryFilters().Where(x => x.UpdatedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedBy, (Guid?)null), ct);
             await db.AdminRoleEligibilities.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             await db.AppOwners.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             // docs/00 D103: the person's own review items go; as reviewer or author they become anonymous.

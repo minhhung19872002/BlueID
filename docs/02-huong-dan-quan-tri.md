@@ -49,7 +49,9 @@ chưa giữ vai trò; khi cần, họ vào Tài khoản của tôi → "Vai trò
 tối đa 24) và nêu lý do. Mặc định lần đăng nhập đang dùng phải có yếu tố thứ hai (nếu không: đăng nhập lại có MFA). Vai trò tự hết khi hết
 giờ (quyền mất ngay, dòng được đóng trong vòng một phút); người đó có thể **Kết thúc ngay**. Mỗi lần kích hoạt/kết thúc ghi nhật ký kiểm
 toán kèm lý do. Gỡ điều kiện thì lần kích hoạt đang chạy cũng kết thúc. Lần kích hoạt không bao giờ được tính là "quản trị viên toàn cục
-cuối cùng" — luôn giữ ít nhất một quản trị viên toàn cục cố định (và tài khoản khẩn cấp).
+cuối cùng" — luôn giữ ít nhất một quản trị viên toàn cục cố định (và tài khoản khẩn cấp). Từ 1.63 bật **Cần duyệt** ở một dòng thì người đó phải
+xin trước: các quản trị viên khác có quyền gán vai trò nhận thư và bấm **Duyệt** hoặc **Từ chối** ngay trên bảng này; yêu cầu tự hết sau 24 giờ.
+Nên có ít nhất hai quản trị viên như vậy, vì không ai tự duyệt được yêu cầu của mình.
 
 **Manifest (từ 1.41, D111)**: Ứng dụng → **Manifest**: toàn bộ đăng ký dạng JSON; sửa địa chỉ chuyển hướng, trang chủ, claim tuỳ chọn, API rồi Lưu — lưu tất
 cả hoặc không gì; các trường khác chỉ đọc (bí mật và chứng chỉ có nút riêng).

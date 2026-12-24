@@ -2414,3 +2414,14 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - `secondApproverIds` không gửi = giữ như cũ: client viết theo hợp đồng cũ sửa gói không vô tình bỏ bước hai.
 - Trạng thái vẫn `PENDING` giữa hai bước (client cũ hiểu đúng: chưa có quyền). Mỗi bước có 14 ngày. Người xin chỉ nhận thư khi có kết quả cuối.
 - Quản trị viên bỏ bước hai khi có yêu cầu đang ở bước hai: yêu cầu quay về luật một bước, người duyệt bước một quyết định.
+
+## D141. Duyệt trước khi kích hoạt vai trò quản trị (hợp đồng 1.63, 2026-12-24, docs/13 dòng 18d)
+
+- D102 để lại phần này. Bật **cho từng dòng đủ điều kiện** (người + vai trò), mặc định tắt; không đặt theo vai trò cho cả tổ chức.
+- **Người duyệt = ai khác đang có `roles.write` trên cả tổ chức.** Họ vốn gán được vai trò đó bằng tay nên việc duyệt không trao thêm quyền cho ai, và không có danh sách người
+  duyệt để lỗi thời khi nhân sự đổi. Không ai duyệt yêu cầu của mình, kể cả khi đang giữ `roles.write`.
+- Mọi kiểm tra của lần kích hoạt (giờ, lý do, MFA trong phiên) làm lúc **xin**; lý do luôn bắt buộc khi cần duyệt. Yêu cầu chỉ sống 24 giờ để yếu tố thứ hai vừa chứng minh còn
+  ý nghĩa. Thời gian tính từ lúc duyệt; giới hạn giờ hiện hành được áp lại.
+- Một yêu cầu chờ mỗi dòng đủ điều kiện (chỉ mục duy nhất). Hai người quyết định cùng lúc: UPDATE có điều kiện, người đầu thắng. Gỡ dòng đủ điều kiện, xoá người, đổi thành hộp
+  thư chung: yêu cầu mất theo.
+- `StartActivationAsync` là chỗ duy nhất biến đủ điều kiện thành đang giữ.

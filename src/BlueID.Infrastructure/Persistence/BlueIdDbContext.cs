@@ -95,6 +95,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<UserRisk> UserRisks => Set<UserRisk>();
     public DbSet<LogStream> LogStreams => Set<LogStream>();
     public DbSet<AdminRoleEligibility> AdminRoleEligibilities => Set<AdminRoleEligibility>();
+    public DbSet<RoleActivationRequest> RoleActivationRequests => Set<RoleActivationRequest>();
     public DbSet<AccessReview> AccessReviews => Set<AccessReview>();
     public DbSet<AccessReviewItem> AccessReviewItems => Set<AccessReviewItem>();
     public DbSet<AccessPackage> AccessPackages => Set<AccessPackage>();
@@ -328,6 +329,15 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
                 .HasFilter("deleted_at IS NULL").AreNullsDistinct(false).HasDatabaseName("ux_admin_role_assignments");
             e.HasOne<AdminRole>().WithMany().HasForeignKey(x => x.RoleCode).OnDelete(DeleteBehavior.Restrict);
             e.Property(x => x.Justification).HasMaxLength(500);
+        });
+        Owned<RoleActivationRequest>(b, "policy", "role_activation_requests", e =>
+        {
+            e.Property(x => x.Justification).HasMaxLength(500);
+            e.Property(x => x.DecisionNote).HasMaxLength(500);
+            e.Property(x => x.Status).UpperEnum().HasMaxLength(16);
+            e.HasIndex(x => x.EligibilityId).IsUnique().HasFilter("status = 'PENDING' AND deleted_at IS NULL").HasDatabaseName("ux_role_activation_requests_pending");
+            e.HasIndex(x => x.UserId);
+            e.HasOne<AdminRoleEligibility>().WithMany().HasForeignKey(x => x.EligibilityId).OnDelete(DeleteBehavior.Cascade);
         });
         Owned<AdminRoleEligibility>(b, "policy", "admin_role_eligibilities", e =>
         {

@@ -444,7 +444,14 @@
     "make_fallback": "Đặt làm dự phòng",
     "platform_name": "Tên",
     "add_platform": "Thêm tên miền nền tảng",
-    "remove_default_domain": "Bỏ tên miền này? Tên miền dự phòng sẽ thành mặc định."
+    "remove_default_domain": "Bỏ tên miền này? Tên miền dự phòng sẽ thành mặc định.",
+    "needs_approval": "Cần duyệt",
+    "needs_approval_for": "Cần duyệt: {{person}}, {{role}}",
+    "activation_requests": "Yêu cầu kích hoạt chờ duyệt",
+    "activation_ask": "{{role}} trong {{hours}} giờ",
+    "approve": "Duyệt",
+    "deny": "Từ chối",
+    "own_request": "Quản trị viên khác quyết định"
   },
   "app_passwords": {
     "title": "Mật khẩu ứng dụng",
@@ -1118,7 +1125,11 @@
     "activate_title": "Kích hoạt {{role}}",
     "hours": "Thời lượng (giờ)",
     "justification": "Lý do",
-    "mfa_note": "Lần đăng nhập hiện tại phải có yếu tố thứ hai."
+    "mfa_note": "Lần đăng nhập hiện tại phải có yếu tố thứ hai.",
+    "waiting": "Đã xin {{time}}, chờ quản trị viên duyệt",
+    "ask": "Xin kích hoạt",
+    "withdraw": "Rút yêu cầu",
+    "approval_note": "Quản trị viên khác duyệt trước; thời gian tính từ lúc duyệt."
   },
   "reviews": {
     "title": "Rà soát quyền truy cập",

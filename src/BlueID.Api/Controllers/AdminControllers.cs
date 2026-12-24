@@ -518,6 +518,32 @@ public sealed class AdminTenantController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<Application.Features.Admin.RoleEligibilityDto>> AddRoleEligibility([FromBody] Application.Features.Admin.AddRoleEligibility body,
         CancellationToken ct) => ApiResponses.Ok(await mediator.Send(body, ct));
 
+    /// <summary>Contract 1.63 (docs/00 D141): activations of this eligibility need another administrator's approval, or no longer do.</summary>
+    [HttpPut("admin-role-eligibilities/{id:guid}/approval")]
+    [RequirePermission(Permissions.RolesWrite)]
+    public async Task<ApiResponse<Application.Features.Admin.RoleEligibilityDto>> SetRoleEligibilityApproval(Guid id, [FromBody] RoleApprovalBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Admin.SetRoleEligibilityApproval(id, body.ApprovalRequired), ct));
+
+    /// <summary>Contract 1.63: people who wait for an administrator to let them activate a role.</summary>
+    [HttpGet("role-activation-requests")]
+    [RequirePermission(Permissions.RolesRead)]
+    public async Task<ApiResponse<IReadOnlyList<Application.Features.Admin.RoleActivationRequestDto>>> RoleActivationRequests(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Admin.ListRoleActivationRequests(), ct));
+
+    [HttpPost("role-activation-requests/{id:guid}/approve")]
+    [RequirePermission(Permissions.RolesWrite)]
+    public async Task<ApiResponse<object?>> ApproveRoleActivation(Guid id, [FromBody] RoleDecisionBody body, CancellationToken ct) =>
+        Done(await mediator.Send(new Application.Features.Admin.DecideRoleActivation(id, true, body.Note), ct));
+
+    [HttpPost("role-activation-requests/{id:guid}/deny")]
+    [RequirePermission(Permissions.RolesWrite)]
+    public async Task<ApiResponse<object?>> DenyRoleActivation(Guid id, [FromBody] RoleDecisionBody body, CancellationToken ct) =>
+        Done(await mediator.Send(new Application.Features.Admin.DecideRoleActivation(id, false, body.Note), ct));
+
+    public sealed record RoleApprovalBody(bool ApprovalRequired);
+
+    public sealed record RoleDecisionBody(string? Note = null);
+
     [HttpDelete("admin-role-eligibilities/{id:guid}")]
     [RequirePermission(Permissions.RolesWrite)]
     public async Task<ApiResponse<object?>> RemoveRoleEligibility(Guid id, CancellationToken ct) =>

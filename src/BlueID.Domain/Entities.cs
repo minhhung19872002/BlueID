@@ -371,6 +371,24 @@ public sealed class AdminRoleEligibility : Entity
     public Guid? ScopeId { get; set; }
     /// <summary>The eligibility itself ends here (null = no end).</summary>
     public DateTimeOffset? ExpiresAt { get; set; }
+    /// <summary>Contract 1.63 (docs/00 D141): activating asks another administrator first.</summary>
+    public bool ApprovalRequired { get; set; }
+}
+
+public enum RoleActivationRequestStatus { Pending, Approved, Denied }
+
+/// <summary>Contract 1.63 (docs/00 D141): a person asks to activate an eligible role that needs approval; one waiting request per eligibility.</summary>
+public sealed class RoleActivationRequest : Entity
+{
+    public Guid EligibilityId { get; set; }
+    public Guid UserId { get; set; }
+    public int Hours { get; set; }
+    public string Justification { get; set; } = "";
+    public RoleActivationRequestStatus Status { get; set; }
+    public DateTimeOffset RequestedAt { get; set; }
+    public Guid? DecidedBy { get; set; }
+    public DateTimeOffset? DecidedAt { get; set; }
+    public string? DecisionNote { get; set; }
 }
 
 public enum AuditResult { Success, Failure, Denied }

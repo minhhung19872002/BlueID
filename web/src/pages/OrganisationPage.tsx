@@ -14,7 +14,9 @@ import { LicenseRequestPolicyForm, PendingLicenseRequests } from "./LicenseReque
 interface RoleDefinition { code: string; source: string; displayName: string; description: string; permissions: string[]; custom: boolean }
 
 /** docs/00 D102: a person who may activate an admin role just in time. */
-interface RoleEligibility { id: string; role: string; userId: string; userPrincipalName: string | null; scope: "TENANT" | "ORG_UNIT"; orgUnitId: string | null; expiresAt: string | null }
+interface RoleEligibility { id: string; role: string; userId: string; userPrincipalName: string | null; scope: "TENANT" | "ORG_UNIT"; orgUnitId: string | null; expiresAt: string | null; approvalRequired: boolean }
+/** Contract 1.63 (docs/00 D141): someone waits for an administrator to let them activate a role. */
+interface ActivationRequest { id: string; role: string; scope: "TENANT" | "ORG_UNIT"; orgUnitId: string | null; userPrincipalName: string; displayName: string; hours: number; justification: string; requestedAt: string; mine: boolean }
 interface ActivationSettings { maxHours: number; requireMfa: boolean; requireJustification: boolean }
 
 /** Contract 1.45: an assignment that gives its person nothing now. */
@@ -72,6 +74,8 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
   const roleLabel = (code: string) => customRoles.find((r) => r.code === code)?.displayName ?? code;
   const eligibilities = useQuery({ queryKey: ["role-eligibilities"], queryFn: () => api<RoleEligibility[]>("/admin/v1/admin-role-eligibilities"), enabled: can("roles.read") });
   const activation = useQuery({ queryKey: ["role-activation-settings"], queryFn: () => api<ActivationSettings>("/admin/v1/role-activation-settings"), enabled: can("roles.read") });
+  const activationRequests = useQuery({ queryKey: ["role-activation-requests"], queryFn: () => api<ActivationRequest[]>("/admin/v1/role-activation-requests"), enabled: can("roles.read") });
+  const [eligApproval, setEligApproval] = useState(false);
   const [eligUser, setEligUser] = useState<string | null>(null);
   const [eligRole, setEligRole] = useState<string>("USER_ADMIN");
   const [eligUnit, setEligUnit] = useState<string | null>(null);
@@ -243,11 +247,28 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
                 {t("org.activation_require_reason")}</Checkbox>
             </Space>
           )}
+          {(activationRequests.data?.length ?? 0) > 0 && (
+            <Table<ActivationRequest> rowKey="id" dataSource={activationRequests.data} pagination={false} scroll={{ x: 640 }} style={{ marginBlockEnd: 16 }}
+              columns={[
+                { title: t("org.activation_requests"), render: (_, r) => <><div>{r.displayName}</div><Typography.Text type="secondary"><bdi>{r.userPrincipalName}</bdi></Typography.Text></> },
+                { title: t("org.role"), render: (_, r) => <><div>{t("org.activation_ask", { role: roleLabel(r.role), hours: r.hours })}</div><Typography.Text type="secondary">{r.scope === "TENANT" ? t("org.scope_tenant") : unitName(r.orgUnitId)} · {formatDateTime(r.requestedAt, prefs)}</Typography.Text></> },
+                { title: t("packages.reason"), dataIndex: "justification" },
+                { title: t("common.actions"), render: (_, r) => r.mine ? <Typography.Text type="secondary">{t("org.own_request")}</Typography.Text> : can("roles.write") && (
+                  <Space wrap>
+                    <Button size="small" type="primary" disabled={call.isPending} onClick={() => call.mutate({ path: `/admin/v1/role-activation-requests/${r.id}/approve`, method: "POST", key: "role-activation-requests", body: {} }, { onSuccess: () => void qc.invalidateQueries({ queryKey: ["admin-roles"] }) })}>{t("org.approve")}</Button>
+                    <Button size="small" danger disabled={call.isPending} onClick={() => call.mutate({ path: `/admin/v1/role-activation-requests/${r.id}/deny`, method: "POST", key: "role-activation-requests", body: {} })}>{t("org.deny")}</Button>
+                  </Space>
+                ) },
+              ]} />
+          )}
           <Table<RoleEligibility> rowKey="id" dataSource={eligibilities.data ?? []} pagination={false} scroll={{ x: 640 }}
             columns={[
               { title: t("org.role"), dataIndex: "role", render: (v: string) => <Tag>{roleLabel(v)}</Tag> },
               { title: t("user.upn"), dataIndex: "userPrincipalName", render: (v: string | null) => (v ? <bdi>{v}</bdi> : "—") },
               { title: t("org.scope"), render: (_, r) => (r.scope === "TENANT" ? t("org.scope_tenant") : unitName(r.orgUnitId)) },
+              { title: t("org.needs_approval"), render: (_, r) => <Switch size="small" checked={r.approvalRequired} disabled={!can("roles.write")}
+                aria-label={t("org.needs_approval_for", { person: r.userPrincipalName ?? "—", role: roleLabel(r.role) })}
+                onChange={(v) => call.mutate({ path: `/admin/v1/admin-role-eligibilities/${r.id}/approval`, method: "PUT", key: "role-eligibilities", body: { approvalRequired: v } })} /> },
               {
                 title: t("common.actions"),
                 render: (_, r) => can("roles.write") && (
@@ -264,9 +285,10 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
               <Select aria-label={t("org.role")} style={{ minWidth: 200 }} value={eligRole} onChange={setEligRole} options={[...adminRoles.map((r) => ({ value: r, label: r })), ...customRoles.map((r) => ({ value: r.code, label: r.displayName }))]} />
               <Select aria-label={t("org.scope_tenant")} allowClear style={{ minWidth: 200 }} placeholder={t("org.scope_tenant")} value={eligUnit ?? undefined} onChange={(v) => setEligUnit(v ?? null)}
                 options={(units.data ?? []).map((u) => ({ value: u.id, label: u.name }))} />
+              <Checkbox checked={eligApproval} onChange={(e) => setEligApproval(e.target.checked)}>{t("org.needs_approval")}</Checkbox>
               <Button disabled={!eligUser} onClick={() => call.mutate({
                 path: "/admin/v1/admin-role-eligibilities", method: "POST", key: "role-eligibilities",
-                body: { userId: eligUser!.split(":")[1], role: eligRole, scope: eligUnit ? "ORG_UNIT" : "TENANT", orgUnitId: eligUnit },
+                body: { userId: eligUser!.split(":")[1], role: eligRole, scope: eligUnit ? "ORG_UNIT" : "TENANT", orgUnitId: eligUnit, approvalRequired: eligApproval },
               })}>{t("org.add_eligible")}</Button>
             </Space>
           )}

@@ -351,4 +351,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   `Directory/GroupJoinRequests.cs` (`Open`, `Waiting`), writer `DirectoryWriter.JoinRequests.cs`. A group that takes none answers 404. Tests: `Contract161Tests`.
 - Access packages with two approvals (1.62, D140): who decides comes only from `AccessPackageRules.MayApprove` / `AtSecondStep`; a request stays PENDING between the steps
   (`first_decided_*`). Tests: `Contract162Tests`.
+- Approval of role activations (1.63, D141): `policy.role_activation_requests`; which ones count and who decides come from `Directory/RoleActivationRequests.cs`; a role becomes
+  active only in `DirectoryWriter.StartActivationAsync`. Tests: `Contract163Tests`.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

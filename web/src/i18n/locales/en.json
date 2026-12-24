@@ -444,7 +444,14 @@
     "make_fallback": "Make fallback",
     "platform_name": "Name",
     "add_platform": "Add platform domain",
-    "remove_default_domain": "Remove this domain? The fallback domain becomes the default."
+    "remove_default_domain": "Remove this domain? The fallback domain becomes the default.",
+    "needs_approval": "Approval needed",
+    "needs_approval_for": "Approval needed: {{person}}, {{role}}",
+    "activation_requests": "Waiting for approval",
+    "activation_ask": "{{role}} for {{hours}} h",
+    "approve": "Approve",
+    "deny": "Refuse",
+    "own_request": "Another administrator decides"
   },
   "app_passwords": {
     "title": "App passwords",
@@ -1118,7 +1125,11 @@
     "activate_title": "Activate {{role}}",
     "hours": "Duration (hours)",
     "justification": "Reason",
-    "mfa_note": "Your current sign-in must have used a second factor."
+    "mfa_note": "Your current sign-in must have used a second factor.",
+    "waiting": "Asked {{time}}, waiting for an administrator",
+    "ask": "Ask to activate",
+    "withdraw": "Take back",
+    "approval_note": "Another administrator approves first; the time starts then."
   },
   "reviews": {
     "title": "Access reviews",
