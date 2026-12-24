@@ -296,6 +296,8 @@ gói tra.
 **Kiểm cookie bằng `CheckAsync`** (BUG-177): `RevocationRetention` phải **dài hơn** `ExpireTimeSpan` của cookie, và kho phải **bền** qua khởi
 động lại, kể cả khi chỉ có một tiến trình (kho trong bộ nhớ chỉ đủ cho API chỉ nhận thẻ). Không thì người đã bị vô hiệu hoá mở lại trình
 duyệt sau khi thu hồi bị quên là vào được bằng cookie cũ. Gói cũ hơn 1.69: đặt `o.RevocationRetention = TimeSpan.FromDays(31)`.
+Khi nâng một sản phẩm **đang chạy**: các thu hồi cũ đã bị quên không tự trở lại. Làm một lần: thu hồi lại phiên của mọi người đang bị vô hiệu
+hoá (theo danh bạ), hoặc bắt mọi người đăng nhập lại (đổi tên cookie). Kho tự viết đừng đọc lại cả bảng theo chu kỳ: 31 ngày thì bảng lớn hơn.
 
 Nhiều máy chủ: **bắt buộc bản dùng chung** — sự kiện đẩy tới một tiến trình, các tiến trình khác phải từ chối cùng thẻ
 (`Two_processes_sharing_a_store_see_each_others_revocations_and_handled_events`). `PollEvents` **không** thay
