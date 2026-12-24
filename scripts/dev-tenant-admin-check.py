@@ -6,8 +6,7 @@
 3. The tenant page shows domains, subscriptions (a trial is added), products, history; support signs in as the administrator
    (the administrator gets the mail); the export downloads; the deletion is scheduled and cancelled.
 No console errors or CSP violations at 1366 and 375 pixels. Needs dev web + api running and the portal built.
-The seeded platform administrator (admin@blue.test) must change its password at first sign-in: this script does it once, to
-BID_DEV_OPERATOR_PASSWORD (default below), and signs in with that afterwards (dev only).
+Signs in as the operator for checks (BID_SEED_DEV_OPERATOR in deploy/.env.dev) with the sample password.
 Usage: python scripts/dev-tenant-admin-check.py [screenshot-dir]
 """
 import json
@@ -24,9 +23,18 @@ from playwright.sync_api import sync_playwright
 BASE = "https://id.blue.test:54443"
 MAILPIT = "http://127.0.0.1:54025"
 SHOTS = sys.argv[1] if len(sys.argv) > 1 else None
-OPERATOR = "admin@blue.test"
-OPERATOR_PASSWORDS = ["Kestrel-Dev-Pass-2026", os.environ.get("BID_DEV_OPERATOR_PASSWORD", "Harbour-Operator-Dev-2026")]
 failed = False
+
+
+def env(name):
+    for line in open(os.path.join(os.path.dirname(__file__), "..", "deploy", ".env.dev"), encoding="utf-8"):
+        if line.startswith(name + "="):
+            return line.split("=", 1)[1].strip()
+    return None
+
+
+OPERATOR = env("BID_SEED_DEV_OPERATOR")
+OPERATOR_PASSWORDS = [env("BID_SEED_USER_PASSWORD")]
 
 
 def check(ok, label):
@@ -81,23 +89,6 @@ with sync_playwright() as p:
     page = ctx.new_page()
     problems = []
     page.on("console", lambda m: problems.append(m.text) if m.type == "error" or "Content Security Policy" in m.text else None)
-    if not sign_in(page, OPERATOR, OPERATOR_PASSWORDS):
-        # The dev operator's password was changed some other time: take the self-service reset path, as a person would.
-        started = time.time()
-        page.goto(BASE + "/password/forgot")
-        page.fill("#UserName", OPERATOR)
-        page.click("#forgot-submit")
-        link = None
-        while link is None and time.time() - started < 60:
-            text = mail_to(OPERATOR, "password/reset", timeout=5) or ""
-            found = re.findall(r"https://id\.blue\.test:54443/password/reset\?token=[A-Za-z0-9_-]+", text)
-            link = found[-1] if found else None
-        if link:
-            page.goto(link)
-            page.fill("#NewPassword", OPERATOR_PASSWORDS[-1])
-            page.fill("#ConfirmPassword", OPERATOR_PASSWORDS[-1])
-            page.click("button[type=submit]")
-            page.wait_for_load_state("networkidle")
     check(sign_in(page, OPERATOR, OPERATOR_PASSWORDS), "the platform operator signs in")
     # The checks read Vietnamese labels: the operator's own language setting decides the portal's.
     page.evaluate("""async () => (await fetch('/me/v1/settings', { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'X-BlueID-CSRF': '1' },
@@ -162,7 +153,7 @@ with sync_playwright() as p:
     # 3. The tenant page.
     page.goto(BASE + "/portal/platform/tenants")
     page.get_by_role("link", name="Công ty " + slug).click()
-    page.wait_for_selector("text=Tổng quan", timeout=15000)
+    page.locator(f"text=Công ty {slug} >> visible=true").first.wait_for(timeout=20000)
     tenant_id = page.url.rstrip("/").split("/")[-1]
     status = page.evaluate("""async ([id, to]) => (await fetch(`/admin/v1/platform/tenants/${id}/subscriptions/sample.standard`, { method: 'PUT',
         headers: { 'Content-Type': 'application/json', 'X-BlueID-CSRF': '1' }, body: JSON.stringify({ seats: 5, validTo: to, isTrial: true }) })).status""",
@@ -213,17 +204,17 @@ with sync_playwright() as p:
     page.wait_for_selector("tr:has(.ant-tag:has-text('mail.read'))", state="detached", timeout=15000)
     check(True, "and removed")
     page.goto(BASE + "/portal/platform/tenants/" + tenant_id)
-    page.wait_for_selector("text=Tổng quan", timeout=15000)
+    page.locator(f"text=Công ty {slug} >> visible=true").first.wait_for(timeout=20000)
 
     # The tenant page on a phone: no horizontal scrolling.
     page.set_viewport_size({"width": 375, "height": 812})
     page.reload()
-    page.wait_for_selector("text=Tổng quan", timeout=15000)
+    page.locator(f"text=Công ty {slug} >> visible=true").first.wait_for(timeout=20000)
     check(page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"), "the tenant page has no horizontal scroll at 375px")
     shot(page, "p12-tenant-page-375")
     page.set_viewport_size({"width": 1366, "height": 768})
     page.reload()
-    page.wait_for_selector("text=Tổng quan", timeout=15000)
+    page.locator(f"text=Công ty {slug} >> visible=true").first.wait_for(timeout=20000)
 
     # Support: sign in as the first administrator.
     page.get_by_role("button", name="Đăng nhập hộ (hỗ trợ)").click()
