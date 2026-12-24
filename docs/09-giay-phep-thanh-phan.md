@@ -73,7 +73,7 @@ Mọi gói NuGet/npm và image phải có ở đây trước khi dùng (từ Pha
 | react | 18.3.1 | MIT | Chạy trong trình duyệt |
 | react-dom | 18.3.1 | MIT | Chạy trong trình duyệt |
 | react-i18next | 18.0.3 | MIT | Chạy trong trình duyệt |
-| react-router-dom | 6.30.6 | MIT | Chạy trong trình duyệt |
+| react-router-dom | 7.18.7 | MIT | Chạy trong trình duyệt |
 | @types/node | 24.19.2 | MIT | Chỉ khi build/kiểm thử |
 | @types/react | 18.3.31 | MIT | Chỉ khi build/kiểm thử |
 | @types/react-dom | 18.3.7 | MIT | Chỉ khi build/kiểm thử |
