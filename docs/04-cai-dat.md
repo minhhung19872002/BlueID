@@ -61,6 +61,9 @@ docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d
 - Nâng cấp không gián đoạn: build image mới, `docker compose up -d` thay từng bản (migration chỉ **thêm**: không sửa migration đã
   phát hành, quy tắc dự án) — bản cũ và bản mới chạy chung được trong lúc thay.
 - Theo dõi: `/health` (sống), `/health/ready` (CSDL + không đang đóng); nhật ký JSON (Serilog) ra stdout.
+- Tuỳ chọn khác trong `.env` (để trống = mặc định): `BID_DATA_REGIONS` (các vùng dữ liệu bản này phục vụ, cách nhau dấu phẩy, `default`),
+  `BID_DNS_SERVERS` (máy chủ DNS `ip[:port]` để kiểm bản ghi TXT, mặc định theo hệ thống), `BID_INTERNAL_LIMIT_PER_MINUTE` (6000) và
+  `BID_SIGNIN_IP_LIMIT_PER_MINUTE` (300, mỗi địa chỉ).
 - `BID_ACCESS_RECHECK_SECONDS` (mặc định 300): chính sách truy cập có điều kiện được đánh giá lại cho trang BlueID của một phiên
   tối đa mỗi chừng ấy giây (BUG-054). Nhỏ hơn = áp nhanh hơn, thêm truy vấn mỗi yêu cầu.
 - Mục tiêu 99,95 %: hai bản mỗi loại trên ít nhất hai máy (Swarm/Kubernetes với cùng image) và PostgreSQL có bản sao; một máy chỉ

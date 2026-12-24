@@ -17,6 +17,15 @@ x-app: &app
     BID_DB_NAME: ${BID_DB_NAME:-blueid}
     BID_DB_MAX_POOL: ${BID_DB_MAX_POOL:-50}
     BID_ISSUER: https://${BID_HOST:?}
+    # The api creates tenants and gives them names under this domain; web seeds with it (BUG-163).
+    BID_PLATFORM_DOMAIN: ${BID_PLATFORM_DOMAIN:?}
+    BID_DATA_REGIONS: ${BID_DATA_REGIONS:-}
+    BID_OUTBOUND_ALLOWED_NETWORKS: ${BID_OUTBOUND_ALLOWED_NETWORKS:-}
+    BID_DNS_SERVERS: ${BID_DNS_SERVERS:-}
+    BID_ACCESS_RECHECK_SECONDS: ${BID_ACCESS_RECHECK_SECONDS:-}
+    BID_SHUTDOWN_DRAIN_SECONDS: ${BID_SHUTDOWN_DRAIN_SECONDS:-}
+    BID_INTERNAL_LIMIT_PER_MINUTE: ${BID_INTERNAL_LIMIT_PER_MINUTE:-}
+    BID_SIGNIN_IP_LIMIT_PER_MINUTE: ${BID_SIGNIN_IP_LIMIT_PER_MINUTE:-}
     # The master key: either the key itself, or (docs/00 D48) its Transit-wrapped form and an AppRole of Vault/OpenBao — one of the two.
     BID_MASTER_KEY: ${BID_MASTER_KEY:-}
     BID_MASTER_KEY_WRAPPED: ${BID_MASTER_KEY_WRAPPED:-}
@@ -82,7 +91,6 @@ services:
     command: ["web"]
     environment: &webenv
       <<: *appenv
-      BID_PLATFORM_DOMAIN: ${BID_PLATFORM_DOMAIN:?}
       BID_PLATFORM_ADMIN_UPN: ${BID_PLATFORM_ADMIN_UPN:-}
       BID_PLATFORM_ADMIN_PASSWORD: ${BID_PLATFORM_ADMIN_PASSWORD:-}
       BID_SEED_SAMPLE_DATA: ${BID_SEED_SAMPLE_DATA:-false}
