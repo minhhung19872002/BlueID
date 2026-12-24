@@ -128,6 +128,12 @@ public sealed class Contract150Tests(StackFixture stack)
         var failed = subscription.GetProperty("scheduledChanges").EnumerateArray().Single();
         failed.GetProperty("status").GetString().Should().Be("FAILED");
         failed.GetProperty("failureCode").GetString().Should().Be("license_seats_in_use");
+        // The host's own monitor may have made the change a moment ago and still be writing the mail.
+        for (var i = 0; i < 50 && !(await stack.MailToAsync(w.AdminUpn)).Any(m => m.Subject.Contains("did not take effect", StringComparison.Ordinal)); i++)
+        {
+            await Task.Delay(200);
+        }
+
         (await stack.MailToAsync(w.AdminUpn)).Where(m => m.Subject.Contains("did not take effect", StringComparison.Ordinal)).Should().ContainSingle()
             .Which.Body.Should().Contain("More people use this licence");
 

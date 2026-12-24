@@ -2,9 +2,11 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using BlueID.Domain;
 using BlueID.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Testcontainers.PostgreSql;
@@ -220,8 +222,22 @@ public sealed class StackFixture : IAsyncLifetime
     /// <summary>Delivers what is queued now and returns every message recorded for the address, oldest first.</summary>
     public async Task<IReadOnlyList<BlueID.Infrastructure.Mail.OutgoingMail>> MailToAsync(string address)
     {
-        await Web.Services.GetRequiredService<BlueID.Application.Mail.MailSender>().RunOnceAsync(default);
-        return Mail.To(address);
+        // The host's own sender runs too: a message it holds at this moment is skipped here (SKIP LOCKED) and recorded a little later.
+        var until = DateTimeOffset.UtcNow.AddSeconds(15);
+        while (true)
+        {
+            await Web.Services.GetRequiredService<BlueID.Application.Mail.MailSender>().RunOnceAsync(default);
+            await using var scope = WebScope();
+            var now = DateTimeOffset.UtcNow;
+            var waiting = await scope.ServiceProvider.GetRequiredService<BlueIdDbContext>().MailMessages.AsNoTracking()
+                .AnyAsync(m => m.ToAddress == address && m.Status == MailStatus.Pending && m.NextAttemptAt <= now);
+            if (!waiting || now > until)
+            {
+                return Mail.To(address);
+            }
+
+            await Task.Delay(100);
+        }
     }
 
     private string WriteProductClients()
