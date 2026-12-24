@@ -355,5 +355,5 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   active only in `DirectoryWriter.StartActivationAsync`. Tests: `Contract163Tests`.
 - My data export (1.64, D142): a new entity with `UserId` goes into `ExportMyData` or, with its reason, into the list of `Contract164Tests`. Jobs that take something from people
   because nobody answered must skip suspended tenants (BUG-160).
-- Tenant isolation (D143): `TenantIsolationSweepTests` calls every admin operation of docs/openapi with another tenant's ids; a new kind of object goes into its `Kinds` and `Seeds`.
+- Tenant isolation (D143): `TenantIsolationSweepTests` calls every admin, account and directory operation of docs/openapi (and SCIM) with somebody else's ids; a new kind of object goes into its `Kinds` and `Seeds`.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

@@ -227,6 +227,118 @@ public sealed class TenantIsolationSweepTests(StackFixture stack)
         }
     }
 
+    /// <summary>A product or script with every directory scope of its own organisation, asking for the people and groups of another one by id and by name.</summary>
+    [Fact]
+    public async Task No_directory_operation_reaches_another_organisation()
+    {
+        var other = await OrgAsync("dir");
+        var world = new DirectoryWorld(stack);
+        var token = await world.AppTokenAsync();
+        var tenant = await world.TenantAsync();
+        var ownGroup = await world.WriterAsync((w, t) => w.CreateGroupAsync(t, new NewGroup("Isolation " + Guid.NewGuid().ToString("N")[..6]), Actor.System, default));
+        var before = await FingerprintAsync(other.Id);
+        var found = new List<string>();
+        var operations = Operations("directory-v1.json").Where(o => o.Path.Contains("{id}")).ToList();
+        operations.Count.Should().BeGreaterThanOrEqualTo(22);
+        foreach (var op in operations)
+        {
+            var users = op.Path.Contains("/users/", StringComparison.Ordinal);
+            string[] ids = users ? [other.Refs["userId"].ToString(), "person@" + other.Domain] : [other.Refs["groupId"].ToString()];
+            var calls = ids.Select(i => op.Path.Replace("{id}", Uri.EscapeDataString(i))).ToList();
+            if (op.Path.Contains("{memberId}") || op.Path.EndsWith("/groups/{id}/members", StringComparison.Ordinal) && op.Method == HttpMethod.Post)
+            {
+                calls.Add(op.Path.Replace("{id}", ownGroup.Id.ToString()));
+            }
+
+            var body = op.Path.EndsWith("/members", StringComparison.Ordinal) && op.Method == HttpMethod.Post
+                ? JsonSerializer.SerializeToNode(new { type = "user", id = other.Refs["userId"] }) : Body(op, other);
+            foreach (var path in calls.Select(c => c.Replace("{memberId}", other.Refs["userId"].ToString()).Replace("{sku}", "MAIL_BASIC")))
+            {
+                var (status, answer, _) = await world.CallAsync(token, op.Method, path, body);
+                if (status is not (HttpStatusCode.NotFound or HttpStatusCode.Forbidden))
+                {
+                    found.Add($"{(int)status} {op.Method} {path}: {answer}");
+                }
+            }
+        }
+
+        using var together = new FluentAssertions.Execution.AssertionScope();
+        string.Join('\n', found).Should().BeEmpty();
+        var after = await FingerprintAsync(other.Id);
+        after.Where(t => before.GetValueOrDefault(t.Key) != t.Value).Select(t => t.Key).Should().BeEmpty("no row of the other organisation may change");
+        (await PointingAtAsync(tenant, [other.Id, other.Refs["userId"], other.Refs["groupId"]])).Should().BeEmpty();
+    }
+
+    /// <summary>The SCIM client of one organisation with the address and the objects of another one that is provisioned by SCIM as well.</summary>
+    [Fact]
+    public async Task No_scim_client_reaches_another_organisation()
+    {
+        var (mine, other) = (await OrgAsync("scim-a"), await OrgAsync("scim-b"));
+        async Task<string> TokenAsync(Org org)
+        {
+            var (status, answer) = await stack.ApiAsync(org.Cookie, HttpMethod.Post, "/admin/v1/provisioning/clients", new { name = "Scim", kind = "token" });
+            status.Should().Be(HttpStatusCode.OK, answer.ToString());
+            return answer.GetProperty("data").GetProperty("token").GetString()!;
+        }
+
+        var (myToken, theirToken) = (await TokenAsync(mine), await TokenAsync(other));
+        async Task<(HttpStatusCode Status, JsonElement Body)> ScimAsync(string token, HttpMethod method, Guid tenant, string path, object? body = null)
+        {
+            using var client = stack.Api.CreateClient();
+            using var request = new HttpRequestMessage(method, $"/scim/v2/{tenant}/{path}");
+            request.Headers.Authorization = new("Bearer", token);
+            request.Content = body is null ? null : new StringContent(JsonSerializer.Serialize(body), Encoding.UTF8, "application/scim+json");
+            using var response = await client.SendAsync(request);
+            var text = await response.Content.ReadAsStringAsync();
+            return (response.StatusCode, text.Length == 0 ? default : JsonDocument.Parse(text).RootElement.Clone());
+        }
+
+        static object User(string name) => new { schemas = new[] { "urn:ietf:params:scim:schemas:core:2.0:User" }, userName = name, displayName = name, active = true };
+        static object Group(string name, string? member) => new { schemas = new[] { "urn:ietf:params:scim:schemas:core:2.0:Group" }, displayName = name, members = member is null ? [] : new[] { new { value = member } } };
+        static object Patch(string path, object value) => new { schemas = new[] { "urn:ietf:params:scim:api:messages:2.0:PatchOp" }, Operations = new[] { new { op = "replace", path, value } } };
+        var user = await ScimAsync(theirToken, HttpMethod.Post, other.Id, "Users", User("scim@" + other.Domain));
+        user.Status.Should().Be(HttpStatusCode.Created, user.Body.ToString());
+        var userId = user.Body.GetProperty("id").GetString()!;
+        var group = await ScimAsync(theirToken, HttpMethod.Post, other.Id, "Groups", Group("Theirs", userId));
+        group.Status.Should().Be(HttpStatusCode.Created, group.Body.ToString());
+        var groupId = group.Body.GetProperty("id").GetString()!;
+        var ownGroup = await ScimAsync(myToken, HttpMethod.Post, mine.Id, "Groups", Group("Ours", null));
+        ownGroup.Status.Should().Be(HttpStatusCode.Created, ownGroup.Body.ToString());
+        var ownGroupId = ownGroup.Body.GetProperty("id").GetString()!;
+        (await ScimAsync(theirToken, HttpMethod.Get, other.Id, "Users/" + userId)).Status.Should().Be(HttpStatusCode.OK, "their own client finds it");
+
+        var before = await FingerprintAsync(other.Id);
+        using var together = new FluentAssertions.Execution.AssertionScope();
+        foreach (var path in new[] { "Users", "Groups", "Users/" + userId, "Groups/" + groupId, "ServiceProviderConfig" })
+        {
+            (await ScimAsync(myToken, HttpMethod.Get, other.Id, path)).Status.Should().Be(HttpStatusCode.Unauthorized, "the token is not for that organisation: " + path);
+        }
+
+        foreach (var (method, path, body) in new (HttpMethod, string, object?)[]
+        {
+            (HttpMethod.Get, "Users/" + userId, null), (HttpMethod.Put, "Users/" + userId, User("taken@" + mine.Domain)), (HttpMethod.Patch, "Users/" + userId, Patch("active", false)),
+            (HttpMethod.Delete, "Users/" + userId, null), (HttpMethod.Get, "Groups/" + groupId, null), (HttpMethod.Put, "Groups/" + groupId, Group("Taken", null)),
+            (HttpMethod.Patch, "Groups/" + groupId, Patch("displayName", "Taken")), (HttpMethod.Delete, "Groups/" + groupId, null),
+        })
+        {
+            (await ScimAsync(myToken, method, mine.Id, path, body)).Status.Should().Be(HttpStatusCode.NotFound, $"{method} {path}");
+        }
+
+        // As a member: of a new group, of an existing one, and through Bulk.
+        var bulk = new { schemas = new[] { "urn:ietf:params:scim:api:messages:2.0:BulkRequest" }, Operations = new object[] {
+            new { method = "DELETE", path = "/Users/" + userId }, new { method = "POST", path = "/Groups", bulkId = "g", data = Group("Bulk", userId) } } };
+        foreach (var (method, path, body) in new (HttpMethod, string, object)[] { (HttpMethod.Post, "Groups", Group("Mixed", userId)), (HttpMethod.Put, "Groups/" + ownGroupId, Group("Ours", userId)),
+                     (HttpMethod.Patch, "Groups/" + ownGroupId, Patch("members", new[] { new { value = userId } })), (HttpMethod.Post, "Bulk", bulk) })
+        {
+            var (_, answer) = await ScimAsync(myToken, method, mine.Id, path, body);
+            answer.ToString().Should().NotContain(other.Domain, $"{method} {path}");
+        }
+
+        var after = await FingerprintAsync(other.Id);
+        after.Where(t => before.GetValueOrDefault(t.Key) != t.Value).Select(t => t.Key).Should().BeEmpty("no row of the other organisation may change");
+        (await PointingAtAsync(mine.Id, [other.Id, Guid.Parse(userId), Guid.Parse(groupId)])).Should().BeEmpty();
+    }
+
     private static string KindOf(string path)
     {
         var parts = path["/admin/v1/".Length..].Split('/');
