@@ -2443,3 +2443,10 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - API mới tự vào danh sách. Loại đối tượng mới không có trong `Kinds`/`Seeds` thì phép thử trượt; thao tác chỉ trả 400 cũng trượt, vì chưa chứng minh được gì.
 - Lần chạy đầu tìm ra BUG-162: chính sách truy cập có điều kiện nhận người và nhóm không thuộc tổ chức. Nay trả `policy_condition_invalid`; mã đã có trong chính sách đang lưu vẫn được
   giữ (người đó có thể đã bị xoá vĩnh viễn).
+
+## D144. Tình trạng gửi thư trên trang Vận hành (contract 1.65, 2026-12-24)
+
+- Thư hỏng thì không thể báo bằng thư, nên báo ở trang Vận hành của người điều hành nền tảng và qua API quản trị. `/health/ready` **không** đổi: máy chủ thư hỏng không phải lý do rút nút
+  ra khỏi Caddy, người ta vẫn đăng nhập được.
+- Một người nhận sai địa chỉ không phải sự cố: chỉ báo hỏng khi 3 thư liền không gửi được sau thư gửi được gần nhất (chưa từng gửi được thì 1), hoặc thư chờ quá 10 phút mà chưa ai thử.
+- Lỗi trả ra đã bỏ địa chỉ thư: người điều hành nền tảng không cần biết ai của tổ chức nào nhận thư.

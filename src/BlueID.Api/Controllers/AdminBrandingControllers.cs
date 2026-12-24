@@ -110,7 +110,7 @@ public sealed class AdminBrandingController(ISender mediator) : ControllerBase
     public sealed record BackgroundBody(string? Image);
 }
 
-/// <summary>Platform operators (PROMPT 6.8): products, health of event delivery, signing keys.</summary>
+/// <summary>Platform operators (PROMPT 6.8): products, health of event and mail delivery, signing keys.</summary>
 [ApiController]
 [Route("admin/v1/platform")]
 public sealed class PlatformOperationsController(ISender mediator) : ControllerBase
@@ -123,6 +123,11 @@ public sealed class PlatformOperationsController(ISender mediator) : ControllerB
     [HttpGet("event-health")]
     [RequirePermission(Permissions.PlatformTenantsRead)]
     public async Task<ApiResponse<IReadOnlyList<EventHealthDto>>> EventHealth(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetEventHealth(), ct));
+
+    /// <summary>Contract 1.65 (docs/00 D144): whether BlueID's own mail (reset links, codes, invitations, notices) leaves the server.</summary>
+    [HttpGet("mail-health")]
+    [RequirePermission(Permissions.PlatformTenantsRead)]
+    public async Task<ApiResponse<MailHealthDto>> MailHealth(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetMailHealth(), ct));
 
     [HttpGet("signing-keys")]
     [RequirePermission(Permissions.PlatformTenantsRead)]

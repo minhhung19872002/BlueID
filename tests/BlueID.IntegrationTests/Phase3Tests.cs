@@ -138,7 +138,16 @@ public sealed partial class Phase3Tests(StackFixture stack)
         }
 
         b.Html.Should().Contain("Too many attempts.");
-        // While the delay runs even a correct recovery code waits.
+        // While the delay runs even a correct recovery code waits. The first delay is one second: made longer here, so that a slow machine does not
+        // outlast it.
+        await using (var scope = stack.WebScope())
+        {
+            var until = DateTimeOffset.UtcNow.AddMinutes(5);
+            var id = user.Id.ToString("N");
+            (await scope.ServiceProvider.GetRequiredService<BlueIdDbContext>().Lockouts.Where(l => l.Key.Contains(id) && l.Until != null)
+                .ExecuteUpdateAsync(s => s.SetProperty(l => l.Until, until))).Should().BePositive();
+        }
+
         await b.PostAsync("/login/mfa?handler=Recovery&ui_locales=en", ("t", t), ("Code", codes[1]));
         b.Session.Should().BeNull();
 

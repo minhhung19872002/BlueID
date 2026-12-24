@@ -88,6 +88,14 @@ public sealed record EventHealthDto(Guid ResourceId, string Identifier, string N
 
 public sealed record GetEventHealth : IRequest<IReadOnlyList<EventHealthDto>>;
 
+/// <summary>
+/// Contract 1.65 (docs/00 D144, BUG-164): whether BlueID's own mail leaves the server. State: IDLE (nothing was ever queued), OK, or FAILING. The
+/// numbers cover seven days; addresses are taken out of LastError.
+/// </summary>
+public sealed record MailHealthDto(string State, int Pending, int Failed, int Sent, DateTimeOffset? LastSentAt, DateTimeOffset? OldestPendingAt, string? LastError);
+
+public sealed record GetMailHealth : IRequest<MailHealthDto>;
+
 public sealed record SigningKeyDto(string Kid, string Algorithm, string Status, DateTimeOffset CreatedAt, DateTimeOffset? ActivatedAt, DateTimeOffset? RetireAt,
     bool CanBecomeActive);
 
@@ -155,10 +163,17 @@ public sealed class BrandingHandlers(BlueIdDbContext db, ICurrentUser me, IDirec
     }
 }
 
-public sealed class PlatformHandlers(BlueIdDbContext db, ICurrentUser me, KeyRing ring, AuditWriter audit, TimeProvider clock)
+public sealed partial class PlatformHandlers(BlueIdDbContext db, ICurrentUser me, KeyRing ring, AuditWriter audit, TimeProvider clock)
     : IRequestHandler<ListPlatformResources, IReadOnlyList<PlatformResourceDto>>, IRequestHandler<GetEventHealth, IReadOnlyList<EventHealthDto>>,
+      IRequestHandler<GetMailHealth, MailHealthDto>,
       IRequestHandler<ListSigningKeys, IReadOnlyList<SigningKeyDto>>, IRequestHandler<RotateSigningKey, IReadOnlyList<SigningKeyDto>>
 {
+    /// <summary>So many messages in a row that did not leave: the server is at fault, not one recipient.</summary>
+    private const int FailuresInARow = 3;
+
+    /// <summary>A message nobody even tried to send for this long: no process with the mail role is running.</summary>
+    private static readonly TimeSpan Untouched = TimeSpan.FromMinutes(10);
+
     public async Task<IReadOnlyList<PlatformResourceDto>> Handle(ListPlatformResources r, CancellationToken ct) =>
         await (from res in db.ApiResources.IgnoreQueryFilters()
                join t in db.Tenants.IgnoreQueryFilters() on res.TenantId equals t.Id
@@ -185,6 +200,29 @@ public sealed class PlatformHandlers(BlueIdDbContext db, ICurrentUser me, KeyRin
 
         return list;
     }
+
+    public async Task<MailHealthDto> Handle(GetMailHealth r, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var weekAgo = now.AddDays(-7);
+        var mail = db.MailMessages.AsNoTracking();
+        var last = await mail.Where(m => m.Status == MailStatus.Sent).OrderByDescending(m => m.Id).Select(m => new { m.Id, m.SentAt }).FirstOrDefaultAsync(ct);
+        var lastId = last?.Id ?? 0;
+        var failuresSince = await mail.CountAsync(m => m.Id > lastId && m.Status != MailStatus.Sent && m.LastError != null, ct);
+        var oldest = await mail.Where(m => m.Status == MailStatus.Pending).OrderBy(m => m.CreatedAt).Select(m => (DateTimeOffset?)m.CreatedAt).FirstOrDefaultAsync(ct);
+        var before = now - Untouched;
+        var untouched = await mail.AnyAsync(m => m.Status == MailStatus.Pending && m.Attempts == 0 && m.NextAttemptAt < before, ct);
+        var error = await mail.Where(m => m.LastError != null && m.CreatedAt >= weekAgo).OrderByDescending(m => m.Id).Select(m => m.LastError).FirstOrDefaultAsync(ct);
+        var failing = untouched || failuresSince >= (last is null ? 1 : FailuresInARow);
+        return new MailHealthDto(failing ? "FAILING" : last is null && oldest is null ? "IDLE" : "OK",
+            await mail.CountAsync(m => m.Status == MailStatus.Pending, ct),
+            await mail.CountAsync(m => m.Status == MailStatus.Failed && m.CreatedAt >= weekAgo, ct),
+            await mail.CountAsync(m => m.Status == MailStatus.Sent && m.CreatedAt >= weekAgo, ct),
+            last?.SentAt, oldest, error is null ? null : Address().Replace(error, "…"));
+    }
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"[^\s<>""'(),;:]+@[^\s<>""'(),;:]+")]
+    private static partial System.Text.RegularExpressions.Regex Address();
 
     public async Task<IReadOnlyList<SigningKeyDto>> Handle(ListSigningKeys r, CancellationToken ct)
     {

@@ -104,7 +104,10 @@ public sealed class MailSender(IServiceScopeFactory scopes, IMailTransport trans
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 m.Attempts++;
-                m.LastError = ex.GetType().Name + ": " + (ex.Message.Length > 400 ? ex.Message[..400] : ex.Message);
+                // SmtpClient says only "Failure sending mail."; the cause ("Connection refused") is the innermost exception.
+                var cause = ex.GetBaseException();
+                var text = ReferenceEquals(cause, ex) ? ex.Message : ex.Message + " " + cause.Message;
+                m.LastError = ex.GetType().Name + ": " + (text.Length > 400 ? text[..400] : text);
                 if (m.Attempts >= MaxAttempts)
                 {
                     m.Status = MailStatus.Failed;

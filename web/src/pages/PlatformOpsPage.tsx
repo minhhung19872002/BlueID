@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { App, Button, Card, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from "antd";
+import { Alert, App, Button, Card, Descriptions, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type Me } from "../api/client";
 import { formatDateTime, type DisplayPrefs } from "../format";
 
 interface Resource { id: string; identifier: string; name: string; owner: string; eventEndpoint: string | null; eventsEnabled: boolean; clients: number }
 interface Health { resourceId: string; identifier: string; name: string; pending: number; failed: number; deliveredLastHour: number; oldestPendingAt: string | null; lastError: string | null }
+interface MailHealth { state: "IDLE" | "OK" | "FAILING"; pending: number; failed: number; sent: number; lastSentAt: string | null; oldestPendingAt: string | null; lastError: string | null }
 /** docs/05 9: which product may call which on a user's behalf (Token Exchange), with which scopes of the callee. */
 interface Rule { id: string; from: string; to: string; scopes: string[]; updatedAt: string }
 interface Key { kid: string; algorithm: string; status: string; createdAt: string; activatedAt: string | null; retireAt: string | null; canBecomeActive: boolean }
@@ -18,6 +19,7 @@ export function PlatformOpsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) 
   const qc = useQueryClient();
   const resources = useQuery({ queryKey: ["platform", "resources"], queryFn: () => api<Resource[]>("/admin/v1/platform/resources") });
   const health = useQuery({ queryKey: ["platform", "health"], queryFn: () => api<Health[]>("/admin/v1/platform/event-health"), refetchInterval: 30_000 });
+  const mail = useQuery({ queryKey: ["platform", "mail"], queryFn: () => api<MailHealth>("/admin/v1/platform/mail-health"), refetchInterval: 30_000 });
   const keys = useQuery({ queryKey: ["platform", "keys"], queryFn: () => api<Key[]>("/admin/v1/platform/signing-keys") });
   const rotate = useMutation({
     mutationFn: (alg: string) => api<Key[]>(`/admin/v1/platform/signing-keys/${alg}/rotate`, { method: "POST" }),
@@ -55,6 +57,21 @@ export function PlatformOpsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) 
             { title: t("platform.oldest"), dataIndex: "oldestPendingAt", render: (v: string | null) => (v ? formatDateTime(v, prefs) : "—") },
             { title: t("platform.last_error"), dataIndex: "lastError", render: (v: string | null) => <Typography.Text type="secondary" ellipsis style={{ maxWidth: 240 }}>{v ?? "—"}</Typography.Text> },
           ]} />
+      </Card>
+      <Card title={t("platform.mail")} loading={mail.isPending}>
+        {mail.data && (
+          <Space direction="vertical" style={{ width: "100%" }}>
+            <Alert showIcon type={mail.data.state === "FAILING" ? "error" : mail.data.state === "OK" ? "success" : "info"} message={t(`platform.mail_${mail.data.state}`)}
+              description={mail.data.state === "FAILING" ? t("platform.mail_help") : undefined} />
+            <Descriptions size="small" column={{ xs: 1, md: 2 }} items={[
+              { key: "sent", label: t("platform.mail_sent"), children: mail.data.sent },
+              { key: "failed", label: t("platform.mail_failed"), children: mail.data.failed },
+              { key: "pending", label: t("platform.pending"), children: mail.data.pending },
+              { key: "last", label: t("platform.mail_last"), children: mail.data.lastSentAt ? formatDateTime(mail.data.lastSentAt, prefs) : "—" },
+              { key: "error", label: t("platform.last_error"), children: <span style={{ overflowWrap: "anywhere" }}>{mail.data.lastError ?? "—"}</span> },
+            ]} />
+          </Space>
+        )}
       </Card>
       <Card title={t("platform.keys")}>
         <Table<Key> rowKey="kid" dataSource={keys.data ?? []} loading={keys.isPending} pagination={false} size="small" style={{ overflowX: "auto" }}
