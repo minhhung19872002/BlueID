@@ -52,6 +52,12 @@ public partial interface IDirectoryWriter
     /// <summary>D115: claims a run (scheduled runs are unique per workflow, person and date); null when another pass already has it.</summary>
     Task<LifecycleRun?> StartLifecycleRunAsync(Guid tenantId, Guid workflowId, Guid userId, DateOnly? triggerDate, bool onDemand, CancellationToken ct);
 
+    /// <summary>BUG-171: takes over a run that was interrupted (nothing recorded for an hour); null when another node was faster.</summary>
+    Task<LifecycleRun?> ResumeLifecycleRunAsync(LifecycleRun run, CancellationToken ct);
+
+    /// <summary>BUG-171: what the run did so far, so that a run taken over later goes on after it.</summary>
+    Task RecordLifecycleProgressAsync(Guid tenantId, Guid runId, IReadOnlyList<LifecycleTaskResult> results, CancellationToken ct);
+
     /// <summary>D115: records what the run did, with an audit row naming the workflow and the person.</summary>
     Task<LifecycleRun> FinishLifecycleRunAsync(Guid tenantId, Guid runId, string status, IReadOnlyList<LifecycleTaskResult> results, Actor actor, CancellationToken ct);
 }
@@ -215,6 +221,20 @@ public sealed partial class DirectoryWriter
         {
             return null;
         }
+    }
+
+    public async Task<LifecycleRun?> ResumeLifecycleRunAsync(LifecycleRun run, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        return await db.LifecycleRuns.IgnoreQueryFilters().Where(r => r.Id == run.Id && r.TenantId == run.TenantId && r.Status == "RUNNING" && r.UpdatedAt == run.UpdatedAt)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.UpdatedAt, now), ct) == 1 ? run : null;
+    }
+
+    public async Task RecordLifecycleProgressAsync(Guid tenantId, Guid runId, IReadOnlyList<LifecycleTaskResult> results, CancellationToken ct)
+    {
+        var (now, json) = (clock.GetUtcNow(), JsonSerializer.Serialize(results, LifecycleTasks.Json));
+        await db.LifecycleRuns.IgnoreQueryFilters().Where(r => r.Id == runId && r.TenantId == tenantId && r.Status == "RUNNING")
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.Results, json).SetProperty(r => r.UpdatedAt, now), ct);
     }
 
     public async Task<LifecycleRun> FinishLifecycleRunAsync(Guid tenantId, Guid runId, string status, IReadOnlyList<LifecycleTaskResult> results, Actor actor,

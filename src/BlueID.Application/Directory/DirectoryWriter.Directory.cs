@@ -1486,7 +1486,7 @@ public sealed partial class DirectoryWriter
             .Select(s => new { s.Id, s.TenantId, s.ProductSku }).ToListAsync(ct);
         foreach (var d in due)
         {
-            await InTransactionAsync(async () =>
+            await DueItemAsync("Subscription", d.TenantId, d.Id, () => InTransactionAsync(async () =>
             {
                 await LockTenantAsync(d.TenantId, ct);
                 var row = await db.Subscriptions.IgnoreQueryFilters().FirstAsync(s => s.Id == d.Id, ct);
@@ -1502,7 +1502,7 @@ public sealed partial class DirectoryWriter
                 await audit.WriteAsync(Audit(Actor.System, d.TenantId, "license.subscription_expired", "subscription", row.Id, null,
                     new { sku = d.ProductSku, validTo = end, row.IsTrial }), ct);
                 return 0;
-            }, ct);
+            }, ct), ct);
         }
 
         return due.Count;

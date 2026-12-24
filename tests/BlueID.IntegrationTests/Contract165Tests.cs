@@ -21,6 +21,16 @@ public sealed class Contract165Tests(StackFixture stack)
     public async Task Operators_see_that_mail_fails_and_that_it_works_again()
     {
         var ops = await OperatorAsync();
+        // Mail other tests left in the queue is let out first: one more delivery in between would (rightly) end the row of failures.
+        await using (var scope = stack.WebScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
+            for (var i = 0; i < 100 && await db.MailMessages.AnyAsync(m => m.Status == MailStatus.Pending && m.NextAttemptAt <= DateTimeOffset.UtcNow); i++)
+            {
+                await Task.Delay(200);
+            }
+        }
+
         var written = new List<long>();
         try
         {

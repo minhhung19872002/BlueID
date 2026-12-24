@@ -7,6 +7,7 @@ using BlueID.Infrastructure.Audit;
 using BlueID.Infrastructure.Persistence;
 using BlueID.Infrastructure.Text;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
 namespace BlueID.Application.Directory;
@@ -128,7 +129,8 @@ public partial interface IDirectoryWriter
 
 public sealed partial class DirectoryWriter(
     BlueIdDbContext db, AuditWriter audit, PasswordService passwords, PasswordRules rules, PolicyReader policies, Mail.SecurityNotices notices,
-    OAuth.BackchannelLogoutQueue backchannel, GroupGraph graph, Licensing licensing, Infrastructure.Net.IDnsTxtLookup dns, TimeProvider clock)
+    OAuth.BackchannelLogoutQueue backchannel, GroupGraph graph, Licensing licensing, Infrastructure.Net.IDnsTxtLookup dns, TimeProvider clock,
+    Microsoft.Extensions.Logging.ILogger<DirectoryWriter> log)
     : IDirectoryWriter
 {
     public async Task<Tenant> CreateTenantAsync(string name, string slug, TenantType type, string defaultLocale, string defaultTimeZone, Actor actor, CancellationToken ct,
@@ -1144,6 +1146,23 @@ public sealed partial class DirectoryWriter(
         if (location is not null && (kind is null || Identifiers.CleanText(location).Length > 256))
         {
             yield return new FieldError("resource.location", "resource_location_invalid");
+        }
+    }
+
+    /// <summary>
+    /// One item of background work that spans organisations (BUG-171): what goes wrong with it is logged, and the others are served all the same. The item
+    /// stays due, so the next pass tries it again.
+    /// </summary>
+    private async Task DueItemAsync(string what, Guid tenantId, Guid id, Func<Task> work, CancellationToken ct)
+    {
+        try
+        {
+            await work();
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested)
+        {
+            db.ChangeTracker.Clear();
+            log.LogError(e, "{What} {Id} of tenant {TenantId} failed; tried again on the next pass", what, id, tenantId);
         }
     }
 

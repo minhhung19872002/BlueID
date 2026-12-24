@@ -274,12 +274,13 @@ public sealed partial class DirectoryWriter
             .OrderBy(r => r.EndsAt).Take(50).ToListAsync(ct);
         foreach (var review in due)
         {
-            if (review.Status == "ACTIVE" && !await MarkCompletedAsync(review, Actor.System, ct))
+            await DueItemAsync("Access review", review.TenantId, review.Id, async () =>
             {
-                continue;
-            }
-
-            await ApplyAccessReviewAsync(review.Id, ct);
+                if (review.Status != "ACTIVE" || await MarkCompletedAsync(review, Actor.System, ct))
+                {
+                    await ApplyAccessReviewAsync(review.Id, ct);
+                }
+            }, ct);
         }
 
         return due.Count;

@@ -49,9 +49,12 @@ public sealed class MailQueue(BlueIdDbContext db, MasterKey master, TimeProvider
 /// Delivers queued mail over <see cref="IMailTransport"/>. Several nodes can run it: rows are claimed with
 /// FOR UPDATE SKIP LOCKED. Failures retry with back-off; after the last attempt (or once sent) the text is wiped.
 /// </summary>
-public sealed class MailSender(IServiceScopeFactory scopes, IMailTransport transport, MasterKey master, TimeProvider clock, ILogger<MailSender> log) : BackgroundService
+public sealed class MailSender(IServiceScopeFactory scopes, IMailTransport transport, MasterKey master, TimeProvider clock, ILogger<MailSender> log,
+    TimeSpan? sendTimeout = null) : BackgroundService
 {
     public const int MaxAttempts = 8;
+    /// <summary>SmtpClient.Timeout does not apply to asynchronous sends (BUG-170): without this, a server that accepts and says nothing stops all mail.</summary>
+    private readonly TimeSpan limit = sendTimeout ?? TimeSpan.FromSeconds(30);
     private static readonly TimeSpan Every = TimeSpan.FromSeconds(2);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -92,17 +95,25 @@ public sealed class MailSender(IServiceScopeFactory scopes, IMailTransport trans
         var sent = 0;
         foreach (var m in due)
         {
+            using var patience = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            patience.CancelAfter(limit);
             try
             {
                 var content = JsonSerializer.Deserialize<MailQueue.Content>(master.Decrypt(MailQueue.Purpose, m.Content!))!;
-                await transport.SendAsync(new OutgoingMail(m.ToAddress, content.Subject, content.Body), ct);
+                await transport.SendAsync(new OutgoingMail(m.ToAddress, content.Subject, content.Body), patience.Token);
                 m.Status = MailStatus.Sent;
                 m.SentAt = clock.GetUtcNow();
                 m.Content = null;
                 sent++;
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception) when (ct.IsCancellationRequested)
             {
+                // Shutting down: this one and the rest wait for the next start; what was sent is recorded below (BUG-170).
+                break;
+            }
+            catch (Exception error)
+            {
+                var ex = error is OperationCanceledException ? new TimeoutException($"The mail server did not answer within {limit.TotalSeconds:0} seconds.") : error;
                 m.Attempts++;
                 // SmtpClient says only "Failure sending mail."; the cause ("Connection refused") is the innermost exception.
                 var cause = ex.GetBaseException();
@@ -122,8 +133,9 @@ public sealed class MailSender(IServiceScopeFactory scopes, IMailTransport trans
             }
         }
 
-        await db.SaveChangesAsync(ct);
-        await tx.CommitAsync(ct);
+        // Never cancelled: a message that left and is not recorded would be sent again after every restart.
+        await db.SaveChangesAsync(CancellationToken.None);
+        await tx.CommitAsync(CancellationToken.None);
         return sent;
     }
 }

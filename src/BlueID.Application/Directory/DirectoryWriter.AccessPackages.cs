@@ -365,7 +365,7 @@ public sealed partial class DirectoryWriter
             .Select(a => new { a.Id, a.TenantId }).Take(500).ToListAsync(ct);
         foreach (var x in due)
         {
-            await InTransactionAsync(async () =>
+            await DueItemAsync("Access package assignment", x.TenantId, x.Id, () => InTransactionAsync(async () =>
             {
                 await LockTenantAsync(x.TenantId, ct);
                 var row = await db.AccessPackageAssignments.IgnoreQueryFilters().FirstAsync(a => a.Id == x.Id, ct);
@@ -375,7 +375,7 @@ public sealed partial class DirectoryWriter
                 }
 
                 return true;
-            }, ct);
+            }, ct), ct);
             db.ChangeTracker.Clear();
         }
 

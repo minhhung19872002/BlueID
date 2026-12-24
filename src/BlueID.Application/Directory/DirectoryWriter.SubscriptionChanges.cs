@@ -106,13 +106,20 @@ public sealed partial class DirectoryWriter
         var failed = new List<SubscriptionChange>();
         foreach (var d in due)
         {
+            await DueItemAsync("Subscription change", d.TenantId, d.Id, () => ApplyOneAsync(d.Id, d.TenantId), ct);
+        }
+
+        return failed;
+
+        async Task ApplyOneAsync(Guid id, Guid tenantId)
+        {
             try
             {
                 await InTransactionAsync(async () =>
                 {
-                    await LockTenantAsync(d.TenantId, ct);
+                    await LockTenantAsync(tenantId, ct);
                     // Cancelled or made by another node meanwhile. Read afresh: a switch before it may have moved it to the new SKU.
-                    if (await PendingChangeAsync(d.Id, ct) is { } change)
+                    if (await PendingChangeAsync(id, ct) is { } change)
                     {
                         await ApplySubscriptionChangeAsync(change, now, ct);
                     }
@@ -122,14 +129,12 @@ public sealed partial class DirectoryWriter
             }
             catch (AppException e)
             {
-                if (await FailSubscriptionChangeAsync(d.TenantId, d.Id, e.Code, now, ct) is { } row)
+                if (await FailSubscriptionChangeAsync(tenantId, id, e.Code, now, ct) is { } row)
                 {
                     failed.Add(row);
                 }
             }
         }
-
-        return failed;
     }
 
     private async Task<SubscriptionChange?> PendingChangeAsync(Guid id, CancellationToken ct)

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using BlueID.Application.Common;
 using BlueID.Application.Mail;
 using BlueID.Application.Security;
@@ -18,15 +19,17 @@ namespace BlueID.Application.Directory;
 /// writer (events, audit) as the system; a failed task does not stop the next one. People holding an admin role are never touched.
 /// </summary>
 public sealed class LifecycleWorkflows(BlueIdDbContext db, IDirectoryWriter writer, DirectoryQueries queries, PrivilegedGroups privileged, MailQueue mail,
-    BidSettings settings, TimeProvider clock)
+    BidSettings settings, TimeProvider clock, ILogger<LifecycleWorkflows> log)
 {
     public const int CatchUpDays = 7;
+    /// <summary>A run that recorded nothing for this long was interrupted (a restart, a lost database): somebody else takes it over (BUG-171).</summary>
+    public static readonly TimeSpan InterruptedAfter = TimeSpan.FromHours(1);
 
     /// <summary>Runs every due workflow of every tenant; returns the number of runs.</summary>
     public async Task<int> RunDueAsync(CancellationToken ct)
     {
         var workflows = await db.LifecycleWorkflows.IgnoreQueryFilters().AsNoTracking().Where(w => w.Enabled && w.DeletedAt == null).ToListAsync(ct);
-        var count = 0;
+        var count = await ResumeInterruptedAsync(ct);
         foreach (var w in workflows)
         {
             var tenant = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(t => t.Id == w.TenantId && t.DeletedAt == null, ct);
@@ -56,10 +59,61 @@ public sealed class LifecycleWorkflows(BlueIdDbContext db, IDirectoryWriter writ
                 .Select(u => new { u.Id, Date = w.Kind == LifecycleTasks.Joiner ? u.EmployeeHireDate : u.EmployeeLeaveDate }).ToListAsync(ct);
             foreach (var p in due)
             {
-                if (await RunAsync(w, p.Id, p.Date, ct) is not null)
+                try
                 {
+                    if (await RunAsync(w, p.Id, p.Date, ct) is not null)
+                    {
+                        count++;
+                    }
+                }
+                catch (Exception e) when (!ct.IsCancellationRequested)
+                {
+                    Interrupted(e, w.Id, p.Id);
+                }
+            }
+        }
+
+        return count;
+    }
+
+    // One person's trouble never keeps the others (or other organisations) waiting; the run stays open and is resumed.
+    private void Interrupted(Exception e, Guid workflowId, Guid userId)
+    {
+        db.ChangeTracker.Clear();
+        log.LogError(e, "Lifecycle workflow {WorkflowId} was interrupted for {UserId}; it is resumed later", workflowId, userId);
+    }
+
+    /// <summary>
+    /// BUG-171: a leaver whose run was cut short by a restart must still be switched off. Finished tasks are not repeated; runs older than the
+    /// catch-up window are left alone, like days missed altogether.
+    /// </summary>
+    private async Task<int> ResumeInterruptedAsync(CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var (silentSince, oldest) = (now - InterruptedAfter, now.AddDays(-CatchUpDays));
+        var open = await (from r in db.LifecycleRuns.IgnoreQueryFilters().AsNoTracking()
+                          join w in db.LifecycleWorkflows.IgnoreQueryFilters().AsNoTracking() on r.WorkflowId equals w.Id
+                          join t in db.Tenants.IgnoreQueryFilters().AsNoTracking() on r.TenantId equals t.Id
+                          join u in db.Users.IgnoreQueryFilters().AsNoTracking() on r.UserId equals u.Id
+                          where r.Status == "RUNNING" && r.DeletedAt == null && r.UpdatedAt <= silentSince && r.CreatedAt >= oldest && w.DeletedAt == null && (w.Enabled || r.OnDemand) &&
+                                t.DeletedAt == null && (t.Status == TenantStatus.Active || t.Status == TenantStatus.Trial) &&
+                                // The date was moved meanwhile: that day no longer applies to the person.
+                                (r.OnDemand || r.TriggerDate == (w.Kind == LifecycleTasks.Joiner ? u.EmployeeHireDate : u.EmployeeLeaveDate))
+                          select new { Run = r, Workflow = w }).Take(500).ToListAsync(ct);
+        var count = 0;
+        foreach (var x in open)
+        {
+            try
+            {
+                if (await writer.ResumeLifecycleRunAsync(x.Run, ct) is { } run)
+                {
+                    await CarryOutAsync(x.Workflow, run, ct);
                     count++;
                 }
+            }
+            catch (Exception e) when (!ct.IsCancellationRequested)
+            {
+                Interrupted(e, x.Workflow.Id, x.Run.UserId);
             }
         }
 
@@ -82,11 +136,12 @@ public sealed class LifecycleWorkflows(BlueIdDbContext db, IDirectoryWriter writ
     private async Task<LifecycleRun?> RunAsync(LifecycleWorkflow w, Guid userId, DateOnly? triggerDate, CancellationToken ct)
     {
         var run = await writer.StartLifecycleRunAsync(w.TenantId, w.Id, userId, triggerDate, triggerDate is null, ct);
-        if (run is null)
-        {
-            return null;
-        }
+        return run is null ? null : await CarryOutAsync(w, run, ct);
+    }
 
+    private async Task<LifecycleRun> CarryOutAsync(LifecycleWorkflow w, LifecycleRun run, CancellationToken ct)
+    {
+        var userId = run.UserId;
         var actor = new Actor(null, "lifecycle: " + w.Name, null, null, "system");
         // An administrator is managed only by a global administrator (BUG-094): no workflow disables, deletes or re-groups one.
         if (await db.AdminRoleAssignments.IgnoreQueryFilters().AnyAsync(a => a.UserId == userId && a.DeletedAt == null, ct))
@@ -94,8 +149,15 @@ public sealed class LifecycleWorkflows(BlueIdDbContext db, IDirectoryWriter writ
             return await writer.FinishLifecycleRunAsync(w.TenantId, run.Id, "SKIPPED", [new LifecycleTaskResult("RUN", "SKIPPED", "admin_role_holder")], actor, ct);
         }
 
-        var results = new List<LifecycleTaskResult>();
-        foreach (var task in LifecycleTasks.Read(w.Tasks))
+        var results = JsonSerializer.Deserialize<List<LifecycleTaskResult>>(run.Results, LifecycleTasks.Json) ?? [];
+        var tasks = LifecycleTasks.Read(w.Tasks);
+        if (!results.Select(r => r.Type).SequenceEqual(tasks.Take(results.Count).Select(t => t.Type)))
+        {
+            // The workflow was changed since: from the start (every task leaves alone what is done already).
+            results = [];
+        }
+
+        foreach (var task in tasks.Skip(results.Count))
         {
             db.ChangeTracker.Clear();
             try
@@ -106,6 +168,8 @@ public sealed class LifecycleWorkflows(BlueIdDbContext db, IDirectoryWriter writ
             {
                 results.Add(new LifecycleTaskResult(task.Type, "FAILED", e.Code));
             }
+
+            await writer.RecordLifecycleProgressAsync(w.TenantId, run.Id, results, ct);
         }
 
         db.ChangeTracker.Clear();
