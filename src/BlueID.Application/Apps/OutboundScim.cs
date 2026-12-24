@@ -39,7 +39,7 @@ public sealed class OutboundScim(IServiceScopeFactory scopes, IHttpClientFactory
             {
                 await RunOnceAsync(stoppingToken);
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            catch (Exception e) when (e is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
                 log.LogError(e, "Outbound provisioning run failed");
             }

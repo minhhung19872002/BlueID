@@ -227,7 +227,7 @@ public sealed class DeletedUserPurger(IServiceScopeFactory scopes, TimeProvider 
             {
                 await RunOnceAsync(stoppingToken);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
                 log.LogWarning(ex, "Purge of deleted users failed");
             }

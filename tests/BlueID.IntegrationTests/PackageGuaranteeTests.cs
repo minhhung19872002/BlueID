@@ -110,6 +110,65 @@ public sealed class PackageGuaranteeTests(StackFixture stack)
     }
 
     [Fact]
+    public async Task A_failing_handler_holds_back_only_its_subject_when_polling()
+    {
+        var (bad, good) = (Guid.NewGuid(), Guid.NewGuid());
+        var broken = true;
+        var seen = new ConcurrentQueue<(string Subject, long Seq)>();
+        var sets = new Dictionary<string, string> { ["a"] = Set(bad, 1), ["b"] = Set(bad, 2, "user.disabled"), ["c"] = Set(good, 1, "user.disabled") };
+        var polls = new ConcurrentQueue<string>();
+        using var key = RSA.Create(2048);
+        await using var host = await HostAsync(s => s.AddSingleton<IBlueIdEventHandler>(new Callback(e =>
+        {
+            // A handler's own timeout is an OperationCanceledException: a failure like any other.
+            if (broken && e.SubjectId == bad.ToString("D"))
+            {
+                throw new TaskCanceledException("the product's own call timed out");
+            }
+
+            seen.Enqueue((e.SubjectId, e.Seq));
+            return Task.CompletedTask;
+        })), clientId: "sample-product", key: key, kid: "k", handler: new PollServer(stack.BlueIdHandler(), (body, _) =>
+        {
+            polls.Enqueue(body);
+            return Task.FromResult(System.Text.Json.JsonSerializer.Serialize(new { sets, moreAvailable = false }));
+        }));
+        var poller = host.Services.GetRequiredService<BlueIdEventPoller>();
+        var (ack, errs) = await poller.PollOnceAsync([], [], true, default);
+        ack.Should().Equal("c");
+        errs.Should().BeEmpty("a handler's failure is no refusal: the event comes again");
+        seen.Should().Equal((good.ToString("D"), 1L));
+
+        broken = false;
+        (ack, _) = await poller.PollOnceAsync(ack, errs, true, default);
+        ack.Should().Equal("a", "b", "c");
+        seen.Skip(1).Should().Equal([(bad.ToString("D"), 1L), (bad.ToString("D"), 2L)], "nothing of the subject was lost or handled out of order");
+        polls.Last().Should().Contain("\"maxEvents\":102", "events that wait never crowd out newer ones");
+    }
+
+    [Fact]
+    public async Task A_poll_that_times_out_never_ends_the_host()
+    {
+        var polls = 0;
+        var again = new TaskCompletionSource();
+        using var key = RSA.Create(2048);
+        await using var host = await HostAsync(s => s.Configure<BlueIdOptions>(o => o.PollEvents = true), clientId: "sample-product", key: key, kid: "k",
+            handler: new PollServer(stack.BlueIdHandler(), async (_, ct) =>
+            {
+                if (Interlocked.Increment(ref polls) == 1)
+                {
+                    throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout");
+                }
+
+                again.TrySetResult();
+                await Task.Delay(Timeout.Infinite, ct);
+                return "";
+            }));
+        await again.Task.WaitAsync(TimeSpan.FromSeconds(20));
+        host.Services.GetRequiredService<Microsoft.Extensions.Hosting.IHostApplicationLifetime>().ApplicationStopping.IsCancellationRequested.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task One_event_at_a_time_per_process_each_in_a_scope_of_its_own()
     {
         var running = 0;
@@ -364,6 +423,19 @@ public sealed class PackageGuaranteeTests(StackFixture stack)
 
         public Task HandleAsync(BlueIdEvent e, CancellationToken ct) =>
             Interlocked.Increment(ref _calls) == 1 ? throw new InvalidOperationException("first delivery fails") : Task.CompletedTask;
+    }
+
+    /// <summary>BlueID with a poll endpoint of the test's own (and a token endpoint that always answers).</summary>
+    private sealed class PollServer(HttpMessageHandler inner, Func<string, CancellationToken, Task<string>> poll) : DelegatingHandler(inner)
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            var json = path == "/connect/token" ? """{"access_token":"t","expires_in":3600}"""
+                : path == "/events/v1/poll" ? await poll(await request.Content!.ReadAsStringAsync(cancellationToken), cancellationToken) : null;
+            return json is null ? await base.SendAsync(request, cancellationToken)
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+        }
     }
 
     private sealed class ScopeMarker

@@ -65,7 +65,7 @@ public sealed class MailSender(IServiceScopeFactory scopes, IMailTransport trans
             {
                 await RunOnceAsync(stoppingToken);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
                 log.LogWarning(ex, "Mail sender pass failed");
             }

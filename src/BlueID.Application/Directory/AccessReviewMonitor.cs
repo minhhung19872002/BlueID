@@ -39,7 +39,7 @@ public sealed class AccessReviewMonitor(IServiceScopeFactory scopes, TimeProvide
             {
                 await RunOnceAsync(stoppingToken);
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            catch (Exception e) when (e is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
                 log.LogError(e, "Access review completion failed");
             }

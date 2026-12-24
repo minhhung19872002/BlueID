@@ -85,7 +85,7 @@ public sealed class EventPusher(IServiceScopeFactory scopes, IHttpClientFactory 
                         }
                     }
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
                 {
                     log.LogError(ex, "Security event delivery loop failed");
                 }

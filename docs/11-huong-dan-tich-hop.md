@@ -52,7 +52,7 @@ app.MapGet("/api/messages", ...).RequireBlueId(scopes: ["mail.read"], licenses: 
 - **Sự kiện**: một sự kiện một lần cho handler (chống trùng `jti` 7 ngày, bỏ `bid_seq` cũ, xử lý tuần tự). Handler ném lỗi
   → không đánh dấu, bên nhận trả lỗi, BlueID gửi lại (ít nhất một lần) — handler phải **idempotent**.
 - **Nhiều nút**: mặc định lưu trong bộ nhớ. Sản phẩm nhiều nút đăng ký `IBlueIdRevocations` và `IBlueIdEventStore` dùng
-  chung (Redis/Valkey, PostgreSQL) **trước** `AddBlueId`, hoặc bật `PollEvents` trên mỗi nút.
+  chung (Redis/Valkey, PostgreSQL) **trước** `AddBlueId`. Bật `PollEvents` trên mỗi nút **không** thay được việc này (xem mục 7).
 - **Danh bạ**: `IBlueIdDirectoryClient.DeltaAsync("users", deltaToken)` đọc hết các trang, tự đồng bộ lại từ đầu khi
   `410 delta_token_expired`; lưu `DeltaToken` cho lần sau.
 - **Mật khẩu ứng dụng** (IMAP/SMTP/CalDAV): `IBlueIdAppPasswords.VerifyAsync(user, password, clientIp, "imap")` →
@@ -223,6 +223,9 @@ Phản ứng của sản phẩm với sự kiện (hợp đồng 7.2). Đăng k�
 - **Handler ném lỗi** → sự kiện không được đánh dấu đã xử lý: đẩy trả 500, kéo không xác nhận; BlueID gửi lại (thử lại tới 72 giờ); khi
   đó **mọi** handler chạy lại, kể cả handler đã chạy xong lần trước
   (`A_failing_handler_leaves_the_event_unhandled_and_every_handler_runs_again`). → Handler phải **idempotent**.
+- **Kéo (`PollEvents`)**: handler lỗi chỉ giữ lại sự kiện đó và các sự kiện sau của **cùng đối tượng**, thử lại sau 5 giây; đối tượng
+  khác vẫn được xử lý và xác nhận. Lỗi của lần kéo (kể cả hết giờ) không bao giờ dừng ứng dụng
+  (`A_failing_handler_holds_back_only_its_subject_when_polling`, `A_poll_that_times_out_never_ends_the_host`).
 
 Không được dựa vào:
 - **Đúng một lần** — chỉ "ít nhất một lần".
@@ -291,8 +294,9 @@ Không được dựa vào: thu hồi người dùng/phiên còn sau `Revocation
 phút); khoá lưu và cách gói tra.
 
 Nhiều máy chủ: **bắt buộc bản dùng chung** — sự kiện đẩy tới một tiến trình, các tiến trình khác phải từ chối cùng thẻ
-(`Two_processes_sharing_a_store_see_each_others_revocations_and_handled_events`). Hoặc mỗi tiến trình bật `PollEvents` (mỗi tiến
-trình kéo đủ sự kiện) — nhưng vẫn nên dùng chung `IBlueIdEventStore`.
+(`Two_processes_sharing_a_store_see_each_others_revocations_and_handled_events`). `PollEvents` **không** thay
+được: một tiến trình xác nhận là sự kiện đã giao xong cho cả tài nguyên (hợp đồng 7.4), tiến trình khác có thể không bao giờ thấy nó
+(sửa BUG-175; bản trước của tài liệu này nói ngược lại).
 
 #### Mẫu PostgreSQL và Valkey
 

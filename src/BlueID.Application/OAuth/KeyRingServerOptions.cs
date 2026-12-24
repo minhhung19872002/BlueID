@@ -104,7 +104,7 @@ public sealed class KeyRingRefresher(KeyRing ring, Microsoft.Extensions.Dependen
                     await HousekeepingAsync(scope.ServiceProvider, stoppingToken);
                 }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
                 // Keep the keys already loaded; the next tick tries again.
                 log.LogError(ex, "Key ring refresh failed");

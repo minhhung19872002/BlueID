@@ -301,9 +301,9 @@ public static class BlueIdEndpointExtensions
             {
                 refusal = await processor.ProcessAsync(set.Trim(), http.RequestAborted);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException || !http.RequestAborted.IsCancellationRequested)
             {
-                // A handler failed: 500 whatever the host's error handling is, so BlueID delivers the event again (docs/11).
+                // A handler failed (a timeout of its own included): 500 whatever the host's error handling is, so BlueID delivers the event again (docs/11).
                 log.LogError(ex, "A BlueID event handler failed; BlueID will deliver the event again");
                 return Results.StatusCode(StatusCodes.Status500InternalServerError);
             }
@@ -315,12 +315,17 @@ public static class BlueIdEndpointExtensions
 
 /// <summary>
 /// Polling fallback (RFC 8936, docs/05 7.4) when <see cref="BlueIdOptions.PollEvents"/> is on: long polls, hands each SET to
-/// <see cref="BlueIdEventProcessor"/>, acknowledges accepted ones and reports refused ones in the next poll. Same guarantees as pushes;
-/// on an error it waits 5 seconds and polls again (unacknowledged events come back).
+/// <see cref="BlueIdEventProcessor"/>, acknowledges accepted ones and reports refused ones in the next poll. Same guarantees as pushes:
+/// an event whose handler fails holds back only later events of the same subject and comes again after 5 seconds; on an error of the
+/// poll itself (timeouts included) it waits 5 seconds and polls again, never ending the host.
 /// </summary>
 public sealed class BlueIdEventPoller(IOptions<BlueIdOptions> options, BlueIdTokenClient tokens, IHttpClientFactory http,
     BlueIdEventProcessor processor, ILogger<BlueIdEventPoller> log) : BackgroundService
 {
+    private static readonly TimeSpan RetryAfter = TimeSpan.FromSeconds(5);
+    // Events of the last page whose handlers failed: asked for on top of the usual page, so that they never crowd out newer ones.
+    private int _held;
+
     /// <summary>Polls until the host stops (does nothing when <see cref="BlueIdOptions.PollEvents"/> is off).</summary>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -335,17 +340,25 @@ public sealed class BlueIdEventPoller(IOptions<BlueIdOptions> options, BlueIdTok
         {
             try
             {
-                (ack, errs) = await PollOnceAsync(ack, errs, false, stoppingToken);
+                (ack, errs) = await PollOnceAsync(ack, errs, _held > 0, stoppingToken);
+                if (_held > 0)
+                {
+                    await Task.Delay(RetryAfter, stoppingToken);
+                }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
+                // A timed out request is an OperationCanceledException too: letting it out would stop the whole host.
                 log.LogWarning(ex, "BlueID event poll failed");
-                await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
+                await Task.Delay(RetryAfter, stoppingToken);
             }
         }
     }
 
-    /// <summary>One poll: sends the acknowledgements and errors of the previous one, processes what comes back, returns the next ones.</summary>
+    /// <summary>
+    /// One poll: sends the acknowledgements and errors of the previous one, processes what comes back, returns the next ones. An event whose
+    /// handler failed is in neither list (BlueID serves it again), nor are the later events of its subject.
+    /// </summary>
     public async Task<(List<string> Ack, Dictionary<string, object> Errs)> PollOnceAsync(List<string> ack, Dictionary<string, object> errs, bool returnImmediately,
         CancellationToken ct)
     {
@@ -355,7 +368,7 @@ public sealed class BlueIdEventPoller(IOptions<BlueIdOptions> options, BlueIdTok
         client.Timeout = TimeSpan.FromSeconds(45);
         using var req = new HttpRequestMessage(HttpMethod.Post, o.IssuerWithSlash + "events/v1/poll")
         {
-            Content = JsonContent(new { ack, setErrs = errs, maxEvents = 100, returnImmediately }),
+            Content = JsonContent(new { ack, setErrs = errs, maxEvents = Math.Min(1000, 100 + _held), returnImmediately }),
         };
         req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
         using var res = await client.SendAsync(req, ct);
@@ -363,9 +376,36 @@ public sealed class BlueIdEventPoller(IOptions<BlueIdOptions> options, BlueIdTok
         using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync(ct));
         var nextAck = new List<string>();
         var nextErrs = new Dictionary<string, object>();
+        var failedSubjects = new HashSet<string>(StringComparer.Ordinal);
+        var held = 0;
         foreach (var p in doc.RootElement.GetProperty("sets").EnumerateObject())
         {
-            var refusal = await processor.ProcessAsync(p.Value.GetString()!, ct);
+            var set = p.Value.GetString()!;
+            var subject = SubjectOf(set);
+            if (subject is not null && failedSubjects.Contains(subject))
+            {
+                // Handling a later event first would make the failed one count as covered (bid_seq) and lose it.
+                held++;
+                continue;
+            }
+
+            SetRefusal? refusal;
+            try
+            {
+                refusal = await processor.ProcessAsync(set, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                log.LogError(ex, "A BlueID event handler failed for {Jti}; the event comes again", p.Name);
+                held++;
+                if (subject is not null)
+                {
+                    failedSubjects.Add(subject);
+                }
+
+                continue;
+            }
+
             if (refusal is null)
             {
                 nextAck.Add(p.Name);
@@ -376,7 +416,22 @@ public sealed class BlueIdEventPoller(IOptions<BlueIdOptions> options, BlueIdTok
             }
         }
 
+        _held = held;
         return (nextAck, nextErrs);
+    }
+
+    /// <summary>The subject a SET names, for ordering only: nothing is trusted before the processor has verified it.</summary>
+    private static string? SubjectOf(string set)
+    {
+        try
+        {
+            var jwt = new JsonWebToken(set);
+            return jwt.GetPayloadValue<string>("bid_subject_type") + " " + jwt.GetClaim("sub_id").Value;
+        }
+        catch (Exception e) when (e is ArgumentException or SecurityTokenException or JsonException or FormatException)
+        {
+            return null;
+        }
     }
 
     private static StringContent JsonContent(object body) =>

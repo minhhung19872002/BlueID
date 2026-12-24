@@ -138,6 +138,17 @@ public sealed class BackgroundWorkTests(StackFixture stack)
         }
     }
 
+    [Fact]
+    public void A_timeout_never_ends_a_background_loop()
+    {
+        // BUG-174: "is not OperationCanceledException" alone lets a timeout out of ExecuteAsync, and .NET then stops the whole host.
+        var src = Path.Combine(StackFixture.RepoRoot(), "src");
+        var sources = System.IO.Directory.GetDirectories(src).SelectMany(p => System.IO.Directory.GetFiles(p, "*.cs", SearchOption.AllDirectories))
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal)).ToList();
+        sources.Should().NotBeEmpty();
+        sources.Where(f => File.ReadAllText(f).Contains("is not OperationCanceledException)", StringComparison.Ordinal)).Should().BeEmpty();
+    }
+
     /// <summary>A mail server for one address; other tests' messages, should any be due, are left alone by failing them.</summary>
     private sealed class Server(string address, Func<CancellationToken, Task>? onFirst = null, Func<CancellationToken, Task>? onSecond = null) : IMailTransport
     {

@@ -363,7 +363,7 @@ public sealed class LifecycleWorkflowMonitor(IServiceScopeFactory scopes, TimePr
             {
                 await RunOnceAsync(stoppingToken);
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            catch (Exception e) when (e is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
                 log.LogError(e, "Lifecycle workflow run failed");
             }

@@ -169,7 +169,7 @@ public sealed class GroupExpiryMonitor(IServiceScopeFactory scopes, TimeProvider
                     log.LogInformation("Group expiry: {Reminded} reminders, {Deleted} groups deleted", reminded, deleted);
                 }
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
                 log.LogWarning(ex, "Group expiry run failed");
             }

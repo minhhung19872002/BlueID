@@ -64,7 +64,7 @@ public sealed class SubscriptionMonitor(IServiceScopeFactory scopes, TimeProvide
             {
                 await RunOnceAsync(stoppingToken);
             }
-            catch (Exception e) when (e is not OperationCanceledException)
+            catch (Exception e) when (e is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
                 log.LogError(e, "Subscription monitor failed; next run in a minute");
             }

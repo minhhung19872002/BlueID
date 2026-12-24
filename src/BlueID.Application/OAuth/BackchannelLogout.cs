@@ -83,7 +83,7 @@ public sealed class BackchannelLogoutSender(IServiceScopeFactory scopes, IHttpCl
                         }
                     }
                 }
-                catch (Exception ex) when (ex is not OperationCanceledException)
+                catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
                 {
                     log.LogError(ex, "Back-channel logout delivery loop failed");
                 }
