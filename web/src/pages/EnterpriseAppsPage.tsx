@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Card, Checkbox, Descriptions, Drawer, Form, Input, List, Popconfirm, Select, Space, Switch, Table, Tag, Typography } from "antd";
+import { Alert, App, Button, Card, Checkbox, Descriptions, Drawer, Form, Input, List, Popconfirm, Select, Space, Switch, Table, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type DirectoryUser, type Group, type Me, type Page } from "../api/client";
 import { formatDateTime, type DisplayPrefs } from "../format";
@@ -23,7 +23,8 @@ interface Outbound {
   attributes?: OutboundAttribute[] | null;
   pushGroups?: boolean;
   lastRunAt: string | null;
-  lastReport: { created: number; adopted: number; updated: number; deactivated: number; failed: number } | null;
+  lastReport: { created: number; adopted: number; updated: number; deactivated: number; failed: number;
+    errors?: string[]; groupsCreated?: number; groupsUpdated?: number; groupsEmptied?: number } | null;
 }
 
 interface SamlApp {
@@ -337,6 +338,15 @@ function AccessDrawer({ app, canWrite, prefs, onClose, onChanged }: {
       <Typography.Paragraph type="secondary">{t("eapps.scim_push_intro")}</Typography.Paragraph>
       {report && app.provisioning?.lastRunAt && (
         <Typography.Paragraph>{t("eapps.scim_report", { ...report, when: formatDateTime(app.provisioning.lastRunAt, prefs) })}</Typography.Paragraph>
+      )}
+      {report && app.provisioning?.pushGroups && (
+        <Typography.Paragraph>
+          {t("eapps.scim_groups_report", { created: report.groupsCreated ?? 0, updated: report.groupsUpdated ?? 0, emptied: report.groupsEmptied ?? 0 })}
+        </Typography.Paragraph>
+      )}
+      {report && (report.errors ?? []).length > 0 && (
+        <Alert type="error" showIcon style={{ marginBottom: 16 }} message={t("eapps.scim_errors")}
+          description={<ul style={{ margin: 0, paddingInlineStart: 18, overflowWrap: "anywhere" }}>{report.errors!.map((e, i) => <li key={i}><bdi>{e}</bdi></li>)}</ul>} />
       )}
       <Form layout="vertical" onFinish={() => saveProvisioning.mutate()} disabled={!canWrite}>
         <Form.Item label={t("eapps.scim_url")} htmlFor="eapp-scim-url" required>
