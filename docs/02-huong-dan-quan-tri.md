@@ -164,6 +164,12 @@ Tên đăng nhập lấy từ IdP OIDC theo mặc định: `email` khi IdP báo 
   Dán metadata SP của ứng dụng là cách nhanh nhất: BlueID đọc entity ID, ACS, địa chỉ đăng xuất một lần và chứng chỉ. Có chứng chỉ ký →
   mọi yêu cầu của ứng dụng phải ký (và ứng dụng yêu cầu đăng xuất được); có chứng chỉ mã hoá → assertion được mã hoá (AES-256-GCM, chọn
   CBC nếu ứng dụng không hỗ trợ GCM). Đăng xuất ở BlueID đăng xuất lần lượt các ứng dụng SAML có địa chỉ đăng xuất một lần.
+  **Đẩy SCIM** (nút **Ai được dùng** của ứng dụng): ứng dụng luôn nhận họ tên, tên đăng nhập, chức danh. **Trường gửi thêm** (từ 1.67): chọn từng trường
+  (phòng ban, mã nhân viên, văn phòng, thuộc tính mở rộng) và tên thuộc tính ở ứng dụng; không chọn thì không gửi. **Đẩy cả các nhóm được gán** (từ 1.68): mỗi
+  nhóm được gán có một nhóm cùng tên ở ứng dụng. Nếu ứng dụng đã có nhóm trùng tên thì BlueID không đụng tới và báo lỗi ngay trên trang: đổi tên một trong hai.
+  Bỏ gán thì nhóm ở ứng dụng thành rỗng, không bị xoá. Lỗi của lượt gần nhất hiện trong ô đỏ; BlueID tự thử lại sau 5 phút.
+- **Hệ thống nhân sự gửi vào qua SCIM** ghi được cả thuộc tính mở rộng (từ 1.66): định nghĩa thuộc tính trước, rồi hệ thống gửi khối
+  `urn:blueid:params:scim:schemas:extension:organisation:1.0:User`. Hệ thống không gửi khối này thì giá trị đã nhập giữ nguyên.
 
 ## Truy cập có điều kiện
 
