@@ -1016,6 +1016,7 @@
     "offline": "Offline",
     "pass_through": "Pass-through",
     "last_used": "Last call",
+    "sync_errors": "Errors and warnings: {{count}}",
     "last_sync": "Last sync",
     "report": "{{created}} created, {{updated}} updated, {{unchanged}} unchanged, {{disabled}} switched off, {{failed}} failed of {{read}} people; {{groups}} groups ({{when}})",
     "disable": "Disable",

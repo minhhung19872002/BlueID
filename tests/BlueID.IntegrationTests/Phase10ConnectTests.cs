@@ -24,15 +24,44 @@ public sealed class Phase10ConnectTests(StackFixture stack)
         public List<DirectoryGroup> Groups { get; } = [];
         public Dictionary<string, string> Passwords { get; } = new(StringComparer.Ordinal);
 
-        public Task<IReadOnlyList<DirectoryUser>> UsersAsync(DateTimeOffset? changedSince, CancellationToken ct) => Task.FromResult<IReadOnlyList<DirectoryUser>>([.. Users]);
+        public Exception? Unreachable { get; set; }
+        /// <summary>A person whose password check the directory never answers.</summary>
+        public string? Hangs { get; set; }
+        public string? Breaks { get; set; }
+
+        public Task<IReadOnlyList<DirectoryUser>> UsersAsync(DateTimeOffset? changedSince, CancellationToken ct) =>
+            Unreachable is { } e ? throw e : Task.FromResult<IReadOnlyList<DirectoryUser>>([.. Users]);
 
         public Task<IReadOnlyList<DirectoryGroup>> GroupsAsync(DateTimeOffset? changedSince, CancellationToken ct) => Task.FromResult<IReadOnlyList<DirectoryGroup>>([.. Groups]);
 
-        public Task<PasswordCheck> CheckPasswordAsync(string userName, string? externalId, string password, CancellationToken ct) =>
-            Task.FromResult(Users.FirstOrDefault(u => u.UserName == userName && u.ExternalId == externalId) is { } u &&
+        public async Task<PasswordCheck> CheckPasswordAsync(string userName, string? externalId, string password, CancellationToken ct)
+        {
+            if (userName == Breaks)
+            {
+                throw new ConnectException("LDAP search ended with Busy");
+            }
+
+            if (userName == Hangs)
+            {
+                await Task.Delay(Timeout.Infinite, ct);
+            }
+
+            return Users.FirstOrDefault(u => u.UserName == userName && u.ExternalId == externalId) is { } u &&
                             Passwords.TryGetValue(u.ExternalId, out var p) && p == password && password.Length > 0
                 ? PasswordCheck.Valid
-                : PasswordCheck.Invalid);
+                : PasswordCheck.Invalid;
+        }
+    }
+
+    /// <summary>Loses the connection on every PATCH for one resource, like a proxy that restarts at the wrong moment.</summary>
+    private sealed class Flaky(HttpMessageHandler inner) : DelegatingHandler(inner)
+    {
+        public string? FailsFor { get; set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            request.Method == HttpMethod.Patch && FailsFor is { } id && request.RequestUri!.AbsolutePath.EndsWith(id, StringComparison.Ordinal)
+                ? throw new HttpRequestException("connection reset")
+                : base.SendAsync(request, cancellationToken);
     }
 
     private async Task<(Guid Tenant, SignedClient Client, RSA Key)> AgentAsync(string slug, string domain)
@@ -123,6 +152,97 @@ public sealed class Phase10ConnectTests(StackFixture stack)
         (await scope.ServiceProvider.GetRequiredService<BlueIdDbContext>().Users.IgnoreQueryFilters()
             .CountAsync(u => u.TenantId == tenant && u.Status == UserStatus.Disabled)).Should().Be(0);
         _ = all;
+    }
+
+    [Fact]
+    public async Task One_lost_call_does_not_keep_other_leavers_on_and_a_stopped_run_is_reported()
+    {
+        const string domain = "sync-lost.test";
+        var (tenant, good, key) = await AgentAsync("sync-lost", domain);
+        var agentId = await AgentIdAsync(tenant);
+        var flaky = new Flaky(stack.Api.Server.CreateHandler());
+        var client = new SignedClient(new HttpClient(flaky) { BaseAddress = stack.Api.Server.BaseAddress }, StackFixture.Issuer, tenant, agentId, key);
+        var dir = new FakeDirectory();
+        for (var i = 0; i < 6; i++)
+        {
+            dir.Users.Add(Person(i, domain: domain));
+        }
+
+        dir.Groups.Add(new DirectoryGroup("g-1", "cn=g1,dc=sync,dc=test", "Lost calls", [dir.Users[0].Dn]));
+        var engine = new SyncEngine(client, dir, NullLogger<SyncEngine>.Instance);
+        (await engine.RunAsync(null, default)).UsersCreated.Should().Be(6);
+
+        flaky.FailsFor = (await good.ListAllAsync("Users", "", default)).Single(u => u["externalId"]!.ToString() == "uuid-0004")["id"]!.ToString();
+        dir.Users.RemoveRange(3, 3);
+        dir.Groups[0] = dir.Groups[0] with { MemberDns = [dir.Users[0].Dn, dir.Users[1].Dn] };
+        var run = await engine.RunAsync(null, default);
+        (run.UsersDisabled, run.UsersFailed, run.GroupsUpdated).Should().Be((2, 1, 1));
+        run.Errors.Should().ContainSingle(e => e.Contains("connection reset", StringComparison.Ordinal));
+        flaky.FailsFor = null;
+        (await engine.RunAsync(null, default)).UsersDisabled.Should().Be(1);
+
+        // The directory does not answer: the run fails, and BlueID knows.
+        dir.Unreachable = new ConnectException("The LDAP server is unavailable. " + new string('ệ', 5000));
+        await FluentActions.Awaiting(() => engine.RunAsync(DateTimeOffset.UtcNow, default)).Should().ThrowAsync<ConnectException>();
+        await using var scope = stack.WebScope();
+        var stored = await scope.ServiceProvider.GetRequiredService<BlueIdDbContext>().ProvisioningClients.IgnoreQueryFilters().Where(c => c.Id == agentId)
+            .Select(c => c.LastSyncReport).SingleAsync();
+        using var report = JsonDocument.Parse(stored!);
+        report.RootElement.GetProperty("mode").GetString().Should().Be("delta");
+        report.RootElement.GetProperty("errors")[0].GetString().Should().StartWith("the run stopped: ConnectException: The LDAP server is unavailable");
+    }
+
+    [Fact]
+    public void A_report_full_of_errors_still_fits()
+    {
+        var report = new SyncReport();
+        for (var i = 0; i < 200; i++)
+        {
+            report.Error($"user {i}: " + new string('ệ', 400));
+        }
+
+        report.Errors.Should().NotBeEmpty();
+        report.ToJson().ToJsonString().Length.Should().BeLessThan(16 * 1024);
+    }
+
+    [Fact]
+    public async Task A_password_check_that_hangs_holds_up_nobody_else()
+    {
+        const string domain = "sync-hang.test";
+        var (_, client, key) = await AgentAsync("sync-hang", domain);
+        var dir = new FakeDirectory { Hangs = $"p1@{domain}", Breaks = $"p3@{domain}" };
+        for (var i = 1; i <= 3; i++)
+        {
+            dir.Users.Add(Person(i, domain: domain));
+            dir.Passwords[$"uuid-000{i}"] = "Ad-Side-Password-42";
+        }
+
+        await new SyncEngine(client, dir, NullLogger<SyncEngine>.Instance).RunAsync(null, default);
+        var worker = new PassThroughWorker(client, dir, key, NullLogger<PassThroughWorker>.Instance);
+        await worker.OnceAsync(0, default); // the agent is online now
+        using var stop = new CancellationTokenSource();
+        var loop = worker.RunAsync(stop.Token);
+        try
+        {
+            var stuck = stack.SignInAsync($"p1@{domain}", "Ad-Side-Password-42");
+            await Task.Delay(1000);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            (await stack.SignInAsync($"p2@{domain}", "Ad-Side-Password-42")).Cookie.Should().NotBeNull();
+            (await stack.SignInAsync($"p3@{domain}", "Ad-Side-Password-42")).Cookie.Should().BeNull();
+            clock.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(8), "neither waits for the check that hangs, and a broken search is answered at once");
+            (await stuck).Cookie.Should().BeNull();
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            await FluentActions.Awaiting(() => loop.WaitAsync(TimeSpan.FromSeconds(10))).Should().ThrowAsync<OperationCanceledException>("it stops at once, checks under way included");
+        }
+    }
+
+    private async Task<Guid> AgentIdAsync(Guid tenant)
+    {
+        await using var scope = stack.WebScope();
+        return await scope.ServiceProvider.GetRequiredService<BlueIdDbContext>().ProvisioningClients.IgnoreQueryFilters().Where(c => c.TenantId == tenant).Select(c => c.Id).SingleAsync();
     }
 
     [Fact]

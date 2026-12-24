@@ -40,11 +40,16 @@ public sealed class SyncReport
 
     public ConcurrentQueue<string> Errors { get; } = new();
 
+    // BlueID takes reports up to 16 KB; JSON writes a letter outside ASCII as six characters.
+    private const int ErrorBudget = 12_000;
+    private int _errorSize;
+
     public void Error(string message)
     {
-        if (Errors.Count < 50)
+        var text = message.Length > 300 ? message[..300] + "…" : message;
+        if (Errors.Count < 50 && Interlocked.Add(ref _errorSize, JsonValue.Create(text)!.ToJsonString().Length + 1) <= ErrorBudget)
         {
-            Errors.Enqueue(message);
+            Errors.Enqueue(text);
         }
     }
 
@@ -81,9 +86,52 @@ public sealed class SyncEngine(SignedClient client, IDirectorySource directory, 
 
     private const string Enterprise = "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User";
 
+    // What the last full run refused to do; repeated in the reports of the short runs after it, which would otherwise hide it within minutes.
+    private string? _refused;
+
     public async Task<SyncReport> RunAsync(DateTimeOffset? changedSince, CancellationToken ct)
     {
         var report = new SyncReport { Mode = changedSince is null ? "full" : "delta", StartedAt = DateTimeOffset.UtcNow };
+        try
+        {
+            await SyncAsync(report, changedSince, ct);
+        }
+        catch (Exception e) when (!ct.IsCancellationRequested)
+        {
+            // BUG-172: administrators see in BlueID that synchronisation stopped, not only whoever reads this machine's log.
+            report.Error($"the run stopped: {e.GetType().Name}: {e.Message}");
+            try
+            {
+                await SendReportAsync(report, ct);
+            }
+            catch (Exception s) when (!ct.IsCancellationRequested)
+            {
+                log.LogWarning("Sync report not sent: {Error}", s.GetType().Name + ": " + s.Message);
+            }
+
+            throw;
+        }
+
+        await SendReportAsync(report, ct);
+        log.LogInformation("Sync {Mode}: users read {Read}, created {Created}, updated {Updated}, unchanged {Unchanged}, disabled {Disabled}, failed {Failed}; " +
+                           "groups read {GRead}, created {GCreated}, updated {GUpdated}, failed {GFailed}",
+            report.Mode, report.UsersRead, report.UsersCreated, report.UsersUpdated, report.UsersUnchanged, report.UsersDisabled, report.UsersFailed,
+            report.GroupsRead, report.GroupsCreated, report.GroupsUpdated, report.GroupsFailed);
+        return report;
+    }
+
+    private async Task SendReportAsync(SyncReport report, CancellationToken ct)
+    {
+        report.FinishedAt = DateTimeOffset.UtcNow;
+        var sent = await client.SendAsync(HttpMethod.Post, $"{client.AgentBase}/sync-report", report.ToJson(), ct);
+        if (sent.Status != HttpStatusCode.NoContent)
+        {
+            log.LogWarning("Sync report not accepted: {Status}", (int)sent.Status);
+        }
+    }
+
+    private async Task SyncAsync(SyncReport report, DateTimeOffset? changedSince, CancellationToken ct)
+    {
         var people = await directory.UsersAsync(changedSince, ct);
         report.UsersRead = people.Count;
 
@@ -129,7 +177,7 @@ public sealed class SyncEngine(SignedClient client, IDirectorySource directory, 
                     report.Add(Counter.UsersUnchanged);
                 }
             }
-            catch (Exception e) when (e is ConnectException or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+            catch (Exception e) when (!ct.IsCancellationRequested)
             {
                 report.Add(Counter.UsersFailed);
                 report.Error($"user {p.UserName}: {e.Message}");
@@ -146,42 +194,45 @@ public sealed class SyncEngine(SignedClient client, IDirectorySource directory, 
             {
                 log.LogError("Refusing to switch off {Gone} of {Active} accounts in one run: the directory read looks incomplete (Sync:MaxDisablePercent)",
                     gone.Count, active);
-                report.Error($"refused to switch off {gone.Count} of {active} accounts: directory read looks incomplete");
+                _refused = $"refused to switch off {gone.Count} of {active} accounts: directory read looks incomplete";
+                report.Error(_refused);
                 gone = [];
+            }
+            else
+            {
+                _refused = null;
             }
 
             await ForEachAsync(gone, async u =>
             {
-                var a = await client.SendAsync(HttpMethod.Patch, $"{client.ScimBase}/Users/{u["id"]}", new JsonObject
+                try
                 {
-                    ["schemas"] = new JsonArray("urn:ietf:params:scim:api:messages:2.0:PatchOp"),
-                    ["Operations"] = new JsonArray(new JsonObject { ["op"] = "replace", ["path"] = "active", ["value"] = false }),
-                }, ct);
-                if (a.Status == HttpStatusCode.OK)
-                {
+                    var a = await client.SendAsync(HttpMethod.Patch, $"{client.ScimBase}/Users/{u["id"]}", new JsonObject
+                    {
+                        ["schemas"] = new JsonArray("urn:ietf:params:scim:api:messages:2.0:PatchOp"),
+                        ["Operations"] = new JsonArray(new JsonObject { ["op"] = "replace", ["path"] = "active", ["value"] = false }),
+                    }, ct);
+                    if (a.Status != HttpStatusCode.OK)
+                    {
+                        throw new ConnectException($"{(int)a.Status} {SignedClient.Detail(a)}");
+                    }
+
                     report.Add(Counter.UsersDisabled);
                 }
-                else
+                catch (Exception e) when (!ct.IsCancellationRequested)
                 {
+                    // BUG-172: one call that fails never keeps the other leavers switched on.
                     report.Add(Counter.UsersFailed);
-                    report.Error($"disable {u["userName"]}: {(int)a.Status} {SignedClient.Detail(a)}");
+                    report.Error($"disable {u["userName"]}: {e.Message}");
                 }
             }, ct);
         }
-
-        await SyncGroupsAsync(changedSince, ids, report, ct);
-        report.FinishedAt = DateTimeOffset.UtcNow;
-        var sent = await client.SendAsync(HttpMethod.Post, $"{client.AgentBase}/sync-report", report.ToJson(), ct);
-        if (sent.Status != HttpStatusCode.NoContent)
+        else if (_refused is not null)
         {
-            log.LogWarning("Sync report not accepted: {Status}", (int)sent.Status);
+            report.Error(_refused);
         }
 
-        log.LogInformation("Sync {Mode}: users read {Read}, created {Created}, updated {Updated}, unchanged {Unchanged}, disabled {Disabled}, failed {Failed}; " +
-                           "groups read {GRead}, created {GCreated}, updated {GUpdated}, failed {GFailed}",
-            report.Mode, report.UsersRead, report.UsersCreated, report.UsersUpdated, report.UsersUnchanged, report.UsersDisabled, report.UsersFailed,
-            report.GroupsRead, report.GroupsCreated, report.GroupsUpdated, report.GroupsFailed);
-        return report;
+        await SyncGroupsAsync(changedSince, ids, report, ct);
     }
 
     private async Task SyncGroupsAsync(DateTimeOffset? changedSince, ConcurrentDictionary<string, string> userIds, SyncReport report, CancellationToken ct)
@@ -242,7 +293,7 @@ public sealed class SyncEngine(SignedClient client, IDirectorySource directory, 
 
                 report.Add(Counter.GroupsUpdated);
             }
-            catch (Exception e) when (e is ConnectException or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+            catch (Exception e) when (!ct.IsCancellationRequested)
             {
                 report.Add(Counter.GroupsFailed);
                 report.Error($"group {g.Name}: {e.Message}");

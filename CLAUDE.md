@@ -361,6 +361,8 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Group push (1.68, D147): `apps.provisioned_groups`, `OutboundScim.PushGroupsAsync` after the people; a group of the same name that BlueID did not create is never taken over. Tests: `Phase11GroupPushTests`.
 - Background work (BUG-168..171): one item (tenant, application, person) that fails is logged and never stops the others (writer loops: `DueItemAsync`); outside calls have a time limit and a lane
   per receiver; what already happened is recorded with `CancellationToken.None`; work that is claimed first must be resumable (`LifecycleWorkflows.ResumeInterruptedAsync`). Tests: `BackgroundWorkTests`.
+- BlueID Connect (BUG-172, 173): `PassThroughWorker` answers up to 16 checks at once (one poller, slot first); a run that stops still sends its report, and `SyncReport.Error` keeps reports under the
+  16 KB the server takes. The portal shows the report's `errors`: what an administrator must know goes there, not only into the agent's log. Tests: `Phase10ConnectTests`.
 - Settings (BUG-163): what Application/Infrastructure/Api read must be in `appenv` of `deploy/docker-compose.yml` (`ComposeSettingsTests`); a stack where web and api share settings hides the gap.
 - Tenant isolation (D143): `TenantIsolationSweepTests` calls every admin, account and directory operation of docs/openapi (and SCIM) with somebody else's ids; a new kind of object goes into its `Kinds` and `Seeds`.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

@@ -8,6 +8,7 @@ import { formatDateTime, type DisplayPrefs } from "../format";
 interface SyncReport {
   mode: string;
   finishedAt: string | null;
+  errors?: string[];
   users: { read: number; created: number; updated: number; unchanged: number; disabled: number; failed: number };
   groups: { read: number; created: number; updated: number; failed: number };
 }
@@ -122,7 +123,19 @@ export function ProvisioningPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
               ),
             },
             { title: t("provisioning.last_used"), dataIndex: "lastUsedAt", render: (v: string | null) => (v ? formatDateTime(v, prefs) : "—") },
-            { title: t("provisioning.last_sync"), render: (_, c) => (c.kind === "agent" ? report(c.lastSyncReport) : "—") },
+            { title: t("provisioning.last_sync"), render: (_, c) => (c.kind !== "agent" ? "—" : (
+              <>
+                {report(c.lastSyncReport)}
+                {(c.lastSyncReport?.errors?.length ?? 0) > 0 && (
+                  <details>
+                    <summary><Typography.Text type="danger">{t("provisioning.sync_errors", { count: c.lastSyncReport!.errors!.length })}</Typography.Text></summary>
+                    <ul style={{ margin: 0, paddingInlineStart: 16, wordBreak: "break-word" }}>
+                      {c.lastSyncReport!.errors!.map((e, i) => <li key={i}><bdi>{e}</bdi></li>)}
+                    </ul>
+                  </details>
+                )}
+              </>
+            )) },
             {
               title: t("common.actions"),
               render: (_, c) => canWrite && (

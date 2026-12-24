@@ -1016,6 +1016,7 @@
     "offline": "Không chạy",
     "pass_through": "Xác thực chuyển tiếp",
     "last_used": "Lần gọi cuối",
+    "sync_errors": "Lỗi và cảnh báo: {{count}}",
     "last_sync": "Lần đồng bộ cuối",
     "report": "Tạo {{created}}, sửa {{updated}}, giữ nguyên {{unchanged}}, tắt {{disabled}}, lỗi {{failed}} trên {{read}} người; {{groups}} nhóm ({{when}})",
     "disable": "Tắt",

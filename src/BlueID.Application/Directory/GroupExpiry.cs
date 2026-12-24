@@ -84,64 +84,76 @@ public sealed class GroupExpiryMonitor(IServiceScopeFactory scopes, TimeProvider
                                     select p).ToListAsync(ct);
         foreach (var policy in tenantPolicies)
         {
-            var horizon = now + TimeSpan.FromDays(GroupExpiry.NoticeDays[0]);
             var groups = await db.Groups.IgnoreQueryFilters().AsNoTracking()
                 .Where(g => g.TenantId == policy.TenantId && g.DeletedAt == null && g.Source != UserSource.Scim && g.Source != UserSource.LdapSync &&
                             (policy.ExpirationAudience == ResetAudience.All || policy.ExpirationGroupIds.Contains(g.Id)))
                 .ToListAsync(ct);
             foreach (var g in groups)
             {
-                var expiresAt = GroupExpiry.ExpiresAt(policy, g);
-                if (expiresAt > horizon)
+                try
                 {
-                    continue;
+                    await OneAsync(policy, g);
                 }
-
-                var left = expiresAt - now;
-                var sent = g.ExpiryNoticeFor == expiresAt ? g.ExpiryNotices : 0;
-                var due = left <= TimeSpan.Zero ? 0 : GroupExpiry.NoticesDue(left);
-                if (left > TimeSpan.Zero && due <= sent)
+                catch (Exception e) when (!ct.IsCancellationRequested)
                 {
-                    continue;
-                }
-
-                if (await privileged.IsPrivilegedAsync(policy.TenantId, g.Id, ct))
-                {
-                    continue;
-                }
-
-                await using var one = scopes.CreateAsyncScope();
-                var writer = one.ServiceProvider.GetRequiredService<IDirectoryWriter>();
-                if (left <= TimeSpan.Zero)
-                {
-                    try
-                    {
-                        await writer.DeleteGroupAsync(policy.TenantId, g.Id, Actor.System, ct, "expired");
-                        deleted++;
-                    }
-                    catch (AppException)
-                    {
-                        // Deleted meanwhile (by another node or an administrator).
-                    }
-
-                    continue;
-                }
-
-                // One node, one reminder: whoever moves the mark sends.
-                var claimed = await db.Groups.IgnoreQueryFilters()
-                    .Where(x => x.Id == g.Id && x.DeletedAt == null && x.ExpiryNoticeFor == g.ExpiryNoticeFor && x.ExpiryNotices == g.ExpiryNotices)
-                    .ExecuteUpdateAsync(x => x.SetProperty(y => y.ExpiryNoticeFor, expiresAt).SetProperty(y => y.ExpiryNotices, due), ct);
-                if (claimed == 1)
-                {
-                    var daysLeft = (int)Math.Ceiling(left.TotalDays);
-                    await writer.GroupExpiringAsync(policy.TenantId, g.Id, expiresAt, daysLeft, ct);
-                    await notices.GroupExpiringAsync(g, expiresAt, daysLeft, ct);
-                    reminded++;
+                    // One group never keeps the others (or other organisations) waiting; it is looked at again next hour.
+                    log.LogError(e, "Expiry of group {GroupId} of tenant {TenantId} failed", g.Id, policy.TenantId);
                 }
             }
         }
 
         return (reminded, deleted);
+
+        async Task OneAsync(GroupPolicy policy, Group g)
+        {
+            var expiresAt = GroupExpiry.ExpiresAt(policy, g);
+            if (expiresAt > now + TimeSpan.FromDays(GroupExpiry.NoticeDays[0]))
+            {
+                return;
+            }
+
+            var left = expiresAt - now;
+            var sent = g.ExpiryNoticeFor == expiresAt ? g.ExpiryNotices : 0;
+            var due = left <= TimeSpan.Zero ? 0 : GroupExpiry.NoticesDue(left);
+            if (left > TimeSpan.Zero && due <= sent)
+            {
+                return;
+            }
+
+            if (await privileged.IsPrivilegedAsync(policy.TenantId, g.Id, ct))
+            {
+                return;
+            }
+
+            await using var one = scopes.CreateAsyncScope();
+            var writer = one.ServiceProvider.GetRequiredService<IDirectoryWriter>();
+            if (left <= TimeSpan.Zero)
+            {
+                try
+                {
+                    await writer.DeleteGroupAsync(policy.TenantId, g.Id, Actor.System, ct, "expired");
+                    deleted++;
+                }
+                catch (AppException)
+                {
+                    // Deleted meanwhile (by another node or an administrator).
+                }
+
+                return;
+            }
+
+            // One node, one reminder: whoever moves the mark sends.
+            var claimed = await db.Groups.IgnoreQueryFilters()
+                .Where(x => x.Id == g.Id && x.DeletedAt == null && x.ExpiryNoticeFor == g.ExpiryNoticeFor && x.ExpiryNotices == g.ExpiryNotices)
+                .ExecuteUpdateAsync(x => x.SetProperty(y => y.ExpiryNoticeFor, expiresAt).SetProperty(y => y.ExpiryNotices, due), ct);
+            if (claimed == 1)
+            {
+                var daysLeft = (int)Math.Ceiling(left.TotalDays);
+                await writer.GroupExpiringAsync(policy.TenantId, g.Id, expiresAt, daysLeft, ct);
+                await notices.GroupExpiringAsync(g, expiresAt, daysLeft, ct);
+                reminded++;
+            }
+        }
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
