@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type DirectoryUser, type Group, type Me, type Page } from "../api/client";
@@ -46,6 +46,13 @@ export function AccessPackagesCard({ me, prefs }: { me: Me; prefs: DisplayPrefs 
   const appOptions = [...(apps.data?.saml ?? []), ...(apps.data?.oidc ?? [])].map((a) => ({ value: a.id, label: a.name }));
   const appName = (id: string) => appOptions.find((a) => a.value === id)?.label ?? id;
   const personOptions = (people.data?.items ?? []).map((u) => ({ value: u.id, label: `${u.displayName} (${u.userPrincipalName})` }));
+  // Approvers already saved, by name: the search above only knows the people it found.
+  const chosen = [...new Set([...(draft?.approverIds ?? []), ...(draft?.secondApproverIds ?? [])])];
+  const chosenPeople = useQueries({ queries: chosen.map((id) => ({ queryKey: ["users", "one", id], queryFn: () => api<DirectoryUser>(`/admin/v1/users/${id}`) })) });
+  const chosenOptions = (ids: string[]) => [...personOptions, ...ids.filter((id) => !personOptions.some((o) => o.value === id)).map((id) => {
+    const u = chosenPeople[chosen.indexOf(id)]?.data;
+    return { value: id, label: u ? `${u.displayName} (${u.userPrincipalName})` : id };
+  })];
 
   return (
     <Card title={t("packages.title")} extra={can("policies.write") && (
@@ -134,11 +141,11 @@ export function AccessPackagesCard({ me, prefs }: { me: Me; prefs: DisplayPrefs 
                 </Form.Item>
                 <Form.Item label={draft.approvers === "SELECTED" ? t("packages.approver_people") : t("packages.fallback_people")} htmlFor="ap-people">
                   <Select id="ap-people" mode="multiple" showSearch filterOption={false} onSearch={setQ} value={draft.approverIds} onChange={(v: string[]) => setDraft({ ...draft, approverIds: v })}
-                    options={[...personOptions, ...draft.approverIds.filter((id) => !personOptions.some((o) => o.value === id)).map((id) => ({ value: id, label: id }))]} />
+                    options={chosenOptions(draft.approverIds)} />
                 </Form.Item>
                 <Form.Item label={t("packages.second_people")} htmlFor="ap-second" extra={t("packages.second_help")}>
                   <Select id="ap-second" mode="multiple" showSearch filterOption={false} onSearch={setQ} value={draft.secondApproverIds} onChange={(v: string[]) => setDraft({ ...draft, secondApproverIds: v })}
-                    options={[...personOptions, ...draft.secondApproverIds.filter((id) => !personOptions.some((o) => o.value === id)).map((id) => ({ value: id, label: id }))]} />
+                    options={chosenOptions(draft.secondApproverIds)} />
                 </Form.Item>
               </>}
             </>}

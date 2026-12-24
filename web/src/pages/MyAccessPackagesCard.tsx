@@ -28,6 +28,7 @@ export function MyAccessPackagesCard({ prefs }: { prefs: DisplayPrefs }) {
 
   return (
     <>
+      <Space direction="vertical" size="large" style={{ width: "100%" }}>
       {(packages.data?.length ?? 0) > 0 && (
         <Card title={t("packages.mine")}>
           <Table<MyPackage> rowKey="id" dataSource={packages.data} pagination={false} scroll={{ x: 680 }}
@@ -60,6 +61,7 @@ export function MyAccessPackagesCard({ prefs }: { prefs: DisplayPrefs }) {
             ]} />
         </Card>
       )}
+      </Space>
       <Modal open={asking !== null} title={t("packages.request_title", { name: asking?.pkg.name ?? "" })} onCancel={() => setAsking(null)} destroyOnClose
         okText={t("packages.request")} cancelText={t("common.cancel")}
         okButtonProps={{ loading: call.isPending, disabled: !!asking?.pkg.requireJustification && !asking.reason.trim() }}
