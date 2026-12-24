@@ -14924,6 +14924,10 @@
               "$ref": "#/components/schemas/OutboundAttribute"
             },
             "nullable": true
+          },
+          "pushGroups": {
+            "type": "boolean",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -22077,6 +22081,9 @@
               "$ref": "#/components/schemas/OutboundAttribute"
             },
             "nullable": true
+          },
+          "pushGroups": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false

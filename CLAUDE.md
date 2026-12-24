@@ -358,6 +358,7 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Mail health (1.65, D144): `GET /admin/v1/platform/mail-health`, rules in `PlatformHandlers.Handle(GetMailHealth)`; a broken mail server never fails `/health/ready`. Tests: `Contract165Tests`.
 - Extension attributes over SCIM (1.66, D145): `ScimService.ReadOrganisationAsync`; block absent on PUT/POST = untouched, present = the whole set. Never the security attributes. Tests: `Phase10OrganisationTests`.
 - Extra fields of the SCIM push (1.67, D146): `Apps/OutboundAttributes.cs` (sources, allowed targets), nothing extra by default; a new source must not be a security attribute, a new core target must not decide access. Tests: `Phase11Tests`.
+- Group push (1.68, D147): `apps.provisioned_groups`, `OutboundScim.PushGroupsAsync` after the people; a group of the same name that BlueID did not create is never taken over. Tests: `Phase11GroupPushTests`.
 - Settings (BUG-163): what Application/Infrastructure/Api read must be in `appenv` of `deploy/docker-compose.yml` (`ComposeSettingsTests`); a stack where web and api share settings hides the gap.
 - Tenant isolation (D143): `TenantIsolationSweepTests` calls every admin, account and directory operation of docs/openapi (and SCIM) with somebody else's ids; a new kind of object goes into its `Kinds` and `Seeds`.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

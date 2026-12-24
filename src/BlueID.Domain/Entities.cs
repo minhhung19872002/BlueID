@@ -674,6 +674,8 @@ public sealed class OutboundProvisioning : Entity
     public bool Enabled { get; set; } = true;
     /// <summary>Extra fields the application gets (contract 1.67, docs/00 D146): JSON array of { source, target }. Empty = the basic profile only.</summary>
     public string Attributes { get; set; } = "[]";
+    /// <summary>The assigned groups are pushed too, with the people BlueID pushed as members (contract 1.68, docs/00 D147).</summary>
+    public bool PushGroups { get; set; }
     public DateTimeOffset? LastRunAt { get; set; }
     public string? LastReport { get; set; }
 }
@@ -709,6 +711,17 @@ public sealed class ProvisionedObject : Entity
     public Guid ProvisioningId { get; set; }
     public Guid UserId { get; set; }
     public string RemoteId { get; set; } = "";
+    public string Hash { get; set; } = "";
+    public bool Active { get; set; } = true;
+}
+
+/// <summary>A group BlueID created at an application (contract 1.68, docs/00 D147). Not active = no longer assigned, emptied there.</summary>
+public sealed class ProvisionedGroup : Entity
+{
+    public Guid ProvisioningId { get; set; }
+    public Guid GroupId { get; set; }
+    public string RemoteId { get; set; } = "";
+    public string DisplayName { get; set; } = "";
     public string Hash { get; set; } = "";
     public bool Active { get; set; } = true;
 }

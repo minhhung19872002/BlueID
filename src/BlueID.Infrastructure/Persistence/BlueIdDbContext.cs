@@ -112,6 +112,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<FederatedSession> FederatedSessions => Set<FederatedSession>();
     public DbSet<OutboundProvisioning> OutboundProvisionings => Set<OutboundProvisioning>();
     public DbSet<ProvisionedObject> ProvisionedObjects => Set<ProvisionedObject>();
+    public DbSet<ProvisionedGroup> ProvisionedGroups => Set<ProvisionedGroup>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -801,6 +802,13 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.RemoteId).HasMaxLength(256);
             e.Property(x => x.Hash).HasMaxLength(64);
             e.HasIndex(x => new { x.ProvisioningId, x.UserId }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_provisioned_objects_user");
+        });
+        Owned<ProvisionedGroup>(b, "apps", "provisioned_groups", e =>
+        {
+            e.Property(x => x.RemoteId).HasMaxLength(256);
+            e.Property(x => x.DisplayName).HasMaxLength(256);
+            e.Property(x => x.Hash).HasMaxLength(64);
+            e.HasIndex(x => new { x.ProvisioningId, x.GroupId }).IsUnique().HasFilter("deleted_at IS NULL").HasDatabaseName("ux_provisioned_groups_group");
         });
         Owned<AccessPolicy>(b, "policy", "access_policies", e =>
         {

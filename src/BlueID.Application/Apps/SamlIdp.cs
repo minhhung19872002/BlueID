@@ -321,4 +321,21 @@ public sealed class AppAccess(BlueIdDbContext db, GroupGraph graph)
         return await db.Users.IgnoreQueryFilters().Where(u => u.TenantId == tenantId && users.Contains(u.Id) && u.DeletedAt == null && u.Status == UserStatus.Active)
             .Select(u => u.Id).ToListAsync(ct);
     }
+
+    /// <summary>The groups assigned to the application, each with everyone in it (transitively): the same reach as the assignment itself.</summary>
+    public async Task<IReadOnlyList<(Guid Id, string Name, IReadOnlyCollection<Guid> Users)>> AssignedGroupsAsync(Guid tenantId, Guid appId, CancellationToken ct)
+    {
+        var groups = await (from a in db.AppAssignments.IgnoreQueryFilters()
+                            join g in db.Groups.IgnoreQueryFilters() on a.GroupId equals g.Id
+                            where a.AppId == appId && a.DeletedAt == null && g.TenantId == tenantId && g.DeletedAt == null
+                            orderby g.CreatedAt, g.Id
+                            select new { g.Id, g.DisplayName }).ToListAsync(ct);
+        var all = new List<(Guid, string, IReadOnlyCollection<Guid>)>();
+        foreach (var g in groups.DistinctBy(g => g.Id))
+        {
+            all.Add((g.Id, g.DisplayName, [.. await graph.TransitiveUsersAsync(g.Id, ct)]));
+        }
+
+        return all;
+    }
 }

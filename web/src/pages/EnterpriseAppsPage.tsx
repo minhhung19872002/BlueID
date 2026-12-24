@@ -21,6 +21,7 @@ interface Outbound {
   targetUrl: string;
   enabled: boolean;
   attributes?: OutboundAttribute[] | null;
+  pushGroups?: boolean;
   lastRunAt: string | null;
   lastReport: { created: number; adopted: number; updated: number; deactivated: number; failed: number } | null;
 }
@@ -284,6 +285,7 @@ function AccessDrawer({ app, canWrite, prefs, onClose, onChanged }: {
   const [token, setToken] = useState("");
   const [enabled, setEnabled] = useState(app.provisioning?.enabled ?? true);
   const [extra, setExtra] = useState<OutboundAttribute[]>(app.provisioning?.attributes ?? []);
+  const [pushGroups, setPushGroups] = useState(app.provisioning?.pushGroups ?? false);
   const defined = useAttributes();
   const sources = [
     ...(["department", "employee_id", "office_location"] as const).map((c) => ({ value: c as string, label: t(`claims.${c}`) })),
@@ -303,7 +305,7 @@ function AccessDrawer({ app, canWrite, prefs, onClose, onChanged }: {
   });
   const unassign = useMutation({ mutationFn: (id: string) => api(`/admin/v1/enterprise-apps/assignments/${id}`, { method: "DELETE" }), onSuccess: done, onError });
   const saveProvisioning = useMutation({
-    mutationFn: () => api(`/admin/v1/enterprise-apps/${app.id}/provisioning`, { method: "PUT", body: { targetUrl: url, token: token || null, enabled, attributes: extra } }),
+    mutationFn: () => api(`/admin/v1/enterprise-apps/${app.id}/provisioning`, { method: "PUT", body: { targetUrl: url, token: token || null, enabled, attributes: extra, pushGroups } }),
     onSuccess: async () => {
       void message.success(t("common.saved"));
       setToken("");
@@ -359,6 +361,8 @@ function AccessDrawer({ app, canWrite, prefs, onClose, onChanged }: {
         <Select aria-label={t("eapps.scim_extra_add")} placeholder={t("eapps.scim_extra_add")} value={null} style={{ width: "100%", marginBottom: 12 }}
           options={sources.filter((s) => !extra.some((x) => x.source === s.value))}
           onChange={(v: string | null) => v && setExtra([...extra, { source: v, target: usualTarget(v) }])} />
+        <Checkbox checked={pushGroups} onChange={(e) => setPushGroups(e.target.checked)}>{t("eapps.scim_groups")}</Checkbox>
+        <Typography.Paragraph type="secondary">{t("eapps.scim_groups_help")}</Typography.Paragraph>
         <Checkbox checked={enabled} onChange={(e) => setEnabled(e.target.checked)}>{t("eapps.enabled")}</Checkbox>
         <div style={{ marginTop: 12 }}>
           <Button type="primary" htmlType="submit" loading={saveProvisioning.isPending} disabled={!url.trim() || (!app.provisioning && !token)}>{t("common.save")}</Button>

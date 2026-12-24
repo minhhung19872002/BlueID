@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.67** · Ngày: 2026-12-24 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.68** · Ngày: 2026-12-24 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -2220,6 +2220,15 @@ Duyệt trước khi kích hoạt vai trò quản trị (docs/00 D141), bật ch
 - `source`: `department`, `employee_id`, `office_location`, `ext.<tên thuộc tính mở rộng>` (thuộc tính bảo mật bị từ chối). `target`: `<URN lược đồ>:<thuộc tính>` hoặc `nickName`, `userType`; không nhận
   lược đồ lõi của SCIM và các thuộc tính quyết định danh tính, trạng thái, mật khẩu, nhóm hay vai trò. Người không có giá trị thì thuộc tính không được gửi. Đổi ánh xạ → lượt sau cập nhật mọi người.
 
+### 13.42. Thêm ở 1.68 (docs/13 dòng 10e): đẩy nhóm qua SCIM
+
+- `PUT /admin/v1/enterprise-apps/{appId}/provisioning` nhận thêm `pushGroups` (vắng/`null` = giữ như cũ; mặc định tắt); `GET` trả `provisioning.pushGroups`, và `lastReport` có thêm
+  `groupsCreated`, `groupsUpdated`, `groupsEmptied`.
+- Bật thì mỗi nhóm **được gán** cho ứng dụng có một nhóm ở ứng dụng (`POST|PUT {đích}/Groups`: `displayName`, `externalId` = mã nhóm BlueID, `members[].value` = mã người do ứng dụng cấp). Thành viên
+  gồm cả người của nhóm lồng bên trong, chỉ những người đang hoạt động ở ứng dụng. Luôn gửi trọn danh sách thành viên.
+- Nhóm trùng tên mà BlueID không tạo (khác `externalId`) không bị đụng tới, báo trong `lastReport.errors`. Bỏ gán hoặc xoá nhóm → danh sách thành viên ở ứng dụng thành rỗng, nhóm không bị xoá.
+  Tắt `pushGroups` → các nhóm ở ứng dụng giữ nguyên như lượt cuối.
+
 ## 14. Lịch sử thay đổi hợp đồng
 
 | Phiên bản | Ngày | Thay đổi |
@@ -2250,6 +2259,7 @@ Duyệt trước khi kích hoạt vai trò quản trị (docs/00 D141), bật ch
 | 1.65 | 2026-12-24 | Thêm (tự rà, BUG-164; docs/00 D144; mục 13.39): `GET /admin/v1/platform/mail-health`. Phép thử: `Contract165Tests`. Gói 1.65.0 (không đổi API) |
 | 1.66 | 2026-12-24 | Thêm (docs/13 dòng 7l; docs/00 D145; mục 13.40): thuộc tính mở rộng của tổ chức qua SCIM đi vào. Phép thử: `Phase10OrganisationTests`. Gói 1.66.0 (không đổi API) |
 | 1.67 | 2026-12-24 | Thêm (docs/13 dòng 10e; docs/00 D146; mục 13.41): đẩy SCIM gửi thêm trường do quản trị viên chọn (`attributes`). Phép thử: `Phase11Tests`. Gói 1.67.0 (không đổi API) |
+| 1.68 | 2026-12-24 | Thêm (docs/13 dòng 10e; docs/00 D147; mục 13.42): đẩy SCIM gửi cả nhóm được gán (`pushGroups`). Phép thử: `Phase11GroupPushTests`. Gói 1.68.0 (không đổi API) |
 | 1.63 | 2026-12-24 | Thêm (docs/13 dòng 18d; docs/00 D141; mục 13.37): duyệt trước khi kích hoạt vai trò quản trị — `approvalRequired`, `PUT /admin/v1/admin-role-eligibilities/{id}/approval`, `/admin/v1/role-activation-requests` + `approve\|deny`, `requestId`, `requestedAt` ở `/me/v1/roles`, `POST /me/v1/roles/activation-requests/{id}/withdraw`; mã lỗi `role_activation_already_requested`, `role_activation_request_not_found`, `role_activation_own_request`, `role_activation_no_approver`. OpenAPI cập nhật. Phép thử: `Contract163Tests`. Gói 1.63.0 (không đổi API) |
 | 1.62 | 2026-12-24 | Thêm (docs/13 dòng 18f; docs/00 D140; mục 13.36): gói truy cập duyệt hai bước — `secondApproverIds`, `secondApprovalRequired`, `firstDecided*` ở `/admin/v1/access-packages`; `approvalSteps`, `waitingStep`, `step`, `firstApprovedBy`, `firstNote` ở `/me/v1`; mã lỗi `access_package_second_approver_missing`. OpenAPI cập nhật. Phép thử: `Contract162Tests`. Gói 1.62.0 (không đổi API) |
 | 1.61 | 2026-12-24 | Thêm (docs/13 dòng 3d; docs/00 D139; mục 13.35): xin vào nhóm riêng tư — `GET /me/v1/groups/requestable`, `GET\|POST\|PUT /me/v1/groups/{id}/join-requests`, `POST …/{requestId}/approve\|deny`, `acceptsJoinRequests`, `waitingJoinRequests` ở `GET /me/v1/groups/owned`; mã lỗi `group_join_*`. OpenAPI cập nhật. Phép thử: `Contract161Tests`. Gói 1.61.0 (không đổi API) |

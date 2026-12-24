@@ -1078,6 +1078,8 @@
     "scim_extra_help": "The application always gets the name, sign-in name and job title. Anything else is sent only when you add it here, to the attribute the application expects.",
     "scim_extra_target": "Attribute at the application",
     "scim_extra_add": "Add a field",
+    "scim_groups": "Push the assigned groups too",
+    "scim_groups_help": "Each assigned group is created in the application with its people. A group the application already has under the same name is left alone and reported as an error.",
     "token_keep": "Leave empty to keep the stored token.",
     "slo_url": "Single logout address",
     "slo_tag": "Single logout",

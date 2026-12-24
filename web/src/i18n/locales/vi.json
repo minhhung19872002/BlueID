@@ -1078,6 +1078,8 @@
     "scim_extra_help": "Ứng dụng luôn nhận họ tên, tên đăng nhập và chức danh. Trường khác chỉ được gửi khi bạn thêm ở đây, vào đúng thuộc tính mà ứng dụng chờ nhận.",
     "scim_extra_target": "Thuộc tính ở ứng dụng",
     "scim_extra_add": "Thêm trường",
+    "scim_groups": "Đẩy cả các nhóm được gán",
+    "scim_groups_help": "Mỗi nhóm được gán được tạo ở ứng dụng cùng người trong nhóm. Nhóm trùng tên có sẵn ở ứng dụng được giữ nguyên và báo lỗi.",
     "token_keep": "Để trống để giữ token đã lưu.",
     "slo_url": "Địa chỉ đăng xuất một lần",
     "slo_tag": "Đăng xuất một lần",

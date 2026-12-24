@@ -24,7 +24,7 @@ public sealed record IdpInfo(string EntityId, string SsoUrl, string MetadataUrl,
 public sealed record AppCertificateInfo(string Thumbprint, string Subject, DateTimeOffset NotAfter);
 
 public sealed record OutboundDto(string TargetUrl, bool Enabled, DateTimeOffset? LastRunAt, JsonElement? LastReport,
-    IReadOnlyList<OutboundAttribute>? Attributes = null);
+    IReadOnlyList<OutboundAttribute>? Attributes = null, bool PushGroups = false);
 
 /// <summary>
 /// SloUrl, SigningCertificate, EncryptionCertificate, EncryptionMethod (1.21, docs/00 D51): Single Logout with the application, its requests
@@ -62,7 +62,7 @@ public sealed record AddAssignment(Guid AppId, Guid? UserId, Guid? GroupId) : IR
 public sealed record RemoveAssignment(Guid Id) : IRequest<Unit>;
 
 /// <summary>Token null keeps the stored one.</summary>
-public sealed record SaveOutbound(Guid AppId, string TargetUrl, string? Token, bool Enabled, IReadOnlyList<OutboundAttribute>? Attributes = null) : IRequest<Unit>;
+public sealed record SaveOutbound(Guid AppId, string TargetUrl, string? Token, bool Enabled, IReadOnlyList<OutboundAttribute>? Attributes = null, bool? PushGroups = null) : IRequest<Unit>;
 
 public sealed record DeleteOutbound(Guid AppId) : IRequest<Unit>;
 
@@ -96,7 +96,7 @@ public sealed class EnterpriseAppHandlers(BlueIdDbContext db, ICurrentUser me, I
         var outbound = await db.OutboundProvisionings.AsNoTracking().Where(o => ids.Contains(o.AppId)).ToDictionaryAsync(o => o.AppId, ct);
         OutboundDto? Out(Guid id) => outbound.TryGetValue(id, out var o)
             ? new OutboundDto(o.TargetUrl, o.Enabled, o.LastRunAt, o.LastReport is null ? null : JsonDocument.Parse(o.LastReport).RootElement.Clone(),
-                OutboundAttributes.Read(o.Attributes))
+                OutboundAttributes.Read(o.Attributes), o.PushGroups)
             : null;
         return new EnterpriseAppsDto(idp,
             saml.Select(a => SamlDto(a, counts.GetValueOrDefault(a.Id), Out(a.Id))).ToList(),
@@ -295,7 +295,7 @@ public sealed class EnterpriseAppHandlers(BlueIdDbContext db, ICurrentUser me, I
         }
 
         var token = r.Token is { Length: > 0 } t ? master.Encrypt(OutboundScim.Purpose, System.Text.Encoding.UTF8.GetBytes(t)) : null;
-        await writer.SaveOutboundProvisioningAsync(me.TenantId, r.AppId, r.TargetUrl.Trim().TrimEnd('/'), token, r.Enabled, me.Actor, ct, attributes);
+        await writer.SaveOutboundProvisioningAsync(me.TenantId, r.AppId, r.TargetUrl.Trim().TrimEnd('/'), token, r.Enabled, me.Actor, ct, attributes, r.PushGroups);
         return Unit.Value;
     }
 

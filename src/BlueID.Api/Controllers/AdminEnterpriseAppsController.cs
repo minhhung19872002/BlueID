@@ -64,13 +64,13 @@ public sealed class AdminEnterpriseAppsController(ISender mediator) : Controller
         return ApiResponses.Ok<object?>(null);
     }
 
-    public sealed record OutboundBody(string TargetUrl, string? Token, bool Enabled, IReadOnlyList<OutboundAttribute>? Attributes = null);
+    public sealed record OutboundBody(string TargetUrl, string? Token, bool Enabled, IReadOnlyList<OutboundAttribute>? Attributes = null, bool? PushGroups = null);
 
     [HttpPut("{appId:guid}/provisioning")]
     [RequirePermission(Permissions.AppsWrite)]
     public async Task<ApiResponse<object?>> SaveProvisioning(Guid appId, [FromBody] OutboundBody body, CancellationToken ct)
     {
-        await mediator.Send(new SaveOutbound(appId, body.TargetUrl, body.Token, body.Enabled, body.Attributes), ct);
+        await mediator.Send(new SaveOutbound(appId, body.TargetUrl, body.Token, body.Enabled, body.Attributes, body.PushGroups), ct);
         return ApiResponses.Ok<object?>(null);
     }
 

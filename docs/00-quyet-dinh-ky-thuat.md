@@ -2465,3 +2465,11 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Quản trị viên đặt được tên đích, vì mỗi ứng dụng có lược đồ riêng; một khối cố định của BlueID thì hầu hết ứng dụng không hiểu.
 - Đích không bao giờ là danh tính, trạng thái, mật khẩu, nhóm hay vai trò của tài khoản: ánh xạ một trường hồ sơ không được trở thành cách cấp quyền ở ứng dụng.
 - Thuộc tính bảo mật (D110) không chọn được.
+
+## D147. Đẩy nhóm qua SCIM (contract 1.68, 2026-12-24, docs/13 dòng 10e)
+
+- Tắt mặc định, chỉ nhóm được gán cho ứng dụng: ứng dụng không cần biết các nhóm khác của tổ chức.
+- Nhóm lồng nhau được trải phẳng, để người vào được ứng dụng nhờ nhóm nào thì có mặt trong nhóm đó ở ứng dụng.
+- Không nhận nhóm trùng tên có sẵn (khác với người, vốn khớp theo tên đăng nhập): nhóm ở ứng dụng thường mở quyền, ví dụ "Administrators"; nhận nó là vừa xoá thành viên cũ vừa trao quyền
+  chỉ vì trùng tên. Chỉ nhận lại nhóm mang đúng `externalId` của BlueID (lượt trước tạo được mà chưa kịp ghi nhớ).
+- Bỏ gán thì làm rỗng chứ không xoá nhóm: quyền gắn với nhóm là cấu hình của ứng dụng.

@@ -17,7 +17,7 @@ namespace BlueID.Application.Apps;
 /// BlueID as a SCIM client (PROMPT 6.11, docs/00 D26): the people assigned to an application are pushed into it. Each run
 /// compares who is assigned (directly or through groups, active) with what BlueID sent before (apps.provisioned_objects):
 /// new person → found by userName or created; changed → PUT; no longer assigned, disabled or deleted → switched off
-/// (active=false, never deleted at the application). externalId is the BlueID id. The token is kept encrypted.
+/// (active=false, never deleted at the application). When chosen, the assigned groups follow (docs/00 D147). externalId is the BlueID id. The token is kept encrypted.
 /// </summary>
 public sealed class OutboundScim(IServiceScopeFactory scopes, IHttpClientFactory http, TimeProvider clock, ILogger<OutboundScim> log) : BackgroundService
 {
@@ -25,7 +25,11 @@ public sealed class OutboundScim(IServiceScopeFactory scopes, IHttpClientFactory
     public const string Purpose = "outbound-scim";
     public static readonly TimeSpan Interval = TimeSpan.FromMinutes(5);
 
-    public sealed record Report(DateTimeOffset At, int Assigned, int Created, int Adopted, int Updated, int Deactivated, int Unchanged, int Failed, IReadOnlyList<string> Errors);
+    /// <summary>For names inside a SCIM filter: letters stay letters, since not every application reads \u escapes there.</summary>
+    private static readonly System.Text.Json.JsonSerializerOptions Plain = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    public sealed record Report(DateTimeOffset At, int Assigned, int Created, int Adopted, int Updated, int Deactivated, int Unchanged, int Failed, IReadOnlyList<string> Errors,
+        int GroupsCreated = 0, int GroupsUpdated = 0, int GroupsEmptied = 0);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -216,14 +220,116 @@ public sealed class OutboundScim(IServiceScopeFactory scopes, IHttpClientFactory
             }
         }
 
-        var report = new Report(clock.GetUtcNow(), assigned.Count, created, adopted, updated, deactivated, unchanged, failed, errors);
+        int groupsCreated = 0, groupsUpdated = 0, groupsEmptied = 0;
+        if (p.PushGroups)
+        {
+            await PushGroupsAsync();
+        }
+
+        var report = new Report(clock.GetUtcNow(), assigned.Count, created, adopted, updated, deactivated, unchanged, failed, errors, groupsCreated, groupsUpdated,
+            groupsEmptied);
         p.LastRunAt = report.At;
         p.LastReport = System.Text.Json.JsonSerializer.Serialize(report, System.Text.Json.JsonSerializerOptions.Web);
         await db.SaveChangesAsync(ct);
         log.LogInformation("Outbound provisioning {Id}: {Created} created, {Adopted} adopted, {Updated} updated, {Deactivated} switched off, {Failed} failed",
             p.Id, created, adopted, updated, deactivated, failed);
         return report;
+
+        // After the people: a member is named by the id the application gave, so only accounts active there can be members.
+        async Task PushGroupsAsync()
+        {
+            var remote = db.ProvisionedObjects.Local.Where(o => o.ProvisioningId == p.Id && o.Active).ToDictionary(o => o.UserId, o => o.RemoteId);
+            var known = await db.ProvisionedGroups.IgnoreQueryFilters().Where(g => g.ProvisioningId == p.Id && g.DeletedAt == null).ToListAsync(ct);
+            var wanted = await access.AssignedGroupsAsync(p.TenantId, p.AppId, ct);
+            foreach (var (id, name, people) in wanted)
+            {
+                await TryAsync(name, async () =>
+                {
+                    var json = GroupJson(id, name, people.Where(remote.ContainsKey).Select(u => remote[u]));
+                    var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(json.ToJsonString())));
+                    var row = known.FirstOrDefault(g => g.GroupId == id);
+                    if (row is null)
+                    {
+                        var (fs, found) = await SendAsync(HttpMethod.Get, "/Groups?filter=" + Uri.EscapeDataString($"displayName eq {System.Text.Json.JsonSerializer.Serialize(name, Plain)}"), null);
+                        var hits = fs == HttpStatusCode.OK && found?["Resources"] is JsonArray list ? list.OfType<JsonObject>().ToList() : [];
+                        // Ours when an earlier run created it and could not remember it. Any other group of that name belongs to the application and may
+                        // open things there: it is never taken over.
+                        var mine = hits.FirstOrDefault(g => string.Equals(g["externalId"]?.ToString(), id.ToString(), StringComparison.OrdinalIgnoreCase));
+                        if (mine is null && hits.Count > 0)
+                        {
+                            throw new HttpRequestException("the application already has a group of this name that BlueID did not create; rename one of them");
+                        }
+
+                        var (cs, cb) = mine is null ? await SendAsync(HttpMethod.Post, "/Groups", json) : await SendAsync(HttpMethod.Put, "/Groups/" + mine["id"], json);
+                        var remoteId = mine?["id"]?.ToString() ?? cb?["id"]?.ToString();
+                        if (cs is not (HttpStatusCode.OK or HttpStatusCode.Created or HttpStatusCode.NoContent) || remoteId is null)
+                        {
+                            throw new HttpRequestException(Fail(cs, cb));
+                        }
+
+                        db.ProvisionedGroups.Add(new ProvisionedGroup { TenantId = p.TenantId, ProvisioningId = p.Id, GroupId = id, RemoteId = remoteId, DisplayName = name, Hash = hash });
+                        groupsCreated++;
+                    }
+                    else if (row.Hash != hash || !row.Active)
+                    {
+                        await PutGroupAsync(row, json);
+                        (row.Hash, row.DisplayName, row.Active) = (hash, name, true);
+                        groupsUpdated++;
+                    }
+                });
+            }
+
+            // No longer assigned, or deleted: nobody stays in it, but the group itself (and what it opens there) is the application's to remove.
+            foreach (var row in known.Where(g => g.Active && wanted.All(w => w.Id != g.GroupId)))
+            {
+                await TryAsync(row.DisplayName, async () =>
+                {
+                    await PutGroupAsync(row, GroupJson(row.GroupId, row.DisplayName, []));
+                    (row.Active, row.Hash) = (false, "");
+                    groupsEmptied++;
+                });
+            }
+        }
+
+        async Task PutGroupAsync(ProvisionedGroup row, JsonObject json)
+        {
+            var (s, b) = await SendAsync(HttpMethod.Put, $"/Groups/{row.RemoteId}", json);
+            if (s == HttpStatusCode.NotFound)
+            {
+                // Removed at the application: forgotten here, so an assigned group is created again by the next run.
+                db.ProvisionedGroups.Remove(row);
+            }
+
+            if (s is not (HttpStatusCode.OK or HttpStatusCode.NoContent))
+            {
+                throw new HttpRequestException(Fail(s, b));
+            }
+        }
+
+        async Task TryAsync(string name, Func<Task> work)
+        {
+            try
+            {
+                await work();
+            }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
+            {
+                failed++;
+                if (errors.Count < 20)
+                {
+                    errors.Add($"{name}: {e.Message}");
+                }
+            }
+        }
     }
+
+    private static JsonObject GroupJson(Guid id, string name, IEnumerable<string> members) => new()
+    {
+        ["schemas"] = new JsonArray("urn:ietf:params:scim:schemas:core:2.0:Group"),
+        ["externalId"] = id.ToString(),
+        ["displayName"] = name,
+        ["members"] = new JsonArray([.. members.Order(StringComparer.Ordinal).Select(m => (JsonNode)new JsonObject { ["value"] = m })]),
+    };
 
     public static JsonObject UserJson(User u)
     {

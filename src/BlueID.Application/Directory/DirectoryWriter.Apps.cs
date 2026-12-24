@@ -27,9 +27,9 @@ public partial interface IDirectoryWriter
 
     Task UnassignAppAsync(Guid tenantId, Guid assignmentId, Actor actor, CancellationToken ct);
 
-    /// <summary>Creates or changes the SCIM push of an application; null token or attributes = keep the stored ones.</summary>
+    /// <summary>Creates or changes the SCIM push of an application; null token, attributes or pushGroups = keep the stored ones.</summary>
     Task<OutboundProvisioning> SaveOutboundProvisioningAsync(Guid tenantId, Guid appId, string targetUrl, byte[]? tokenCiphertext, bool enabled, Actor actor,
-        CancellationToken ct, string? attributes = null);
+        CancellationToken ct, string? attributes = null, bool? pushGroups = null);
 
     Task DeleteOutboundProvisioningAsync(Guid tenantId, Guid appId, Actor actor, CancellationToken ct);
 
@@ -220,7 +220,7 @@ public sealed partial class DirectoryWriter
     }
 
     public async Task<OutboundProvisioning> SaveOutboundProvisioningAsync(Guid tenantId, Guid appId, string targetUrl, byte[]? tokenCiphertext, bool enabled,
-        Actor actor, CancellationToken ct, string? attributes = null)
+        Actor actor, CancellationToken ct, string? attributes = null, bool? pushGroups = null)
     {
         await AppOfTenantAsync(tenantId, appId, ct);
         return await InTransactionAsync(async () =>
@@ -246,6 +246,7 @@ public sealed partial class DirectoryWriter
             row.TargetUrl = targetUrl;
             row.Enabled = enabled;
             row.Attributes = attributes ?? row.Attributes;
+            row.PushGroups = pushGroups ?? row.PushGroups;
             if (tokenCiphertext is not null)
             {
                 row.TokenCiphertext = tokenCiphertext;
@@ -254,7 +255,7 @@ public sealed partial class DirectoryWriter
             await SaveUniqueAsync(ct, ("ux_outbound_provisioning_app", "outbound_exists"));
             // The token itself never goes into the audit log.
             await audit.WriteAsync(Audit(actor, tenantId, "app.outbound_provisioning_set", "application", appId, null,
-                new { targetUrl, enabled, newToken = tokenCiphertext is not null, attributes = System.Text.Json.Nodes.JsonNode.Parse(row.Attributes) }), ct);
+                new { targetUrl, enabled, newToken = tokenCiphertext is not null, attributes = System.Text.Json.Nodes.JsonNode.Parse(row.Attributes), pushGroups = row.PushGroups }), ct);
             return row;
         }, ct);
     }
