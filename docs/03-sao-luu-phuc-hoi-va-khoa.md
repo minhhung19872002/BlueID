@@ -27,6 +27,7 @@ scripts/ops/backup.sh <postgres-container> <db-user> <db-name> <thư-mục>
   trong 35 ngày, mỗi tháng trong 12 tháng. Bản mới hỏng thì không xoá gì. Đặt vào cron, mỗi giờ:
   `17 * * * * sh ~/BlueID/scripts/ops/backup-rotate.sh blueid-postgres-1 blueid blueid ~/backups/blueid/scheduled >> ~/backups/blueid/scheduled.log 2>&1`
   Không cần dừng BlueID (`pg_dump` đọc một ảnh chụp nhất quán). Kiểm script: `sh scripts/ops/backup-rotate-check.sh <container> <user> <db>`.
+- Cổng quản trị cảnh báo người điều hành nền tảng khi chưa có bản sao lưu nào hoặc bản gần nhất quá 26 giờ (`BID_BACKUP_LATE_HOURS`; 0 = tắt, khi sao lưu bằng công cụ khác).
 - Lịch này giữ bản sao **trên cùng máy chủ**: hỏng ổ đĩa thì mất cả hai. Phải chép thêm ra máy khác.
 - Mục tiêu: **RPO ≤ 1 giờ** với lịch trên; muốn nhỏ hơn thì bật lưu trữ WAL liên tục của PostgreSQL (ngoài phạm vi bản này).
 

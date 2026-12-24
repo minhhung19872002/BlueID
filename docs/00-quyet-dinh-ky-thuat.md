@@ -2510,3 +2510,10 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Chỉ **trượt** khi có lỗ hổng nghiêm trọng (CRITICAL) đã có bản vá; mức cao được in ra để người đọc xét. Tách khỏi workflow `ci`: một công bố mới không được chặn việc đang làm.
 - Bỏ qua `gosu` trong image PostgreSQL: nó chỉ đổi người dùng lúc khởi động, không mở kết nối nào.
 - Nâng Caddy: đọc mục "Breaking changes" của từng bản. 2.11 tự thay `Host` khi nói TLS với phía sau; BlueID không bị ảnh hưởng vì đọc `X-Forwarded-Host`.
+
+## D153. Cảnh báo khi không có bản sao lưu (contract 1.71, 2026-12-25, BUG-185)
+
+- `scripts/ops/backup.sh` ghi thời điểm bắt đầu vào **chú thích của CSDL** (`COMMENT ON DATABASE`), sau khi bản sao đã đọc lại được. Không cần bảng hay migration, nên script mới dùng được
+  với BlueID bản cũ; `pg_dump` không chép chú thích này, nên bản phục hồi đúng là "chưa sao lưu lần nào".
+- Trễ sau 26 giờ: đủ cho lịch mỗi ngày. Nơi sao lưu bằng công cụ khác đặt `BID_BACKUP_LATE_HOURS=0`; môi trường dev cũng vậy.
+- Đây chỉ là dấu "script đã chạy xong", không chứng minh phục hồi được hay đã chép ra máy khác: vẫn phải thử phục hồi định kỳ (docs/03).

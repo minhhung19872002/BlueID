@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.70** · Ngày: 2026-12-25 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.71** · Ngày: 2026-12-25 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -2244,6 +2244,11 @@ Duyệt trước khi kích hoạt vai trò quản trị (docs/00 D141), bật ch
   vắng mặt. Người dùng: một vòng
   delta đầu của người dùng (mục 8.5). Nên chạy định kỳ, ví dụ mỗi ngày.
 
+### 13.44. Thêm ở 1.71 (BUG-185): lần sao lưu gần nhất
+
+- `GET /admin/v1/platform/backup-health` (`platform.tenants.read`): `{ state, lastBackupAt, lateAfterHours }`. `state`: `NONE` (chưa từng sao lưu bằng `scripts/ops/backup.sh`), `OK`,
+  `LATE` (quá `lateAfterHours` giờ), `OFF` (người vận hành đặt `BID_BACKUP_LATE_HOURS=0`).
+
 ## 14. Lịch sử thay đổi hợp đồng
 
 | Phiên bản | Ngày | Thay đổi |
@@ -2274,6 +2279,7 @@ Duyệt trước khi kích hoạt vai trò quản trị (docs/00 D141), bật ch
 | 1.65 | 2026-12-24 | Thêm (tự rà, BUG-164; docs/00 D144; mục 13.39): `GET /admin/v1/platform/mail-health`. Phép thử: `Contract165Tests`. Gói 1.65.0 (không đổi API) |
 | 1.66 | 2026-12-24 | Thêm (docs/13 dòng 7l; docs/00 D145; mục 13.40): thuộc tính mở rộng của tổ chức qua SCIM đi vào. Phép thử: `Phase10OrganisationTests`. Gói 1.66.0 (không đổi API) |
 | 1.67 | 2026-12-24 | Thêm (docs/13 dòng 10e; docs/00 D146; mục 13.41): đẩy SCIM gửi thêm trường do quản trị viên chọn (`attributes`). Phép thử: `Phase11Tests`. Gói 1.67.0 (không đổi API) |
+| 1.71 | 2026-12-25 | Thêm (tự rà, BUG-185; docs/00 D153; mục 13.44): `GET /admin/v1/platform/backup-health`. Gói 1.71.0 (không đổi API). Phép thử: `Contract171Tests` |
 | 1.70 | 2026-12-25 | Thêm (BlueDrive báo, BUG-182; docs/00 D151; mục 13.43): `GET /admin/v1/platform/event-health` có `state`, `lastDeliveredAt`; `GET /internal/v1/tenants` nhận `includeSuspended` (mục 3.4, 10). Gói 1.70.0: `IBlueIdTenants.ListAsync(cursor, includeSuspended, ct)`, `EventBearerToken` rỗng coi như không đặt. Phép thử: `Contract170Tests` |
 | 1.69 | 2026-12-24 | Ghi rõ (docs/00 D148; mục 7.5): thu hồi phải kết thúc cả phiên trình duyệt riêng của sản phẩm, mục "đã thu hồi" giữ ít nhất bằng tuổi thọ cookie. Gói 1.69.0: `RevocationRetention` mặc định 31 ngày (trước 75 phút, BUG-177), sửa kéo sự kiện (BUG-174), `@blueid/client` 1.69.0 sửa BUG-176. Mục 8.5: `delta_token_expired` cũng trả sau khi BlueID được phục hồi từ bản sao lưu (docs/00 D150, BUG-181). Không đổi claim, sự kiện hay API |
 | 1.68 | 2026-12-24 | Thêm (docs/13 dòng 10e; docs/00 D147; mục 13.42): đẩy SCIM gửi cả nhóm được gán (`pushGroups`). Phép thử: `Phase11GroupPushTests`. Gói 1.68.0 (không đổi API) |

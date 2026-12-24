@@ -129,6 +129,11 @@ public sealed class PlatformOperationsController(ISender mediator) : ControllerB
     [RequirePermission(Permissions.PlatformTenantsRead)]
     public async Task<ApiResponse<MailHealthDto>> MailHealth(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetMailHealth(), ct));
 
+    /// <summary>Contract 1.71 (docs/00 D153): when the database was last backed up.</summary>
+    [HttpGet("backup-health")]
+    [RequirePermission(Permissions.PlatformTenantsRead)]
+    public async Task<ApiResponse<BackupHealthDto>> BackupHealth(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetBackupHealth(), ct));
+
     [HttpGet("signing-keys")]
     [RequirePermission(Permissions.PlatformTenantsRead)]
     public async Task<ApiResponse<IReadOnlyList<SigningKeyDto>>> Keys(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListSigningKeys(), ct));

@@ -100,6 +100,14 @@ public sealed record MailHealthDto(string State, int Pending, int Failed, int Se
 
 public sealed record GetMailHealth : IRequest<MailHealthDto>;
 
+/// <summary>
+/// Contract 1.71 (docs/00 D153, BUG-185): when the database was last backed up, as noted by scripts/ops/backup.sh. State: NONE (never), OK, LATE (longer
+/// ago than LateAfterHours) or OFF (BID_BACKUP_LATE_HOURS=0: backups are watched elsewhere).
+/// </summary>
+public sealed record BackupHealthDto(string State, DateTimeOffset? LastBackupAt, int LateAfterHours);
+
+public sealed record GetBackupHealth : IRequest<BackupHealthDto>;
+
 public sealed record SigningKeyDto(string Kid, string Algorithm, string Status, DateTimeOffset CreatedAt, DateTimeOffset? ActivatedAt, DateTimeOffset? RetireAt,
     bool CanBecomeActive);
 
@@ -167,9 +175,10 @@ public sealed class BrandingHandlers(BlueIdDbContext db, ICurrentUser me, IDirec
     }
 }
 
-public sealed partial class PlatformHandlers(BlueIdDbContext db, ICurrentUser me, KeyRing ring, AuditWriter audit, TimeProvider clock)
+public sealed partial class PlatformHandlers(BlueIdDbContext db, ICurrentUser me, KeyRing ring, AuditWriter audit, TimeProvider clock,
+    Microsoft.Extensions.Configuration.IConfiguration config)
     : IRequestHandler<ListPlatformResources, IReadOnlyList<PlatformResourceDto>>, IRequestHandler<GetEventHealth, IReadOnlyList<EventHealthDto>>,
-      IRequestHandler<GetMailHealth, MailHealthDto>,
+      IRequestHandler<GetMailHealth, MailHealthDto>, IRequestHandler<GetBackupHealth, BackupHealthDto>,
       IRequestHandler<ListSigningKeys, IReadOnlyList<SigningKeyDto>>, IRequestHandler<RotateSigningKey, IReadOnlyList<SigningKeyDto>>
 {
     /// <summary>So many messages in a row that did not leave: the server is at fault, not one recipient.</summary>
@@ -230,6 +239,24 @@ public sealed partial class PlatformHandlers(BlueIdDbContext db, ICurrentUser me
             await mail.CountAsync(m => m.Status == MailStatus.Failed && m.CreatedAt >= weekAgo, ct),
             await mail.CountAsync(m => m.Status == MailStatus.Sent && m.CreatedAt >= weekAgo, ct),
             last?.SentAt, oldest, error is null ? null : Address().Replace(error, "…"));
+    }
+
+    /// <summary>A daily backup may take its time; one that is missed shows within hours.</summary>
+    private const int BackupLateHours = 26;
+
+    /// <summary>What backup.sh writes as the comment of the database. pg_dump leaves it out, so a restored copy starts as "never backed up".</summary>
+    private const string BackupMark = "blueid-backup ";
+
+    public async Task<BackupHealthDto> Handle(GetBackupHealth r, CancellationToken ct)
+    {
+        var late = int.TryParse(config["BID_BACKUP_LATE_HOURS"], out var h) && h is >= 0 and <= 24 * 366 ? h : BackupLateHours;
+        var note = await db.Database.SqlQuery<string?>(
+            $"SELECT shobj_description(oid, 'pg_database') AS \"Value\" FROM pg_database WHERE datname = current_database()").SingleAsync(ct);
+        DateTimeOffset? last = note is not null && note.StartsWith(BackupMark, StringComparison.Ordinal) &&
+            DateTimeOffset.TryParse(note[BackupMark.Length..], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var at)
+            ? at : null;
+        var state = late == 0 ? "OFF" : last is null ? "NONE" : last < clock.GetUtcNow().AddHours(-late) ? "LATE" : "OK";
+        return new BackupHealthDto(state, last, late);
     }
 
     [System.Text.RegularExpressions.GeneratedRegex(@"[^\s<>""'(),;:]+@[^\s<>""'(),;:]+")]

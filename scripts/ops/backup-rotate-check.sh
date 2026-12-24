@@ -1,6 +1,7 @@
 #!/bin/sh
 # Check of backup-rotate.sh against a running BlueID database: 400 days of made-up hourly dumps are pruned to the documented set, a failed dump
-# prunes nothing, a second run at the same time is refused, other files stay. Reads the database only.
+# prunes nothing, a second run at the same time is refused, other files stay. The database is read; only the note of
+# the last backup changes.
 # Usage: scripts/ops/backup-rotate-check.sh <postgres-container> <db-user> <db-name>
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)

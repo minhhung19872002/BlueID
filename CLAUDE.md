@@ -370,6 +370,7 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   `DeltaTokenLifetime`. Tests: `Phase12HousekeepingTests`.
 - Event health (1.70, D151): what operators must notice goes into `web/src/pages/PlatformAlerts.tsx` (every page), never only into a mail. Optional string options of the package treat
   "" as not set. Tests: `Contract170Tests`.
+- Backup health (1.71, D153): `backup.sh` notes its start in the comment of the database, `GET /admin/v1/platform/backup-health` reads it (no table). Tests: `Contract171Tests`.
 - BlueID Connect (BUG-172, 173): `PassThroughWorker` answers up to 16 checks at once (one poller, slot first); a run that stops still sends its report, and `SyncReport.Error` keeps reports under the
   16 KB the server takes. The portal shows the report's `errors`: what an administrator must know goes there, not only into the agent's log. Tests: `Phase10ConnectTests`.
 - Images (D152): `sh scripts/ops/scan-images.sh [blueid-image]`, weekly workflow `scan-images`. Front proxy header limit = Kestrel's (`max_header_size 40KiB`, BUG-183); read Caddy's breaking changes before a bump.

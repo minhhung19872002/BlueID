@@ -13233,6 +13233,35 @@
         }
       }
     },
+    "/admin/v1/platform/backup-health": {
+      "get": {
+        "tags": [
+          "PlatformOperations"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfBackupHealthDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfBackupHealthDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfBackupHealthDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1/platform/signing-keys": {
       "get": {
         "tags": [
@@ -15686,6 +15715,28 @@
           },
           "data": {
             "$ref": "#/components/schemas/AuthenticationStrengthsDto"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ApiResponseOfBackupHealthDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/BackupHealthDto"
           },
           "message": {
             "type": "string",
@@ -19459,6 +19510,24 @@
           },
           "sku": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BackupHealthDto": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "lastBackupAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lateAfterHours": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false
