@@ -8,8 +8,9 @@ set -eu
 container=$1; user=$2; db=$3; out=$4
 mkdir -p "$out"
 file="$out/blueid-$(date -u +%Y%m%dT%H%M%SZ).dump"
-MSYS_NO_PATHCONV=1 docker exec "$container" pg_dump -U "$user" -d "$db" -Fc --no-owner --no-privileges > "$file"
-# A dump that pg_restore cannot list is not a backup.
-MSYS_NO_PATHCONV=1 docker exec -i "$container" pg_restore --list < "$file" > /dev/null
+MSYS_NO_PATHCONV=1 docker exec "$container" pg_dump -U "$user" -d "$db" -Fc --no-owner --no-privileges > "$file.partial"
+# A dump that pg_restore cannot list is not a backup; until then it keeps the name .partial.
+MSYS_NO_PATHCONV=1 docker exec -i "$container" pg_restore --list < "$file.partial" > /dev/null
+mv "$file.partial" "$file"
 (cd "$out" && sha256sum "$(basename "$file")" > "$(basename "$file").sha256")
 echo "$file"

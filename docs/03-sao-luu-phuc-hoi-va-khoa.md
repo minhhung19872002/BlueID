@@ -23,8 +23,11 @@ scripts/ops/backup.sh <postgres-container> <db-user> <db-name> <thư-mục>
 - `pg_dump` định dạng custom (nén, phục hồi chọn lọc được), không kèm chủ sở hữu/quyền (phục hồi được vào máy khác).
 - Ngay sau khi ghi, `pg_restore --list` đọc lại bản sao: một tệp không đọc được không phải bản sao lưu.
 - Kèm tệp `.sha256`.
-- Gợi ý lịch: mỗi giờ (giữ 48 bản), mỗi ngày (giữ 35), mỗi tháng (giữ 12); chép ra ngoài máy chủ. Không cần dừng BlueID
-  (`pg_dump` đọc một ảnh chụp nhất quán).
+- **Lịch**: `scripts/ops/backup-rotate.sh` (cùng tham số) sao lưu một lần rồi dọn bản cũ: giữ mọi bản trong 48 giờ, bản mới nhất mỗi ngày
+  trong 35 ngày, mỗi tháng trong 12 tháng. Bản mới hỏng thì không xoá gì. Đặt vào cron, mỗi giờ:
+  `17 * * * * sh ~/BlueID/scripts/ops/backup-rotate.sh blueid-postgres-1 blueid blueid ~/backups/blueid/scheduled >> ~/backups/blueid/scheduled.log 2>&1`
+  Không cần dừng BlueID (`pg_dump` đọc một ảnh chụp nhất quán). Kiểm script: `sh scripts/ops/backup-rotate-check.sh <container> <user> <db>`.
+- Lịch này giữ bản sao **trên cùng máy chủ**: hỏng ổ đĩa thì mất cả hai. Phải chép thêm ra máy khác.
 - Mục tiêu: **RPO ≤ 1 giờ** với lịch trên; muốn nhỏ hơn thì bật lưu trữ WAL liên tục của PostgreSQL (ngoài phạm vi bản này).
 
 ## 3. Phục hồi

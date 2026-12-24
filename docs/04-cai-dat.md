@@ -109,7 +109,7 @@ Migration của BlueID chỉ thêm (bảng, cột, chỉ mục mới; không đ�
 
 ## 5. Sao lưu
 
-Xem `docs/03`: `scripts/ops/backup.sh` theo lịch, khoá chủ để riêng, phục hồi thử định kỳ (`scripts/ops/backup-restore-check.py`
+Xem `docs/03`: `scripts/ops/backup-rotate.sh` theo lịch, khoá chủ để riêng, phục hồi thử định kỳ (`scripts/ops/backup-restore-check.py`
 cho dev).
 
 ## 6. Môi trường phát triển
