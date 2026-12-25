@@ -129,7 +129,8 @@ function Shell({ me, dark }: { me: Me; dark: boolean }) {
           <a href="/logout" style={{ whiteSpace: "nowrap" }}>{t("nav.sign_out")}</a>
         </Header>
         <Content style={{ padding: 16 }}>
-          <main>
+          {/* antd's Content is the <main> of the page already (BUG-202). */}
+          <div>
             {canTenants && <PlatformAlerts prefs={prefs} detailsBelow={location.pathname === "/platform/operations"} />}
             {canApps && <ConnectionAlerts prefs={prefs} canPolicies={canPolicies} />}
             <Routes>
@@ -156,7 +157,7 @@ function Shell({ me, dark }: { me: Me; dark: boolean }) {
               {canUsers && <Route path="/admin/settings" element={<SettingsPage me={me} prefs={prefs} />} />}
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
-          </main>
+          </div>
         </Content>
       </Layout>
     </Layout>
