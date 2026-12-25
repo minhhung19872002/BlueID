@@ -23,7 +23,10 @@ Cổng quản trị: `https://<BlueID>/portal/` (mục quản trị hiện theo 
   chỉ hiện một lần; đưa cho người đó qua kênh tin cậy (gặp trực tiếp, điện thoại). Tạo mã mới thì mã cũ thôi dùng được. **Khoá phần cứng
   (OATH)**: nhập số sê-ri và bí mật base32 từ tệp của nhà cung cấp, bước 30/60 giây, mã 6/8 số, cùng mã khoá đang hiện (nhập sai bí mật thì
   không qua). Mỗi khoá chỉ thuộc một người; gỡ bằng **Đặt lại MFA** hoặc người đó tự xoá ở trang Bảo mật.
-- Nhóm: bảo mật / thư / bảo mật có thư; thành viên trực tiếp hoặc lồng (≤ 5 tầng, không vòng); nhóm động theo luật.
+- Nhóm: bảo mật / thư / bảo mật có thư; thành viên trực tiếp hoặc lồng (≤ 5 tầng, không vòng); nhóm động theo luật. Sửa tên, mô tả, luật ở
+  ngăn *Thông tin*; nhóm đã xoá nằm ở thẻ *Nhóm đã xoá* cuối trang, khôi phục được 30 ngày. Quy tắc đặt tên và thời hạn nhóm: trang *Cài đặt*.
+- Trang *Cài đặt* còn có: ai được mời khách, tự đặt lại mật khẩu, cấp giấy phép khi dùng lần đầu, mục hồ sơ tuỳ chọn.
+- Người nghỉ việc mà địa chỉ thư vẫn cần: ngăn *Bảo mật* của người đó → *Chuyển thành hộp thư dùng chung*.
 - Giấy phép, vai trò ứng dụng, vai trò quản trị theo đơn vị tổ chức.
 - **Tài khoản tài nguyên** (trang *Tài khoản tài nguyên*): hộp thư dùng chung, phòng họp (sức chứa, vị trí), thiết bị. Có địa chỉ
   và bí danh như người (không trùng với người hay nhóm nào), có **chủ sở hữu** (hiện là người quản lý), nhưng **không bao giờ đăng
@@ -261,16 +264,16 @@ rủi ro thấp** của tổ chức, và ứng dụng là sản phẩm Blue, ứ
 trang đồng ý ở chế độ yêu cầu như trên.
 
 **Yêu cầu đồng ý** (từ 1.33) — quản trị viên toàn cục và quản trị viên ứng dụng nhận thư khi có người gửi yêu cầu mới; duyệt hoặc từ chối ở
-trung tâm quản trị (BlueAdmin) hoặc qua `/admin/v1/consent-requests`. Duyệt = đồng ý cho cả tổ chức (gộp vào quyền đã cấp); từ chối đóng mọi
+trang *Ứng dụng* của cổng (thẻ *Đề nghị dùng ứng dụng*, chỉ hiện khi có người chờ) hoặc ở trung tâm quản trị (BlueAdmin). Duyệt = đồng ý cho cả tổ chức (gộp vào quyền đã cấp); từ chối đóng mọi
 yêu cầu đang chờ của ứng dụng đó. Người gửi nhận thư báo kết quả.
 
-**Chặn ứng dụng** (từ 1.34) — ở trung tâm quản trị hoặc `/admin/v1/applications/blocked`: không ai trong tổ chức đăng nhập hay làm mới thẻ
+**Chặn ứng dụng** (từ 1.34) — trang *Ứng dụng* → *Ứng dụng bị chặn*, hoặc ở trung tâm quản trị: không ai trong tổ chức đăng nhập hay làm mới thẻ
 của ứng dụng đó nữa (thẻ đang dùng hết hạn trong tối đa 15 phút), trang đồng ý báo ứng dụng bị chặn. Đồng ý và gán người được giữ: bỏ chặn
 là dùng lại như cũ, người dùng chỉ cần đăng nhập lại. Không chặn được sản phẩm Blue và trung tâm quản trị (dùng giấy phép để tắt sản phẩm).
 
 **Danh mục ứng dụng** (từ 1.35) — tổ chức phát hành ứng dụng nhiều tổ chức đưa nó vào danh mục (mô tả, loại, trang chủ, chính sách riêng
 tư); người vận hành nền tảng duyệt rồi tổ chức khác mới thấy. Sửa mục hoặc đổi ứng dụng (tên, phạm vi, địa chỉ chuyển hướng) thì phải duyệt
-lại; trong lúc chờ, bản đã duyệt vẫn hiện. Tổ chức khác tìm trong danh mục, thêm ứng dụng như thêm bằng client ID, rồi đồng ý riêng.
+lại; trong lúc chờ, bản đã duyệt vẫn hiện. Bên phát hành bấm *Đăng danh mục* ở ứng dụng của mình; người vận hành duyệt ở trang *Vận hành*. Tổ chức khác tìm trong danh mục, thêm ứng dụng như thêm bằng client ID, rồi đồng ý riêng.
 
 **Ứng dụng của nhà phát hành khác** — Ứng dụng → *Ứng dụng của nhà phát hành khác*: nhập client ID của ứng dụng nhiều tổ chức (nhà phát hành
 cung cấp) để người trong tổ chức dùng được; gỡ thì đăng nhập và làm mới thẻ dừng ngay. Khi đăng ký ứng dụng của chính tổ chức, chọn

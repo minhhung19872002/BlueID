@@ -6,6 +6,7 @@ import { api, ApiFailure, type Me } from "../api/client";
 import { timeZones } from "../format";
 import { ExtensionAttributesCard } from "./ExtensionAttributes";
 import { SignUpPolicyCard } from "./SignUpPolicy";
+import { GroupPolicyCard, GuestInvitationPolicyCard, LicenseAutoClaimCard, ProfileFieldsCard, SelfServiceResetCard } from "./TenantPolicies";
 import { ThemesCard } from "./Themes";
 import { ProfileCardPolicyCard } from "./ProfileCardPolicy";
 import { SupportAccessCard } from "./SupportAccess";
@@ -310,9 +311,14 @@ export function SettingsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
         )}
       </Modal>
       {can("policies.read") && <SignUpPolicyCard canWrite={can("policies.write")} />}
+      {can("policies.read") && <SelfServiceResetCard canWrite={can("policies.write")} />}
+      {can("policies.read") && <GuestInvitationPolicyCard canWrite={can("policies.write")} />}
+      {can("policies.read") && <GroupPolicyCard canWrite={can("policies.write")} />}
+      {can("policies.read") && <LicenseAutoClaimCard canWrite={can("policies.write")} />}
       {can("policies.read") && <SupportAccessCard canDecide={can("roles.write")} prefs={prefs} />}
       {can("policies.read") && <CertificateAuthCard canWrite={can("policies.write")} />}
       {can("lifecycle.read") && <LifecycleWorkflowsCard canWrite={can("lifecycle.write")} />}
+      {can("policies.read") && <ProfileFieldsCard canWrite={can("policies.write")} />}
       {can("policies.read") && <ProfileCardPolicyCard canWrite={can("policies.write")} />}
       {can("directory.users.read") && <ExtensionAttributesCard canWrite={can("tenant.settings.write")} />}
       {can("directory.security_attributes.read") && <ExtensionAttributesCard security canWrite={can("directory.security_attributes.write")} />}

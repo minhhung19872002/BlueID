@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, App, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Switch, Table, Tag, Tooltip, Tree, Typography } from "antd";
+import { Alert, App, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Switch, Table, Tag, Tooltip, Typography } from "antd";
 import { formatDateTime, type DisplayPrefs } from "../format";
 import { useTranslation } from "react-i18next";
 import {
   api, ApiFailure, type AdminRoleAssignment, type AppRoleAssignment, type DirectoryUser, type Domain, type Group, type Me, type OrgUnit, type Page,
   type Resource, type Subscription,
 } from "../api/client";
+import { OrgUnitsCard } from "./OrgUnitsCard";
 import { ScheduledChanges } from "./SubscriptionChanges";
 import { LicenseRequestPolicyForm, PendingLicenseRequests } from "./LicenseRequests";
 
@@ -21,12 +22,6 @@ interface ActivationSettings { maxHours: number; requireMfa: boolean; requireJus
 
 /** Contract 1.45: an assignment that gives its person nothing now. */
 interface LicenseError { userId: string; userPrincipalName: string; displayName: string; sku: string; groupId: string | null; groupName: string | null; code: string; since: string }
-
-interface TreeNode {
-  key: string;
-  title: string;
-  children: TreeNode[];
-}
 
 const adminRoles = ["GLOBAL_ADMIN", "USER_ADMIN", "GROUPS_ADMIN", "HELPDESK_ADMIN", "SECURITY_ADMIN", "SECURITY_READER", "APP_ADMIN", "BILLING_ADMIN", "AUDIT_READER", "GUEST_INVITER",
   "ATTRIBUTE_ASSIGNMENT_ADMIN", "ATTRIBUTE_ASSIGNMENT_READER", "LIFECYCLE_WORKFLOWS_ADMIN",
@@ -62,8 +57,6 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
   const [domain, setDomain] = useState("");
   const [platformName, setPlatformName] = useState("");
   const platform = useQuery({ queryKey: ["domains", "platform"], queryFn: () => api<{ suffix: string | null; max: number; used: number }>("/admin/v1/domains/platform") });
-  const [unit, setUnit] = useState("");
-  const [unitParent, setUnitParent] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const users = useQuery({ queryKey: ["users", "pick", q], queryFn: () => api<Page<DirectoryUser>>(`/admin/v1/users?top=20&search=${encodeURIComponent(q)}`), enabled: q.length > 0 });
   const groups = useQuery({ queryKey: ["groups", "pick", q], queryFn: () => api<Page<Group>>(`/admin/v1/groups?top=20&search=${encodeURIComponent(q)}`), enabled: q.length > 0 && can("directory.groups.read") });
@@ -86,8 +79,6 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
   const [appRole, setAppRole] = useState<string | null>(null);
   const [appHolder, setAppHolder] = useState<string | null>(null);
 
-  const tree = (parent: string | null): TreeNode[] =>
-    (units.data ?? []).filter((u) => u.parentId === parent).map((u) => ({ key: u.id, title: u.name, children: tree(u.id) }));
   const unitName = (id: string | null) => (units.data ?? []).find((u) => u.id === id)?.name ?? "—";
   const people = (users.data?.items ?? []).map((u) => ({ value: `user:${u.id}`, label: `${u.displayName} (${u.userPrincipalName})` }));
 
@@ -150,19 +141,7 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
         )}
       </Card>
 
-      <Card title={t("org.units")}>
-        <Tree treeData={tree(null)} defaultExpandAll selectable={false} />
-        {can("directory.org_units.write") && (
-          <Space wrap style={{ marginBlockStart: 12 }}>
-            <Select aria-label={t("org.parent")} allowClear placeholder={t("org.parent")} style={{ minWidth: 200 }} value={unitParent ?? undefined} onChange={(v) => setUnitParent(v ?? null)}
-              options={(units.data ?? []).map((u) => ({ value: u.id, label: u.name }))} />
-            <Space.Compact>
-              <Input aria-label={t("org.add_unit")} placeholder={t("org.add_unit")} value={unit} onChange={(e) => setUnit(e.target.value)} />
-              <Button onClick={() => { call.mutate({ path: "/admin/v1/org-units", method: "POST", body: { name: unit, parentId: unitParent }, key: "org-units" }); setUnit(""); }}>{t("common.add")}</Button>
-            </Space.Compact>
-          </Space>
-        )}
-      </Card>
+      <OrgUnitsCard canWrite={can("directory.org_units.write")} />
 
       {can("licenses.read") && (
         <Card title={t("org.licenses")}>

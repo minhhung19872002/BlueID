@@ -8,6 +8,8 @@ import { OptionalClaimsModal } from "./ExtensionAttributes";
 import { AppCollectionsCard } from "./AppCollections";
 import { AppManifestModal } from "./AppManifest";
 import { ApiRolesModal } from "./ApiRoles";
+import { BlockedAppsCard, CatalogCard, ListingModal } from "./AppCatalog";
+import { ConsentRequestsCard } from "./ConsentRequests";
 
 interface TenantApp {
   id: string;
@@ -26,6 +28,7 @@ interface TenantApp {
   homePageUrl?: string | null;
   /** Contract 1.41 (docs/00 D108): extra id_token claims. */
   optionalClaims?: string[];
+  multiTenant?: boolean;
 }
 
 /** Contract 1.39 (docs/00 D81): a certificate the application authenticates with (private_key_jwt). */
@@ -123,6 +126,7 @@ export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
   const [ownersAppId, setOwnersAppId] = useState<string | null>(null);
   const [claimsAppId, setClaimsAppId] = useState<string | null>(null);
   const [manifestAppId, setManifestAppId] = useState<string | null>(null);
+  const [listingApp, setListingApp] = useState<TenantApp | null>(null);
   const [apiRolesAppId, setApiRolesAppId] = useState<string | null>(null);
   const ownersApp = (apps.data ?? []).find((a) => a.id === ownersAppId) ?? null;
   const owners = useQuery({
@@ -147,6 +151,7 @@ export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
   return (
     <Space direction="vertical" size="large" style={{ width: "100%" }}>
       <Typography.Title level={2}>{t("apps.title")}</Typography.Title>
+      <ConsentRequestsCard canWrite={canWrite} prefs={prefs} />
       <Card title={t("apps.registered")} extra={canWrite && <Button onClick={() => setDraft({ name: "", kind: "confidential", redirect: "", scopes: "openid profile", days: 365 })}>{t("apps.register")}</Button>}>
         <Table<TenantApp> rowKey="id" dataSource={apps.data ?? []} loading={apps.isPending} pagination={false} style={{ overflowX: "auto" }}
           columns={[
@@ -191,6 +196,7 @@ export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
                   <Button size="small" onClick={() => setManifestAppId(a.id)}>{t("manifest.title")}</Button>
                   <Button size="small" onClick={() => setApiRolesAppId(a.id)}>{t("api_roles.title")}</Button>
                   <Button size="small" onClick={() => setClaimsAppId(a.id)}>{t("claims.title")}{a.optionalClaims?.length ? ` (${a.optionalClaims.length})` : ""}</Button>
+                  {a.multiTenant && <Button size="small" onClick={() => setListingApp(a)}>{t("app_catalog.listing")}</Button>}
                   <Button size="small" onClick={() => grant.mutate(a)}>{t("apps.admin_consent")}</Button>
                   <Popconfirm title={t("apps.remove_confirm")} onConfirm={() => remove.mutate(a.id)} okText={t("common.yes")} cancelText={t("common.no")}>
                     <Button size="small" danger>{t("common.remove")}</Button>
@@ -240,6 +246,14 @@ export function AppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
             },
           ]} />
       </Card>
+      <CatalogCard canWrite={canWrite} />
+      <BlockedAppsCard canWrite={canWrite} prefs={prefs}
+        candidates={[...new Map([
+          ...(external.data ?? []).map((a): [string, string] => [a.applicationId, a.name]),
+          ...(consents.data ?? []).map((c): [string, string] => [c.applicationId, c.application]),
+          ...(apps.data ?? []).map((a): [string, string] => [a.id, a.name]),
+        ])].map(([id, name]) => ({ id, name }))} />
+      <ListingModal app={listingApp} onClose={() => setListingApp(null)} />
       <Modal open={draft !== null} title={t("apps.register")} onCancel={() => setDraft(null)} okText={t("apps.register")} cancelText={t("common.cancel")}
         okButtonProps={{ loading: register.isPending, disabled: !draft?.name || !draft.redirect }} onOk={() => draft && register.mutate(draft)} destroyOnClose>
         {draft && (

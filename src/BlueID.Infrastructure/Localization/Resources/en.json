@@ -705,7 +705,7 @@
   "error.app_block_reason_invalid": "The reason can be at most 500 characters.",
   "error.app_block_conflict": "Someone blocked this application at the same moment. Try again.",
   "mail.consent_request.subject": "{person} asks to use {application}",
-  "mail.consent_request.body": "Hello {name},\n\n{person} ({account}) asks your organisation to approve the application {application} (publisher: {publisher}) with these permissions: {scopes}.\n\nTheir reason: {reason}\n\nApprove or deny it in the admin center, under integrated applications, requests.",
+  "mail.consent_request.body": "Hello {name},\n\n{person} ({account}) asks your organisation to approve the application {application} (publisher: {publisher}) with these permissions: {scopes}.\n\nTheir reason: {reason}\n\nApprove or deny it in the BlueID portal, on the Applications page, or in the admin center under integrated applications, requests.",
   "mail.consent_request_approved.subject": "{application} was approved",
   "mail.consent_request_approved.body": "Hello {name},\n\nAn administrator of {organisation} approved {application}. Open the application again to sign in.",
   "mail.consent_request_denied.subject": "{application} was not approved",

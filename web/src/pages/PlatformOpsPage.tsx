@@ -4,6 +4,7 @@ import { Alert, App, Button, Card, Descriptions, Form, Input, Modal, Popconfirm,
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type Me } from "../api/client";
 import { formatDateTime, formatGigabytes, type DisplayPrefs } from "../format";
+import { CatalogReviewsCard } from "./AppCatalog";
 import { brokenRows, type AuditHealth, type BackgroundHealth, type BackgroundJob, type BackupHealth, type DiskHealth } from "./PlatformAlerts";
 
 interface Resource { id: string; identifier: string; name: string; owner: string; eventEndpoint: string | null; eventsEnabled: boolean; clients: number }
@@ -162,6 +163,7 @@ export function PlatformOpsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) 
             { title: t("platform.clients"), dataIndex: "clients" },
           ]} />
       </Card>
+      {canRules && <CatalogReviewsCard prefs={prefs} />}
       {canRules && (
         <Card title={t("platform.exchange_rules")} extra={<Button onClick={() => setRule({ from: "", to: "", scopes: "" })}>{t("platform.exchange_add")}</Button>}>
           <Typography.Paragraph type="secondary">{t("platform.exchange_help")}</Typography.Paragraph>

@@ -1,0 +1,78 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+
+namespace BlueID.UnitTests;
+
+/// <summary>
+/// BUG-197, BUG-198: features the API had and the portal had no button for. Every admin and account path of docs/openapi is mentioned somewhere
+/// in the portal (its last fixed segment), or stands here with the reason why not.
+/// </summary>
+public sealed class PortalCoverageTests
+{
+    private static readonly Dictionary<string, string> NotInThePortal = new(StringComparer.Ordinal)
+    {
+        ["/admin/v1/me/admin-access"] = "for the admin center; the portal reads the permissions in /me/v1",
+    };
+
+    [Theory]
+    [InlineData("admin-v1")]
+    [InlineData("me-v1")]
+    public void Every_path_of_the_api_is_used_by_the_portal(string contract)
+    {
+        var root = Root();
+        var source = string.Join('\n', Directory.EnumerateFiles(Path.Combine(root, "web", "src"), "*.ts*", SearchOption.AllDirectories).Select(File.ReadAllText));
+        using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "docs", "openapi", contract + ".json")));
+        var paths = json.RootElement.GetProperty("paths").EnumerateObject().Select(p => p.Name).ToList();
+        paths.Should().NotBeEmpty();
+        paths.Where(p => !NotInThePortal.ContainsKey(p))
+            .Where(p => !Regex.IsMatch(source, "[/\"`]" + Regex.Escape(LastFixedSegment(p)) + "(?![\\w-])", RegexOptions.CultureInvariant))
+            .Should().BeEmpty("an administrator without the admin center needs a way to do it (or add the path above with its reason)");
+    }
+
+    [Fact]
+    public void Both_languages_of_the_portal_have_the_same_texts()
+    {
+        var folder = Path.Combine(Root(), "web", "src", "i18n", "locales");
+        var en = Keys(Path.Combine(folder, "en.json"));
+        var vi = Keys(Path.Combine(folder, "vi.json"));
+        // Plural forms differ by language: English "_one", Vietnamese only "_other".
+        en.Except(vi).Where(k => !k.EndsWith("_one", StringComparison.Ordinal)).Should().BeEmpty();
+        vi.Except(en).Should().BeEmpty();
+    }
+
+    private static HashSet<string> Keys(string file)
+    {
+        using var json = JsonDocument.Parse(File.ReadAllText(file));
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        Walk(json.RootElement, "");
+        return keys;
+
+        void Walk(JsonElement e, string path)
+        {
+            foreach (var p in e.EnumerateObject())
+            {
+                if (p.Value.ValueKind == JsonValueKind.Object)
+                {
+                    Walk(p.Value, path + p.Name + ".");
+                }
+                else
+                {
+                    keys.Add(path + p.Name);
+                }
+            }
+        }
+    }
+
+    private static string LastFixedSegment(string path) => path.Split('/', StringSplitOptions.RemoveEmptyEntries).Last(s => !s.Contains('{', StringComparison.Ordinal));
+
+    private static string Root()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "CLAUDE.md")))
+        {
+            dir = dir.Parent;
+        }
+
+        return dir!.FullName;
+    }
+}

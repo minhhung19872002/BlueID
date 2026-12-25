@@ -52,13 +52,16 @@ const DARK_TOKENS = {
 };
 
 
-function Shell({ me }: { me: Me }) {
+function Shell({ me, dark }: { me: Me; dark: boolean }) {
   const { t } = useTranslation();
   const location = useLocation();
   const [collapsed, setCollapsed] = useState(false);
   // Header colours come from the theme tokens: the default dark header gave dark text on dark (BUG-007).
   const { token } = theme.useToken();
   useScrollableRegionsFocusable();
+  // Contract 1.51 (docs/00 D129): the look of the person's organisation or group; the accent only as a line, so no text loses contrast.
+  const look = useQuery({ queryKey: ["my-theme"], queryFn: () => api<{ name: string; accentColor: string | null; logoUrl: string | null; logoDarkUrl: string | null }>("/me/v1/theme"), staleTime: 300_000 });
+  const logo = dark ? look.data?.logoDarkUrl ?? look.data?.logoUrl : look.data?.logoUrl;
   const prefs: DisplayPrefs = {
     locale: i18n.language,
     timeZone: me.user.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -98,6 +101,12 @@ function Shell({ me }: { me: Me }) {
         <Typography.Title level={4} style={{ margin: 16 }}>
           BlueID
         </Typography.Title>
+        {look.data && (
+          <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "0 16px 12px" }}>
+            {logo && <img src={logo} alt="" width={28} height={28} style={{ objectFit: "contain", flex: "none" }} />}
+            <Typography.Text type="secondary" style={{ overflowWrap: "anywhere" }}><bdi>{look.data.name}</bdi></Typography.Text>
+          </div>
+        )}
         <nav id="main-menu" aria-label={t("nav.main")}>
           {/* title "": no tooltip of a menu row while the menu folds away under the pointer (BUG-150). */}
           <Menu mode="inline" selectedKeys={[location.pathname]} items={items.map((item) => ({ ...item, title: "" }))} />
@@ -112,7 +121,7 @@ function Shell({ me }: { me: Me }) {
             gap: 16,
             paddingInline: 16,
             background: token.colorBgContainer,
-            borderBlockEnd: `1px solid ${token.colorBorderSecondary}`,
+            borderBlockEnd: look.data?.accentColor ? `3px solid ${look.data.accentColor}` : `1px solid ${token.colorBorderSecondary}`,
           }}
         >
           {/* antd's own trigger is a span without a name that the keyboard cannot reach (BUG-149). */}
@@ -133,7 +142,7 @@ function Shell({ me }: { me: Me }) {
               <Route path="/claim-group" element={<ClaimGroupPage prefs={prefs} />} />
               <Route path="/security" element={<SecurityPage prefs={prefs} />} />
               {canUsers && <Route path="/admin/users" element={<UsersPage me={me} prefs={prefs} />} />}
-              {canGroups && <Route path="/admin/groups" element={<GroupsPage me={me} />} />}
+              {canGroups && <Route path="/admin/groups" element={<GroupsPage me={me} prefs={prefs} />} />}
               {canUsers && <Route path="/admin/guests" element={<GuestsPage me={me} prefs={prefs} />} />}
               {canUsers && <Route path="/admin/resources" element={<ResourceAccountsPage me={me} />} />}
               {canUsers && <Route path="/admin/organisation" element={<OrganisationPage me={me} prefs={prefs} />} />}
@@ -185,7 +194,7 @@ export function App() {
           <Result status="error" title={t("common.load_failed")} />
         ) : (
           <BrowserRouter basename="/portal">
-            <Shell me={me.data} />
+            <Shell me={me.data} dark={dark} />
           </BrowserRouter>
         )}
       </AntApp>

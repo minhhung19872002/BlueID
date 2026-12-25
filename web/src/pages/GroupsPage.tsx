@@ -3,6 +3,8 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { App, Button, Drawer, Form, Input, List, Modal, Popconfirm, Radio, Select, Space, Table, Tag, Typography } from "antd";
 import { ServicePlanChoices, type ServicePlan } from "../ServicePlanChoices";
 import { PageTabs } from "../PageTabs";
+import { type DisplayPrefs } from "../format";
+import { DeletedGroupsCard, GroupDetailsForm, GroupExpiry } from "./GroupLifecycle";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type DirectoryUser, type Group, type GroupType, type Me, type Member, type OrgUnit, type Page, type Subscription } from "../api/client";
 
@@ -18,7 +20,7 @@ interface NewGroupForm {
 }
 
 /** Groups (PROMPT 6.3): security, distribution, mail-enabled security; nested; dynamic by rule. */
-export function GroupsPage({ me }: { me: Me }) {
+export function GroupsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
   const { t } = useTranslation();
   const { message } = App.useApp();
   const qc = useQueryClient();
@@ -72,6 +74,7 @@ export function GroupsPage({ me }: { me: Me }) {
         ]}
       />
       {list.hasNextPage && <Button onClick={() => void list.fetchNextPage()} loading={list.isFetchingNextPage}>{t("common.load_more")}</Button>}
+      {canWrite && <DeletedGroupsCard prefs={prefs} />}
       <Modal open={creating} title={t("groups.create")} onCancel={() => setCreating(false)} onOk={() => form.submit()} confirmLoading={create.isPending} destroyOnClose>
         <Form<NewGroupForm> form={form} layout="vertical" initialValues={{ type: "SECURITY", membership: "ASSIGNED", visibility: "PRIVATE" }} onFinish={(v) => create.mutate(v)}>
           <Form.Item name="displayName" label={t("groups.name")} rules={[{ required: true }]}><Input maxLength={256} /></Form.Item>
@@ -96,7 +99,7 @@ export function GroupsPage({ me }: { me: Me }) {
           </Form.Item>
         </Form>
       </Modal>
-      {open && <GroupDrawer group={open} me={me} onClose={() => setOpen(null)} />}
+      {open && <GroupDrawer group={open} me={me} prefs={prefs} onClose={() => setOpen(null)} />}
     </Space>
   );
 }
@@ -107,7 +110,7 @@ interface GroupLicense {
   disabledPlans: string[];
 }
 
-function GroupDrawer({ group, me, onClose }: { group: Group; me: Me; onClose: () => void }) {
+function GroupDrawer({ group, me, prefs, onClose }: { group: Group; me: Me; prefs: DisplayPrefs; onClose: () => void }) {
   const { t } = useTranslation();
   const { message } = App.useApp();
   const qc = useQueryClient();
@@ -152,8 +155,9 @@ function GroupDrawer({ group, me, onClose }: { group: Group; me: Me; onClose: ()
     />
   );
   return (
-    <Drawer open width={640} onClose={onClose} title={group.displayName}>
-      {dynamic && <Typography.Paragraph><Tag color="purple">{t("groups.membership_dynamic")}</Tag> <code>{group.dynamicRule}</code></Typography.Paragraph>}
+    <Drawer open width={640} onClose={onClose} title={(detail.data ?? group).displayName}>
+      <GroupExpiry groupId={group.id} canWrite={canWrite} prefs={prefs} />
+      {dynamic && <Typography.Paragraph><Tag color="purple">{t("groups.membership_dynamic")}</Tag> <code>{(detail.data ?? group).dynamicRule}</code></Typography.Paragraph>}
       {(units.data?.length ?? 0) > 0 && (
         <Form layout="vertical">
           <Form.Item label={t("groups.unit")} htmlFor="group-unit" extra={t("groups.unit_help")}>
@@ -225,6 +229,14 @@ function GroupDrawer({ group, me, onClose }: { group: Group; me: Me; onClose: ()
               </Space>
             ),
           }]),
+          {
+            key: "details",
+            label: t("group_life.details"),
+            children: detail.data && (
+              <GroupDetailsForm key={detail.data.updatedAt} group={detail.data} saving={call.isPending} disabled={!canWrite || detail.data.source === "SCIM" || detail.data.source === "LDAP_SYNC"}
+                onSave={(patch) => call.mutate({ path: "", method: "PATCH", body: patch })} />
+            ),
+          },
           {
             key: "licenses",
             label: t("user.licenses"),

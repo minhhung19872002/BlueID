@@ -303,6 +303,11 @@ export function UserDrawer({ id, me, prefs, onClose }: { id: string; me: Me; pre
                       />
                     </>
                   )}
+                  {canWrite && u.id !== me.user.id && u.accountType === "MEMBER" && u.source !== "SCIM" && u.source !== "LDAP_SYNC" && (
+                    <Popconfirm title={t("user.to_shared_confirm")} onConfirm={() => send("/convert-to-shared-mailbox", "POST", { managerId: null })} okText={t("common.yes")} cancelText={t("common.no")}>
+                      <Button>{t("user.to_shared")}</Button>
+                    </Popconfirm>
+                  )}
                   {canWrite && u.id !== me.user.id && (
                     <Popconfirm title={t("users.delete_confirm", { count: 1 })} onConfirm={() => { send("", "DELETE"); onClose(); }} okText={t("common.yes")} cancelText={t("common.no")}>
                       <Button danger>{t("users.delete")}</Button>
