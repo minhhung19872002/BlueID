@@ -5,9 +5,15 @@
 # (docs/00 D27, docs/04). A stopping copy reports not ready, waits, then drains (stop_grace_period 30 s).
 name: blueid
 
+# Docker keeps container logs without any limit by default; a full disk stops PostgreSQL and with it every sign-in (BUG-194).
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 50m, max-file: "5" }
+
 x-app: &app
   image: ${BID_IMAGE:-blueid/server}:${BID_IMAGE_TAG:?BID_IMAGE_TAG is required}
   restart: unless-stopped
+  logging: *logging
   stop_grace_period: 30s
   environment: &appenv
     BID_DB_HOST: postgres
@@ -59,6 +65,7 @@ services:
   valkey:
     image: valkey/valkey:8.1.13-alpine3.25
     restart: unless-stopped
+    logging: *logging
     command: ["sh", "-c", "exec valkey-server --save '' --appendonly no --requirepass \"$$BID_VALKEY_PASSWORD\""]
     environment:
       BID_VALKEY_PASSWORD: ${BID_VALKEY_PASSWORD:?}
@@ -70,6 +77,7 @@ services:
   postgres:
     image: postgres:16.16-alpine
     restart: unless-stopped
+    logging: *logging
     # Connections: every web/api copy keeps a pool of up to BID_DB_MAX_POOL (50): 4 copies = 200, plus room for backups and
     # administration. Raise both together when adding copies (docs/04).
     command: ["postgres", "-c", "max_connections=${BID_DB_MAX_CONNECTIONS:-250}"]
@@ -127,6 +135,7 @@ services:
   caddy:
     image: caddy:2.11.9-alpine
     restart: unless-stopped
+    logging: *logging
     environment:
       BID_HOST: ${BID_HOST:?}
       BID_ACME_EMAIL: ${BID_ACME_EMAIL:?}

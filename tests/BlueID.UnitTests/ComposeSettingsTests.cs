@@ -57,6 +57,23 @@ public sealed partial class ComposeSettingsTests
         offered.Where(name => !compose.Contains("${" + name, StringComparison.Ordinal)).Should().BeEmpty("a value typed there would silently do nothing");
     }
 
+    /// <summary>BUG-194: without a limit the logs fill the disk one day, and PostgreSQL stops.</summary>
+    [Fact]
+    public void Every_production_service_has_limited_logs()
+    {
+        var compose = Compose();
+        var common = compose[..compose.IndexOf("\nservices:", StringComparison.Ordinal)];
+        common.Should().Contain("max-size:").And.Contain("max-file:");
+        common[common.IndexOf("x-app: &app", StringComparison.Ordinal)..].Should().Contain("  logging: *logging");
+
+        var services = compose[compose.IndexOf("\nservices:", StringComparison.Ordinal)..compose.IndexOf("\nvolumes:", StringComparison.Ordinal)];
+        var blocks = Regex.Split(services, "\n  (?=[a-z][a-z-]*:)").Skip(1).ToList();
+        blocks.Should().HaveCountGreaterThanOrEqualTo(8, "the scan must find the services");
+        // *web and *api are copies of services that take *app.
+        blocks.Where(b => !b.Contains("logging: *logging", StringComparison.Ordinal) && !Regex.IsMatch(b, "\\*(app|web|api)\\b"))
+            .Select(b => b.Split(':')[0]).Should().BeEmpty();
+    }
+
     private static HashSet<string> Settings(params string[] projects) =>
         [.. projects.SelectMany(p => Directory.EnumerateFiles(Path.Combine(Root(), "src", p), "*.cs", SearchOption.AllDirectories))
             .Where(f => !f.Contains(Path.DirectorySeparatorChar + "obj" + Path.DirectorySeparatorChar, StringComparison.Ordinal))
