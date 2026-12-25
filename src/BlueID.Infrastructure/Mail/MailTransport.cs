@@ -5,7 +5,8 @@ using Microsoft.Extensions.Configuration;
 
 namespace BlueID.Infrastructure.Mail;
 
-public sealed record OutgoingMail(string To, string Subject, string Body);
+/// <param name="Id">The left part of the Message-ID: the same for every attempt, so a mail sent again after a lost answer is the same mail.</param>
+public sealed record OutgoingMail(string To, string Subject, string Body, string Id);
 
 /// <summary>Sends one message. Implemented over SMTP; tests replace it with a recorder.</summary>
 public interface IMailTransport
@@ -67,6 +68,8 @@ public sealed class SmtpMailTransport(SmtpSettings settings) : IMailTransport
         };
         message.To.Add(new MailAddress(mail.To));
         message.Headers.Add("Auto-Submitted", "auto-generated");
+        // System.Net.Mail adds none, and large receivers refuse or distrust mail without one (RFC 5322 3.6.4, BUG-211).
+        message.Headers.Add("Message-ID", $"<{mail.Id}@{new System.Globalization.IdnMapping().GetAscii(message.From.Host)}>");
         await client.SendMailAsync(message, ct);
     }
 }

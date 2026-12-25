@@ -83,6 +83,10 @@ public sealed class MailSender(IServiceScopeFactory scopes, IMailTransport trans
         }
     }
 
+    /// <summary>Not the row number itself: receivers need not learn how many mails there were.</summary>
+    private static string MessageId(MailMessage m) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
+        System.Text.Encoding.UTF8.GetBytes(FormattableString.Invariant($"{m.Id}|{m.CreatedAt.UtcTicks}|{m.ToAddress}"))))[..32];
+
     /// <summary>Sends what is due now; returns how many messages were sent.</summary>
     public async Task<int> RunOnceAsync(CancellationToken ct)
     {
@@ -102,7 +106,7 @@ public sealed class MailSender(IServiceScopeFactory scopes, IMailTransport trans
             try
             {
                 var content = JsonSerializer.Deserialize<MailQueue.Content>(master.Decrypt(MailQueue.Purpose, m.Content!))!;
-                await transport.SendAsync(new OutgoingMail(m.ToAddress, content.Subject, content.Body), patience.Token);
+                await transport.SendAsync(new OutgoingMail(m.ToAddress, content.Subject, content.Body, MessageId(m)), patience.Token);
                 m.Status = MailStatus.Sent;
                 m.SentAt = clock.GetUtcNow();
                 m.Content = null;
