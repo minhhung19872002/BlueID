@@ -69,6 +69,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<ExpiryNotice> ExpiryNotices => Set<ExpiryNotice>();
     public DbSet<ConnectionProblem> ConnectionProblems => Set<ConnectionProblem>();
     public DbSet<BackgroundJob> BackgroundJobs => Set<BackgroundJob>();
+    public DbSet<AuditChainCheck> AuditChainChecks => Set<AuditChainCheck>();
     public DbSet<MailMessage> MailMessages => Set<MailMessage>();
     public DbSet<Group> Groups => Set<Group>();
     public DbSet<GroupMember> GroupMembers => Set<GroupMember>();
@@ -312,6 +313,11 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.Problem).HasMaxLength(16);
             e.HasIndex(x => new { x.ConnectionId, x.Problem }).IsUnique().HasDatabaseName("ux_connection_problems_connection");
             e.HasIndex(x => x.TenantId);
+        });
+        b.Entity<AuditChainCheck>(e =>
+        {
+            e.ToTable("chain_checks", "audit");
+            e.Property(x => x.Id).ValueGeneratedNever();
         });
         b.Entity<BackgroundJob>(e =>
         {

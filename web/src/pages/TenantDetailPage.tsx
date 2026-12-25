@@ -122,7 +122,11 @@ export function TenantDetailPage({ prefs }: { prefs: DisplayPrefs }) {
         ]} />
       </Card>
 
-      <Card title={t("tenants.subscriptions")} extra={customer && <Button onClick={() => setSub({ sku: "", seats: 10, validTo: null, isTrial: false, existing: false })}>{t("tenants.add_subscription")}</Button>}>
+      <Card title={t("tenants.subscriptions")} extra={<Button onClick={() => setSub({ sku: "", seats: 10, validTo: null, isTrial: false, existing: false })}>{t("tenants.add_subscription")}</Button>}>
+        {!customer && (
+          <Alert type="info" showIcon style={{ marginBottom: 16 }} message={t("tenants.own_assign")}
+            description={<Space wrap><Link to="/admin/users">{t("tenants.own_assign_users")}</Link><Link to="/admin/organisation">{t("tenants.own_assign_roles")}</Link></Space>} />
+        )}
         <Table<Subscription> rowKey="sku" size="small" pagination={false} style={{ overflowX: "auto" }} dataSource={d.subscriptions} columns={[
           { title: "SKU", dataIndex: "sku", render: (v: string, r) => <>{v} {r.isTrial && <Tag color="blue">{t("tenants.trial")}</Tag>}</> },
           { title: t("tenants.seats"), key: "seats", render: (_: unknown, r) => `${r.used} / ${r.seats}` },
@@ -130,11 +134,11 @@ export function TenantDetailPage({ prefs }: { prefs: DisplayPrefs }) {
           { title: t("tenants.status"), dataIndex: "status", render: (v: string) => <Tag color={v === "ACTIVE" || v === "Active" ? "green" : "red"}>{v}</Tag> },
           {
             title: t("sub_changes.column"), key: "changes",
-            render: (_: unknown, r) => <ScheduledChanges subscription={r} prefs={prefs} cancelling={cancelChange.isPending} onCancel={customer ? (c) => cancelChange.mutate(c) : undefined} />,
+            render: (_: unknown, r) => <ScheduledChanges subscription={r} prefs={prefs} cancelling={cancelChange.isPending} onCancel={(c) => cancelChange.mutate(c)} />,
           },
           {
             title: "", key: "edit",
-            render: (_: unknown, r) => customer && (
+            render: (_: unknown, r) => (
               <Space wrap>
                 <Button size="small" onClick={() => setSub({ sku: r.sku, seats: r.seats, validTo: r.validTo, isTrial: !!r.isTrial, existing: true })}>{t("tenants.edit_renew")}</Button>
                 <Button size="small" onClick={() => setChanging(r)}>{t("sub_changes.schedule")}</Button>

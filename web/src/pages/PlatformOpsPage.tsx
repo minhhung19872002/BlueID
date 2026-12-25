@@ -4,7 +4,7 @@ import { Alert, App, Button, Card, Descriptions, Form, Input, Modal, Popconfirm,
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type Me } from "../api/client";
 import { formatDateTime, formatGigabytes, type DisplayPrefs } from "../format";
-import type { BackgroundHealth, BackgroundJob, BackupHealth, DiskHealth } from "./PlatformAlerts";
+import { brokenRows, type AuditHealth, type BackgroundHealth, type BackgroundJob, type BackupHealth, type DiskHealth } from "./PlatformAlerts";
 
 interface Resource { id: string; identifier: string; name: string; owner: string; eventEndpoint: string | null; eventsEnabled: boolean; clients: number }
 interface Health { resourceId: string; identifier: string; name: string; pending: number; failed: number; deliveredLastHour: number; oldestPendingAt: string | null; lastError: string | null; state: "IDLE" | "OK" | "FAILING"; lastDeliveredAt: string | null }
@@ -28,6 +28,12 @@ export function PlatformOpsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) 
   const rotate = useMutation({
     mutationFn: (alg: string) => api<Key[]>(`/admin/v1/platform/signing-keys/${alg}/rotate`, { method: "POST" }),
     onSuccess: async () => { void message.success(t("platform.rotated")); await qc.invalidateQueries({ queryKey: ["platform", "keys"] }); },
+    onError: (e) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed")),
+  });
+  const audit = useQuery({ queryKey: ["platform", "audit"], queryFn: () => api<AuditHealth>("/admin/v1/platform/audit-health") });
+  const acknowledge = useMutation({
+    mutationFn: (rows: number[]) => api<AuditHealth>("/admin/v1/platform/audit-health/acknowledge", { method: "POST", body: { rows } }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["platform", "audit"] }),
     onError: (e) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed")),
   });
   const canRotate = me.permissions.includes("platform.keys.write");
@@ -110,6 +116,23 @@ export function PlatformOpsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) 
               message={t(`platform.disk_${disk.data.state}`, { free: formatGigabytes(disk.data.freeBytes, prefs), total: formatGigabytes(disk.data.totalBytes, prefs) })}
               description={disk.data.state === "LOW" ? t("platform.disk_help") : undefined} />
             <Descriptions size="small" items={[{ key: "free", label: t("platform.disk_free"), children: `${formatGigabytes(disk.data.freeBytes, prefs)} / ${formatGigabytes(disk.data.totalBytes, prefs)}` }]} />
+          </Space>
+        )}
+      </Card>
+      <Card title={t("platform.audit_chain")} loading={audit.isPending}>
+        {audit.data && (
+          <Space direction="vertical" style={{ width: "100%" }}>
+            <Alert showIcon type={audit.data.state === "OK" ? "success" : audit.data.state === "BROKEN" ? "error" : "info"}
+              message={t(`platform.audit_${audit.data.state}`, { rows: brokenRows(audit.data) })} description={audit.data.state === "BROKEN" ? t("platform.audit_help") : undefined} />
+            {audit.data.state === "BROKEN" && canRotate && (
+              <Popconfirm title={t("platform.audit_ack_confirm")} onConfirm={() => acknowledge.mutate(audit.data.broken)}>
+                <Button loading={acknowledge.isPending}>{t("platform.audit_ack")}</Button>
+              </Popconfirm>
+            )}
+            <Descriptions size="small" items={[
+              { key: "at", label: t("platform.audit_checked"), children: formatDateTime(audit.data.checkedAt, prefs) },
+              { key: "rows", label: t("platform.audit_rows"), children: new Intl.NumberFormat(prefs.locale).format(audit.data.rows) },
+            ]} />
           </Space>
         )}
       </Card>

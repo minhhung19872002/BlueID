@@ -20,7 +20,7 @@ public static class JobHealth
     /// <summary>Every loop; a name that is not here is not shown (a loop that a later version dropped).</summary>
     public static readonly IReadOnlyList<string> Names =
     [
-        "ACCESS_REVIEWS", "CONNECTIONS", "CREDENTIAL_EXPIRY", "EVENTS", "GROUP_EXPIRY", "HOUSEKEEPING",
+        "ACCESS_REVIEWS", "AUDIT_CHAIN", "CONNECTIONS", "CREDENTIAL_EXPIRY", "EVENTS", "GROUP_EXPIRY", "HOUSEKEEPING",
         "LIFECYCLE_WORKFLOWS", "LOGOUT", "LOG_RETENTION", "LOG_STREAMS", "MAIL", "ROLE_ACTIVATIONS",
         "SCIM_PUSH", "SUBSCRIPTIONS", "TENANT_PURGE", "USER_PURGE",
     ];

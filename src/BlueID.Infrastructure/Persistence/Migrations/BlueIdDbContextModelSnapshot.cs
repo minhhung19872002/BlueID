@@ -1337,6 +1337,49 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("BlueID.Domain.AuditChainCheck", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    b.PrimitiveCollection<long[]>("Acknowledged")
+                        .IsRequired()
+                        .HasColumnType("bigint[]")
+                        .HasColumnName("acknowledged");
+
+                    b.PrimitiveCollection<long[]>("Broken")
+                        .IsRequired()
+                        .HasColumnType("bigint[]")
+                        .HasColumnName("broken");
+
+                    b.Property<DateTimeOffset?>("CheckedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("checked_at");
+
+                    b.Property<DateTimeOffset>("ClaimedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("claimed_at");
+
+                    b.Property<byte[]>("LastHash")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("last_hash");
+
+                    b.Property<long>("LastId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("last_id");
+
+                    b.Property<long>("Rows")
+                        .HasColumnType("bigint")
+                        .HasColumnName("rows");
+
+                    b.HasKey("Id")
+                        .HasName("pk_chain_checks");
+
+                    b.ToTable("chain_checks", "audit");
+                });
+
             modelBuilder.Entity("BlueID.Domain.AuditLog", b =>
                 {
                     b.Property<long>("Id")

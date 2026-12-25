@@ -127,6 +127,17 @@ public sealed record DiskHealthDto(string State, long? FreeBytes, long? TotalByt
 
 public sealed record GetDiskHealth : IRequest<DiskHealthDto>;
 
+/// <summary>
+/// Contract 1.77 (docs/00 D159, BUG-196): the daily walk over the hash chain of the audit log. State: NONE (not walked yet), OK, or BROKEN (Broken: ids
+/// of audit rows that were changed, or that follow a removed one, and that no operator has acknowledged).
+/// </summary>
+public sealed record AuditHealthDto(string State, DateTimeOffset? CheckedAt, long Rows, IReadOnlyList<long> Broken);
+
+public sealed record GetAuditHealth : IRequest<AuditHealthDto>;
+
+/// <summary>The operator has looked into these rows; the audit log itself says who.</summary>
+public sealed record AcknowledgeAuditBreaks(IReadOnlyList<long>? Rows) : IRequest<AuditHealthDto>;
+
 public sealed record SigningKeyDto(string Kid, string Algorithm, string Status, DateTimeOffset CreatedAt, DateTimeOffset? ActivatedAt, DateTimeOffset? RetireAt,
     bool CanBecomeActive);
 
@@ -199,6 +210,7 @@ public sealed partial class PlatformHandlers(BlueIdDbContext db, ICurrentUser me
     : IRequestHandler<ListPlatformResources, IReadOnlyList<PlatformResourceDto>>, IRequestHandler<GetEventHealth, IReadOnlyList<EventHealthDto>>,
       IRequestHandler<GetMailHealth, MailHealthDto>, IRequestHandler<GetBackupHealth, BackupHealthDto>,
       IRequestHandler<GetBackgroundHealth, BackgroundHealthDto>, IRequestHandler<GetDiskHealth, DiskHealthDto>,
+      IRequestHandler<GetAuditHealth, AuditHealthDto>, IRequestHandler<AcknowledgeAuditBreaks, AuditHealthDto>,
       IRequestHandler<ListSigningKeys, IReadOnlyList<SigningKeyDto>>, IRequestHandler<RotateSigningKey, IReadOnlyList<SigningKeyDto>>
 {
     /// <summary>So many messages in a row that did not leave: the server is at fault, not one recipient.</summary>
@@ -278,6 +290,32 @@ public sealed partial class PlatformHandlers(BlueIdDbContext db, ICurrentUser me
 
     public Task<DiskHealthDto> Handle(GetDiskHealth r, CancellationToken ct) =>
         Task.FromResult(disk.Now() is { } s ? new DiskHealthDto(Monitoring.DiskSpace.IsLow(s) ? "LOW" : "OK", s.FreeBytes, s.TotalBytes) : new DiskHealthDto("UNKNOWN", null, null));
+
+    public async Task<AuditHealthDto> Handle(GetAuditHealth r, CancellationToken ct)
+    {
+        var c = await db.AuditChainChecks.AsNoTracking().FirstOrDefaultAsync(ct);
+        return c?.CheckedAt is null ? new AuditHealthDto("NONE", null, 0, []) : new AuditHealthDto(c.Broken.Length > 0 ? "BROKEN" : "OK", c.CheckedAt, c.Rows, c.Broken);
+    }
+
+    public async Task<AuditHealthDto> Handle(AcknowledgeAuditBreaks r, CancellationToken ct)
+    {
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        var c = await db.AuditChainChecks.FromSql($"SELECT * FROM audit.chain_checks FOR UPDATE").FirstOrDefaultAsync(ct);
+        var rows = (r.Rows ?? []).Distinct().Order().ToArray();
+        if (c is null || rows.Length == 0 || rows.Except(c.Broken).Any())
+        {
+            throw new ValidationFailedException([new FieldError("rows", "audit_rows_not_broken")]);
+        }
+
+        c.Broken = [.. c.Broken.Except(rows)];
+        c.Acknowledged = [.. c.Acknowledged.Union(rows).Order()];
+        await db.SaveChangesAsync(ct);
+        var a = me.Actor;
+        await audit.WriteAsync(new AuditEntry("platform.audit_breaks_acknowledged", AuditResult.Success, me.TenantId, a.UserId, a.Name, a.Ip, a.UserAgent, "audit_chain",
+            null, null, new { rows }), ct);
+        await tx.CommitAsync(ct);
+        return await Handle(new GetAuditHealth(), ct);
+    }
 
     /// <summary>What backup.sh writes as the comment of the database. pg_dump leaves it out, so a restored copy starts as "never backed up".</summary>
     private const string BackupMark = "blueid-backup ";

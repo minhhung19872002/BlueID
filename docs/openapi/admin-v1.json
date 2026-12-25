@@ -13349,6 +13349,83 @@
         }
       }
     },
+    "/admin/v1/platform/audit-health": {
+      "get": {
+        "tags": [
+          "PlatformOperations"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfAuditHealthDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfAuditHealthDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfAuditHealthDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1/platform/audit-health/acknowledge": {
+      "post": {
+        "tags": [
+          "PlatformOperations"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcknowledgeAuditBreaks"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcknowledgeAuditBreaks"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/AcknowledgeAuditBreaks"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfAuditHealthDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfAuditHealthDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfAuditHealthDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1/platform/signing-keys": {
       "get": {
         "tags": [
@@ -14629,6 +14706,20 @@
         ],
         "type": "string"
       },
+      "AcknowledgeAuditBreaks": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "AddCertificateAuthority": {
         "type": "object",
         "properties": {
@@ -15736,6 +15827,28 @@
           },
           "data": {
             "$ref": "#/components/schemas/AssignmentDto"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ApiResponseOfAuditHealthDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/AuditHealthDto"
           },
           "message": {
             "type": "string",
@@ -19573,6 +19686,31 @@
           },
           "oldValue": {},
           "newValue": {}
+        },
+        "additionalProperties": false
+      },
+      "AuditHealthDto": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "rows": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "broken": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
         },
         "additionalProperties": false
       },

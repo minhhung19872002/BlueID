@@ -144,6 +144,15 @@ public sealed class PlatformOperationsController(ISender mediator) : ControllerB
     [RequirePermission(Permissions.PlatformTenantsRead)]
     public async Task<ApiResponse<DiskHealthDto>> DiskHealth(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetDiskHealth(), ct));
 
+    /// <summary>Contract 1.77 (docs/00 D159): whether the audit log still matches its hash chain.</summary>
+    [HttpGet("audit-health")]
+    [RequirePermission(Permissions.PlatformTenantsRead)]
+    public async Task<ApiResponse<AuditHealthDto>> AuditHealth(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetAuditHealth(), ct));
+
+    [HttpPost("audit-health/acknowledge")]
+    [RequirePermission(Permissions.PlatformKeysWrite)]
+    public async Task<ApiResponse<AuditHealthDto>> AcknowledgeAuditBreaks(AcknowledgeAuditBreaks body, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(body, ct));
+
     [HttpGet("signing-keys")]
     [RequirePermission(Permissions.PlatformTenantsRead)]
     public async Task<ApiResponse<IReadOnlyList<SigningKeyDto>>> Keys(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListSigningKeys(), ct));

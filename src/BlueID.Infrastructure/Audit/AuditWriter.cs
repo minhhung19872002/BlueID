@@ -146,29 +146,37 @@ public sealed class AuditWriter(BlueIdDbContext db)
     }
 }
 
-public sealed record AuditVerification(bool Valid, long Checked, long? FirstBrokenId);
+/// <summary>Broken: every row whose link or content does not match (the first 100); LastId and LastHash: the end of the chain.</summary>
+public sealed record AuditVerification(long Checked, IReadOnlyList<long> Broken, long LastId, byte[] LastHash)
+{
+    public bool Valid => Broken.Count == 0;
+    public long? FirstBrokenId => Broken.Count == 0 ? null : Broken[0];
+}
 
 public sealed class AuditChainVerifier(BlueIdDbContext db)
 {
-    /// <summary>Walks the chain in id order; reports the first row whose link or content does not match.</summary>
+    private const int MaxBroken = 100;
+
+    /// <summary>Walks the chain in id order. A removed row shows as a break at the row after it.</summary>
     public async Task<AuditVerification> VerifyAsync(CancellationToken ct = default)
     {
         byte[] prev = [];
         long count = 0, lastId = 0;
+        var broken = new List<long>();
         while (true)
         {
             var batch = await db.AuditLogs.AsNoTracking().Where(x => x.Id > lastId).OrderBy(x => x.Id).Take(1000).ToListAsync(ct);
             if (batch.Count == 0)
             {
-                return new AuditVerification(true, count, null);
+                return new AuditVerification(count, broken, lastId, prev);
             }
 
             foreach (var row in batch)
             {
-                if (!CryptographicOperations.FixedTimeEquals(row.PrevHash, prev) ||
-                    !CryptographicOperations.FixedTimeEquals(AuditWriter.ComputeHash(row), row.Hash))
+                if (broken.Count < MaxBroken && (!CryptographicOperations.FixedTimeEquals(row.PrevHash, prev) ||
+                    !CryptographicOperations.FixedTimeEquals(AuditWriter.ComputeHash(row), row.Hash)))
                 {
-                    return new AuditVerification(false, count, row.Id);
+                    broken.Add(row.Id);
                 }
 
                 prev = row.Hash;

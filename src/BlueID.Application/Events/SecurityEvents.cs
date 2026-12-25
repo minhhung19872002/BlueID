@@ -354,6 +354,10 @@ public sealed class PlatformNotices(BlueIdDbContext db, MailQueue mail, TimeProv
         return true;
     }
 
+    /// <summary>Contract 1.77 (docs/00 D159): once per set of rows, in the caller's transaction.</summary>
+    public Task AuditChainBrokenAsync(IReadOnlyList<long> rows, CancellationToken ct) =>
+        ToOperatorsAsync("audit_chain_broken", new Dictionary<string, object?> { ["rows"] = string.Join(", ", rows.Take(20)) + (rows.Count > 20 ? " …" : "") }, ct);
+
     private async Task ToOperatorsAsync(string template, IReadOnlyDictionary<string, object?> args, CancellationToken ct)
     {
         var admins = await (from a in db.AdminRoleAssignments.IgnoreQueryFilters()

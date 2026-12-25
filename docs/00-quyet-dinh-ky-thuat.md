@@ -2563,3 +2563,13 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - **Thư mỗi ngày một lần**, đếm bằng chính hàng đợi thư (khoá advisory, nhiều worker vẫn một thư). `/health/ready` không đổi: ngừng nhận khách vì ổ sắp đầy
   chỉ làm sự cố đến sớm hơn.
 - **Giới hạn**: PostgreSQL ở máy khác, hoặc volume đặt trên ổ khác, thì không thấy; docs/05 13.49 nói rõ.
+
+## D159. Kiểm chuỗi băm của nhật ký kiểm toán mỗi ngày (contract 1.77, 2026-12-25, BUG-196)
+
+- **Quyết định**: worker đi hết chuỗi mỗi 24 giờ (một worker nhận việc; worker chết giữa chừng thì một giờ sau có worker khác làm lại) và báo mọi dòng không
+  khớp, không dừng ở dòng đầu.
+- **Điểm cuối chuỗi** của lần trước được nhớ (`audit.chain_checks`): xoá các dòng cuối để lại một chuỗi vẫn khớp, chỉ điểm này làm lộ. Nó cũng được ghi ra
+  nhật ký máy chủ: người có toàn quyền trên CSDL viết lại được cả chuỗi lẫn bảng này, nhưng không viết lại được nhật ký đã chuyển đi nơi khác.
+- **Báo tới khi có người xác nhận**, kể cả khi dòng đã được trả về như cũ: việc nó từng bị sửa mới là điều cần xem. Xác nhận là hành động có ghi nhật ký, cần
+  `platform.keys.write` (quyền an ninh sẵn có của người vận hành). Không có nút "sửa chuỗi": viết lại chuỗi là xoá bằng chứng.
+- **Giới hạn**: dòng đã xác nhận mà bị sửa lần nữa thì không báo lại.

@@ -380,6 +380,7 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   `JobHealth.Names` and portal `platform.job_<NAME>` (`BackgroundWorkTests` scans). Tests: `Contract174Tests`.
 - Own HTTPS certificate (1.75, D157): `Monitoring/OwnCertificate` looks at BID_ISSUER from outside; only the platform tenant's list has it. Tests: `Contract175Tests`.
 - Disk space (1.76, D158): `Monitoring/DiskSpace` (tests set `Read`); mails to operators go through `PlatformNotices.ToOperatorsAsync`. Every service in the production compose has `logging: *logging` (BUG-194). Tests: `Contract176Tests`.
+- Audit chain (1.77, D159): `Monitoring/AuditChain` walks it daily; never UPDATE/DELETE `audit.audit_logs` (a migration included), never change `AuditWriter.ComputeHash`: old rows would show as forged. Tests: `Contract177Tests`.
 - BlueID Connect (BUG-172, 173): `PassThroughWorker` answers up to 16 checks at once (one poller, slot first); a run that stops still sends its report, and `SyncReport.Error` keeps reports under the
   16 KB the server takes. The portal shows the report's `errors`: what an administrator must know goes there, not only into the agent's log. Tests: `Phase10ConnectTests`.
 - Images (D152): `sh scripts/ops/scan-images.sh [blueid-image]`, weekly workflow `scan-images`. Front proxy header limit = Kestrel's (`max_header_size 40KiB`, BUG-183); read Caddy's breaking changes before a bump.

@@ -413,6 +413,22 @@ public sealed class AuditLog
     public byte[] Hash { get; set; } = [];
 }
 
+/// <summary>Contract 1.77 (docs/00 D159): the last walk over the audit chain. One row, of the platform.</summary>
+public sealed class AuditChainCheck
+{
+    public int Id { get; set; }
+    /// <summary>When a worker took the walk; one that died leaves it to the next after an hour.</summary>
+    public DateTimeOffset ClaimedAt { get; set; }
+    public DateTimeOffset? CheckedAt { get; set; }
+    public long Rows { get; set; }
+    /// <summary>The end of the chain at that walk: a tail that disappears later leaves a chain that is whole in itself.</summary>
+    public long LastId { get; set; }
+    public byte[] LastHash { get; set; } = [];
+    /// <summary>Rows that do not match and that nobody has acknowledged yet; a row put back in order stays here until then.</summary>
+    public long[] Broken { get; set; } = [];
+    public long[] Acknowledged { get; set; } = [];
+}
+
 /// <summary>
 /// Cross-tenant access settings (PROMPT 6.4, policy.cross_tenant): what this tenant allows for people of a partner tenant
 /// (<see cref="PartnerTenantId"/> null = the default for every other tenant).
