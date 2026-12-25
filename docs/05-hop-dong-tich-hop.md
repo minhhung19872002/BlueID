@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.77** · Ngày: 2026-12-25 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.78** · Ngày: 2026-12-25 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -2299,6 +2299,11 @@ Duyệt trước khi kích hoạt vai trò quản trị (docs/00 D141), bật ch
   lại `OK` khi không còn dòng nào. Việc xác nhận được ghi vào nhật ký kiểm toán. Dòng không đang bị báo: 400 `audit_rows_not_broken`.
 - Thấy dòng mới không khớp thì quản trị viên nền tảng nhận thư, mỗi nhóm dòng một lần. `background-health` có thêm việc `AUDIT_CHAIN`.
 
+### 13.51. Thêm ở 1.78 (BUG-201): nhóm nào của tôi rời được
+
+- `GET /me/v1/groups`: mỗi nhóm có thêm `canLeave`. `false` = chỉ ở trong nhóm qua một nhóm khác, hoặc nhóm do quy tắc, SCIM, LDAP giữ; gọi `leave` sẽ bị từ chối.
+- `GET /me/v1/groups/joinable` và `…/requestable` không còn liệt kê nhóm mà người gọi đã ở trong qua một nhóm khác. `join` không đổi.
+
 ## 14. Lịch sử thay đổi hợp đồng
 
 | Phiên bản | Ngày | Thay đổi |
@@ -2329,6 +2334,7 @@ Duyệt trước khi kích hoạt vai trò quản trị (docs/00 D141), bật ch
 | 1.65 | 2026-12-24 | Thêm (tự rà, BUG-164; docs/00 D144; mục 13.39): `GET /admin/v1/platform/mail-health`. Phép thử: `Contract165Tests`. Gói 1.65.0 (không đổi API) |
 | 1.66 | 2026-12-24 | Thêm (docs/13 dòng 7l; docs/00 D145; mục 13.40): thuộc tính mở rộng của tổ chức qua SCIM đi vào. Phép thử: `Phase10OrganisationTests`. Gói 1.66.0 (không đổi API) |
 | 1.67 | 2026-12-24 | Thêm (docs/13 dòng 10e; docs/00 D146; mục 13.41): đẩy SCIM gửi thêm trường do quản trị viên chọn (`attributes`). Phép thử: `Phase11Tests`. Gói 1.67.0 (không đổi API) |
+| 1.78 | 2026-12-25 | Thêm (tự rà, BUG-201; mục 13.51): `canLeave` ở `GET /me/v1/groups`; `joinable`, `requestable` bỏ nhóm đã ở trong qua nhóm khác. Gói 1.78.0 (không đổi API). Phép thử: `Contract178Tests` |
 | 1.77 | 2026-12-25 | Thêm (tự rà, BUG-196; docs/00 D159; mục 13.50): `GET /admin/v1/platform/audit-health`, `POST …/audit-health/acknowledge`, việc nền `AUDIT_CHAIN`. Gói 1.77.0 (không đổi API). Phép thử: `Contract177Tests` |
 | 1.76 | 2026-12-25 | Thêm (tự rà, BUG-195; docs/00 D158; mục 13.49): `GET /admin/v1/platform/disk-health`. Gói 1.76.0 (không đổi API). Phép thử: `Contract176Tests` |
 | 1.75 | 2026-12-25 | Thêm (tự rà, BUG-190; docs/00 D157; mục 13.48): loại `tls_certificate` trong `GET /admin/v1/reports/expiring-secrets` của tenant nền tảng. Gói 1.75.0 (không đổi API). Phép thử: `Contract175Tests` |

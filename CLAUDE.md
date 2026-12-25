@@ -387,4 +387,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Settings (BUG-163): what Application/Infrastructure/Api read must be in `appenv` of `deploy/docker-compose.yml` (`ComposeSettingsTests`); a stack where web and api share settings hides the gap.
 - Tenant isolation (D143): `TenantIsolationSweepTests` calls every admin, account and directory operation of docs/openapi (and SCIM) with somebody else's ids; a new kind of object goes into its `Kinds` and `Seeds`.
 - Portal coverage (BUG-198): a new admin or account endpoint gets its button in the portal too, not only in BlueAdmin (`PortalCoverageTests`). Policy cards: `web/src/pages/TenantPolicies.tsx`.
+- Portal words (BUG-201): devices through `deviceName`, refusal codes through `failureText` (`web/src/readable.ts`); a new failure code of the sign-in log gets `failure.<code>` in en+vi.
+  `canLeave` (1.78) must stay what `LeaveGroup` does (`Contract178Tests`).
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

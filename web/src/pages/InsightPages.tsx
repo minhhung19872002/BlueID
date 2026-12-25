@@ -3,6 +3,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import { App, Button, Card, Col, Descriptions, Input, InputNumber, Progress, Row, Select, Space, Statistic, Table, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, download, type Me } from "../api/client";
+import { failureText } from "../readable";
 import { formatDateTime, type DisplayPrefs } from "../format";
 import { expandIcon } from "../layout/a11y";
 
@@ -130,11 +131,11 @@ export function SignInLogsPage({ me, prefs }: { me?: Me; prefs: DisplayPrefs }) 
       </Space>
       <Table<SignInRow>
         rowKey="id" dataSource={rows} loading={q.isPending} pagination={false} style={{ overflowX: "auto" }} size="small"
-        expandable={{ expandIcon: expandIcon(t), expandedRowRender: (r) => <pre style={{ whiteSpace: "pre-wrap", margin: 0 }}>{JSON.stringify({ conditionalAccess: r.conditionalAccess, risk: r.risk, userAgent: r.userAgent }, null, 2)}</pre> }}
+        expandable={{ expandIcon: expandIcon(t), expandedRowRender: (r) => <pre style={{ whiteSpace: "pre-wrap", margin: 0 }}>{JSON.stringify({ failureCode: r.failureCode, conditionalAccess: r.conditionalAccess, risk: r.risk, userAgent: r.userAgent }, null, 2)}</pre> }}
         columns={[
           { title: t("activity.when"), dataIndex: "occurredAt", render: (v: string) => formatDateTime(v, prefs) },
           { title: t("logs.user"), render: (_, r) => <bdi>{r.userPrincipalName ?? "—"}</bdi> },
-          { title: t("logs.result"), render: (_, r) => <Tag color={r.result === "SUCCESS" ? "green" : r.result === "INTERRUPTED" ? "orange" : "red"}>{t(`logs.r_${r.result.toLowerCase()}`)}{r.failureCode ? ` · ${r.failureCode}` : ""}</Tag> },
+          { title: t("logs.result"), render: (_, r) => <Tag color={r.result === "SUCCESS" ? "green" : r.result === "INTERRUPTED" ? "orange" : "red"}>{t(`logs.r_${r.result.toLowerCase()}`)}{r.failureCode ? ` · ${failureText(t, r.failureCode)}` : ""}</Tag> },
           { title: t("activity.app"), render: (_, r) => r.application ?? r.clientId ?? t("activity.portal") },
           { title: "MFA", dataIndex: "mfaUsed", render: (v: boolean) => (v ? <Tag color="blue">MFA</Tag> : "—") },
           { title: t("session.ip"), dataIndex: "ip", render: (v: string | null) => v ?? "—" },

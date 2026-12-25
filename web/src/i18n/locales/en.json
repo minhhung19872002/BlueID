@@ -564,7 +564,10 @@
     "none_requestable": "No private group takes requests.",
     "ask": "Ask to join",
     "ask_reason": "Why you want to join (optional)",
-    "asked": "asked {{at}}, waiting for an owner"
+    "asked": "asked {{at}}, waiting for an owner",
+    "through_group": "Through another group",
+    "by_rule": "Added by a rule",
+    "synced": "From your organisation's directory"
   },
   "owned": {
     "members": "Members",
@@ -1764,5 +1767,46 @@
     "help_phone": "Help desk phone",
     "help_email": "Help desk mail",
     "help_url": "Help desk page"
+  },
+  "device": {
+    "on": "{{browser}} on {{system}}"
+  },
+  "failure": {
+    "bad_password": "wrong password",
+    "bad_current_password": "wrong current password",
+    "unknown_user": "unknown sign-in name",
+    "locked": "too many attempts, wait a while",
+    "user_disabled": "account disabled",
+    "resource_account": "this kind of account cannot sign in",
+    "tenant_inactive": "organisation suspended",
+    "federated_domain": "signs in through the organisation's own sign-in",
+    "pass_through_unavailable": "the organisation's directory did not answer",
+    "stamp_changed": "password or account changed meanwhile",
+    "blocked_by_policy": "stopped by an access policy",
+    "app_blocked": "application blocked by the organisation",
+    "mfa_required": "second step not finished",
+    "mfa_enrolment_required": "second step has to be set up",
+    "extra_challenge": "extra check not finished",
+    "mfa_failed": "second step failed",
+    "mfa_code_invalid": "wrong code",
+    "mfa_code_reused": "code used before",
+    "mfa_code_expired": "code expired",
+    "mfa_locked": "too many wrong codes, wait a while",
+    "phr_required": "a passkey or security key is required",
+    "passkey": "passkey not accepted",
+    "certificate_missing": "no certificate chosen",
+    "certificate_invalid": "certificate not valid",
+    "certificate_not_enabled": "sign-in with a certificate is off",
+    "certificate_user_mismatch": "certificate of somebody else",
+    "certificate_untrusted": "certificate from an unknown issuer",
+    "certificate_usage": "certificate not meant for signing in",
+    "certificate_revocation_unknown": "could not check whether the certificate was revoked",
+    "certificate_revoked": "certificate revoked",
+    "guest_pending": "invitation not accepted yet",
+    "guest_expired": "guest access ended",
+    "home_account_inactive": "account at the home organisation is off",
+    "cross_tenant_blocked": "the organisations do not allow guests",
+    "federated_user_not_found": "no account here for this person",
+    "federated_domain_mismatch": "address of another domain"
   }
 }

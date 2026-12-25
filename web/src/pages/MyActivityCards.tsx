@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Card, Input, List, Modal, Popconfirm, Space, Switch, Table, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure } from "../api/client";
+import { deviceName, failureText } from "../readable";
 import { formatDateTime, type DisplayPrefs } from "../format";
 
 interface SignIn {
@@ -30,6 +31,10 @@ interface MyGroup {
   displayName: string;
   mail: string | null;
   type: string;
+  /** Contract 1.78 (BUG-201): false = through another group, or kept by a rule or another system. */
+  canLeave: boolean;
+  membership: "ASSIGNED" | "DYNAMIC";
+  source: string;
 }
 
 /** Contract 1.28 (B-22): a group I own; expiresAt null = it does not expire. */
@@ -273,11 +278,11 @@ export function MyActivityCards({ prefs }: { prefs: DisplayPrefs }) {
               title: t("activity.result"),
               render: (_, s) => (s.result === "SUCCESS"
                 ? <Tag color="green">{t("activity.success")}</Tag>
-                : <Tag color="red">{t("activity.failure")}{s.failureCode ? ` · ${s.failureCode}` : ""}</Tag>),
+                : <Tag color="red">{t("activity.failure")}{s.failureCode ? ` · ${failureText(t, s.failureCode)}` : ""}</Tag>),
             },
             { title: t("activity.app"), render: (_, s) => s.application ?? s.clientId ?? t("activity.portal") },
             { title: t("session.ip"), dataIndex: "ip", render: (v: string | null) => v ?? "—" },
-            { title: t("session.device"), dataIndex: "userAgent", render: (v: string | null) => <Typography.Text ellipsis style={{ maxWidth: 260 }}>{v ?? "—"}</Typography.Text> },
+            { title: t("session.device"), dataIndex: "userAgent", render: (v: string | null) => <span title={v ?? undefined}>{deviceName(t, v)}</span> },
             {
               title: t("activity.actions"),
               render: (_, s) => (
@@ -328,12 +333,13 @@ export function MyActivityCards({ prefs }: { prefs: DisplayPrefs }) {
         <List
           dataSource={groups.data ?? []} loading={groups.isPending} locale={{ emptyText: t("mygroups.none") }}
           renderItem={(g) => (
-            <List.Item actions={[
+            <List.Item actions={!g.canLeave ? [] : [
               <Popconfirm key="leave" title={t("mygroups.leave_confirm", { name: g.displayName })} onConfirm={() => leaveGroup.mutate(g.id)} okText={t("common.yes")} cancelText={t("common.no")}>
                 <Button size="small">{t("mygroups.leave")}</Button>
               </Popconfirm>,
             ]}>
-              <Space wrap><bdi>{g.displayName}</bdi>{g.mail && <Typography.Text type="secondary"><bdi>{g.mail}</bdi></Typography.Text>}</Space>
+              <Space wrap><bdi>{g.displayName}</bdi>{g.mail && <Typography.Text type="secondary"><bdi>{g.mail}</bdi></Typography.Text>}
+                {!g.canLeave && <Tag>{t(g.membership === "DYNAMIC" ? "mygroups.by_rule" : g.source !== "LOCAL" ? "mygroups.synced" : "mygroups.through_group")}</Tag>}</Space>
             </List.Item>
           )}
         />
@@ -381,7 +387,7 @@ export function MyActivityCards({ prefs }: { prefs: DisplayPrefs }) {
           renderItem={(d) => (
             <List.Item actions={[<Button key="forget" size="small" onClick={() => forget.mutate(d.id)}>{t("devices.forget")}</Button>]}>
               <List.Item.Meta
-                title={<Typography.Text ellipsis style={{ display: "block", maxWidth: "100%" }}>{d.userAgent ?? "—"}</Typography.Text>}
+                title={<Typography.Text ellipsis style={{ display: "block", maxWidth: "100%" }} title={d.userAgent ?? undefined}>{deviceName(t, d.userAgent)}</Typography.Text>}
                 description={t("devices.seen", { at: formatDateTime(d.lastSeenAt, prefs), ip: d.ip ?? "—" }) +
                   (d.rememberedUntil ? " · " + t("devices.remembered", { until: formatDateTime(d.rememberedUntil, prefs) }) : "")}
               />

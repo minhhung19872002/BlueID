@@ -5,6 +5,7 @@ import { ServicePlanChoices } from "../ServicePlanChoices";
 import { PageTabs } from "../PageTabs";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type DirectoryUser, type Group, type License, type Me, type OrgUnit, type Page, type Subscription } from "../api/client";
+import { deviceName } from "../readable";
 import { formatDateTime, type DisplayPrefs } from "../format";
 import { ExtensionValuesForm, SecurityAttributeValues } from "./ExtensionAttributes";
 
@@ -297,7 +298,7 @@ export function UserDrawer({ id, me, prefs, onClose }: { id: string; me: Me; pre
                             </Popconfirm>,
                           ]}>
                             <List.Item.Meta
-                              title={<Typography.Text ellipsis style={{ maxWidth: 360 }}>{d.userAgent ?? "—"}</Typography.Text>}
+                              title={<Typography.Text ellipsis style={{ maxWidth: 360 }} title={d.userAgent ?? undefined}>{deviceName(t, d.userAgent)}</Typography.Text>}
                               description={`${formatDateTime(d.lastSeenAt, prefs)} · ${d.ip ?? "—"}${d.rememberedUntil ? " · " + t("user.device_remembered") : ""}`}
                             />
                           </List.Item>

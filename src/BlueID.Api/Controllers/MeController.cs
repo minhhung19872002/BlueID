@@ -220,7 +220,7 @@ public sealed class MeController(ISender mediator) : ControllerBase
     }
 
     [HttpGet("groups")]
-    public async Task<ApiResponse<IReadOnlyList<Application.Directory.DirectoryGroupDto>>> Groups(CancellationToken ct) =>
+    public async Task<ApiResponse<IReadOnlyList<MyGroupDto>>> Groups(CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(new ListMyGroups(), ct));
 
     /// <summary>Contract 1.28 (B-22): groups I own, with their expiry date under the tenant's group policy.</summary>

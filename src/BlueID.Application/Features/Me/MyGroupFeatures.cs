@@ -55,7 +55,7 @@ public sealed record DecideOwnedGroupJoinRequest(Guid Id, Guid RequestId, bool A
 /// assigned groups that BlueID itself keeps (not dynamic, not SCIM/LDAP) and that grant no role or application role (privileged groups stay
 /// with administrators: joining or adding someone there would hand out a role).
 /// </summary>
-public sealed class MyGroupHandlers(BlueIdDbContext db, ICurrentUser me, IDirectoryWriter writer, PrivilegedGroups privileged, SelfServiceGroups ownGroups,
+public sealed class MyGroupHandlers(BlueIdDbContext db, ICurrentUser me, IDirectoryWriter writer, PrivilegedGroups privileged, SelfServiceGroups ownGroups, GroupGraph graph,
     Application.Guests.Invitations invitations, GroupJoinRequests joinRequests, TimeProvider clock) :
     IRequestHandler<ListJoinableGroups, IReadOnlyList<JoinableGroupDto>>, IRequestHandler<JoinGroup, Unit>, IRequestHandler<LeaveGroup, Unit>,
     IRequestHandler<ListOwnedGroupMembers, IReadOnlyList<OwnedGroupMemberDto>>, IRequestHandler<AddOwnedGroupMember, Unit>,
@@ -67,7 +67,8 @@ public sealed class MyGroupHandlers(BlueIdDbContext db, ICurrentUser me, IDirect
     public async Task<IReadOnlyList<JoinableGroupDto>> Handle(ListJoinableGroups r, CancellationToken ct)
     {
         await MemberAsync(ct);
-        var mine = db.GroupMembers.IgnoreQueryFilters().Where(m => m.MemberUserId == me.UserId && m.DeletedAt == null).Select(m => m.GroupId);
+        // Also the groups I am in through another one: joining those would change nothing for me (BUG-201).
+        var mine = await graph.GroupsOfUserAsync(me.UserId, ct);
         var q = db.Groups.IgnoreQueryFilters().AsNoTracking().Where(g => g.TenantId == me.TenantId && g.DeletedAt == null &&
             g.Visibility == GroupVisibility.Public && g.Membership == GroupMembership.Assigned && g.Source == UserSource.Local && !mine.Contains(g.Id));
         if (r.Search is { Length: > 0 } s)
@@ -158,8 +159,8 @@ public sealed class MyGroupHandlers(BlueIdDbContext db, ICurrentUser me, IDirect
     public async Task<IReadOnlyList<RequestableGroupDto>> Handle(ListRequestableGroups r, CancellationToken ct)
     {
         await MemberAsync(ct);
-        var q = GroupJoinRequests.Open(db, me.TenantId).AsNoTracking()
-            .Where(g => !db.GroupMembers.IgnoreQueryFilters().Any(m => m.GroupId == g.Id && m.MemberUserId == me.UserId && m.DeletedAt == null));
+        var inside = await graph.GroupsOfUserAsync(me.UserId, ct);
+        var q = GroupJoinRequests.Open(db, me.TenantId).AsNoTracking().Where(g => !inside.Contains(g.Id));
         if (r.Search is { Length: > 0 } s)
         {
             var pattern = Like(s);

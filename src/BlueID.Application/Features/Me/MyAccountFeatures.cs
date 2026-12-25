@@ -25,7 +25,14 @@ public sealed record ListMyApps : IRequest<IReadOnlyList<MyAppDto>>;
 
 public sealed record RevokeMyApp(Guid ConsentId) : IRequest<Unit>;
 
-public sealed record ListMyGroups : IRequest<IReadOnlyList<DirectoryGroupDto>>;
+/// <summary>The Group object of docs/05 8.3 as one of my groups, also through other groups.</summary>
+/// <param name="CanLeave">Contract 1.78 (BUG-201): false = I am in it only through another group, or the group is kept elsewhere (a rule, SCIM, LDAP).</param>
+public sealed record MyGroupDto(
+    Guid Id, string DisplayName, string? Description, string? Mail, GroupType Type, GroupMembership Membership, string? DynamicRule,
+    GroupVisibility Visibility, UserSource Source, string? ExternalId, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, IReadOnlyList<AddressDto> Addresses,
+    Guid? OrgUnitId, bool CanLeave);
+
+public sealed record ListMyGroups : IRequest<IReadOnlyList<MyGroupDto>>;
 
 public sealed record MyDeviceDto(Guid Id, DateTimeOffset LastSeenAt, string? Ip, string? UserAgent, DateTimeOffset? RememberedUntil);
 
@@ -40,7 +47,7 @@ public sealed record ExportMyData : IRequest<JsonElement>;
 public sealed class MyAccountHandlers(BlueIdDbContext db, ICurrentUser me, IDirectoryWriter writer, ConsentTokens consentTokens, DirectoryQueries queries,
     AuditWriter audit, TimeProvider clock)
     : IRequestHandler<ListMySignIns, IReadOnlyList<MySignInDto>>, IRequestHandler<ListMyApps, IReadOnlyList<MyAppDto>>, IRequestHandler<RevokeMyApp, Unit>,
-      IRequestHandler<ListMyGroups, IReadOnlyList<DirectoryGroupDto>>, IRequestHandler<ListMyDevices, IReadOnlyList<MyDeviceDto>>,
+      IRequestHandler<ListMyGroups, IReadOnlyList<MyGroupDto>>, IRequestHandler<ListMyDevices, IReadOnlyList<MyDeviceDto>>,
       IRequestHandler<ForgetMyDevice, Unit>, IRequestHandler<ExportMyData, JsonElement>
 {
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
@@ -82,8 +89,15 @@ public sealed class MyAccountHandlers(BlueIdDbContext db, ICurrentUser me, IDire
         return Unit.Value;
     }
 
-    public async Task<IReadOnlyList<DirectoryGroupDto>> Handle(ListMyGroups r, CancellationToken ct) =>
-        await queries.MemberOfAsync(await db.Users.AsNoTracking().FirstAsync(u => u.Id == me.UserId, ct), true, ct);
+    public async Task<IReadOnlyList<MyGroupDto>> Handle(ListMyGroups r, CancellationToken ct)
+    {
+        var all = await queries.MemberOfAsync(await db.Users.AsNoTracking().FirstAsync(u => u.Id == me.UserId, ct), true, ct);
+        var direct = (await db.GroupMembers.IgnoreQueryFilters().Where(m => m.MemberUserId == me.UserId && m.DeletedAt == null).Select(m => m.GroupId)
+            .ToListAsync(ct)).ToHashSet();
+        return all.Select(g => new MyGroupDto(g.Id, g.DisplayName, g.Description, g.Mail, g.Type, g.Membership, g.DynamicRule, g.Visibility, g.Source, g.ExternalId,
+            g.CreatedAt, g.UpdatedAt, g.Addresses, g.OrgUnitId,
+            direct.Contains(g.Id) && g.Membership == GroupMembership.Assigned && g.Source == UserSource.Local)).ToList();
+    }
 
     public async Task<IReadOnlyList<MyDeviceDto>> Handle(ListMyDevices r, CancellationToken ct) =>
         await db.KnownDevices.AsNoTracking().Where(d => d.UserId == me.UserId && d.DeletedAt == null).OrderByDescending(d => d.LastSeenAt).ThenBy(d => d.Id)

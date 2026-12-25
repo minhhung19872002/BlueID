@@ -564,7 +564,10 @@
     "none_requestable": "Không có nhóm riêng tư nào nhận yêu cầu.",
     "ask": "Xin vào nhóm",
     "ask_reason": "Lý do muốn vào (không bắt buộc)",
-    "asked": "đã xin {{at}}, chờ chủ nhóm"
+    "asked": "đã xin {{at}}, chờ chủ nhóm",
+    "through_group": "Qua nhóm khác",
+    "by_rule": "Tự thêm theo quy tắc",
+    "synced": "Từ thư mục của tổ chức"
   },
   "owned": {
     "members": "Thành viên",
@@ -1764,5 +1767,46 @@
     "help_phone": "Điện thoại hỗ trợ",
     "help_email": "Thư hỗ trợ",
     "help_url": "Trang hỗ trợ"
+  },
+  "device": {
+    "on": "{{browser}} trên {{system}}"
+  },
+  "failure": {
+    "bad_password": "sai mật khẩu",
+    "bad_current_password": "sai mật khẩu hiện tại",
+    "unknown_user": "tên đăng nhập không có",
+    "locked": "thử quá nhiều lần, chờ một lúc",
+    "user_disabled": "tài khoản đã tắt",
+    "resource_account": "loại tài khoản này không đăng nhập được",
+    "tenant_inactive": "tổ chức đang tạm ngưng",
+    "federated_domain": "phải đăng nhập qua hệ thống của tổ chức",
+    "pass_through_unavailable": "thư mục của tổ chức không trả lời",
+    "stamp_changed": "mật khẩu hoặc tài khoản vừa thay đổi",
+    "blocked_by_policy": "bị chính sách truy cập chặn",
+    "app_blocked": "ứng dụng bị tổ chức chặn",
+    "mfa_required": "chưa xong bước xác minh thứ hai",
+    "mfa_enrolment_required": "cần cài đặt bước xác minh thứ hai",
+    "extra_challenge": "chưa xong bước kiểm tra thêm",
+    "mfa_failed": "bước xác minh thứ hai không đạt",
+    "mfa_code_invalid": "sai mã xác minh",
+    "mfa_code_reused": "mã đã dùng rồi",
+    "mfa_code_expired": "mã đã hết hạn",
+    "mfa_locked": "sai mã quá nhiều lần, chờ một lúc",
+    "phr_required": "phải dùng passkey hoặc khoá bảo mật",
+    "passkey": "passkey không được chấp nhận",
+    "certificate_missing": "chưa chọn chứng chỉ",
+    "certificate_invalid": "chứng chỉ không hợp lệ",
+    "certificate_not_enabled": "chưa bật đăng nhập bằng chứng chỉ",
+    "certificate_user_mismatch": "chứng chỉ của người khác",
+    "certificate_untrusted": "chứng chỉ do nơi không được tin cấp",
+    "certificate_usage": "chứng chỉ không dùng để đăng nhập",
+    "certificate_revocation_unknown": "không kiểm được chứng chỉ đã bị thu hồi chưa",
+    "certificate_revoked": "chứng chỉ đã bị thu hồi",
+    "guest_pending": "chưa nhận lời mời",
+    "guest_expired": "quyền khách đã hết hạn",
+    "home_account_inactive": "tài khoản ở tổ chức gốc đã tắt",
+    "cross_tenant_blocked": "hai tổ chức không cho phép khách",
+    "federated_user_not_found": "người này chưa có tài khoản ở đây",
+    "federated_domain_mismatch": "địa chỉ thuộc tên miền khác"
   }
 }

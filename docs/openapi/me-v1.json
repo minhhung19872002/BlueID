@@ -1576,17 +1576,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponseOfIReadOnlyListOfDirectoryGroupDto"
+                  "$ref": "#/components/schemas/ApiResponseOfIReadOnlyListOfMyGroupDto"
                 }
               },
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponseOfIReadOnlyListOfDirectoryGroupDto"
+                  "$ref": "#/components/schemas/ApiResponseOfIReadOnlyListOfMyGroupDto"
                 }
               },
               "text/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiResponseOfIReadOnlyListOfDirectoryGroupDto"
+                  "$ref": "#/components/schemas/ApiResponseOfIReadOnlyListOfMyGroupDto"
                 }
               }
             }
@@ -3322,32 +3322,6 @@
         },
         "additionalProperties": false
       },
-      "ApiResponseOfIReadOnlyListOfDirectoryGroupDto": {
-        "type": "object",
-        "properties": {
-          "success": {
-            "type": "boolean"
-          },
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/DirectoryGroupDto"
-            },
-            "nullable": true
-          },
-          "message": {
-            "type": "string",
-            "nullable": true
-          },
-          "errors": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ApiError"
-            }
-          }
-        },
-        "additionalProperties": false
-      },
       "ApiResponseOfIReadOnlyListOfGroupJoinRequestDto": {
         "type": "object",
         "properties": {
@@ -3540,6 +3514,32 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/MyDeviceDto"
+            },
+            "nullable": true
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ApiResponseOfIReadOnlyListOfMyGroupDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MyGroupDto"
             },
             "nullable": true
           },
@@ -4388,66 +4388,6 @@
         },
         "additionalProperties": false
       },
-      "DirectoryGroupDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "displayName": {
-            "type": "string"
-          },
-          "description": {
-            "type": "string",
-            "nullable": true
-          },
-          "mail": {
-            "type": "string",
-            "nullable": true
-          },
-          "type": {
-            "$ref": "#/components/schemas/GroupType"
-          },
-          "membership": {
-            "$ref": "#/components/schemas/GroupMembership"
-          },
-          "dynamicRule": {
-            "type": "string",
-            "nullable": true
-          },
-          "visibility": {
-            "$ref": "#/components/schemas/GroupVisibility"
-          },
-          "source": {
-            "$ref": "#/components/schemas/UserSource"
-          },
-          "externalId": {
-            "type": "string",
-            "nullable": true
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "addresses": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AddressDto"
-            }
-          },
-          "orgUnitId": {
-            "type": "string",
-            "format": "uuid",
-            "nullable": true
-          }
-        },
-        "additionalProperties": false
-      },
       "DirectoryUserDto": {
         "type": "object",
         "properties": {
@@ -5117,6 +5057,69 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "MyGroupDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "mail": {
+            "type": "string",
+            "nullable": true
+          },
+          "type": {
+            "$ref": "#/components/schemas/GroupType"
+          },
+          "membership": {
+            "$ref": "#/components/schemas/GroupMembership"
+          },
+          "dynamicRule": {
+            "type": "string",
+            "nullable": true
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/GroupVisibility"
+          },
+          "source": {
+            "$ref": "#/components/schemas/UserSource"
+          },
+          "externalId": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AddressDto"
+            }
+          },
+          "orgUnitId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "canLeave": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false

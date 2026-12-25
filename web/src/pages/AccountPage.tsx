@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Card, Descriptions, Form, Input, Select, Space, Table, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type Me, type SessionInfo, type User } from "../api/client";
+import { deviceName } from "../readable";
 import { formatDateTime, timeZones, type DisplayPrefs } from "../format";
 import { MyOrgCard } from "./MyOrgCard";
 import { MyRolesCard } from "./MyRolesCard";
@@ -119,7 +120,7 @@ export function AccountPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
           pagination={false}
           style={{ overflowX: "auto" }}
           columns={[
-            { title: t("session.device"), dataIndex: "userAgent", render: (v: string | null, s) => <>{v ?? "—"} {s.current && <Tag color="blue">{t("session.this_device")}</Tag>}</> },
+            { title: t("session.device"), dataIndex: "userAgent", render: (v: string | null, s) => <><span title={v ?? undefined}>{deviceName(t, v)}</span> {s.current && <Tag color="blue">{t("session.this_device")}</Tag>}</> },
             { title: t("session.ip"), dataIndex: "ip", render: (v: string | null) => v ?? "—" },
             { title: t("session.last_seen"), dataIndex: "lastSeenAt", render: (v: string) => formatDateTime(v, prefs) },
             {

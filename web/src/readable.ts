@@ -1,0 +1,25 @@
+import type { TFunction } from "i18next";
+
+/** "Chrome on Windows" from a user agent, named as in BlueID's mails (SecurityNotices.Device); null when nothing in it is known. */
+export function deviceParts(userAgent: string): { browser: string | null; system: string | null } {
+  const has = (s: string) => userAgent.includes(s);
+  const browser = has("Edg/") || has("EdgA/") || has("EdgiOS/") ? "Edge" : has("OPR/") ? "Opera" : has("Firefox/") || has("FxiOS/") ? "Firefox"
+    : has("Chrome/") || has("CriOS/") ? "Chrome" : has("Safari/") ? "Safari" : null;
+  // Order matters: Android says Linux too, and an iPhone says Mac OS X.
+  const system = has("Android") ? "Android" : has("iPhone") || has("iPad") ? "iOS" : has("Windows") ? "Windows" : has("Mac OS X") || has("Macintosh") ? "macOS"
+    : has("Linux") ? "Linux" : null;
+  return { browser, system };
+}
+
+/** A device a person recognises. What is no browser (an app, a script) keeps the name it gave itself. */
+export function deviceName(t: TFunction, userAgent: string | null): string {
+  if (!userAgent) return "—";
+  const { browser, system } = deviceParts(userAgent);
+  return browser && system ? t("device.on", { browser, system }) : browser ?? (userAgent.startsWith("Mozilla/") && system ? system : userAgent);
+}
+
+/** Why a sign-in was refused, in words. Codes that only an administrator can act on keep their name (they search the log by it). */
+export function failureText(t: TFunction, code: string): string {
+  const known = code.startsWith("passkey_") ? "passkey" : code;
+  return t(`failure.${known}`, { defaultValue: code });
+}
