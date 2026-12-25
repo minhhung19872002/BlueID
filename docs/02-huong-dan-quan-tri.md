@@ -251,6 +251,8 @@ máy chủ: `docs/04`; sao lưu, khoá chủ: `docs/03`.
   khẩu, phương thức đăng nhập, cài đặt của người đó; mọi thao tác ghi kiểm toán là "support: <bạn>".
   Tổ chức có thể tự duyệt (cổng quản trị › Cài đặt › *Quyền hỗ trợ*): khi bật, thao tác này gửi yêu cầu; quản trị viên toàn cục duyệt hoặc từ chối trong 12 giờ,
   duyệt xong bạn bấm *Mở phiên* ở trang tenant (một lần).
+- **Đổi tên ngắn** — trang của tenant, *Tên ngắn* → *Đổi*: địa chỉ riêng của tổ chức (ví dụ BlueSite) đổi theo; liên kết dùng tên cũ vẫn dẫn tới địa chỉ mới và không tổ chức
+  nào khác lấy được tên cũ. Tên miền, tên đăng nhập và địa chỉ thư không đổi.
 - **Kết thúc tenant** — *Xuất toàn bộ dữ liệu* (JSON, không có cột bí mật) trước; *Xoá tenant*: gõ lại tên ngắn, lý do, thời gian chờ
   7–90 ngày. Tenant tạm ngừng ngay; hết thời gian chờ thì mọi dữ liệu của tenant bị xoá hẳn và các sản phẩm nhận `tenant.deleted` để xoá
   dữ liệu của họ. Trước hạn có thể *Huỷ việc xoá*. Có người đang bị giữ dữ liệu pháp lý thì không xoá được.

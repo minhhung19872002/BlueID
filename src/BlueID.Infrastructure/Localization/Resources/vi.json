@@ -164,6 +164,7 @@
   "error.user_is_emergency_account": "Đây là tài khoản truy cập khẩn cấp. Hãy đặt tài khoản khẩn cấp khác trước (trang Truy cập có điều kiện).",
   "error.tenant_slug_taken": "Tên ngắn này đã được tổ chức khác dùng.",
   "error.slug_invalid": "Dùng 1 đến 63 ký tự chữ thường, chữ số hoặc dấu gạch ngang.",
+  "error.slug_not_an_address": "Dùng 3 đến 50 ký tự chữ thường, chữ số hoặc dấu gạch ngang đơn; bắt đầu và kết thúc bằng chữ hoặc số.",
   "error.slug_reserved": "Tên này dành cho chính dịch vụ (ví dụ id, www, mail, api). Hãy chọn tên khác.",
   "error.platform_tenant_exists": "Tổ chức nền tảng đã tồn tại.",
   "error.role_already_assigned": "Vai trò này đã được gán.",

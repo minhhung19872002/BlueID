@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.79** · Ngày: 2026-12-25 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.80** · Ngày: 2026-12-25 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -170,6 +170,10 @@ tối đa 20 tên mỗi SKU, chỉ SKU của tài nguyên đó). Người điề
 gửi `limits` = giữ, `{}` = về mặc định; sai → 400 `subscription_limits_invalid`). Sản phẩm nhận **hạn mức hiệu lực** (mặc định của
 SKU, tên nào gói ghi đè thì lấy giá trị của gói) ở `GET /internal/v1/tenants` và `tenant.subscription_changed`; nhân với `seats` hay
 không là việc của sản phẩm.
+
+(1.80) **Ô mở ứng dụng trên cổng**: ứng dụng bí mật của sản phẩm khai `launchTiles` — `[{ "name": "BlueSite", "sku": "site.standard", "url":
+"https://{slug}.bluesite.example/" }]`, 1–10 ô, chỉ SKU của tài nguyên đó. Người có giấy phép của SKU thấy ô trong "Ứng dụng của tôi" (`GET /me/v1/launch`,
+`kind = product`). `{slug}` (không bắt buộc) phải là trọn một nhãn của tên máy chủ và được thay bằng tên ngắn của tổ chức (mục 13.53). Khai sai thì BlueID không khởi động.
 
 ### 3.4. Sản phẩm của nền tảng đọc danh bạ của từng tenant (1.19)
 
@@ -372,7 +376,7 @@ Quản trị viên tenant thêm phần mềm khác đăng nhập bằng BlueID. 
 | (1.21) Đăng xuất một lần (SLO) | `/saml/{tenantId}/slo`, HTTP-Redirect và HTTP-POST, có trong metadata. LogoutRequest của ứng dụng **phải ký** (ứng dụng không có chứng chỉ ký thì không yêu cầu đăng xuất được), `Destination` đúng địa chỉ, chưa hết hạn, dùng một lần; NameID (+ SessionIndex nếu có) chọn phiên BlueID → phiên kết thúc (đăng xuất kênh sau OIDC và phiên khách như mọi lần đăng xuất), BlueID gửi LogoutRequest có ký tới các ứng dụng SAML khác của phiên (có `sloUrl`) và IdP liên kết (mục 4.3) lần lượt qua trình duyệt, cuối cùng trả LogoutResponse có ký (`Success`, hoặc `PartialLogout` khi bên nào trả lỗi) về `sloUrl` của ứng dụng kèm `RelayState`. `SessionIndex` BlueID phát = `_` + mã phiên. Đăng xuất ở BlueID (`/logout`, `/connect/logout`) cũng đi qua các ứng dụng SAML này trước khi về trang đích |
 | Đẩy SCIM | BlueID là máy khách SCIM 2.0 của ứng dụng (bearer token của ứng dụng): mỗi 5 phút người được gán được tạo (hoặc nhận lại theo `userName`), cập nhật (PUT), mất quyền → `active=false` (không xoá). `externalId` = mã BlueID |
 
-API: `GET /me/v1/launch` (ứng dụng SAML người đang đăng nhập mở được: `{ id, name, launchUrl }`; (1.40) thêm `kind` `saml\|oidc` và ứng dụng OIDC của tổ chức có trang chủ — `PUT /admin/v1/applications/{id}/home-page { homePageUrl }`, https, null = bỏ khỏi trình chạy; theo gán nếu ứng dụng bắt gán, bỏ ứng dụng bị chặn); quản trị (quyền `apps.read`/`apps.write`):
+API: `GET /me/v1/launch` (ứng dụng SAML người đang đăng nhập mở được: `{ id, name, launchUrl }`; (1.80) thêm `kind = product`, mục 3.1; (1.40) thêm `kind` `saml\|oidc` và ứng dụng OIDC của tổ chức có trang chủ — `PUT /admin/v1/applications/{id}/home-page { homePageUrl }`, https, null = bỏ khỏi trình chạy; theo gán nếu ứng dụng bắt gán, bỏ ứng dụng bị chặn); quản trị (quyền `apps.read`/`apps.write`):
 `GET /admin/v1/enterprise-apps`, `POST|PUT|DELETE …/saml[/{id}]`, `PUT …/oidc/{id}/assignment-required`, `GET|POST …/{appId}/assignments`,
 `DELETE …/assignments/{id}`, `PUT|DELETE …/{appId}/provisioning` (token chỉ ghi), `POST …/saml-certificate/rotate`.
 (1.21) `POST|PUT …/saml` nhận thêm `metadataXml` (metadata SP: entityID, ACS HTTP-POST, SLO HTTP-Redirect, chứng chỉ `signing`/`encryption`;
@@ -689,6 +693,7 @@ gọi API danh bạ.
 | `group.membership_changed` | group | `{ "added": [{ "type": "user\|group", "id" }], "removed": [...] }` (trực tiếp; nhóm lồng sản phẩm tự tính hoặc gọi API) |
 | `tenant.suspended` | tenant | `{ "reason" }` — mọi người trong tenant coi như bị thu hồi |
 | `tenant.resumed` | tenant | `{}` |
+| `tenant.slug_changed` | tenant | (1.80) `{ "slug": "acme", "previousSlug": "acme-old" }` — tên ngắn của tổ chức đổi (mục 13.53); `tid` không đổi |
 | `tenant.domain_verified` | tenant | `{ "domain": "acme.vn" }`; (1.21) thêm `"supportedServices": ["email"]` |
 | `tenant.domain_updated` | tenant | (1.21) `{ "domain": "acme.vn", "supportedServices": [] }` — tên miền đã xác minh đổi dịch vụ nó mang (quản trị viên bật/tắt **Thư**, D53) |
 | `tenant.domain_removed` | tenant | `{ "domain": "acme.vn" }` |
@@ -898,7 +903,7 @@ không có thư. Thư tới địa chỉ nào cũng là của nhóm. Có ở m�
 | POST | `/groups/{id}/renew` | `directory.readwrite[.all]` | (1.28) Gia hạn nhóm (8.7 chính sách nhóm): thẻ uỷ quyền của chủ sở hữu nhóm, hoặc như ghi nhóm (quyền `groups.write`; thẻ ứng dụng `.all`) |
 | POST | `/groups/{id}/ownerClaims` | `directory.groups.owner_claims` | (1.53) Đường dẫn để thành viên nhận làm chủ nhóm không chủ (8.7); chỉ thẻ ứng dụng của BlueAdmin |
 | GET | `/domains` | `directory.read` | Tên miền **đã xác minh** của tenant: `name`, `unicodeName`, `verified`, `verifiedAt`, `isDefault`, `federated`, (1.21) `supportedServices` — dịch vụ tên miền mang: `["email"]` = thư của tên miền ở các sản phẩm Blue, `[]` = chỉ định danh, thư ở nơi khác; giá trị chưa biết **PHẢI** bỏ qua (D53); (1.55) `isPlatform` = do nền tảng cấp, `isFallback` = tên miền dự phòng |
-| GET | `/tenant` | `directory.read` | `{ id, name, defaultLocale, defaultTimeZone, dataRegion, status }`; (1.30) `helpdesk { title, phone, email, url }` \| `null` — liên hệ hỗ trợ của tổ chức (8.7), để sản phẩm hiện "liên hệ bộ phận hỗ trợ của tổ chức" |
+| GET | `/tenant` | `directory.read` | `{ id, name, defaultLocale, defaultTimeZone, dataRegion, status }`; (1.80) `slug` — tên ngắn, đổi được (mục 13.53); (1.30) `helpdesk { title, phone, email, url }` \| `null` — liên hệ hỗ trợ của tổ chức (8.7), để sản phẩm hiện "liên hệ bộ phận hỗ trợ của tổ chức" |
 | GET | `/users/delta`, `/groups/delta` | `directory.delta` | Truy vấn delta (8.5); (1.20) `/orgUnits/delta` |
 
 Ghi rõ ở 1.3:
@@ -1585,7 +1590,7 @@ Chi tiết (1.5):
   `domainVerification { txtName, txtValue }`, `invitationSentTo`; tên miền ban đầu `{slug}.{tên miền nền tảng}`),
   `GET /{id}` (tên miền, số người, gói, lịch sử tạm ngừng, kiểm toán, `deletionScheduledFor`), `GET /{id}/products` (mục 7.7),
   `PUT /{id}/subscriptions/{sku}` `{ seats, validTo, isTrial }`, (1.50) `POST /{id}/subscriptions/{sku}/changes`, `DELETE /{id}/subscription-changes/{changeId}` (mục 8.7), `POST /{id}/suspend|resume`, `GET /{id}/export` (JSON mọi bảng của
-  tenant, không có cột bí mật), `POST /{id}/deletion` `{ graceDays 7–90, reason, confirmSlug }`, `DELETE /{id}/deletion` (huỷ),
+  tenant, không có cột bí mật), `POST /{id}/deletion` `{ graceDays 7–90, reason, confirmSlug }`, `DELETE /{id}/deletion` (huỷ), (1.80) `PUT /{id}/slug` `{ slug }` (mục 13.53),
   `POST /{id}/support-sessions` `{ userId, reason ≥ 10 ký tự, minutes 5–120 }` → `{ url, endsAt }` (mở một lần, chỉ trong trình duyệt
   của chính người điều hành; `url` là đường dẫn **tương đối** `/support/start?ticket=…`, bên gọi ghép với issuer — cả ở `…/start` dưới đây; phiên hỗ trợ không sửa được `/me/v1` — 403 `support_session_read_only`). Mã lỗi mới ở mục 12.
 - (1.47) Tổ chức đã bật duyệt phiên hỗ trợ (mục 8.7): `POST /{id}/support-sessions` trả **202** với `url`, `endsAt`, `ticketExpiresAt` = null và `request` (khuôn ở
@@ -1649,7 +1654,7 @@ Giới hạn tốc độ theo máy khách. Khuôn trả lời như 8.1.
 | POST | `/internal/v1/app-passwords/verify` | `internal.app_passwords.verify` | `{ "username": "lan@acme.vn", "password": "…", "clientIp": "203.0.113.5", "protocol": "imap" }` → `200 { "valid": true, "sub", "tid", "appPasswordId" }` hoặc `200 { "valid": false, "reason": "invalid" | "locked" | "disabled_by_policy" | "blocked_by_policy" (1.7) | "federated_domain" (1.18: tên miền đã giao cho IdP của tổ chức, BUG-083) }`. Mật khẩu ứng dụng chỉ hợp lệ cho **tài nguyên của máy khách gọi**; tài khoản/tenant bị khoá → `invalid` (không lộ lý do). Cùng kiểm tra trạng thái tài khoản, tenant và chính sách như đăng nhập web. Giới hạn dò theo tài khoản và `clientIp` |
 | GET | `/internal/v1/users/by-address?address=lan@acme.vn` | `internal.users.lookup` | `{ "sub", "tid", "status", "primary": "lan@acme.vn", "isAlias": false, "accountType": "MEMBER", "resource": null }` hoặc 404 `address_not_found`. Cho máy chủ thư nhận thư (địa chỉ duy nhất toàn hệ thống; nhóm có thư trả `"groupId"` thay `sub`). (1.19) `accountType` và `resource` (`{ "kind", "capacity", "location" }` cho hộp thư dùng chung/phòng/thiết bị, mục 8.6) |
 | GET | `/internal/v1/sessions/{sid}` | `internal.sessions.read` | `{ "active": true, "sub", "tid", "revokedAt": null, "revokeReason": null }` — `active` = phiên chưa thu hồi, chưa hết hạn, người dùng còn hoạt động; 404 `session_not_found` |
-| GET | `/internal/v1/tenants?top=200&cursor=…` | `internal.tenants.read` | (1.19) Tenant sản phẩm phục vụ (mục 3.4): `{ "items": [{ "id", "name", "status", "defaultLocale", "defaultTimeZone", "dataRegion", "subscriptions": [{ "sku", "seats", "validFrom", "validTo", "trial", "limits": { … } }] }], "nextCursor" }` (`limits` từ 1.20) — chỉ SKU của tài nguyên người gọi; sắp theo `id`. (1.23) Với ứng dụng BlueAdmin: **mọi** tenant đang hoạt động/dùng thử và mọi gói còn hiệu lực của chúng (mục 3.5). (1.70) `&includeSuspended=true`: thêm tenant `SUSPENDED` đang có hoặc từng có gói của sản phẩm (`subscriptions` có thể rỗng); không có tham số thì như cũ |
+| GET | `/internal/v1/tenants?top=200&cursor=…` | `internal.tenants.read` | (1.19) Tenant sản phẩm phục vụ (mục 3.4): `{ "items": [{ "id", "name", "status", "defaultLocale", "defaultTimeZone", "dataRegion", "subscriptions": [{ "sku", "seats", "validFrom", "validTo", "trial", "limits": { … } }] }], "nextCursor" }` (`limits` từ 1.20); (1.80) thêm `slug`, `formerSlugs[]` (mục 13.53) — chỉ SKU của tài nguyên người gọi; sắp theo `id`. (1.23) Với ứng dụng BlueAdmin: **mọi** tenant đang hoạt động/dùng thử và mọi gói còn hiệu lực của chúng (mục 3.5). (1.70) `&includeSuspended=true`: thêm tenant `SUSPENDED` đang có hoặc từng có gói của sản phẩm (`subscriptions` có thể rỗng); không có tham số thì như cũ |
 | PUT | `/internal/v1/users/{sub}/legal-hold` | `internal.users.legal_hold` | (1.4) `{ "until": "2027-11-29T00:00:00Z" }` (hoặc `null` để bỏ) → `204`. Sản phẩm phải giữ dữ liệu của người này vì lý do pháp lý: khi bị xoá hẳn, BlueID xoá mật khẩu, MFA, phiên, mật khẩu ứng dụng, địa chỉ và thông tin cá nhân nhưng **giữ một bản ghi tối thiểu** (`sub`, `tid`) tới `until`, rồi mới xoá hẳn |
 
 Người gọi phải là ứng dụng first-party **bí mật gắn với tài nguyên** (`resource` của ứng dụng, mục 3.1); ứng dụng khác — kể cả
@@ -1727,7 +1732,7 @@ nút); sản phẩm nhiều nút đăng ký `IBlueIdRevocations` / `IBlueIdEvent
 | `tenant_suspended` | 403 | Tenant tạm ngừng (`/directory/v1`, (1.23) `/admin/v1` với thẻ) |
 | `rate_limited` | 429 | Có `Retry-After` |
 | `tenant_suspended` | 403 | |
-| `data_region_unsupported`, `tenant_admin_contact_required`, `subscription_trial_needs_end`, `reason_required`, `confirm_slug_mismatch`, `slug_reserved` | 400 | (1.18) Quản trị tenant của nền tảng |
+| `data_region_unsupported`, `tenant_admin_contact_required`, `subscription_trial_needs_end`, `reason_required`, `confirm_slug_mismatch`, `slug_reserved` | 400 | (1.18) Quản trị tenant của nền tảng; (1.80) `slug_not_an_address`: tên ngắn mới không dùng làm địa chỉ được |
 | `tenant_has_legal_hold` | 409 | (1.18) Còn người bị giữ dữ liệu pháp lý: chưa xoá được tenant |
 | `platform_tenant_protected` | 422 | (1.18) |
 | `support_ticket_invalid` | 404 | (1.18) Liên kết hỗ trợ đã dùng, hết hạn hoặc của người khác |
@@ -2310,6 +2315,20 @@ Duyệt trước khi kích hoạt vai trò quản trị (docs/00 D141), bật ch
 - Xoá, khoá (cổng, SCIM, BlueID Connect) hoặc gỡ vai trò của tài khoản khẩn cấp dùng được **cuối cùng**: 409 `user_is_emergency_account`. Đặt tài khoản khác trước rồi làm lại.
 - 409 `last_global_admin` áp cả cho người vận hành nền tảng (`PLATFORM_ADMIN`) cuối cùng còn hoạt động; người đang bị khoá không tính là người còn lại.
 
+### 13.53. Thêm ở 1.80: tên ngắn của tổ chức làm địa chỉ riêng
+
+Mỗi tổ chức có một tên ngắn (`slug`) từ lúc tạo. Từ 1.80 sản phẩm đọc được nó để tạo địa chỉ riêng cho tổ chức, ví dụ `acme.bluesite.example` (docs/00 D161).
+
+- **Khoá dữ liệu vẫn là `tid`.** Tên ngắn đổi được, chỉ dùng để tra tên máy chủ ↔ tenant. Nó không có trong thẻ, vì thẻ cũ sẽ mang tên cũ.
+- Đọc: `slug` ở `GET /directory/v1/tenant`; `slug` và `formerSlugs[]` (cũ nhất trước) ở `GET /internal/v1/tenants`. Gói: `BlueIdServedTenant.Slug`, `FormerSlugs`.
+- Đổi: `PUT /admin/v1/platform/tenants/{id}/slug` `{ slug }`, quyền `platform.tenants.write`, trả trang chi tiết tenant (có `formerSlugs[]`). Áp cả cho tenant nền tảng. Đặt lại tên đang dùng: không làm gì.
+- Tên mới: 3–50 ký tự `a-z 0-9`, gạch nối ở giữa, không có `--`. Sai → 400 `slug_not_an_address`; tên của chính dịch vụ (`www`, `admin`, `login`, `bluesite`…) → 400 `slug_reserved`; đang hoặc **từng** thuộc tổ chức khác → 409 `tenant_slug_taken`.
+- Lúc **tạo** tenant luật vẫn rộng như trước (1–63 ký tự, có thể có `--`). Sản phẩm coi tên ngoài luật mới là "chưa có địa chỉ riêng" cho tới khi người điều hành đổi.
+- Tên cũ thuộc về tổ chức mãi mãi, kể cả sau khi tổ chức bị xoá hẳn. Sản phẩm **NÊN** dẫn địa chỉ mang tên cũ tới địa chỉ mới. Tổ chức lấy lại được tên cũ của mình.
+- Sự kiện `tenant.slug_changed` (mục 7.2). Lỡ sự kiện thì vòng đọc `GET /internal/v1/tenants` sửa lại.
+- Tên miền, tên đăng nhập và địa chỉ thư **không** đổi theo; tên miền ban đầu giữ tên cũ.
+- **Đăng nhập từ địa chỉ riêng**: BlueID không nhận redirect có ký tự đại diện và không cần biết địa chỉ của từng tổ chức. Sản phẩm đăng ký **một** địa chỉ nhận chung (`https://bluesite.example/signin-oidc`, và một địa chỉ sau đăng xuất), rồi tự đưa phiên sang địa chỉ của tổ chức. Địa chỉ nhận chung phải trả trang 200 tự chuyển, không trả 302: `form_post` đến từ trang của BlueID có CSP `form-action`, và Chrome áp nó cho cả chuyển hướng theo sau biểu mẫu.
+
 ## 14. Lịch sử thay đổi hợp đồng
 
 | Phiên bản | Ngày | Thay đổi |
@@ -2341,6 +2360,7 @@ Duyệt trước khi kích hoạt vai trò quản trị (docs/00 D141), bật ch
 | 1.66 | 2026-12-24 | Thêm (docs/13 dòng 7l; docs/00 D145; mục 13.40): thuộc tính mở rộng của tổ chức qua SCIM đi vào. Phép thử: `Phase10OrganisationTests`. Gói 1.66.0 (không đổi API) |
 | 1.67 | 2026-12-24 | Thêm (docs/13 dòng 10e; docs/00 D146; mục 13.41): đẩy SCIM gửi thêm trường do quản trị viên chọn (`attributes`). Phép thử: `Phase11Tests`. Gói 1.67.0 (không đổi API) |
 | 1.78 | 2026-12-25 | Thêm (tự rà, BUG-201; mục 13.51): `canLeave` ở `GET /me/v1/groups`; `joinable`, `requestable` bỏ nhóm đã ở trong qua nhóm khác. Gói 1.78.0 (không đổi API). Phép thử: `Contract178Tests` |
+| 1.80 | 2026-12-25 | Thêm (chủ dự án: địa chỉ riêng của từng tổ chức cho BlueSite; docs/00 D161; mục 3.1, 7.2, 8.4, 10, 12, 13.53): đổi tên ngắn `PUT /admin/v1/platform/tenants/{id}/slug`, `formerSlugs`; `slug` ở `GET /directory/v1/tenant` và `GET /internal/v1/tenants`; sự kiện `tenant.slug_changed`; `launchTiles` và `kind = product` ở `GET /me/v1/launch`; mã lỗi `slug_not_an_address`. Gói 1.80.0: `BlueIdServedTenant.Slug`, `FormerSlugs`. Phép thử: `Contract180Tests` |
 | 1.79 | 2026-12-25 | Thêm (tự rà, BUG-204, BUG-206; mục 13.52): giữ tài khoản khẩn cấp dùng được cuối cùng và người vận hành nền tảng cuối cùng (409, mã đã có); tài khoản khẩn cấp phải giữ vai trò toàn quyền lâu dài, nhận cả `PLATFORM_ADMIN`. Gói 1.79.0 (không đổi API). Phép thử: `Contract179Tests` |
 | 1.77 | 2026-12-25 | Thêm (tự rà, BUG-196; docs/00 D159; mục 13.50): `GET /admin/v1/platform/audit-health`, `POST …/audit-health/acknowledge`, việc nền `AUDIT_CHAIN`. Gói 1.77.0 (không đổi API). Phép thử: `Contract177Tests` |
 | 1.76 | 2026-12-25 | Thêm (tự rà, BUG-195; docs/00 D158; mục 13.49): `GET /admin/v1/platform/disk-health`. Gói 1.76.0 (không đổi API). Phép thử: `Contract176Tests` |

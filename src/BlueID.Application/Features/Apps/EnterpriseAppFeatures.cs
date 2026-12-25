@@ -319,13 +319,14 @@ public sealed class EnterpriseAppHandlers(BlueIdDbContext db, ICurrentUser me, I
 
 /// <summary>
 /// An application the signed-in person can open from the portal: IdP-initiated SAML, or (contract 1.40, docs/13 row 3a) an OIDC application of
-/// the organisation with a home page — the application then signs the person in the usual way. Kind: "saml" | "oidc".
+/// the organisation with a home page — the application then signs the person in the usual way — or (contract 1.80) a Blue product the person has a
+/// licence of. Kind: "saml" | "oidc" | "product".
 /// </summary>
 public sealed record LaunchableAppDto(Guid Id, string Name, string LaunchUrl, string Kind = "saml");
 
 public sealed record ListLaunchableApps : IRequest<IReadOnlyList<LaunchableAppDto>>;
 
-public sealed class LaunchableAppsHandler(BlueIdDbContext db, ICurrentUser me, AppAccess access, BidSettings settings)
+public sealed class LaunchableAppsHandler(BlueIdDbContext db, ICurrentUser me, AppAccess access, BidSettings settings, BlueID.Application.Directory.Licensing licensing)
     : IRequestHandler<ListLaunchableApps, IReadOnlyList<LaunchableAppDto>>
 {
     public async Task<IReadOnlyList<LaunchableAppDto>> Handle(ListLaunchableApps r, CancellationToken ct)
@@ -349,6 +350,23 @@ public sealed class LaunchableAppsHandler(BlueIdDbContext db, ICurrentUser me, A
             if (await access.AllowedAsync(a.Id, a.AssignmentRequired, me.UserId, ct) && !await OAuth.BlockedApps.IsBlockedAsync(db, a.Id, me.TenantId, ct))
             {
                 list.Add(new LaunchableAppDto(a.Id, a.Name, a.HomePageUrl!, "oidc"));
+            }
+        }
+
+        // Contract 1.80 (docs/00 D161): tiles the Blue products declare, at the organisation's own address where the product has one.
+        var tiles = (await db.ApiResources.IgnoreQueryFilters().AsNoTracking().Where(x => x.DeletedAt == null && x.LaunchTiles != "[]")
+                .Select(x => new { x.Id, x.LaunchTiles }).ToListAsync(ct))
+            .SelectMany(x => BlueID.Application.Directory.LaunchTiles.Read(x.LaunchTiles).Select(t => (Resource: x.Id, Tile: t))).ToList();
+        if (tiles.Count > 0)
+        {
+            var held = (await licensing.EffectiveAsync([me.UserId], ct))[me.UserId];
+            var slug = await db.Tenants.IgnoreQueryFilters().Where(t => t.Id == me.TenantId).Select(t => t.Slug).FirstAsync(ct);
+            foreach (var (resource, tile) in tiles)
+            {
+                if (held.Contains(tile.Sku) && BlueID.Application.Directory.LaunchTiles.AddressFor(tile, slug) is { } url)
+                {
+                    list.Add(new LaunchableAppDto(BlueID.Application.Directory.LaunchTiles.IdOf(resource, tile), tile.Name, url, "product"));
+                }
             }
         }
 

@@ -21,9 +21,34 @@ public sealed record TenantAuditDto(DateTimeOffset At, string Action, string? Ac
 /// <summary>The platform operators' tenant page (docs/00 D39).</summary>
 public sealed record TenantDetailDto(TenantDto Tenant, IReadOnlyList<TenantDomainDto> Domains, TenantUserCountsDto Users,
     IReadOnlyList<SubscriptionDto> Subscriptions, IReadOnlyList<TenantAuditDto> Suspensions, IReadOnlyList<TenantAuditDto> Audit,
-    DateTimeOffset? DeletionScheduledFor);
+    DateTimeOffset? DeletionScheduledFor, IReadOnlyList<string>? FormerSlugs = null);
 
 public sealed record GetTenantDetail(Guid TenantId) : IRequest<TenantDetailDto>;
+
+/// <summary>Contract 1.80 (docs/00 D161): a new short name. Addresses of products made of the old one lead to the new one; domains stay.</summary>
+public sealed record RenameTenantSlug(Guid TenantId, string? Slug) : IRequest<TenantDetailDto>;
+
+public sealed class RenameTenantSlugHandler(BlueIdDbContext db, ICurrentUser me, IDirectoryWriter writer, Microsoft.Extensions.Configuration.IConfiguration config,
+    ISender mediator) : IRequestHandler<RenameTenantSlug, TenantDetailDto>
+{
+    public async Task<TenantDetailDto> Handle(RenameTenantSlug r, CancellationToken ct)
+    {
+        await PlatformGuard.EnsureAsync(db, me, ct);
+        var slug = r.Slug?.Trim().ToLowerInvariant();
+        if (!PlatformDomains.IsAddressName(slug))
+        {
+            throw new ValidationFailedException([new FieldError("slug", "slug_not_an_address")]);
+        }
+
+        if (PlatformDomains.IsReserved(config, slug!))
+        {
+            throw new ValidationFailedException([new FieldError("slug", "slug_reserved")]);
+        }
+
+        await writer.RenameSlugAsync(r.TenantId, slug!, PlatformDomains.Suffix(config), me.Actor, ct);
+        return await mediator.Send(new GetTenantDetail(r.TenantId), ct);
+    }
+}
 
 public sealed class GetTenantDetailHandler(BlueIdDbContext db, ICurrentUser me, Licensing licensing, TimeProvider clock, ISender mediator)
     : IRequestHandler<GetTenantDetail, TenantDetailDto>
@@ -52,7 +77,8 @@ public sealed class GetTenantDetailHandler(BlueIdDbContext db, ICurrentUser me, 
         var suspensions = suspensionRows.Select(Dto).ToList();
         var recent = recentRows.Select(Dto).ToList();
         return new TenantDetailDto(tenant, domains, counts, await EntitlementHandlers.ForTenantAsync(db, licensing, clock, r.TenantId, ct),
-            suspensions, recent, row.DeletionScheduledFor);
+            suspensions, recent, row.DeletionScheduledFor,
+            await db.TenantSlugs.IgnoreQueryFilters().Where(s => s.TenantId == r.TenantId && s.Slug != row.Slug).OrderBy(s => s.CreatedAt).Select(s => s.Slug).ToListAsync(ct));
     }
 }
 

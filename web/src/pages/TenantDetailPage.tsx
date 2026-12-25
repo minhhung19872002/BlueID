@@ -26,6 +26,7 @@ export function TenantDetailPage({ prefs }: { prefs: DisplayPrefs }) {
   const [sub, setSub] = useState<SubDraft | null>(null);
   const [support, setSupport] = useState<{ userId: string | null; reason: string; minutes: number } | null>(null);
   const [people, setPeople] = useState("");
+  const [slug, setSlug] = useState<string | null>(null);
   const [deletion, setDeletion] = useState<{ graceDays: number; reason: string; confirmSlug: string } | null>(null);
   const onError = (e: unknown) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed"));
   const refresh = async () => { await qc.invalidateQueries({ queryKey: ["tenant", id] }); await qc.invalidateQueries({ queryKey: ["tenants"] }); };
@@ -61,6 +62,11 @@ export function TenantDetailPage({ prefs }: { prefs: DisplayPrefs }) {
     },
     onError,
   });
+  const rename = useMutation({
+    mutationFn: (x: string) => api<TenantDetail>(`/admin/v1/platform/tenants/${id}/slug`, { method: "PUT", body: { slug: x } }),
+    onSuccess: async () => { setSlug(null); await refresh(); void message.success(t("tenants.slug_changed")); },
+    onError,
+  });
   const schedule = useMutation({
     mutationFn: (x: { graceDays: number; reason: string; confirmSlug: string }) => api<TenantDetail>(`/admin/v1/platform/tenants/${id}/deletion`, { method: "POST", body: x }),
     onSuccess: async () => { setDeletion(null); await refresh(); },
@@ -77,6 +83,8 @@ export function TenantDetailPage({ prefs }: { prefs: DisplayPrefs }) {
   }
 
   const d = detail.data;
+  // The rule of the server (contract 1.80): the name is the first part of an address.
+  const slugOk = /^(?!.*--)[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$/.test(slug ?? "");
   const auditColumns = [
     { title: t("tenants.when"), dataIndex: "at", render: (v: string) => formatDateTime(v, prefs) },
     { title: t("tenants.action"), dataIndex: "action", render: (v: string) => <Typography.Text code>{v}</Typography.Text> },
@@ -97,7 +105,13 @@ export function TenantDetailPage({ prefs }: { prefs: DisplayPrefs }) {
 
       <Card title={t("tenants.overview")}>
         <Descriptions size="small" column={{ xs: 1, md: 2 }}>
-          <Descriptions.Item label={t("tenants.slug")}>{d.tenant.slug}</Descriptions.Item>
+          <Descriptions.Item label={t("tenants.slug")}>
+            <Space size="small" wrap>
+              {d.tenant.slug}
+              <Button size="small" onClick={() => setSlug(d.tenant.slug)}>{t("tenants.slug_change")}</Button>
+              {!!d.formerSlugs?.length && <Typography.Text type="secondary">{t("tenants.slug_former", { names: d.formerSlugs.join(", ") })}</Typography.Text>}
+            </Space>
+          </Descriptions.Item>
           <Descriptions.Item label={t("tenants.status")}><Tag color={d.tenant.status === "SUSPENDED" ? "red" : "green"}>{t(`tenants.status_${d.tenant.status.toLowerCase()}`)}</Tag></Descriptions.Item>
           <Descriptions.Item label={t("tenants.data_region")}>{d.tenant.dataRegion}</Descriptions.Item>
           <Descriptions.Item label={t("tenants.locale")}>{d.tenant.defaultLocale} · {d.tenant.defaultTimeZone}</Descriptions.Item>
@@ -208,6 +222,19 @@ export function TenantDetailPage({ prefs }: { prefs: DisplayPrefs }) {
               <Input.TextArea id="sup-reason" rows={2} maxLength={500} value={support.reason} onChange={(e) => setSupport({ ...support, reason: e.target.value })} />
             </Form.Item>
             <Form.Item label={t("tenants.support_minutes")} htmlFor="sup-min"><InputNumber id="sup-min" min={5} max={120} value={support.minutes} onChange={(v) => setSupport({ ...support, minutes: v ?? 30 })} /></Form.Item>
+          </Form>
+        )}
+      </Modal>
+
+      <Modal open={slug !== null} title={t("tenants.slug_change_title")} okText={t("common.save")} cancelText={t("common.cancel")}
+        okButtonProps={{ loading: rename.isPending, disabled: !slugOk || slug === d.tenant.slug }}
+        onOk={() => slug && rename.mutate(slug)} onCancel={() => setSlug(null)} destroyOnHidden>
+        {slug !== null && (
+          <Form layout="vertical">
+            <Alert type="warning" showIcon message={t("tenants.slug_warning")} style={{ marginBottom: 16 }} />
+            <Form.Item label={t("tenants.slug")} htmlFor="new-slug" required validateStatus={slug && !slugOk ? "error" : undefined} extra={t("tenants.slug_rule")}>
+              <Input id="new-slug" maxLength={50} value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase())} />
+            </Form.Item>
           </Form>
         )}
       </Modal>

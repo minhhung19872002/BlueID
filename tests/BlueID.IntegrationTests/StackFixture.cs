@@ -261,7 +261,9 @@ public sealed class StackFixture : IAsyncLifetime
                 // Contract 1.20: named limits of the product's SKUs (Contract120Tests).
                 skuLimits = new Dictionary<string, Dictionary<string, long>> { ["drive.standard"] = new() { ["storageBytesPerSeat"] = 1_000, ["sitesPerTenant"] = 7 } },
                 // Contract 1.54: the apps inside a SKU (Contract154Tests).
-                servicePlans = new Dictionary<string, object[]> { ["drive.standard"] = [new { id = "drive.sync", name = "Sync" }, new { id = "drive.sites", name = "Sites" }] } },
+                servicePlans = new Dictionary<string, object[]> { ["drive.standard"] = [new { id = "drive.sync", name = "Sync" }, new { id = "drive.sites", name = "Sites" }] },
+                // Contract 1.80: a launcher tile at the organisation's own address (Contract180Tests).
+                launchTiles = new[] { new { name = "BlueSite", sku = "site.standard", url = "https://{slug}.site.test/" } } },
         }).TrimEnd(']') + "," + JsonSerializer.Serialize(new object[]
         {
             // Contract 1.19: the product's desktop (loopback, any port) and mobile (private-use scheme, https) applications.

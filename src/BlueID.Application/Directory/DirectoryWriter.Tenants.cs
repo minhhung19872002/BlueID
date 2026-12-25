@@ -34,10 +34,10 @@ public sealed partial class DirectoryWriter
     public const int MaxSupportMinutes = 120;
     public static readonly TimeSpan SupportTicketLifetime = TimeSpan.FromMinutes(2);
 
-    /// <summary>Tables whose rows of a purged tenant stay: the tenant tombstone, the event stream (it carries tenant.deleted), the audit chain.</summary>
+    /// <summary>Tables whose rows of a purged tenant stay: the tenant tombstone and its short names (never handed on), the event stream (it carries tenant.deleted), the audit chain.</summary>
     private static readonly HashSet<string> KeptOnPurge = new(StringComparer.Ordinal)
     {
-        "tenant.tenants", "events.outbox", "events.deliveries", "audit.audit_logs",
+        "tenant.tenants", "tenant.tenant_slugs", "events.outbox", "events.deliveries", "audit.audit_logs",
     };
 
     public async Task<Tenant> ScheduleTenantDeletionAsync(Guid tenantId, int graceDays, string reason, Actor actor, CancellationToken ct)

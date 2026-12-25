@@ -9,7 +9,7 @@ interface Launchable {
   id: string;
   name: string;
   launchUrl: string;
-  /** Contract 1.40: "saml" (IdP-initiated) or "oidc" (the application's home page, docs/13 row 3a). */
+  /** Contract 1.40: "saml" (IdP-initiated) or "oidc" (the application's home page, docs/13 row 3a); 1.80: "product" (a Blue product, at the organisation's own address). */
   kind?: string;
 }
 

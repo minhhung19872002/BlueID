@@ -13,6 +13,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public Guid? CurrentTenantId => tenant.TenantId;
 
     public DbSet<Tenant> Tenants => Set<Tenant>();
+    public DbSet<TenantSlug> TenantSlugs => Set<TenantSlug>();
     public DbSet<TenantDomain> Domains => Set<TenantDomain>();
     public DbSet<User> Users => Set<User>();
     public DbSet<UserAddress> UserAddresses => Set<UserAddress>();
@@ -139,6 +140,12 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.Branding).HasColumnType("jsonb");
             e.Property(x => x.Profile).HasColumnType("jsonb").HasDefaultValueSql("'{}'::jsonb");
             e.Property(x => x.Settings).HasColumnType("jsonb");
+        });
+        Owned<TenantSlug>(b, "tenant", "tenant_slugs", e =>
+        {
+            e.Property(x => x.Slug).HasMaxLength(63);
+            // Over every row, removed organisations included: a name is never handed on (docs/00 D161).
+            e.HasIndex(x => x.Slug).IsUnique().HasDatabaseName("ux_tenant_slugs_slug");
         });
         Owned<TenantDomain>(b, "tenant", "domains", e =>
         {
@@ -644,6 +651,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.StatusBaseUrl).HasMaxLength(2048);
             e.Property(x => x.SkuLimits).HasColumnType("jsonb");
             e.Property(x => x.ServicePlans).HasColumnType("jsonb");
+            e.Property(x => x.LaunchTiles).HasColumnType("jsonb").HasDefaultValueSql("'[]'::jsonb");
             e.Property(x => x.GroupClaims).UpperEnum().HasMaxLength(16);
         });
         Owned<ClientApplication>(b, "apps", "applications", e =>

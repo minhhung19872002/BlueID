@@ -137,7 +137,7 @@ public sealed class Contract120Tests(StackFixture stack)
         return t.Id;
     }
 
-    private static string Assertion(RSA key) => new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+    internal static string Assertion(RSA key) => new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
     {
         Issuer = "bluedrive", Audience = StackFixture.Issuer, Expires = DateTime.UtcNow.AddMinutes(2), TokenType = "client-authentication+jwt",
         Claims = new Dictionary<string, object> { ["sub"] = "bluedrive", ["jti"] = Guid.NewGuid().ToString("N") },

@@ -48,6 +48,7 @@ public sealed class ProductClientsTests : IDisposable
     [InlineData("""[{ "clientId": "x", "name": "X", "resource": "https://api.x", "jwks": KEYS, "eventTypes": ["*"] }]""", "invalid event type")]
     [InlineData("""[{ "clientId": "x", "name": "X", "resource": "https://api.x", "jwks": KEYS, "accessTokenMinutes": 120 }]""", "token lifetimes")]
     [InlineData("""[{ "clientId": "x", "name": "X", "resource": "https://api.x", "jwks": KEYS, "refreshTokenDays": 0 }]""", "token lifetimes")]
+    [InlineData("""[{ "clientId": "x", "name": "X", "resource": "https://api.x", "jwks": KEYS, "launchTiles": [{ "name": "X", "sku": "x.y", "url": "https://x.example/{slug}" }] }]""", "invalid launchTiles")]
     [InlineData("""[{ "clientId": "x", "name": "X", "resource": "https://api.x", "jwks": KEYS }, { "clientId": "x", "name": "Y", "resource": "https://api.y", "jwks": KEYS }]""", "appears twice")]
     public void A_wrong_file_is_refused_with_the_reason(string json, string reason) =>
         ((Action)(() => ProductClient.Load(allowPlainHttp: true, path: Write(json.Replace("KEYS", PublicJwks, StringComparison.Ordinal)))))

@@ -2583,3 +2583,15 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Lệnh không chạy migration, không mở cổng, không chạy việc nền; ghi qua `IDirectoryWriter` như mọi đường ghi khác (nhật ký, sự kiện). Mật khẩu tạm do CSPRNG sinh, chỉ in ra
   màn hình của người chạy, buộc đổi ở lần đăng nhập đầu; không nhận mật khẩu qua tham số vì tham số lộ trong danh sách tiến trình và lịch sử lệnh.
 - Không có lệnh đặt lại mật khẩu người vận hành: có người thứ hai thì người đó đặt lại trên cổng, có tên trong nhật ký.
+
+## D161. Tên ngắn của tổ chức làm địa chỉ riêng (contract 1.80, 2026-12-25)
+
+- Chủ dự án muốn mỗi tổ chức có địa chỉ BlueSite riêng như SharePoint (`acme.bluesite.…`). BlueID đã có tên ngắn duy nhất cho mỗi tổ chức; hai nơi cùng giữ thì sớm muộn lệch nhau.
+- **Quyết định**: BlueID giữ tên ngắn, sản phẩm chỉ đọc. Không thêm tên thứ hai.
+- **Một ràng buộc duy nhất** trên `tenant.tenant_slugs` gồm cả tên hiện tại và tên cũ, kể cả của tổ chức đã xoá hẳn: tên từng dùng mà cấp lại thì liên kết cũ dẫn người ta tới tổ chức lạ. Hàng của bảng này ở lại sau khi xoá hẳn tenant (chỉ có tên ngắn, không có dữ liệu cá nhân).
+- **Chỉ người điều hành nền tảng đổi được**; quản trị viên tổ chức thấy tên. Đổi tên làm đổi mọi địa chỉ đã gửi và chiếm vĩnh viễn một tên, nên không để đổi tuỳ ý.
+- **Không đổi tên miền theo**: tên đăng nhập và thư gắn với tên miền; đổi theo thì người đang dùng không đăng nhập được.
+- Luật mới (3–50 ký tự, không `--`) chỉ áp khi đổi tên. Áp cho lúc tạo sẽ từ chối yêu cầu mà hợp đồng cũ nhận.
+- **Không cho vào thẻ**: thẻ sống lâu hơn một lần đổi tên, và mọi thẻ dài thêm vì một sản phẩm.
+- **Không có redirect ký tự đại diện**: giữ luật khớp chính xác; sản phẩm dùng một địa chỉ nhận chung.
+- Ô "BlueSite" trên cổng do sản phẩm khai (`launchTiles`), không viết cứng trong BlueID; không khai thì cổng như cũ.

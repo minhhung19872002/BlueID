@@ -331,7 +331,8 @@ public sealed class SampleDataSeeder(BlueIdDbContext db, IDirectoryWriter writer
     private async Task SeedTenantAsync(string name, string slug, string domain, string locale, string timeZone, string[] departments, int users, int seed,
         string password, CancellationToken ct)
     {
-        if (await db.Tenants.IgnoreQueryFilters().AnyAsync(t => t.Slug == slug && t.DeletedAt == null, ct))
+        // Renamed or purged since: the name stays with the organisation that had it (docs/00 D161), and a sample somebody removed does not come back.
+        if (await db.TenantSlugs.IgnoreQueryFilters().AnyAsync(s => s.Slug == slug, ct))
         {
             return;
         }

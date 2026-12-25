@@ -44,6 +44,8 @@ public sealed class ApiResource : Entity
     public string SkuLimits { get; set; } = "{}";
     /// <summary>Contract 1.54: jsonb { "sku": [{ "id", "name" }] } — the apps inside a SKU an administrator may turn off, declared by the product.</summary>
     public string ServicePlans { get; set; } = "{}";
+    /// <summary>Contract 1.80: jsonb [{ "name", "sku", "url" }] — the product's tiles in the portal's app launcher.</summary>
+    public string LaunchTiles { get; set; } = "[]";
     /// <summary>The resource receives security events (pushed to EventEndpoint, or polled when it has none).</summary>
     public bool EventsEnabled { get; set; }
     /// <summary>jsonb array of event types it wants ("user.disabled"…); empty = all.</summary>

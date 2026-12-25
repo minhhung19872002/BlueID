@@ -122,8 +122,11 @@ public sealed class InternalController(BlueIdDbContext db, AppPasswords appPassw
 
         var page = await served.AsNoTracking()
             .Where(t => cursor == null || t.Id.CompareTo(cursor.Value) > 0).OrderBy(t => t.Id).Take(top + 1)
-            .Select(t => new { t.Id, t.Name, t.Status, t.DefaultLocale, t.DefaultTimeZone, t.DataRegion }).ToListAsync(ct);
+            .Select(t => new { t.Id, t.Name, t.Status, t.DefaultLocale, t.DefaultTimeZone, t.DataRegion, t.Slug }).ToListAsync(ct);
         var ids = page.Take(top).Select(t => t.Id).ToList();
+        // Contract 1.80: links made of a former short name still find the organisation.
+        var slugs = (await db.TenantSlugs.IgnoreQueryFilters().AsNoTracking().Where(s => ids.Contains(s.TenantId)).OrderBy(s => s.CreatedAt)
+            .Select(s => new { s.TenantId, s.Slug }).ToListAsync(ct)).ToLookup(s => s.TenantId, s => s.Slug);
         var subscriptions = (await db.Subscriptions.IgnoreQueryFilters().AsNoTracking()
                 .Where(s => ids.Contains(s.TenantId) && skus.Contains(s.ProductSku) && s.DeletedAt == null && s.Status == SubscriptionStatus.Active &&
                             s.ValidFrom <= now && (s.ValidTo == null || s.ValidTo > now))
@@ -137,6 +140,7 @@ public sealed class InternalController(BlueIdDbContext db, AppPasswords appPassw
         var items = page.Take(top).Select(t => new
         {
             id = t.Id, name = t.Name, status = t.Status, defaultLocale = t.DefaultLocale, defaultTimeZone = t.DefaultTimeZone, dataRegion = t.DataRegion,
+            slug = t.Slug, formerSlugs = slugs[t.Id].Where(s => s != t.Slug),
             subscriptions = subscriptions[t.Id].OrderBy(s => s.ProductSku, StringComparer.Ordinal)
                 .Select(s => new
                 {

@@ -62,8 +62,9 @@ public sealed record MemberDto(string Type, Guid Id, string DisplayName, string?
 public sealed record OrgUnitDto(Guid Id, Guid? ParentId, string Name);
 
 /// <param name="Helpdesk">Contract 1.30 (B-25): the organisation's own support contact; null when none is set.</param>
+/// <param name="Slug">Contract 1.80: the organisation's short name; it can change (event tenant.slug_changed), the id never does.</param>
 public sealed record TenantInfoDto(Guid Id, string Name, string DefaultLocale, string DefaultTimeZone, string DataRegion, TenantStatus Status,
-    HelpdeskContact? Helpdesk = null);
+    HelpdeskContact? Helpdesk = null, string? Slug = null);
 
 /// <summary>A delta page (docs/05 8.5): items, and either the next page or the token for next time.</summary>
 public sealed record DeltaPage(IReadOnlyList<JsonElement> Items, string? NextCursor, string? DeltaToken);
@@ -352,7 +353,7 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
     public async Task<TenantInfoDto> TenantAsync(Guid tenantId, CancellationToken ct)
     {
         var t = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstAsync(x => x.Id == tenantId, ct);
-        return new TenantInfoDto(t.Id, t.Name, t.DefaultLocale, t.DefaultTimeZone, t.DataRegion, t.Status, TenantProfile.Read(t.Profile).Helpdesk);
+        return new TenantInfoDto(t.Id, t.Name, t.DefaultLocale, t.DefaultTimeZone, t.DataRegion, t.Status, TenantProfile.Read(t.Profile).Helpdesk, t.Slug);
     }
 
     public async Task<IReadOnlyList<OrgUnitDto>> OrgUnitsAsync(Guid tenantId, CancellationToken ct) =>

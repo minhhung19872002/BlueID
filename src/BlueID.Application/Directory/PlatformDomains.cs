@@ -27,11 +27,19 @@ public static partial class PlatformDomains
         "id", "www", "api", "app", "apps", "admin", "portal", "auth", "login", "sso", "oauth", "saml", "scim", "platform", "support", "status",
         "static", "cdn", "assets", "mail", "chat", "drive", "site", "sites", "smtp", "imap", "pop", "mx", "autoconfig", "autodiscover",
         "mta-sts", "dns", "ns1", "ns2", "blueid", "localhost",
+        // Contract 1.80: short names become addresses of the products too.
+        "office", "bluedrive", "bluesite", "bluemail", "bluechat", "blueoffice", "blueadmin", "files", "docs", "help",
     };
 
     public static string? Suffix(IConfiguration config) => config["BID_PLATFORM_DOMAIN"] is { Length: > 0 } s ? s.ToLowerInvariant() : null;
 
     public static bool IsLabel(string? name) => name is not null && LabelPattern().IsMatch(name);
+
+    /// <summary>
+    /// Contract 1.80: a short name that products may use as an address ("acme.site.example"): 3 to 50 characters and no "--" (the mark of punycode).
+    /// Renaming asks for it; organisations created before may have a wider one.
+    /// </summary>
+    public static bool IsAddressName(string? name) => IsLabel(name) && name!.Length is >= 3 and <= 50 && !name.Contains("--", StringComparison.Ordinal);
 
     /// <summary>A name of the service itself: the usual host names, or the issuer's label under the platform domain (id.blue.example → "id").</summary>
     public static bool IsReserved(IConfiguration config, string name)
@@ -55,11 +63,11 @@ public static partial class PlatformDomains
     /// Whether the name is, or ever was, somebody else's: a platform name is never handed on — mail and sign-in names of the former holder would
     /// reach the new one.
     /// </summary>
-    public static Task<bool> TakenAsync(BlueIdDbContext db, Guid? tenantId, string name, string suffix, CancellationToken ct)
+    public static Task<bool> TakenAsync(BlueIdDbContext db, Guid? tenantId, string name, string? suffix, CancellationToken ct)
     {
-        var domain = $"{name}.{suffix}";
+        var domain = suffix is null ? null : $"{name}.{suffix}";
         return db.Domains.IgnoreQueryFilters().Where(d => d.Domain == domain && d.TenantId != tenantId && d.VerifiedAt != null).Select(d => d.Id)
-            .Concat(db.Tenants.IgnoreQueryFilters().Where(t => t.Slug == name && t.Id != tenantId).Select(t => t.Id)).AnyAsync(ct);
+            .Concat(db.TenantSlugs.IgnoreQueryFilters().Where(s => s.Slug == name && s.TenantId != tenantId).Select(s => s.Id)).AnyAsync(ct);
     }
 
     /// <summary>At start: marks the initial domains given before contract 1.55 (the migration does not know the platform's domain). Idempotent.</summary>

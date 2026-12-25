@@ -85,7 +85,7 @@ public sealed class CreateTenantHandler(BlueIdDbContext db, IDirectoryWriter wri
 
         // Contract 1.55: another organisation's extra name under the platform domain is as taken as a slug.
         var suffix = Application.Directory.PlatformDomains.Suffix(config);
-        if (suffix is not null && await Application.Directory.PlatformDomains.TakenAsync(db, null, r.Slug!, suffix, ct))
+        if (await Application.Directory.PlatformDomains.TakenAsync(db, null, r.Slug!, suffix, ct))
         {
             throw AppException.Conflict("tenant_slug_taken");
         }

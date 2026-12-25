@@ -149,7 +149,8 @@ public sealed partial class DirectoryWriter(
         return await InTransactionAsync(async () =>
         {
             db.Tenants.Add(tenant);
-            await SaveUniqueAsync(ct, ("ux_tenants_single_platform", "platform_tenant_exists"), ("ux_tenants_slug", "tenant_slug_taken"));
+            db.TenantSlugs.Add(new TenantSlug { TenantId = tenant.Id, Slug = tenant.Slug });
+            await SaveUniqueAsync(ct, [("ux_tenants_single_platform", "platform_tenant_exists"), .. SlugTaken]);
             await ChangeAsync(tenant.Id, "tenant", tenant.Id, "created", null, ct);
             await audit.WriteAsync(Audit(actor, tenant.Id, "tenant.created", "tenant", tenant.Id, null, new { tenant.Name, tenant.Slug, Type = tenant.Type.ToString(), tenant.DataRegion }), ct);
             return tenant;

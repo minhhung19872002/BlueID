@@ -13891,6 +13891,65 @@
         }
       }
     },
+    "/admin/v1/platform/tenants/{id}/slug": {
+      "put": {
+        "tags": [
+          "PlatformTenants"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformTenantsController.SlugBody"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformTenantsController.SlugBody"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformTenantsController.SlugBody"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfTenantDetailDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfTenantDetailDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfTenantDetailDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1/platform/tenants/{id}/users": {
       "get": {
         "tags": [
@@ -22969,6 +23028,16 @@
         },
         "additionalProperties": false
       },
+      "PlatformTenantsController.SlugBody": {
+        "type": "object",
+        "properties": {
+          "slug": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "PlatformTenantsController.SubscriptionBody": {
         "type": "object",
         "properties": {
@@ -25098,6 +25167,13 @@
           "deletionScheduledFor": {
             "type": "string",
             "format": "date-time",
+            "nullable": true
+          },
+          "formerSlugs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
             "nullable": true
           }
         },

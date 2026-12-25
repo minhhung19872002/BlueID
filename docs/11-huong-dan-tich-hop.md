@@ -349,7 +349,9 @@ về; mất token → `DeltaAsync(kind, null)` lại.
 (1.70) `ListAsync(cursor, includeSuspended: true, ct)` trả thêm tenant `SUSPENDED` đang có hoặc từng có gói của sản phẩm, để sản phẩm từng mất
 sự kiện đồng bộ lại (hợp đồng 13.43). Tenant vắng mặt là không được phục vụ, **không** phải bị tạm ngừng.
 
-Không được dựa vào: thứ tự trang ngoài "theo `id`"; số tenant mỗi trang.
+(1.80) `Slug` và `FormerSlugs`: tên ngắn hiện tại và các tên cũ của tổ chức, để tra tên máy chủ ↔ tenant (hợp đồng 13.53). Khoá dữ liệu bằng `Id`.
+
+Không được dựa vào: `Slug` không đổi; thứ tự trang ngoài "theo `id`"; số tenant mỗi trang.
 
 Nhiều máy chủ: như `IBlueIdDirectoryClient` — một tiến trình đồng bộ, sự kiện `tenant.subscription_changed` báo tenant mới.
 

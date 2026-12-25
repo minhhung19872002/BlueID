@@ -141,6 +141,8 @@ export interface TenantDetail {
   suspensions: TenantAuditEntry[];
   audit: TenantAuditEntry[];
   deletionScheduledFor: string | null;
+  /** Contract 1.80: short names it had before, oldest first. */
+  formerSlugs?: string[] | null;
 }
 
 export interface TenantAuditEntry {

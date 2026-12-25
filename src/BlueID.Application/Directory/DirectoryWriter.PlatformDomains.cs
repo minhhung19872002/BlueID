@@ -22,6 +22,7 @@ public sealed partial class DirectoryWriter
         await InTransactionAsync(async () =>
         {
             await LockTenantAsync(tenantId, ct);
+            await LockNameAsync(name, ct);
             if (await PlatformDomains.TakenAsync(db, tenantId, name, suffix, ct))
             {
                 throw AppException.Conflict("domain_taken");

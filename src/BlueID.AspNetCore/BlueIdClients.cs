@@ -163,7 +163,17 @@ public sealed record BlueIdSubscription(string Sku, int Seats, DateTimeOffset Va
 /// <param name="Name">The tenant's name.</param>
 /// <param name="Status"><c>ACTIVE</c> or <c>TRIAL</c>; <c>SUSPENDED</c> only with <c>includeSuspended</c> (treat other values as "other", docs/05 1).</param>
 /// <param name="Subscriptions">Its live subscriptions of the product's SKUs.</param>
-public sealed record BlueIdServedTenant(string Id, string Name, string Status, IReadOnlyList<BlueIdSubscription> Subscriptions);
+public sealed record BlueIdServedTenant(string Id, string Name, string Status, IReadOnlyList<BlueIdSubscription> Subscriptions)
+{
+    /// <summary>
+    /// Contract 1.80: the organisation's short name, for addresses such as <c>acme.site.example</c>. It can change (event <c>tenant.slug_changed</c>):
+    /// key data by <see cref="Id"/>. Null from a BlueID older than 1.80.
+    /// </summary>
+    public string? Slug { get; init; }
+
+    /// <summary>Contract 1.80: short names the organisation had before, oldest first; never given to another one, so old links can lead to it.</summary>
+    public IReadOnlyList<string> FormerSlugs { get; init; } = [];
+}
 
 /// <summary>A page of <see cref="IBlueIdTenants.ListAsync(string?, CancellationToken)"/>.</summary>
 /// <param name="Items">The tenants of this page, ordered by id.</param>
@@ -225,7 +235,11 @@ public sealed class BlueIdTenants(IOptions<BlueIdOptions> options, BlueIdTokenCl
                 s.GetProperty("validTo").ValueKind == JsonValueKind.Null ? null : s.GetProperty("validTo").GetDateTimeOffset(), s.GetProperty("trial").GetBoolean(),
                 s.TryGetProperty("limits", out var l) && l.ValueKind == JsonValueKind.Object
                     ? l.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetInt64(), StringComparer.Ordinal)
-                    : new Dictionary<string, long>(StringComparer.Ordinal))).ToList())).ToList();
+                    : new Dictionary<string, long>(StringComparer.Ordinal))).ToList())
+        {
+            Slug = t.TryGetProperty("slug", out var slug) ? slug.GetString() : null,
+            FormerSlugs = t.TryGetProperty("formerSlugs", out var former) ? former.EnumerateArray().Select(x => x.GetString()!).ToList() : [],
+        }).ToList();
         return new ServedTenantsPage(items, data.GetProperty("nextCursor").ValueKind == JsonValueKind.String ? data.GetProperty("nextCursor").GetString() : null);
     }
 

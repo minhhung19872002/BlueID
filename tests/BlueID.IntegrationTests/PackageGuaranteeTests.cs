@@ -283,7 +283,8 @@ public sealed class PackageGuaranteeTests(StackFixture stack)
             page = await tenants.ListAsync(c, default);
         }
 
-        page.Items.Should().Contain(t => t.Id == tenant.ToString("D") && t.Subscriptions.Any(s => s.Sku == "drive.standard"));
+        page.Items.Should().Contain(t => t.Id == tenant.ToString("D") && t.Subscriptions.Any(s => s.Sku == "drive.standard") &&
+            upn.EndsWith("@" + t.Slug + ".test") && t.FormerSlugs.Count == 0);
         var directory = tenants.Directory(tenant.ToString("D"));
         (await directory.GetUserAsync(upn, default)).Should().NotBeNull();
 

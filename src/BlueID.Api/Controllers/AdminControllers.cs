@@ -660,6 +660,14 @@ public sealed class PlatformTenantsController(ISender mediator) : ControllerBase
     [RequirePermission(Permissions.PlatformTenantsRead)]
     public async Task<ApiResponse<TenantDetailDto>> Detail(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetTenantDetail(id), ct));
 
+    /// <summary>Contract 1.80: the organisation's short name (addresses of products are made of it).</summary>
+    [HttpPut("{id:guid}/slug")]
+    [RequirePermission(Permissions.PlatformTenantsWrite)]
+    public async Task<ApiResponse<TenantDetailDto>> RenameSlug(Guid id, [FromBody] SlugBody body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new RenameTenantSlug(id, body.Slug), ct));
+
+    public sealed record SlugBody(string? Slug);
+
     /// <summary>People of the tenant, for choosing whom support signs in as (docs/00 D41).</summary>
     [HttpGet("{id:guid}/users")]
     [RequirePermission(Permissions.PlatformTenantsRead)]

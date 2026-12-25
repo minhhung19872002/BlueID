@@ -394,4 +394,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Portal dates (BUG-205): shown and typed only through `web/src/format.ts` (the person's time zone, never the browser's); `format.test.ts` scans the pages.
 - Emergency accounts (1.79, BUG-206): who counts comes only from `Access/EmergencyAccess.cs`; the last usable one is kept by `EnsureNotLastGlobalAdminAsync` and `RemoveAdminRoleAsync`. Tests: `Contract179Tests`.
 - Second platform operator (D160): only `blueid add-operator` inside a web container (`Seeding/OperatorCommand.cs`, docs/04 section 7); never an API or a portal button. Tests: `OperatorCommandTests`.
+- Short names (1.80, D161): `tenant.tenant_slugs` holds present and former ones under one unique index and survives a purge; renamed only by `RenameSlugAsync`. Never look an organisation up by a fixed slug
+  (it can change). Portal tiles of products: `Directory/LaunchTiles.cs`, declared in the product file. Tests: `Contract180Tests`.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

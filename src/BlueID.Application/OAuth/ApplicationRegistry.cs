@@ -21,7 +21,9 @@ public sealed record ResourceDefinition(string Identifier, string Name, IReadOnl
     int? AccessTokenMinutes = null, int? RefreshTokenDays = null, int? PublicClientRefreshTokenDays = null, string? StatusBaseUrl = null,
     IReadOnlyDictionary<string, IReadOnlyDictionary<string, long>>? SkuLimits = null,
     /// <summary>Contract 1.54 (B-46): the service plans of each SKU.</summary>
-    IReadOnlyDictionary<string, IReadOnlyList<Directory.ServicePlan>>? ServicePlans = null);
+    IReadOnlyDictionary<string, IReadOnlyList<Directory.ServicePlan>>? ServicePlans = null,
+    /// <summary>Contract 1.80: the product's tiles in the portal's app launcher.</summary>
+    IReadOnlyList<Directory.LaunchTile>? LaunchTiles = null);
 
 public sealed record ClientDefinition(
     string ClientId,
@@ -97,6 +99,12 @@ public sealed class ApplicationRegistry(
         }
 
         row.ServicePlans = Directory.ServicePlans.Store(d.ServicePlans);
+        if (d.LaunchTiles?.FirstOrDefault(t => !(d.LicenseSkus ?? []).Contains(t.Sku, StringComparer.Ordinal)) is { } tile)
+        {
+            throw new InvalidOperationException($"Resource {d.Identifier}: launchTiles names {tile.Sku}, which is not one of its SKUs.");
+        }
+
+        row.LaunchTiles = Directory.LaunchTiles.Store(d.LaunchTiles);
         row.EventsEnabled = d.EventsEnabled || d.EventEndpoint is not null;
         row.EventTypes = JsonSerializer.Serialize(d.EventTypes ?? []);
         // docs/05 5.4: the resource may shorten token lifetimes (TokenLifetimes takes the shorter of tenant and resource).

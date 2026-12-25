@@ -803,6 +803,13 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("last_failure_notice_at");
 
+                    b.Property<string>("LaunchTiles")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("launch_tiles")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
                     b.Property<string>("LicenseSkus")
                         .IsRequired()
                         .HasColumnType("jsonb")
@@ -7101,6 +7108,56 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasName("pk_tenant_sequences");
 
                     b.ToTable("tenant_sequences", "directory");
+                });
+
+            modelBuilder.Entity("BlueID.Domain.TenantSlug", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Slug")
+                        .IsRequired()
+                        .HasMaxLength(63)
+                        .HasColumnType("character varying(63)")
+                        .HasColumnName("slug");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_tenant_slugs");
+
+                    b.HasIndex("Slug")
+                        .IsUnique()
+                        .HasDatabaseName("ux_tenant_slugs_slug");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_tenant_slugs_tenant_id");
+
+                    b.ToTable("tenant_slugs", "tenant");
                 });
 
             modelBuilder.Entity("BlueID.Domain.TenantTheme", b =>

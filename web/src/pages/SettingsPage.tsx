@@ -19,6 +19,7 @@ import { CertificateAuthCard } from "./CertificateAuth";
 interface TenantSettings {
   id: string;
   name: string;
+  slug: string;
   defaultLocale: string;
   defaultTimeZone: string;
   /** PROMPT 6.5: people may consent themselves to applications that are not first-party. */
@@ -137,6 +138,7 @@ export function SettingsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
         <Card title={t("settings.organisation")}>
           <Form layout="vertical" disabled={!writeTenant}>
             <Form.Item label={t("settings.name")} htmlFor="org-name"><Input id="org-name" value={ts.name} onChange={(e) => setTs({ ...ts, name: e.target.value })} maxLength={200} /></Form.Item>
+            <Form.Item label={t("tenants.slug")} extra={t("tenants.slug_about")}><Typography.Text>{ts.slug}</Typography.Text></Form.Item>
             <Form.Item label={t("account.language")} htmlFor="org-locale">
               <Select id="org-locale" value={ts.defaultLocale} onChange={(v: string) => setTs({ ...ts, defaultLocale: v })} options={[{ value: "vi", label: "Tiếng Việt" }, { value: "en", label: "English" }]} />
             </Form.Item>

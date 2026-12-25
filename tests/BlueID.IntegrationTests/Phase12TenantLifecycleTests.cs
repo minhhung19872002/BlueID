@@ -203,6 +203,9 @@ public sealed class Phase12TenantLifecycleTests(StackFixture stack)
             (await db.Tenants.IgnoreQueryFilters().AsNoTracking().SingleAsync(t => t.Id == tenant.Id)).Status.Should().Be(TenantStatus.Deleted);
             (await db.Outbox.IgnoreQueryFilters().AsNoTracking().Where(o => o.TenantId == tenant.Id && o.EventType == "user.created").Select(o => o.Payload).ToListAsync())
                 .Should().OnlyContain(p => !p.Contains(person.UserPrincipalName, StringComparison.Ordinal), "old events lose personal fields");
+            // Contract 1.80: links and addresses made of its short name must never reach another organisation.
+            var again = () => scope.ServiceProvider.GetRequiredService<IDirectoryWriter>().CreateTenantAsync("Again", tenant.Slug, TenantType.Customer, "en", "UTC", Actor.System, default);
+            (await again.Should().ThrowAsync<BlueID.Application.Common.AppException>()).Which.Code.Should().Be("tenant_slug_taken");
         }
     }
 }

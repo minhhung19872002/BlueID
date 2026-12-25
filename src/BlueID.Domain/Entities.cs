@@ -57,6 +57,15 @@ public sealed class Tenant : Entity
     public string Profile { get; set; } = "{}";
 }
 
+/// <summary>
+/// Every short name an organisation has or had (contract 1.80, docs/00 D161), the present one included: one unique rule over all of them, so a name is
+/// never handed on, not even after the organisation has been purged.
+/// </summary>
+public sealed class TenantSlug : Entity
+{
+    public string Slug { get; set; } = "";
+}
+
 /// <summary>A domain of a tenant. Unique across the whole system (one domain, one tenant).</summary>
 public sealed class TenantDomain : Entity
 {
