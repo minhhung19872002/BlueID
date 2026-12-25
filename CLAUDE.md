@@ -389,4 +389,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Portal coverage (BUG-198): a new admin or account endpoint gets its button in the portal too, not only in BlueAdmin (`PortalCoverageTests`). Policy cards: `web/src/pages/TenantPolicies.tsx`.
 - Portal words (BUG-201): devices through `deviceName`, refusal codes through `failureText` (`web/src/readable.ts`); a new failure code of the sign-in log gets `failure.<code>` in en+vi.
   `canLeave` (1.78) must stay what `LeaveGroup` does (`Contract178Tests`).
+- Role and permission names (BUG-203): `roleName`/`permissionName`; a new admin role or permission gets `role.*`, `role_about.*`, `permission.*` in en+vi (`PortalWordsTests`). The last active holder of
+  GLOBAL_ADMIN or PLATFORM_ADMIN is never removed (`EnsureNotLastGlobalAdminAsync`, BUG-204): a new way to take a role or a person away calls it under the tenant lock.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

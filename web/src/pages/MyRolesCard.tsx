@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Card, Form, Input, InputNumber, Modal, Table, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure } from "../api/client";
+import { roleName } from "../readable";
 import { formatDateTime, type DisplayPrefs } from "../format";
 
 /** docs/00 D102: an eligible admin role of the signed-in person, with its live activation if any. */
@@ -31,7 +32,7 @@ export function MyRolesCard({ prefs }: { prefs: DisplayPrefs }) {
       <Typography.Paragraph type="secondary">{t("myroles.intro", { hours: data.settings.maxHours })}</Typography.Paragraph>
       <Table<MyRole> rowKey="eligibilityId" dataSource={data.eligible} pagination={false} scroll={{ x: 560 }}
         columns={[
-          { title: t("org.role"), dataIndex: "role", render: (v: string) => <Tag>{v}</Tag> },
+          { title: t("org.role"), dataIndex: "role", render: (v: string) => <Tag>{roleName(t, v)}</Tag> },
           { title: t("myroles.state"), render: (_, r) => r.activationId
             ? <Tag color="green">{t("myroles.active_until", { time: formatDateTime(r.activeUntil, prefs) })}</Tag>
             : r.requestId ? <Tag color="gold">{t("myroles.waiting", { time: formatDateTime(r.requestedAt, prefs) })}</Tag> : <Tag>{t("myroles.eligible")}</Tag> },
@@ -40,7 +41,7 @@ export function MyRolesCard({ prefs }: { prefs: DisplayPrefs }) {
             : r.requestId ? <Button size="small" onClick={() => call.mutate({ path: `/me/v1/roles/activation-requests/${r.requestId}/withdraw` })}>{t("myroles.withdraw")}</Button>
             : <Button size="small" type="primary" onClick={() => setDraft({ id: r.eligibilityId, role: r.role, hours: Math.min(1, data.settings.maxHours), justification: "", approval: r.approvalRequired })}>{r.approvalRequired ? t("myroles.ask") : t("myroles.activate")}</Button> },
         ]} />
-      <Modal open={draft !== null} title={t("myroles.activate_title", { role: draft?.role ?? "" })} onCancel={() => setDraft(null)} destroyOnClose
+      <Modal open={draft !== null} title={t("myroles.activate_title", { role: draft ? roleName(t, draft.role) : "" })} onCancel={() => setDraft(null)} destroyOnClose
         okText={draft?.approval ? t("myroles.ask") : t("myroles.activate")} cancelText={t("common.cancel")}
         okButtonProps={{ loading: call.isPending, disabled: !draft || ((data.settings.requireJustification || draft.approval) && !draft.justification.trim()) }}
         onOk={() => draft && call.mutate({ path: `/me/v1/roles/${draft.id}/activate`, body: { hours: draft.hours, justification: draft.justification } })}>

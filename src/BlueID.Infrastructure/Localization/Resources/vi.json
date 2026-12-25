@@ -394,7 +394,7 @@
   "error.group_rule_required": "Nhóm động cần có luật thành viên.",
   "error.if_match_required": "Hãy gửi If-Match với ETag của phiên bản bạn sửa.",
   "error.insufficient_scope": "Thẻ truy cập không cho phép thao tác này.",
-  "error.last_global_admin": "Tổ chức cần ít nhất một quản trị viên toàn cục.",
+  "error.last_global_admin": "Đây là quản trị viên toàn quyền cuối cùng còn hoạt động. Hãy giao vai trò cho người khác trước.",
   "error.license_already_assigned": "Giấy phép này đã được gán.",
   "error.license_not_assigned": "Giấy phép này chưa được gán.",
   "error.license_seats_exhausted": "Hết chỗ cho {sku}. Hãy giải phóng một chỗ hoặc mua thêm.",

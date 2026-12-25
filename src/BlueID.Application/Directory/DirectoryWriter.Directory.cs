@@ -1681,36 +1681,47 @@ public sealed partial class DirectoryWriter
 
     /// <summary>
     /// A tenant never loses its last usable global administrator (BUG-078): deleting or disabling the person who is the only active
-    /// holder is refused, whoever asks — an administrator, SCIM or the Connect agent.
+    /// holder is refused, whoever asks — an administrator, SCIM or the Connect agent. The same for the last platform operator (BUG-204):
+    /// that role comes only from the seed, so nobody could give it back.
     /// </summary>
     private async Task EnsureNotLastGlobalAdminAsync(Guid tenantId, Guid userId, CancellationToken ct)
     {
-        var holders = await (from a in db.AdminRoleAssignments.IgnoreQueryFilters()
-                             join u in db.Users.IgnoreQueryFilters() on a.UserId equals u.Id
-                             where a.TenantId == tenantId && a.RoleCode == Security.AdminRoles.GlobalAdmin && a.Scope == AdminScope.Tenant &&
-                                   a.DeletedAt == null && a.ExpiresAt == null && u.DeletedAt == null && u.Status == UserStatus.Active
-                             select u.Id).Distinct().ToListAsync(ct);
-        if (holders.Contains(userId) && holders.Count <= 1)
+        foreach (var role in KeptRoles)
         {
-            throw AppException.Conflict("last_global_admin");
+            var holders = await ActiveHoldersAsync(tenantId, role, ct);
+            if (holders.Contains(userId) && holders.Count <= 1)
+            {
+                throw AppException.Conflict("last_global_admin");
+            }
         }
     }
+
+    private static readonly string[] KeptRoles = [Security.AdminRoles.GlobalAdmin, Security.AdminRoles.PlatformAdmin];
+
+    /// <summary>People who can use the role now and permanently, for the whole tenant.</summary>
+    private Task<List<Guid>> ActiveHoldersAsync(Guid tenantId, string role, CancellationToken ct) =>
+        (from a in db.AdminRoleAssignments.IgnoreQueryFilters()
+         join u in db.Users.IgnoreQueryFilters() on a.UserId equals u.Id
+         where a.TenantId == tenantId && a.RoleCode == role && a.Scope == AdminScope.Tenant &&
+               a.DeletedAt == null && a.ExpiresAt == null && u.DeletedAt == null && u.Status == UserStatus.Active
+         select u.Id).Distinct().ToListAsync(ct);
 
     public async Task RemoveAdminRoleAsync(Guid tenantId, Guid assignmentId, Actor actor, CancellationToken ct)
     {
         var row = await db.AdminRoleAssignments.IgnoreQueryFilters().FirstOrDefaultAsync(a => a.Id == assignmentId && a.TenantId == tenantId && a.DeletedAt == null, ct)
                   ?? throw AppException.NotFound("role_not_assigned");
-        if (row.RoleCode == Security.AdminRoles.GlobalAdmin && row.Scope == AdminScope.Tenant &&
-            row.ExpiresAt is null &&
-            await db.AdminRoleAssignments.IgnoreQueryFilters().CountAsync(a => a.TenantId == tenantId && a.RoleCode == Security.AdminRoles.GlobalAdmin &&
-                                                                               a.Scope == AdminScope.Tenant && a.DeletedAt == null && a.ExpiresAt == null, ct) <= 1)
-        {
-            // A tenant never loses its last global administrator.
-            throw AppException.Conflict("last_global_admin");
-        }
-
         await InTransactionAsync(async () =>
         {
+            if (KeptRoles.Contains(row.RoleCode) && row.Scope == AdminScope.Tenant && row.ExpiresAt is null)
+            {
+                // Somebody else who can sign in keeps the role; under the tenant lock, so two parallel removals cannot both pass (BUG-204).
+                await LockTenantAsync(tenantId, ct);
+                if (!(await ActiveHoldersAsync(tenantId, row.RoleCode, ct)).Any(id => id != row.UserId))
+                {
+                    throw AppException.Conflict("last_global_admin");
+                }
+            }
+
             row.DeletedAt = clock.GetUtcNow();
             await db.SaveChangesAsync(ct);
             await audit.WriteAsync(Audit(actor, tenantId, "admin_role.removed", "user", row.UserId ?? Guid.Empty, null, new { role = row.RoleCode, scope = row.Scope.ToString(), row.ScopeId }), ct);

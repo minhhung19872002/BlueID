@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Card, Space, Table, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure } from "../api/client";
+import { roleName } from "../readable";
 import { formatDateTime, type DisplayPrefs } from "../format";
 
 /** docs/00 D103: one item the signed-in person reviews. */
@@ -32,7 +33,7 @@ export function MyAccessReviewsCard({ prefs }: { prefs: DisplayPrefs }) {
         columns={[
           { title: t("reviews.name"), render: (_, i) => <><div>{i.reviewName}</div><Typography.Text type="secondary">{t("reviews.until", { time: formatDateTime(i.endsAt, prefs) })}</Typography.Text></> },
           { title: t("reviews.person"), render: (_, i) => <><div>{i.displayName}</div><Typography.Text type="secondary"><bdi>{i.userPrincipalName}</bdi></Typography.Text></> },
-          { title: t("reviews.access"), render: (_, i) => (i.roleCode ? <Tag>{i.roleCode}</Tag> : i.kind === "GUESTS" ? t("reviews.guest_access") : i.groupName) },
+          { title: t("reviews.access"), render: (_, i) => (i.roleCode ? <Tag>{roleName(t, i.roleCode)}</Tag> : i.kind === "GUESTS" ? t("reviews.guest_access") : i.groupName) },
           { title: t("user.last_sign_in"), dataIndex: "lastSignInAt", render: (v: string | null) => formatDateTime(v, prefs) },
           { title: t("reviews.decision"), render: (_, i) => (
             <Space wrap>

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Card, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type DirectoryUser, type Group, type Me, type Page } from "../api/client";
+import { roleName } from "../readable";
 import { formatDateTime, type DisplayPrefs } from "../format";
 
 /** docs/00 D103: an access review and its progress. */
@@ -81,7 +82,7 @@ export function AccessReviewsCard({ me, prefs }: { me: Me; prefs: DisplayPrefs }
         <Table<ReviewItem> rowKey="id" dataSource={items.data ?? []} loading={items.isLoading} pagination={{ pageSize: 20, hideOnSinglePage: true }} scroll={{ x: 720 }}
           columns={[
             { title: t("user.upn"), render: (_, i) => <><div>{i.displayName ?? "—"}</div><Typography.Text type="secondary"><bdi>{i.userPrincipalName ?? "—"}</bdi></Typography.Text></> },
-            ...(open?.kind === "ADMIN_ROLES" ? [{ title: t("org.role"), dataIndex: "roleCode", render: (v: string) => <Tag>{v}</Tag> }] : []),
+            ...(open?.kind === "ADMIN_ROLES" ? [{ title: t("org.role"), dataIndex: "roleCode", render: (v: string) => <Tag>{roleName(t, v)}</Tag> }] : []),
             { title: t("reviews.decision"), render: (_, i) => i.decision
               ? <><Tag color={i.decision === "APPROVE" ? "green" : "red"}>{t(`reviews.decision_${i.decision.toLowerCase()}`)}</Tag><div><Typography.Text type="secondary">{i.decidedBy ?? ""}</Typography.Text></div>{i.justification && <div>{i.justification}</div>}</>
               : <Tag>{t("reviews.not_decided")}</Tag> },

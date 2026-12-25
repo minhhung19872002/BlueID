@@ -131,7 +131,7 @@ export function TenantDetailPage({ prefs }: { prefs: DisplayPrefs }) {
           { title: "SKU", dataIndex: "sku", render: (v: string, r) => <>{v} {r.isTrial && <Tag color="blue">{t("tenants.trial")}</Tag>}</> },
           { title: t("tenants.seats"), key: "seats", render: (_: unknown, r) => `${r.used} / ${r.seats}` },
           { title: t("tenants.valid_to"), dataIndex: "validTo", render: (v: string | null, r) => <>{v ? formatDateTime(v, prefs) : t("tenants.no_end")} {r.expiresSoon && <Tag color="orange">{t("tenants.expires_soon")}</Tag>}</> },
-          { title: t("tenants.status"), dataIndex: "status", render: (v: string) => <Tag color={v === "ACTIVE" || v === "Active" ? "green" : "red"}>{v}</Tag> },
+          { title: t("tenants.status"), dataIndex: "status", render: (v: string) => <Tag color={v === "ACTIVE" ? "green" : "red"}>{t(`org.status_${v.toLowerCase()}`)}</Tag> },
           {
             title: t("sub_changes.column"), key: "changes",
             render: (_: unknown, r) => <ScheduledChanges subscription={r} prefs={prefs} cancelling={cancelChange.isPending} onCancel={(c) => cancelChange.mutate(c)} />,

@@ -394,7 +394,7 @@
   "error.group_rule_required": "A dynamic group needs a membership rule.",
   "error.if_match_required": "Send If-Match with the ETag of the version you change.",
   "error.insufficient_scope": "The access token does not grant this operation.",
-  "error.last_global_admin": "The organisation needs at least one global administrator.",
+  "error.last_global_admin": "This is the last active administrator with full rights. Give the role to somebody else first.",
   "error.license_already_assigned": "This licence is already assigned.",
   "error.license_not_assigned": "This licence is not assigned.",
   "error.license_seats_exhausted": "No seats left for {sku}. Free a seat or buy more.",

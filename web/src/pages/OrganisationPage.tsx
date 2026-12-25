@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, App, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Switch, Table, Tag, Tooltip, Typography } from "antd";
+import { permissionName, roleName } from "../readable";
 import { formatDateTime, type DisplayPrefs } from "../format";
 import { useTranslation } from "react-i18next";
 import {
@@ -74,7 +75,11 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
   const customRoles = (catalog.data ?? []).filter((r) => r.custom);
   const assignable = useQuery({ queryKey: ["custom-roles", "permissions"], queryFn: () => api<string[]>("/admin/v1/custom-admin-roles/permissions"), enabled: can("roles.read") });
   const [roleDraft, setRoleDraft] = useState<{ code?: string; name: string; description: string; permissions: string[] } | null>(null);
-  const roleLabel = (code: string) => customRoles.find((r) => r.code === code)?.displayName ?? code;
+  // The list says what each role may do; an own role shows the description it was given.
+  const roleOption = (o: { value?: string | number | null; label?: React.ReactNode }) => (
+    <><div>{o.label}</div><Typography.Text type="secondary" style={{ whiteSpace: "normal", fontSize: 12 }}>{customRoles.find((r) => r.code === o.value)?.description ?? t(`role_about.${o.value}`, { defaultValue: "" })}</Typography.Text></>
+  );
+  const roleLabel = (code: string) => customRoles.find((r) => r.code === code)?.displayName ?? roleName(t, code);
   const eligibilities = useQuery({ queryKey: ["role-eligibilities"], queryFn: () => api<RoleEligibility[]>("/admin/v1/admin-role-eligibilities"), enabled: can("roles.read") });
   const activation = useQuery({ queryKey: ["role-activation-settings"], queryFn: () => api<ActivationSettings>("/admin/v1/role-activation-settings"), enabled: can("roles.read") });
   const activationRequests = useQuery({ queryKey: ["role-activation-requests"], queryFn: () => api<ActivationRequest[]>("/admin/v1/role-activation-requests"), enabled: can("roles.read") });
@@ -166,7 +171,7 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
                 render: (v: string | null, s) => <>{v ? formatDateTime(v, prefs) : "—"} {s.isTrial && <Tag color="blue">{t("tenants.trial")}</Tag>} {s.expiresSoon && <Tag color="orange">{t("tenants.expires_soon")}</Tag>}</>,
               },
               { title: t("sub_changes.column"), key: "changes", render: (_, s) => <ScheduledChanges subscription={s} prefs={prefs} /> },
-              { title: t("org.status"), dataIndex: "status" },
+              { title: t("org.status"), dataIndex: "status", render: (v: string) => <Tag color={v === "ACTIVE" ? "green" : "red"}>{t(`org.status_${v.toLowerCase()}`)}</Tag> },
             ]} />
           <PendingLicenseRequests prefs={prefs} canWrite={can("licenses.write")} />
           {can("policies.read") && <LicenseRequestPolicyForm canWrite={can("policies.write")} />}
@@ -208,7 +213,7 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
             <Space wrap style={{ marginBlockStart: 12 }}>
               <Select aria-label={t("org.pick_person")} showSearch filterOption={false} onSearch={setQ} style={{ minWidth: 260 }} placeholder={t("org.pick_person")} value={roleUser ?? undefined}
                 onChange={setRoleUser} options={people} />
-              <Select aria-label={t("org.role")} style={{ minWidth: 200 }} value={role} onChange={setRole} options={[...adminRoles.map((r) => ({ value: r, label: r })), ...customRoles.map((r) => ({ value: r.code, label: r.displayName }))]} />
+              <Select aria-label={t("org.role")} style={{ minWidth: 200 }} value={role} onChange={setRole} popupMatchSelectWidth={320} optionRender={roleOption} options={[...adminRoles.map((r) => ({ value: r, label: roleName(t, r) })), ...customRoles.map((r) => ({ value: r.code, label: r.displayName }))]} />
               <Select aria-label={t("org.scope_tenant")} allowClear style={{ minWidth: 200 }} placeholder={t("org.scope_tenant")} value={roleUnit ?? undefined} onChange={(v) => setRoleUnit(v ?? null)}
                 options={(units.data ?? []).map((u) => ({ value: u.id, label: u.name }))} />
               <Button disabled={!roleUser} onClick={() => call.mutate({
@@ -271,7 +276,7 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
             <Space wrap style={{ marginBlockStart: 12 }}>
               <Select aria-label={t("org.pick_person")} showSearch filterOption={false} onSearch={setQ} style={{ minWidth: 260 }} placeholder={t("org.pick_person")} value={eligUser ?? undefined}
                 onChange={setEligUser} options={people} />
-              <Select aria-label={t("org.role")} style={{ minWidth: 200 }} value={eligRole} onChange={setEligRole} options={[...adminRoles.map((r) => ({ value: r, label: r })), ...customRoles.map((r) => ({ value: r.code, label: r.displayName }))]} />
+              <Select aria-label={t("org.role")} style={{ minWidth: 200 }} value={eligRole} onChange={setEligRole} popupMatchSelectWidth={320} optionRender={roleOption} options={[...adminRoles.map((r) => ({ value: r, label: roleName(t, r) })), ...customRoles.map((r) => ({ value: r.code, label: r.displayName }))]} />
               <Select aria-label={t("org.scope_tenant")} allowClear style={{ minWidth: 200 }} placeholder={t("org.scope_tenant")} value={eligUnit ?? undefined} onChange={(v) => setEligUnit(v ?? null)}
                 options={(units.data ?? []).map((u) => ({ value: u.id, label: u.name }))} />
               <Checkbox checked={eligApproval} onChange={(e) => setEligApproval(e.target.checked)}>{t("org.needs_approval")}</Checkbox>
@@ -290,7 +295,7 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
           <Table<RoleDefinition> rowKey="code" dataSource={customRoles} pagination={false} scroll={{ x: 640 }}
             columns={[
               { title: t("org.role"), render: (_, r) => <><div>{r.displayName}</div>{r.description && <Typography.Text type="secondary">{r.description}</Typography.Text>}</> },
-              { title: t("org.permissions"), dataIndex: "permissions", render: (v: string[]) => v.map((p) => <Tag key={p}>{p}</Tag>) },
+              { title: t("org.permissions"), dataIndex: "permissions", render: (v: string[]) => v.map((p) => <Tag key={p} title={p}>{permissionName(t, p)}</Tag>) },
               {
                 title: t("common.actions"),
                 render: (_, r) => can("roles.write") && (
@@ -318,7 +323,7 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
             <Form.Item label={t("org.role_description")} htmlFor="cr-desc"><Input.TextArea id="cr-desc" maxLength={1000} rows={2} value={roleDraft.description} onChange={(e) => setRoleDraft({ ...roleDraft, description: e.target.value })} /></Form.Item>
             <Form.Item label={t("org.permissions")} extra={t("org.custom_roles_help")}>
               <Checkbox.Group value={roleDraft.permissions} onChange={(v) => setRoleDraft({ ...roleDraft, permissions: v as string[] })}
-                options={(assignable.data ?? []).map((p) => ({ value: p, label: p }))} />
+                options={(assignable.data ?? []).map((p) => ({ value: p, label: permissionName(t, p) }))} />
             </Form.Item>
           </Form>
         )}

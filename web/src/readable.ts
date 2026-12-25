@@ -23,3 +23,13 @@ export function failureText(t: TFunction, code: string): string {
   const known = code.startsWith("passkey_") ? "passkey" : code;
   return t(`failure.${known}`, { defaultValue: code });
 }
+
+/** An administrator role by its name; an organisation's own role keeps its code where only the code is known. */
+export function roleName(t: TFunction, code: string): string {
+  return t(`role.${code}`, { defaultValue: code });
+}
+
+/** What a role's permission lets its holder do. */
+export function permissionName(t: TFunction, permission: string): string {
+  return t(`permission.${permission.replaceAll(".", "_")}`, { defaultValue: permission });
+}

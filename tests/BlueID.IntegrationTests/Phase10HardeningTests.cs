@@ -145,4 +145,49 @@ public sealed partial class Phase10Tests
         })));
         results.Count(ok => ok).Should().Be(1);
     }
+
+    [Fact]
+    public async Task The_last_platform_operator_and_the_last_role_are_kept_even_when_two_are_removed_at_once()
+    {
+        // BUG-204. A tenant of its own: the operator of the shared stack stays out of it.
+        await using var scope = stack.WebScope();
+        var w = scope.ServiceProvider.GetRequiredService<IDirectoryWriter>();
+        var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
+        foreach (var role in new[] { AdminRoles.PlatformAdmin, AdminRoles.GlobalAdmin })
+        {
+            var slug = "lastop" + Guid.NewGuid().ToString("N")[..6];
+            var t = await w.CreateTenantAsync("Last operator", slug, TenantType.Customer, "en", "UTC", Actor.System, default);
+            await w.AddDomainAsync(t.Id, slug + ".test", true, true, Actor.System, default);
+            var a = await w.CreateUserAsync(t.Id, new NewUser("one@" + slug + ".test", "First Holder", Password: StackFixture.UserPassword), Actor.System, default);
+            await w.AssignAdminRoleAsync(t.Id, a.Id, role, Actor.System, default);
+            (await ((Func<Task>)(() => w.DeleteUserAsync(t.Id, a.Id, Actor.System, default))).Should().ThrowAsync<AppException>()).Which.Code.Should().Be("last_global_admin");
+            (await ((Func<Task>)(() => w.SetUserEnabledAsync(t.Id, a.Id, false, "admin", Actor.System, default))).Should().ThrowAsync<AppException>())
+                .Which.Code.Should().Be("last_global_admin");
+
+            var b = await w.CreateUserAsync(t.Id, new NewUser("two@" + slug + ".test", "Second Holder", Password: StackFixture.UserPassword), Actor.System, default);
+            await w.AssignAdminRoleAsync(t.Id, b.Id, role, Actor.System, default);
+            var rows = await db.AdminRoleAssignments.IgnoreQueryFilters().Where(x => x.TenantId == t.Id && x.DeletedAt == null).Select(x => new { x.Id, x.UserId }).ToListAsync();
+
+            // A holder who is switched off does not count as the one who remains.
+            await w.SetUserEnabledAsync(t.Id, b.Id, false, "admin", Actor.System, default);
+            (await ((Func<Task>)(() => w.RemoveAdminRoleAsync(t.Id, rows.Single(r => r.UserId == a.Id).Id, Actor.System, default))).Should().ThrowAsync<AppException>())
+                .Which.Code.Should().Be("last_global_admin");
+            await w.SetUserEnabledAsync(t.Id, b.Id, true, "admin", Actor.System, default);
+
+            var results = await Task.WhenAll(rows.Select(r => Task.Run(async () =>
+            {
+                await using var s = stack.WebScope();
+                try
+                {
+                    await s.ServiceProvider.GetRequiredService<IDirectoryWriter>().RemoveAdminRoleAsync(t.Id, r.Id, Actor.System, default);
+                    return true;
+                }
+                catch (AppException e) when (e.Code == "last_global_admin")
+                {
+                    return false;
+                }
+            })));
+            results.Count(ok => ok).Should().Be(1);
+        }
+    }
 }

@@ -142,7 +142,7 @@ export function PlatformOpsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) 
           columns={[
             { title: "kid", dataIndex: "kid", render: (v: string) => <Typography.Text code>{v}</Typography.Text> },
             { title: t("platform.algorithm"), dataIndex: "algorithm" },
-            { title: t("guests.state"), dataIndex: "status", render: (v: string) => <Tag color={v === "ACTIVE" ? "green" : v === "NEXT" ? "blue" : "default"}>{v}</Tag> },
+            { title: t("guests.state"), dataIndex: "status", render: (v: string) => <Tag color={v === "ACTIVE" ? "green" : v === "NEXT" ? "blue" : "default"}>{t(`platform.key_${v.toLowerCase()}`)}</Tag> },
             { title: t("platform.created"), dataIndex: "createdAt", render: (v: string) => formatDateTime(v, prefs) },
             {
               title: t("common.actions"),
