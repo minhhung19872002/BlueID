@@ -2324,7 +2324,7 @@ Mỗi tổ chức có một tên ngắn (`slug`) từ lúc tạo. Từ 1.80 sả
 - Đổi: `PUT /admin/v1/platform/tenants/{id}/slug` `{ slug }`, quyền `platform.tenants.write`, trả trang chi tiết tenant (có `formerSlugs[]`). Áp cả cho tenant nền tảng. Đặt lại tên đang dùng: không làm gì.
 - Tên mới: 3–50 ký tự `a-z 0-9`, gạch nối ở giữa, không có `--`. Sai → 400 `slug_not_an_address`; tên của chính dịch vụ (`www`, `admin`, `login`, `bluesite`…) → 400 `slug_reserved`; đang hoặc **từng** thuộc tổ chức khác → 409 `tenant_slug_taken`.
 - Lúc **tạo** tenant luật vẫn rộng như trước (1–63 ký tự, có thể có `--`). Sản phẩm coi tên ngoài luật mới là "chưa có địa chỉ riêng" cho tới khi người điều hành đổi.
-- Tên cũ thuộc về tổ chức mãi mãi, kể cả sau khi tổ chức bị xoá hẳn. Sản phẩm **NÊN** dẫn địa chỉ mang tên cũ tới địa chỉ mới. Tổ chức lấy lại được tên cũ của mình.
+- Tên cũ thuộc về tổ chức mãi mãi, kể cả sau khi tổ chức bị xoá hẳn. Sản phẩm **NÊN** dẫn địa chỉ mang tên cũ tới địa chỉ mới. Tổ chức lấy lại được tên cũ của mình, trừ tên nay thuộc danh sách dành riêng (`slug_reserved`).
 - Sự kiện `tenant.slug_changed` (mục 7.2). Lỡ sự kiện thì vòng đọc `GET /internal/v1/tenants` sửa lại.
 - Tên miền, tên đăng nhập và địa chỉ thư **không** đổi theo; tên miền ban đầu giữ tên cũ.
 - **Đăng nhập từ địa chỉ riêng**: BlueID không nhận redirect có ký tự đại diện và không cần biết địa chỉ của từng tổ chức. Sản phẩm đăng ký **một** địa chỉ nhận chung (`https://bluesite.example/signin-oidc`, và một địa chỉ sau đăng xuất), rồi tự đưa phiên sang địa chỉ của tổ chức. Địa chỉ nhận chung phải trả trang 200 tự chuyển, không trả 302: `form_post` đến từ trang của BlueID có CSP `form-action`, và Chrome áp nó cho cả chuyển hướng theo sau biểu mẫu.
