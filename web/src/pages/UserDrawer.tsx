@@ -10,6 +10,8 @@ import { ExtensionValuesForm, SecurityAttributeValues } from "./ExtensionAttribu
 
 interface ProfileForm {
   displayName: string;
+  givenName: string;
+  familyName: string;
   jobTitle: string;
   department: string;
   office: string;
@@ -95,7 +97,7 @@ export function UserDrawer({ id, me, prefs, onClose }: { id: string; me: Me; pre
                   initialValues={{ ...u, displayName: u.displayName } as unknown as ProfileForm}
                   onFinish={(v) => send("", "PATCH", Object.fromEntries(Object.entries(v).map(([k, x]) => [k, x ?? ""])))}
                 >
-                  {(["displayName", "jobTitle", "department", "office", "mobilePhone", "businessPhone", "employeeId", "usageLocation"] as const).map((f) => (
+                  {(["displayName", "givenName", "familyName", "jobTitle", "department", "office", "mobilePhone", "businessPhone", "employeeId", "usageLocation"] as const).map((f) => (
                     <Form.Item key={f} name={f} label={t(`user.${f}`)}>
                       <Input maxLength={f === "usageLocation" ? 2 : 256} />
                     </Form.Item>

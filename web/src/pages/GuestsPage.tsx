@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Popconfirm, Space, Table, Tag, Typography } from "antd";
+import { App, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type Me } from "../api/client";
 import { formatDateTime, type DisplayPrefs } from "../format";
@@ -22,7 +22,14 @@ interface Settings {
   inboundAllowed: boolean;
   inboundTrustMfa: boolean;
   outboundAllowed: boolean;
+  /** Contract 1.26 (docs/00 D63): people talk and share with their own account; null for a partner = as for everyone. */
+  externalAccessInbound: boolean | null;
+  externalAccessOutbound: boolean | null;
+  directConnectInbound: boolean | null;
+  directConnectOutbound: boolean | null;
 }
+
+const WITHOUT_GUESTS = ["externalAccessInbound", "externalAccessOutbound", "directConnectInbound", "directConnectOutbound"] as const;
 
 interface CrossTenant {
   default: Settings;
@@ -155,7 +162,7 @@ export function GuestsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
             ]}
           />
           {can("policies.write") && (
-            <Form layout="inline" style={{ marginTop: 12 }} onFinish={() => setPartner({ domain: partnerDomain, name: partnerDomain, settings: cross.data.default })}>
+            <Form layout="inline" style={{ marginTop: 12 }} onFinish={() => setPartner({ domain: partnerDomain, name: partnerDomain, settings: { ...cross.data.default, externalAccessInbound: null, externalAccessOutbound: null, directConnectInbound: null, directConnectOutbound: null } })}>
               <Form.Item label={t("guests.partner_domain")} htmlFor="partner-domain">
                 <Input id="partner-domain" value={partnerDomain} onChange={(e) => setPartnerDomain(e.target.value)} placeholder="partner.example" autoComplete="off" />
               </Form.Item>
@@ -166,7 +173,7 @@ export function GuestsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
       )}
       <Modal open={partner !== null} title={t("guests.partner_settings", { name: partner?.name ?? "" })} footer={null} onCancel={() => setPartner(null)} destroyOnHidden>
         {partner && (
-          <CrossTenantForm value={partner.settings} disabled={false} saving={savePartner.isPending}
+          <CrossTenantForm partner value={partner.settings} disabled={false} saving={savePartner.isPending}
             onSave={(settings) => savePartner.mutate({ id: partner.id, domain: partner.domain, settings })} />
         )}
       </Modal>
@@ -174,7 +181,7 @@ export function GuestsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
   );
 }
 
-function CrossTenantForm({ value, disabled, saving, onSave }: { value: Settings; disabled: boolean; saving: boolean; onSave: (s: Settings) => void }) {
+function CrossTenantForm({ value, partner = false, disabled, saving, onSave }: { value: Settings; partner?: boolean; disabled: boolean; saving: boolean; onSave: (s: Settings) => void }) {
   const { t } = useTranslation();
   const [s, setS] = useState(value);
   return (
@@ -182,6 +189,19 @@ function CrossTenantForm({ value, disabled, saving, onSave }: { value: Settings;
       <Checkbox checked={s.inboundAllowed} disabled={disabled} onChange={(e) => setS({ ...s, inboundAllowed: e.target.checked })}>{t("guests.inbound")}</Checkbox>
       <Checkbox checked={s.inboundTrustMfa} disabled={disabled || !s.inboundAllowed} onChange={(e) => setS({ ...s, inboundTrustMfa: e.target.checked })}>{t("guests.trust_mfa")}</Checkbox>
       <Checkbox checked={s.outboundAllowed} disabled={disabled} onChange={(e) => setS({ ...s, outboundAllowed: e.target.checked })}>{t("guests.outbound")}</Checkbox>
+      <Typography.Text strong>{t("guests.without_guests")}</Typography.Text>
+      <Typography.Text type="secondary">{t("guests.without_guests_help")}</Typography.Text>
+      {WITHOUT_GUESTS.map((k) => partner ? (
+        <Space key={k} direction="vertical" size={2} style={{ width: "100%" }}>
+          <label htmlFor={`ct-${k}`}>{t(`guests.${k}`)}</label>
+          <Select id={`ct-${k}`} disabled={disabled} style={{ width: 240 }} value={s[k] === null ? "default" : String(s[k])}
+            // Once a partner has an own value it can be changed, not taken back: a value left out is kept by the server.
+            onChange={(v: string) => setS({ ...s, [k]: v === "default" ? null : v === "true" })}
+            options={[...(value[k] === null ? [{ value: "default", label: t("guests.as_everyone") }] : []), { value: "true", label: t("guests.allowed") }, { value: "false", label: t("guests.not_allowed") }]} />
+        </Space>
+      ) : (
+        <Checkbox key={k} checked={s[k] === true} disabled={disabled} onChange={(e) => setS({ ...s, [k]: e.target.checked })}>{t(`guests.${k}`)}</Checkbox>
+      ))}
       <Button onClick={() => onSave(s)} disabled={disabled} loading={saving}>{t("common.save")}</Button>
     </Space>
   );

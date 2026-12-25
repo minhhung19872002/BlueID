@@ -4,6 +4,7 @@ import { App, Button, Card, Form, Input, Modal, Space, Table, Tag, Typography } 
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure } from "../api/client";
 import { formatDateTime, type DisplayPrefs } from "../format";
+import { RefuseButton } from "./RefuseButton";
 
 /** docs/00 D104: a package the person may ask for, or holds. */
 interface MyPackage {
@@ -25,6 +26,9 @@ export function MyAccessPackagesCard({ prefs }: { prefs: DisplayPrefs }) {
     onSuccess: () => { setAsking(null); void qc.invalidateQueries({ queryKey: ["me"] }); },
     onError: (e: unknown) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed")),
   });
+
+  // Nothing to show takes no room on the page.
+  if (!packages.data?.length && !approvals.data?.length) return null;
 
   return (
     <>
@@ -55,7 +59,7 @@ export function MyAccessPackagesCard({ prefs }: { prefs: DisplayPrefs }) {
               { title: t("reviews.decision"), render: (_, a) => (
                 <Space wrap>
                   <Button size="small" type="primary" onClick={() => call.mutate({ path: `/me/v1/access-package-approvals/${a.assignmentId}`, body: { approve: true } })}>{t("reviews.approve")}</Button>
-                  <Button size="small" danger onClick={() => call.mutate({ path: `/me/v1/access-package-approvals/${a.assignmentId}`, body: { approve: false } })}>{t("reviews.deny")}</Button>
+                  <RefuseButton label={t("reviews.deny")} disabled={call.isPending} onRefuse={(note) => call.mutate({ path: `/me/v1/access-package-approvals/${a.assignmentId}`, body: { approve: false, note } })} />
                 </Space>
               ) },
             ]} />

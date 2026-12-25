@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, App, Button, Input, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from "antd";
+import { Alert, App, Button, Input, Modal, Popconfirm, Select, Space, Switch, Table, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type DirectoryUser, type Group, type Page } from "../api/client";
 
@@ -13,6 +13,7 @@ interface ApiRole {
 interface TabApi {
   enabled: boolean;
   identifier: string;
+  preAuthorizedResources: string[];
   roles: ApiRole[];
 }
 
@@ -57,6 +58,15 @@ export function ApiRolesModal({ app, canWrite, onClose }: { app: { id: string; n
     },
     onError: fail,
   });
+  const turn = useMutation({
+    mutationFn: (enabled: boolean) => api(`/admin/v1/applications/${id}/api`, { method: "PUT", body: { enabled, preAuthorizedResources: tab.data?.preAuthorizedResources ?? [] } }),
+    onSuccess: async () => {
+      setProblem(null);
+      await qc.invalidateQueries({ queryKey: ["app-api", id] });
+      await qc.invalidateQueries({ queryKey: ["app-manifest", id] });
+    },
+    onError: fail,
+  });
   const assign = useMutation({
     mutationFn: () => {
       const [kind, principal] = (who ?? "").split(":");
@@ -84,6 +94,12 @@ export function ApiRolesModal({ app, canWrite, onClose }: { app: { id: string; n
   return (
     <Modal open={app !== null} width={820} title={app ? `${t("api_roles.title")}: ${app.name}` : ""} onCancel={onClose} footer={null} destroyOnClose>
       <Typography.Paragraph type="secondary">{t("api_roles.help", { identifier: tab.data?.identifier ?? "" })}</Typography.Paragraph>
+      {tab.data && (
+        <Space style={{ marginBottom: 12 }}>
+          <Switch id="api-on" checked={tab.data.enabled} disabled={!canWrite} loading={turn.isPending} onChange={(v) => turn.mutate(v)} />
+          <label htmlFor="api-on">{t("api_roles.api_on")}</label>
+        </Space>
+      )}
       {tab.data && !tab.data.enabled && <Alert type="info" showIcon message={t("api_roles.api_off")} style={{ marginBottom: 12 }} />}
       {problem && <Alert type="error" showIcon message={problem} style={{ marginBottom: 12 }} />}
       <Typography.Title level={5}>{t("api_roles.roles")}</Typography.Title>

@@ -73,6 +73,8 @@
     "sign_out": "Đăng xuất"
   },
   "user": {
+    "givenName": "Tên",
+    "familyName": "Họ",
     "to_shared": "Chuyển thành hộp thư dùng chung",
     "to_shared_confirm": "Người này không đăng nhập được nữa, mất giấy phép và vai trò; địa chỉ thư giữ nguyên. Tiếp tục?",
     "display_name": "Tên",
@@ -477,6 +479,15 @@
     "used_never": "Tạo {{added}} · chưa dùng"
   },
   "guests": {
+    "without_guests": "Làm việc chung không cần tài khoản khách",
+    "without_guests_help": "Mỗi người dùng tài khoản của mình. Cả hai tổ chức phải cùng cho phép.",
+    "externalAccessInbound": "Người ngoài được trò chuyện, gọi cho người của mình",
+    "externalAccessOutbound": "Người của mình được trò chuyện, gọi cho người ngoài",
+    "directConnectInbound": "Người ngoài được vào kênh chia sẻ của mình",
+    "directConnectOutbound": "Người của mình được vào kênh chia sẻ bên ngoài",
+    "as_everyone": "Như mặc định",
+    "allowed": "Cho phép",
+    "not_allowed": "Không cho phép",
     "title": "Khách mời",
     "invite": "Mời khách",
     "email": "Địa chỉ email",
@@ -899,6 +910,7 @@
     "exchange_scopes_help": "Cách nhau bằng dấu cách; phải thuộc sản phẩm được gọi."
   },
   "access": {
+    "edit_location": "Sửa vị trí",
     "title": "Truy cập có điều kiện",
     "policies": "Chính sách",
     "new": "Chính sách mới",
@@ -1102,6 +1114,8 @@
     "create": "Thêm"
   },
   "eapps": {
+    "scim_remove": "Ngừng và xoá cấu hình",
+    "scim_remove_confirm": "Ngừng gửi người dùng sang ứng dụng này và xoá địa chỉ, mã truy cập? Các tài khoản đã tạo bên đó vẫn còn.",
     "title": "Ứng dụng doanh nghiệp",
     "intro": "Phần mềm khác mà người dùng đăng nhập bằng tài khoản BlueID: qua SAML 2.0 (BlueID là nhà cung cấp định danh) hoặc OpenID Connect. Chọn ai được dùng từng ứng dụng, và tuỳ chọn tạo tài khoản cho họ ở đó qua SCIM.",
     "idp": "BlueID làm nhà cung cấp định danh SAML",
@@ -1415,6 +1429,7 @@
     "not_json": "Nội dung không phải JSON hợp lệ."
   },
   "api_roles": {
+    "api_on": "Ứng dụng có API",
     "title": "Vai trò API",
     "help": "Vai trò tổ chức định nghĩa cho API của ứng dụng ({{identifier}}). Thẻ sản phẩm Blue xin cho API thay một người mang các vai trò người đó giữ (trực tiếp hoặc qua nhóm) trong \"roles\".",
     "api_off": "API của ứng dụng đang tắt: vai trò có hiệu lực khi bật (manifest, api.enabled).",
@@ -1718,5 +1733,36 @@
     "changed": "Đã từng được duyệt với tên {{name}}. Quyền và địa chỉ mới có màu cam.",
     "reject": "Từ chối",
     "reject_reason": "Lý do gửi nhà phát hành (cần khi từ chối)"
+  },
+  "new_user": {
+    "title": "Thêm người dùng",
+    "create": "Tạo",
+    "created": "Đã tạo người dùng",
+    "sign_in_name": "Tên đăng nhập",
+    "domain": "Tên miền",
+    "no_domain": "Hãy xác minh một tên miền ở trang Tổ chức trước.",
+    "password": "Mật khẩu ban đầu",
+    "another": "Tạo mã khác",
+    "must_change": "Yêu cầu đổi mật khẩu khi đăng nhập lần đầu",
+    "hand_over": "Hãy chuyển cho người đó qua kênh an toàn. Mật khẩu không hiện lại lần nữa.",
+    "open": "Mở người dùng",
+    "close": "Đóng"
+  },
+  "tenant_profile": {
+    "title": "Địa chỉ và liên hệ",
+    "street": "Địa chỉ",
+    "city": "Thành phố",
+    "region": "Tỉnh, bang",
+    "postalCode": "Mã bưu chính",
+    "country": "Quốc gia (hai chữ cái)",
+    "phone": "Điện thoại",
+    "technicalContactName": "Người liên hệ kỹ thuật",
+    "technicalContactEmail": "Thư của người liên hệ kỹ thuật",
+    "helpdesk": "Bộ phận hỗ trợ",
+    "helpdesk_help": "Các sản phẩm Blue hiện thông tin này khi người của bạn cần hỗ trợ.",
+    "help_title": "Tên",
+    "help_phone": "Điện thoại hỗ trợ",
+    "help_email": "Thư hỗ trợ",
+    "help_url": "Trang hỗ trợ"
   }
 }

@@ -59,7 +59,7 @@ export function AccessPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
   const [q, setQ] = useState("");
   const people = useQuery({ queryKey: ["users", "pick", q], queryFn: () => api<Page<DirectoryUser>>(`/admin/v1/users?top=20&search=${encodeURIComponent(q)}`), enabled: q.length > 0 });
   const [draft, setDraft] = useState<Policy | null>(null);
-  const [loc, setLoc] = useState<{ name: string; ranges: string; trusted: boolean } | null>(null);
+  const [loc, setLoc] = useState<{ id?: string; name: string; ranges: string; trusted: boolean } | null>(null);
   const [emergency, setEmergency] = useState<string[] | null>(null);
   const [whatIf, setWhatIf] = useState<{ userId?: string; clientId?: string; ip: string; clientType: string }>({ ip: "", clientType: "browser" });
   const [answer, setAnswer] = useState<Decision | null>(null);
@@ -162,7 +162,12 @@ export function AccessPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
             { title: t("apps.name"), dataIndex: "name" },
             { title: t("access.ranges"), dataIndex: "ipRanges", render: (v: string[]) => <Typography.Text style={{ wordBreak: "break-all" }}>{v.join(", ")}</Typography.Text> },
             { title: t("access.trusted"), dataIndex: "trusted", render: (v: boolean) => (v ? <Tag color="green">{t("common.yes")}</Tag> : "—") },
-            { title: t("common.actions"), render: (_, l) => canWrite && <Button size="small" danger onClick={() => call.mutate({ path: `/admin/v1/access/locations/${l.id}`, method: "DELETE" })}>{t("common.remove")}</Button> },
+            { title: t("common.actions"), render: (_, l) => canWrite && (
+              <Space wrap>
+                <Button size="small" onClick={() => setLoc({ id: l.id, name: l.name, ranges: l.ipRanges.join("\n"), trusted: l.trusted })}>{t("common.edit")}</Button>
+                <Button size="small" danger onClick={() => call.mutate({ path: `/admin/v1/access/locations/${l.id}`, method: "DELETE" })}>{t("common.remove")}</Button>
+              </Space>
+            ) },
           ]} />
       </Card>
 
@@ -359,9 +364,9 @@ export function AccessPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
           ]} />
       </Modal>
 
-      <Modal open={loc !== null} title={t("access.new_location")} onCancel={() => setLoc(null)} okText={t("common.save")} cancelText={t("common.cancel")} destroyOnClose
+      <Modal open={loc !== null} title={loc?.id ? t("access.edit_location") : t("access.new_location")} onCancel={() => setLoc(null)} okText={t("common.save")} cancelText={t("common.cancel")} destroyOnClose
         okButtonProps={{ disabled: !loc?.name || !loc.ranges.trim(), loading: call.isPending }}
-        onOk={() => loc && call.mutate({ path: "/admin/v1/access/locations", method: "POST", body: { name: loc.name, ipRanges: loc.ranges.split(/[\s,]+/).filter(Boolean), trusted: loc.trusted } })}>
+        onOk={() => loc && call.mutate({ path: loc.id ? `/admin/v1/access/locations/${loc.id}` : "/admin/v1/access/locations", method: loc.id ? "PUT" : "POST", body: { name: loc.name, ipRanges: loc.ranges.split(/[\s,]+/).filter(Boolean), trusted: loc.trusted } })}>
         {loc && (
           <Form layout="vertical">
             <Form.Item label={t("apps.name")} htmlFor="l-name"><Input id="l-name" value={loc.name} onChange={(e) => setLoc({ ...loc, name: e.target.value })} /></Form.Item>

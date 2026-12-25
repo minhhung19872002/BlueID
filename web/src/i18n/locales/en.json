@@ -73,6 +73,8 @@
     "sign_out": "Sign out"
   },
   "user": {
+    "givenName": "Given name",
+    "familyName": "Family name",
     "to_shared": "Turn into a shared mailbox",
     "to_shared_confirm": "The person can no longer sign in and loses licences and roles; the addresses stay. Continue?",
     "display_name": "Name",
@@ -477,6 +479,15 @@
     "used_never": "Created {{added}} · never used"
   },
   "guests": {
+    "without_guests": "Working together without guest accounts",
+    "without_guests_help": "People use their own account. Both organisations must allow it.",
+    "externalAccessInbound": "Outside people may chat with and call ours",
+    "externalAccessOutbound": "Our people may chat with and call outside people",
+    "directConnectInbound": "Outside people may join our shared channels",
+    "directConnectOutbound": "Our people may join shared channels outside",
+    "as_everyone": "As for everyone",
+    "allowed": "Allowed",
+    "not_allowed": "Not allowed",
     "title": "Guests",
     "invite": "Invite a guest",
     "email": "E-mail address",
@@ -899,6 +910,7 @@
     "exchange_scopes_help": "Separated by spaces; they must belong to the called product."
   },
   "access": {
+    "edit_location": "Edit location",
     "title": "Conditional access",
     "policies": "Policies",
     "new": "New policy",
@@ -1102,6 +1114,8 @@
     "create": "Add"
   },
   "eapps": {
+    "scim_remove": "Stop and forget",
+    "scim_remove_confirm": "Stop sending people to this application and erase the address and token? Accounts already there stay.",
     "title": "Enterprise applications",
     "intro": "Other software your people sign in to with their BlueID account: by SAML 2.0 (BlueID is the identity provider) or OpenID Connect. Choose who may use each one, and optionally create their accounts there over SCIM.",
     "idp": "BlueID as SAML identity provider",
@@ -1415,6 +1429,7 @@
     "not_json": "This is not valid JSON."
   },
   "api_roles": {
+    "api_on": "The application offers an API",
     "title": "API roles",
     "help": "Roles your organisation defines for this application's API ({{identifier}}). Tokens a Blue product obtains for the API on behalf of a person carry the roles that person holds, directly or through a group, in \"roles\".",
     "api_off": "The application's API is turned off: roles take effect once it is on (manifest, api.enabled).",
@@ -1718,5 +1733,36 @@
     "changed": "Approved before as {{name}}. New permissions and addresses are orange.",
     "reject": "Reject",
     "reject_reason": "Reason for the publisher (needed to reject)"
+  },
+  "new_user": {
+    "title": "New user",
+    "create": "Create",
+    "created": "User created",
+    "sign_in_name": "Sign-in name",
+    "domain": "Domain",
+    "no_domain": "Verify a domain on the Organisation page first.",
+    "password": "First password",
+    "another": "Another",
+    "must_change": "Ask for a new password at the first sign-in",
+    "hand_over": "Hand these over in a safe way. The password is not shown again.",
+    "open": "Open the user",
+    "close": "Close"
+  },
+  "tenant_profile": {
+    "title": "Address and contacts",
+    "street": "Street",
+    "city": "City",
+    "region": "State or province",
+    "postalCode": "Postal code",
+    "country": "Country (two letters)",
+    "phone": "Phone",
+    "technicalContactName": "Technical contact",
+    "technicalContactEmail": "Mail of the technical contact",
+    "helpdesk": "Help desk",
+    "helpdesk_help": "The Blue products show this to your people when they need help.",
+    "help_title": "Name",
+    "help_phone": "Help desk phone",
+    "help_email": "Help desk mail",
+    "help_url": "Help desk page"
   }
 }

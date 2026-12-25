@@ -314,6 +314,11 @@ function AccessDrawer({ app, canWrite, prefs, onClose, onChanged }: {
     },
     onError,
   });
+  const stopProvisioning = useMutation({
+    mutationFn: () => api(`/admin/v1/enterprise-apps/${app.id}/provisioning`, { method: "DELETE" }),
+    onSuccess: () => { setUrl(""); setToken(""); setExtra([]); setPushGroups(false); onChanged(); },
+    onError,
+  });
   const report = app.provisioning?.lastReport;
   return (
     <Drawer open width={560} onClose={onClose} title={app.name}>
@@ -376,6 +381,11 @@ function AccessDrawer({ app, canWrite, prefs, onClose, onChanged }: {
         <Checkbox checked={enabled} onChange={(e) => setEnabled(e.target.checked)}>{t("eapps.enabled")}</Checkbox>
         <div style={{ marginTop: 12 }}>
           <Button type="primary" htmlType="submit" loading={saveProvisioning.isPending} disabled={!url.trim() || (!app.provisioning && !token)}>{t("common.save")}</Button>
+          {app.provisioning && canWrite && (
+            <Popconfirm title={t("eapps.scim_remove_confirm")} onConfirm={() => stopProvisioning.mutate()} okText={t("common.yes")} cancelText={t("common.no")}>
+              <Button danger loading={stopProvisioning.isPending} style={{ marginInlineStart: 8 }}>{t("eapps.scim_remove")}</Button>
+            </Popconfirm>
+          )}
         </div>
       </Form>
     </Drawer>

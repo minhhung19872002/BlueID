@@ -8,6 +8,7 @@ import {
   type Resource, type Subscription,
 } from "../api/client";
 import { OrgUnitsCard } from "./OrgUnitsCard";
+import { RefuseButton } from "./RefuseButton";
 import { ScheduledChanges } from "./SubscriptionChanges";
 import { LicenseRequestPolicyForm, PendingLicenseRequests } from "./LicenseRequests";
 
@@ -55,6 +56,15 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
   const resources = useQuery({ queryKey: ["resources"], queryFn: () => api<Resource[]>("/admin/v1/resources"), enabled: can("directory.groups.read") });
   const appRoles = useQuery({ queryKey: ["app-roles"], queryFn: () => api<AppRoleAssignment[]>("/admin/v1/app-role-assignments"), enabled: can("directory.groups.read") });
   const [domain, setDomain] = useState("");
+  const { modal } = App.useApp();
+  const addDomain = (name: string, confirmMixedScript = false) => call.mutate({ path: "/admin/v1/domains", method: "POST", body: { domain: name, confirmMixedScript }, key: "domains" }, {
+    onError: (e) => {
+      // A name of mixed alphabets is refused until somebody has read the warning.
+      if (e instanceof ApiFailure && e.errors.some((x) => x.code === "mixed_script_domain")) {
+        modal.confirm({ title: name, content: e.message, okText: t("org.add_domain"), cancelText: t("common.cancel"), onOk: () => addDomain(name, true) });
+      }
+    },
+  });
   const [platformName, setPlatformName] = useState("");
   const platform = useQuery({ queryKey: ["domains", "platform"], queryFn: () => api<{ suffix: string | null; max: number; used: number }>("/admin/v1/domains/platform") });
   const [q, setQ] = useState("");
@@ -129,7 +139,7 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
             <Typography.Text type="secondary">{t("org.txt_help")}</Typography.Text>
             <Space.Compact>
               <Input aria-label={t("org.add_domain")} placeholder="example.vn" value={domain} onChange={(e) => setDomain(e.target.value)} />
-              <Button onClick={() => { call.mutate({ path: "/admin/v1/domains", method: "POST", body: { domain }, key: "domains" }); setDomain(""); }}>{t("org.add_domain")}</Button>
+              <Button disabled={!domain.trim()} onClick={() => { addDomain(domain.trim()); setDomain(""); }}>{t("org.add_domain")}</Button>
             </Space.Compact>
             {platform.data?.suffix && platform.data.used < platform.data.max && (
               <Space.Compact>
@@ -235,7 +245,7 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
                 { title: t("common.actions"), render: (_, r) => r.mine ? <Typography.Text type="secondary">{t("org.own_request")}</Typography.Text> : can("roles.write") && (
                   <Space wrap>
                     <Button size="small" type="primary" disabled={call.isPending} onClick={() => call.mutate({ path: `/admin/v1/role-activation-requests/${r.id}/approve`, method: "POST", key: "role-activation-requests", body: {} }, { onSuccess: () => void qc.invalidateQueries({ queryKey: ["admin-roles"] }) })}>{t("org.approve")}</Button>
-                    <Button size="small" danger disabled={call.isPending} onClick={() => call.mutate({ path: `/admin/v1/role-activation-requests/${r.id}/deny`, method: "POST", key: "role-activation-requests", body: {} })}>{t("org.deny")}</Button>
+                    <RefuseButton label={t("org.deny")} disabled={call.isPending} onRefuse={(note) => call.mutate({ path: `/admin/v1/role-activation-requests/${r.id}/deny`, method: "POST", key: "role-activation-requests", body: { note } })} />
                   </Space>
                 ) },
               ]} />

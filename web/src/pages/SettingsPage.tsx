@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type Me } from "../api/client";
 import { timeZones } from "../format";
 import { ExtensionAttributesCard } from "./ExtensionAttributes";
+import { TenantProfileCard } from "./TenantProfile";
 import { SignUpPolicyCard } from "./SignUpPolicy";
 import { GroupPolicyCard, GuestInvitationPolicyCard, LicenseAutoClaimCard, ProfileFieldsCard, SelfServiceResetCard } from "./TenantPolicies";
 import { ThemesCard } from "./Themes";
@@ -311,6 +312,7 @@ export function SettingsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
         )}
       </Modal>
       {can("policies.read") && <SignUpPolicyCard canWrite={can("policies.write")} />}
+      {tenant.data && <TenantProfileCard canWrite={writeTenant} />}
       {can("policies.read") && <SelfServiceResetCard canWrite={can("policies.write")} />}
       {can("policies.read") && <GuestInvitationPolicyCard canWrite={can("policies.write")} />}
       {can("policies.read") && <GroupPolicyCard canWrite={can("policies.write")} />}

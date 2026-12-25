@@ -14,13 +14,86 @@ public sealed class PortalCoverageTests
         ["/admin/v1/me/admin-access"] = "for the admin center; the portal reads the permissions in /me/v1",
     };
 
+    private static readonly Dictionary<string, string> FieldsNotInThePortal = new(StringComparer.Ordinal)
+    {
+        ["signingCertificates"] = "the portal takes the identity provider's metadata, which holds them",
+        ["adminPassword"] = "the wizard sends the first administrator a link instead",
+        ["limits"] = "opaque numbers of the products (contract 1.20): set by the shop, not by hand",
+        ["isEmpty"] = "computed, not an input",
+    };
+
+    /// <summary>What a person may send must have a field in some form: a whole form was missing once (creating a person, BUG-199).</summary>
+    [Theory]
+    [InlineData("admin-v1")]
+    [InlineData("me-v1")]
+    public void Every_field_the_api_takes_is_known_to_the_portal(string contract)
+    {
+        var words = Regex.Matches(PortalSource(), "\\w+", RegexOptions.CultureInvariant).Select(m => m.Value).ToHashSet(StringComparer.Ordinal);
+        using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(Root(), "docs", "openapi", contract + ".json")));
+        var schemas = json.RootElement.GetProperty("components").GetProperty("schemas");
+        var fields = new SortedSet<string>(StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var operation in json.RootElement.GetProperty("paths").EnumerateObject().SelectMany(p => p.Value.EnumerateObject()))
+        {
+            if (operation.Value.TryGetProperty("requestBody", out var body) && body.GetProperty("content").TryGetProperty("application/json", out var content))
+            {
+                Collect(content.GetProperty("schema"));
+            }
+        }
+
+        fields.Should().NotBeEmpty();
+        fields.Where(f => !words.Contains(f) && !FieldsNotInThePortal.ContainsKey(f)).Should().BeEmpty("add it to a form of the portal, or above with its reason");
+
+        void Collect(JsonElement schema)
+        {
+            if (schema.ValueKind != JsonValueKind.Object)
+            {
+                return;
+            }
+
+            if (schema.TryGetProperty("$ref", out var reference))
+            {
+                var name = reference.GetString()!.Split('/')[^1];
+                if (seen.Add(name))
+                {
+                    Collect(schemas.GetProperty(name));
+                }
+            }
+
+            if (schema.TryGetProperty("properties", out var properties))
+            {
+                foreach (var p in properties.EnumerateObject())
+                {
+                    fields.Add(p.Name);
+                    Collect(p.Value);
+                }
+            }
+
+            if (schema.TryGetProperty("items", out var items))
+            {
+                Collect(items);
+            }
+
+            foreach (var many in new[] { "oneOf", "anyOf", "allOf" })
+            {
+                if (schema.TryGetProperty(many, out var options))
+                {
+                    foreach (var o in options.EnumerateArray())
+                    {
+                        Collect(o);
+                    }
+                }
+            }
+        }
+    }
+
     [Theory]
     [InlineData("admin-v1")]
     [InlineData("me-v1")]
     public void Every_path_of_the_api_is_used_by_the_portal(string contract)
     {
         var root = Root();
-        var source = string.Join('\n', Directory.EnumerateFiles(Path.Combine(root, "web", "src"), "*.ts*", SearchOption.AllDirectories).Select(File.ReadAllText));
+        var source = PortalSource();
         using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(root, "docs", "openapi", contract + ".json")));
         var paths = json.RootElement.GetProperty("paths").EnumerateObject().Select(p => p.Name).ToList();
         paths.Should().NotBeEmpty();
@@ -62,6 +135,9 @@ public sealed class PortalCoverageTests
             }
         }
     }
+
+    private static string PortalSource() =>
+        string.Join('\n', Directory.EnumerateFiles(Path.Combine(Root(), "web", "src"), "*.ts*", SearchOption.AllDirectories).Select(File.ReadAllText));
 
     private static string LastFixedSegment(string path) => path.Split('/', StringSplitOptions.RemoveEmptyEntries).Last(s => !s.Contains('{', StringComparison.Ordinal));
 

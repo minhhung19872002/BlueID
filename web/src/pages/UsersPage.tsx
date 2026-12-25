@@ -5,6 +5,7 @@ import { PageTabs } from "../PageTabs";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, download, type BulkResult, type DirectoryUser, type ImportResult, type Me, type Page, type RowError } from "../api/client";
 import { formatDateTime, type DisplayPrefs } from "../format";
+import { NewUserButton } from "./NewUser";
 import { UserDrawer } from "./UserDrawer";
 import { FileButton } from "../layout/FileButton";
 
@@ -112,6 +113,7 @@ export function UsersPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
               <Space direction="vertical" size="middle" style={{ width: "100%" }}>
                 <Space wrap>
                   <Input.Search allowClear aria-label={t("users.search")} placeholder={t("users.search")} onSearch={setSearch} style={{ maxWidth: 360 }} />
+                  {canWrite && <NewUserButton onOpen={setOpen} />}
                   <Button onClick={() => void download("/admin/v1/users/export.csv", "users.csv").catch(onError)}>{t("users.export")}</Button>
                   {canWrite && <FileButton accept=".csv,text/csv" onFile={(f) => void f.text().then(setImportText)}>{t("users.import")}</FileButton>}
                 </Space>
