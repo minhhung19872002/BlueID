@@ -101,12 +101,6 @@ function Shell({ me, dark }: { me: Me; dark: boolean }) {
         <Typography.Title level={4} style={{ margin: 16 }}>
           BlueID
         </Typography.Title>
-        {look.data && (
-          <div style={{ display: "flex", alignItems: "center", gap: 8, margin: "0 16px 12px" }}>
-            {logo && <img src={logo} alt="" width={28} height={28} style={{ objectFit: "contain", flex: "none" }} />}
-            <Typography.Text type="secondary" style={{ overflowWrap: "anywhere" }}><bdi>{look.data.name}</bdi></Typography.Text>
-          </div>
-        )}
         <nav id="main-menu" aria-label={t("nav.main")}>
           {/* title "": no tooltip of a menu row while the menu folds away under the pointer (BUG-150). */}
           <Menu mode="inline" selectedKeys={[location.pathname]} items={items.map((item) => ({ ...item, title: "" }))} />
@@ -128,6 +122,7 @@ function Shell({ me, dark }: { me: Me; dark: boolean }) {
           <Button type="text" aria-label={t("nav.menu")} aria-expanded={!collapsed} aria-controls="main-menu" onClick={() => setCollapsed(!collapsed)}>
             <span aria-hidden="true">☰</span>
           </Button>
+          {logo && <img src={logo} alt="" width={28} height={28} style={{ objectFit: "contain", flex: "none" }} />}
           <Typography.Text strong ellipsis style={{ flex: 1 }}>
             {me.tenantName}
           </Typography.Text>

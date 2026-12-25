@@ -263,7 +263,7 @@ export function MyActivityCards({ prefs }: { prefs: DisplayPrefs }) {
   });
 
   return (
-    <>
+    <Space direction="vertical" size="large" style={{ width: "100%" }}>
       <Card title={t("activity.title")}>
         <Table<SignIn>
           rowKey="id" dataSource={signIns.data ?? []} loading={signIns.isPending} pagination={false} style={{ overflowX: "auto" }} size="small"
@@ -393,6 +393,6 @@ export function MyActivityCards({ prefs }: { prefs: DisplayPrefs }) {
         <Typography.Paragraph>{t("export.intro")}</Typography.Paragraph>
         <Button href="/me/v1/export" download="blueid-my-data.json">{t("export.download")}</Button>
       </Card>
-    </>
+    </Space>
   );
 }

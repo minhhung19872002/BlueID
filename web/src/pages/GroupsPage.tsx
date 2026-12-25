@@ -132,8 +132,9 @@ function GroupDrawer({ group, me, prefs, onClose }: { group: Group; me: Me; pref
   const call = useMutation({
     mutationFn: (x: { path: string; method: string; body?: unknown }) => api<unknown>(`/admin/v1/groups/${group.id}${x.path}`, { method: x.method, body: x.body }),
     onSuccess: async (_, x) => {
+      // A deleted group answers 404: nothing of it is asked again.
       if (x.path === "" && x.method === "DELETE") onClose();
-      await qc.invalidateQueries({ queryKey: ["group", group.id] });
+      else await qc.invalidateQueries({ queryKey: ["group", group.id] });
       await qc.invalidateQueries({ queryKey: ["groups"] });
     },
     onError,

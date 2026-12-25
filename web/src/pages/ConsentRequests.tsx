@@ -38,7 +38,7 @@ export function ConsentRequestsCard({ canWrite, prefs }: { canWrite: boolean; pr
         columns={[
           { title: t("apps.name"), render: (_, r) => <Space direction="vertical" size={0}><bdi>{r.application}</bdi><Typography.Text type="secondary"><bdi>{r.publisher ?? "—"}</bdi></Typography.Text></Space> },
           { title: t("apps.scopes"), render: (_, r) => r.scopes.join(" ") },
-          { title: t("apps.who"), render: (_, r) => <bdi>{r.requestedBy.userPrincipalName ?? "—"}</bdi> },
+          { title: t("consent_requests.who"), render: (_, r) => <bdi>{r.requestedBy.userPrincipalName ?? "—"}</bdi> },
           { title: t("license_requests.reason"), render: (_, r) => <>{r.reason}<div><Typography.Text type="secondary">{formatDateTime(r.requestedAt, prefs)}</Typography.Text></div></> },
           ...(canWrite ? [{
             title: t("common.actions"),

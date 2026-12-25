@@ -1638,6 +1638,7 @@
     "groups_title": "Group names and expiry",
     "groups_help": "Rules for groups made here. Groups from a directory sync or SCIM keep their own names.",
     "groups_prefix": "Text before the name",
+    "groups_affix_help": "Joined to the name as written, without a space: end it with a sign such as GRP-.",
     "groups_suffix": "Text after the name",
     "groups_blocked": "Words not allowed in names",
     "groups_expire": "Groups expire",
@@ -1662,6 +1663,7 @@
   "consent_requests": {
     "title": "People asking for an application",
     "help": "They may not agree to these permissions themselves. Approving agrees for the whole organisation.",
+    "who": "Asked by",
     "approve_confirm": "Let the whole organisation use {{app}} with these permissions?",
     "deny_title": "Refuse {{app}}?"
   },

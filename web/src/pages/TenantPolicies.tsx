@@ -125,7 +125,7 @@ export function GroupPolicyCard({ canWrite }: { canWrite: boolean }) {
         const expiry = (part: Partial<GroupPolicy["expiration"]>) => change({ expiration: { ...d.expiration, ...part } });
         return (
           <>
-            <Form.Item label={t("tenant_policies.groups_prefix")} htmlFor="gp-prefix"><Input id="gp-prefix" maxLength={64} value={d.naming.prefix} onChange={(e) => naming({ prefix: e.target.value })} /></Form.Item>
+            <Form.Item label={t("tenant_policies.groups_prefix")} htmlFor="gp-prefix" extra={t("tenant_policies.groups_affix_help")}><Input id="gp-prefix" maxLength={64} value={d.naming.prefix} onChange={(e) => naming({ prefix: e.target.value })} /></Form.Item>
             <Form.Item label={t("tenant_policies.groups_suffix")} htmlFor="gp-suffix"><Input id="gp-suffix" maxLength={64} value={d.naming.suffix} onChange={(e) => naming({ suffix: e.target.value })} /></Form.Item>
             <Form.Item label={t("tenant_policies.groups_blocked")} htmlFor="gp-words" extra={t("tenant_policies.enter_each")}>
               <Select id="gp-words" aria-label={t("tenant_policies.groups_blocked")} mode="tags" open={false} tokenSeparators={[","]} value={d.naming.blockedWords} onChange={(v: string[]) => naming({ blockedWords: v })} />

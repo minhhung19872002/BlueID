@@ -1638,6 +1638,7 @@
     "groups_title": "Tên nhóm và thời hạn nhóm",
     "groups_help": "Quy tắc cho nhóm tạo tại đây. Nhóm đồng bộ từ thư mục hoặc SCIM giữ tên riêng.",
     "groups_prefix": "Phần thêm trước tên",
+    "groups_affix_help": "Nối liền vào tên, không có khoảng trắng: kết thúc bằng một dấu, ví dụ GRP-.",
     "groups_suffix": "Phần thêm sau tên",
     "groups_blocked": "Từ không được dùng trong tên",
     "groups_expire": "Nhóm có thời hạn",
@@ -1662,6 +1663,7 @@
   "consent_requests": {
     "title": "Đề nghị dùng ứng dụng",
     "help": "Họ không được tự đồng ý các quyền này. Duyệt là đồng ý cho cả tổ chức.",
+    "who": "Người đề nghị",
     "approve_confirm": "Cho cả tổ chức dùng {{app}} với các quyền này?",
     "deny_title": "Từ chối {{app}}?"
   },
