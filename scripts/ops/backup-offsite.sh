@@ -43,8 +43,8 @@ send)
     [ $# = 4 ] || usage
     file=$(find "$2" -maxdepth 1 -type f -name 'blueid-????????T??????Z.dump' | sort | tail -n 1)
     [ -n "$file" ] || refuse "no backup in $2"
-    # Sending an old dump again would look like a working copy: say that the backup itself has stopped.
-    [ -n "$(find "$file" -mmin "-$((${BID_BACKUP_LATE_HOURS:-26} * 60))")" ] || refuse "the newest backup is too old: $file"
+    # Sending an old dump again would look like a working copy: say that the backup itself has stopped (0 = not watched, as in the portal).
+    [ "${BID_BACKUP_LATE_HOURS:-26}" = 0 ] || [ -n "$(find "$file" -mmin "-$((${BID_BACKUP_LATE_HOURS:-26} * 60))")" ] || refuse "the newest backup is too old: $file"
     (cd "$2" && sha256sum -c "$(basename "$file").sha256" > /dev/null)
     name="$(basename "$file").cms"
     work=$(mktemp -d)
