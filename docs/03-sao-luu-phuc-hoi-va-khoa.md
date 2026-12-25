@@ -43,13 +43,14 @@ chỉ giữ khoá công khai: máy chủ và nơi cất đều không đọc đ�
    `restrict,command="sh /home/keeper/backup-offsite.sh receive /srv/blueid" ssh-ed25519 AAAA…`
    Khoá đó chỉ **thêm** được bản sao mới; không đọc, ghi đè hay xoá được, kể cả khi máy chủ bị chiếm.
 3. **Cron trên máy chủ**, sau lịch sao lưu mỗi giờ:
-   `27 * * * * BID_BACKUP_SSH="ssh -i $HOME/.ssh/blueid-offsite -o BatchMode=yes" sh ~/BlueID/scripts/ops/backup-offsite.sh send ~/backups/blueid/scheduled ~/backup-certificate.pem ssh:keeper@may-khac >> ~/backups/blueid/offsite.log 2>&1`
+   `27 * * * * BID_BACKUP_DB="blueid-postgres-1 blueid blueid" BID_BACKUP_SSH="ssh -i $HOME/.ssh/blueid-offsite -o BatchMode=yes" sh ~/BlueID/scripts/ops/backup-offsite.sh send ~/backups/blueid/scheduled ~/backup-certificate.pem ssh:keeper@may-khac >> ~/backups/blueid/offsite.log 2>&1`
 
 - **Khôi phục**: chép tệp `.dump.cms` về máy của người giữ khoá, `sh scripts/ops/backup-offsite.sh open <tệp> <backup-private.pem> <thư-mục>`, rồi
   `restore.sh` với tệp `.dump` vừa mở. Làm thử một lần ngay sau khi đặt lịch, và mỗi quý.
 - **Khoá chủ không nằm trong bản sao**: cất riêng, nếu không bản sao phục hồi được nhưng các bí mật bên trong thì không (mục 5).
 - Script không xoá bản sao cũ; máy cất tự dọn theo lịch của nó.
-- Cổng quản trị chỉ biết bản sao lưu trên máy chủ, **không biết bản sao ở máy khác có tới nơi không**. Lệnh lỗi thì trả mã khác 0 và ghi vào `offsite.log`.
+- Có `BID_BACKUP_DB` thì cổng quản trị biết bản sao nào đã tới nơi và cảnh báo người điều hành khi bản mới nhất ở đó quá 26 giờ. Lệnh lỗi thì trả mã khác 0 và
+  ghi vào `offsite.log`.
 - Kiểm script (không cần máy chủ): `sh scripts/ops/backup-offsite-check.sh`.
 
 ## 3. Phục hồi

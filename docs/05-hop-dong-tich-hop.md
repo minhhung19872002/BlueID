@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.80** · Ngày: 2026-12-25 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.81** · Ngày: 2026-12-25 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -2329,6 +2329,11 @@ Mỗi tổ chức có một tên ngắn (`slug`) từ lúc tạo. Từ 1.80 sả
 - Tên miền, tên đăng nhập và địa chỉ thư **không** đổi theo; tên miền ban đầu giữ tên cũ.
 - **Đăng nhập từ địa chỉ riêng**: BlueID không nhận redirect có ký tự đại diện và không cần biết địa chỉ của từng tổ chức. Sản phẩm đăng ký **một** địa chỉ nhận chung (`https://bluesite.example/signin-oidc`, và một địa chỉ sau đăng xuất), rồi tự đưa phiên sang địa chỉ của tổ chức. Địa chỉ nhận chung phải trả trang 200 tự chuyển, không trả 302: `form_post` đến từ trang của BlueID có CSP `form-action`, và Chrome áp nó cho cả chuyển hướng theo sau biểu mẫu.
 
+### 13.54. Thêm ở 1.81: bản sao lưu ở máy khác
+
+- `GET /admin/v1/platform/backup-health` thêm `offsiteState` (`NONE` = chưa thấy bản nào, `OK`, `LATE`, `OFF`, cùng ngưỡng `lateAfterHours`) và `lastOffsiteAt`: lúc **chụp** bản sao lưu
+  mới nhất đã tới máy khác (`scripts/ops/backup-offsite.sh`, docs/00 D163). `state` giữ nguyên nghĩa: chỉ nói bản sao lưu trên máy chủ.
+
 ## 14. Lịch sử thay đổi hợp đồng
 
 | Phiên bản | Ngày | Thay đổi |
@@ -2360,6 +2365,7 @@ Mỗi tổ chức có một tên ngắn (`slug`) từ lúc tạo. Từ 1.80 sả
 | 1.66 | 2026-12-24 | Thêm (docs/13 dòng 7l; docs/00 D145; mục 13.40): thuộc tính mở rộng của tổ chức qua SCIM đi vào. Phép thử: `Phase10OrganisationTests`. Gói 1.66.0 (không đổi API) |
 | 1.67 | 2026-12-24 | Thêm (docs/13 dòng 10e; docs/00 D146; mục 13.41): đẩy SCIM gửi thêm trường do quản trị viên chọn (`attributes`). Phép thử: `Phase11Tests`. Gói 1.67.0 (không đổi API) |
 | 1.78 | 2026-12-25 | Thêm (tự rà, BUG-201; mục 13.51): `canLeave` ở `GET /me/v1/groups`; `joinable`, `requestable` bỏ nhóm đã ở trong qua nhóm khác. Gói 1.78.0 (không đổi API). Phép thử: `Contract178Tests` |
+| 1.81 | 2026-12-25 | Thêm (tự rà; docs/00 D163; mục 13.54): `offsiteState`, `lastOffsiteAt` ở `GET /admin/v1/platform/backup-health`. Gói 1.81.0 (không đổi API). Phép thử: `Contract181Tests` |
 | 1.80 | 2026-12-25 | Thêm (chủ dự án: địa chỉ riêng của từng tổ chức cho BlueSite; docs/00 D161; mục 3.1, 7.2, 8.4, 10, 12, 13.53): đổi tên ngắn `PUT /admin/v1/platform/tenants/{id}/slug`, `formerSlugs`; `slug` ở `GET /directory/v1/tenant` và `GET /internal/v1/tenants`; sự kiện `tenant.slug_changed`; `launchTiles` và `kind = product` ở `GET /me/v1/launch`; mã lỗi `slug_not_an_address`. Gói 1.80.0: `BlueIdServedTenant.Slug`, `FormerSlugs`. Phép thử: `Contract180Tests` |
 | 1.79 | 2026-12-25 | Thêm (tự rà, BUG-204, BUG-206; mục 13.52): giữ tài khoản khẩn cấp dùng được cuối cùng và người vận hành nền tảng cuối cùng (409, mã đã có); tài khoản khẩn cấp phải giữ vai trò toàn quyền lâu dài, nhận cả `PLATFORM_ADMIN`. Gói 1.79.0 (không đổi API). Phép thử: `Contract179Tests` |
 | 1.77 | 2026-12-25 | Thêm (tự rà, BUG-196; docs/00 D159; mục 13.50): `GET /admin/v1/platform/audit-health`, `POST …/audit-health/acknowledge`, việc nền `AUDIT_CHAIN`. Gói 1.77.0 (không đổi API). Phép thử: `Contract177Tests` |

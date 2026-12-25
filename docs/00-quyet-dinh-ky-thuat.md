@@ -2603,3 +2603,10 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Bản sao chỉ mang tên thật khi mã kiểm tra khớp; đứt giữa chừng không để lại bản cụt.
 - **Không gửi lại bản cũ**: bản mới nhất quá 26 giờ thì lệnh báo lỗi, để việc sao lưu đã ngừng không bị che.
 - Không viết thành dịch vụ trong BlueID: BlueID không được giữ quyền tới bản sao lưu của chính nó.
+
+## D163. Cảnh báo khi bản sao ở máy khác ngừng tới (contract 1.81, 2026-12-25)
+
+- `backup-offsite.sh` ghi thời điểm chụp của bản đã tới nơi vào **thiết lập của CSDL** (`ALTER DATABASE … SET blueid.offsite_backup`). Không dùng chung chú thích của D153: BlueID
+  bản cũ không đọc được chú thích có thêm phần khác và sẽ báo nhầm là chưa sao lưu. Bản sao lưu cũng không mang thiết lập này theo.
+- Ghi lúc **chụp**, không phải lúc gửi: đó là mốc mà phục hồi từ nơi kia đưa về được.
+- Đã có rồi ngừng thì báo ở mọi trang; chưa từng có thì chỉ nhắc ở trang Vận hành, vì có nơi chép bản sao bằng công cụ khác.

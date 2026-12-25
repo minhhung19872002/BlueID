@@ -7,6 +7,7 @@
 #   backup-offsite.sh open <file.dump.cms> <private-key.pem> <out-dir> owner's machine: the dump and its .sha256, ready for restore.sh
 # The server holds only the certificate (a public key): neither it nor the place that keeps the copies can read them. Copies are only ever
 # added, so whoever takes the server over cannot order the old ones away. BID_BACKUP_SSH = ssh command with options. Needs OpenSSL 3.
+# BID_BACKUP_DB="<postgres-container> <db-user> <db-name>" lets send note the time in the database: the portal warns when copies stop (D163).
 set -eu
 umask 077
 usage() { sed -n '4,7p' "$0" | cut -c5- >&2; exit 2; }
@@ -60,6 +61,16 @@ send)
     # Anything else is another program answering, for example a key without the forced command.
     case $answer in "stored $name" | "already there: $name") ;; *) refuse "unexpected answer: $answer" ;; esac
     echo "$(date -u +%Y-%m-%dT%H:%M:%SZ) $answer"
+    if [ -n "${BID_BACKUP_DB:-}" ]; then
+        # shellcheck disable=SC2086
+        set -- $BID_BACKUP_DB
+        [ $# = 3 ] || refuse "BID_BACKUP_DB needs: <postgres-container> <db-user> <db-name>" 2
+        # The time of the backup, from its name: what a restore from there would bring back.
+        taken=$(echo "$name" | sed -E 's/^blueid-(....)(..)(..)T(..)(..)(..)Z.*/\1-\2-\3T\4:\5:\6Z/')
+        MSYS_NO_PATHCONV=1 docker exec "$1" psql -U "$2" -d "$3" -q -v ON_ERROR_STOP=1 -c \
+            "DO \$\$ BEGIN EXECUTE format('ALTER DATABASE %I SET blueid.offsite_backup = %L', current_database(), '$taken'); END \$\$" >&2 ||
+            echo "the copy is good, but its time could not be noted in $3" >&2
+    fi
     ;;
 receive)
     if [ $# = 2 ]; then

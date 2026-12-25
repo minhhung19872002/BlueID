@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
 import { api } from "../api/client";
 import { formatDateTime, formatGigabytes, type DisplayPrefs } from "../format";
 
-export interface BackupHealth { state: "NONE" | "OK" | "LATE" | "OFF"; lastBackupAt: string | null; lateAfterHours: number }
+export interface BackupHealth { state: "NONE" | "OK" | "LATE" | "OFF"; lastBackupAt: string | null; lateAfterHours: number; offsiteState: "NONE" | "OK" | "LATE" | "OFF"; lastOffsiteAt: string | null }
 
 export interface BackgroundJob { name: string; late: boolean; lastOkAt: string | null; lastErrorAt: string | null; lastError: string | null }
 export interface BackgroundHealth { state: "OK" | "FAILING" | "STOPPED"; lastSeenAt: string | null; jobs: BackgroundJob[] }
@@ -31,8 +31,10 @@ export function PlatformAlerts({ prefs, detailsBelow }: { prefs: DisplayPrefs; d
   const failing = (events.data ?? []).filter((h) => h.state === "FAILING").map((h) => h.name);
   const mailFails = mail.data?.state === "FAILING";
   const noBackup = backup.data?.state === "NONE" || backup.data?.state === "LATE";
+  // Copies elsewhere that stopped are news; never having had any is said on the operations page only.
+  const offsiteLate = !noBackup && backup.data?.offsiteState === "LATE";
   const workFails = work.data !== undefined && work.data.state !== "OK";
-  const others = !detailsBelow && (failing.length > 0 || mailFails || noBackup || workFails || disk.data?.state === "LOW" || audit.data?.state === "BROKEN");
+  const others = !detailsBelow && (failing.length > 0 || mailFails || noBackup || offsiteLate || workFails || disk.data?.state === "LOW" || audit.data?.state === "BROKEN");
   if (!others && !tls) return null;
   return (
     <Space direction="vertical" style={{ width: "100%", marginBottom: 16 }}>
@@ -58,6 +60,9 @@ export function PlatformAlerts({ prefs, detailsBelow }: { prefs: DisplayPrefs; d
       )}
       {others && mailFails && (
         <Alert showIcon type="error" message={t("platform.mail_FAILING")} description={<Link to="/platform/operations">{t("platform.open_operations")}</Link>} />
+      )}
+      {others && offsiteLate && (
+        <Alert showIcon type="error" message={t("platform.offsite_LATE")} description={<Link to="/platform/operations">{t("platform.open_operations")}</Link>} />
       )}
       {others && backup.data && noBackup && (
         <Alert showIcon type="error" message={t(`platform.backup_${backup.data.state}`)} description={<Link to="/platform/operations">{t("platform.open_operations")}</Link>} />

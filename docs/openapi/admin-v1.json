@@ -19928,6 +19928,14 @@
           "lateAfterHours": {
             "type": "integer",
             "format": "int32"
+          },
+          "offsiteState": {
+            "type": "string"
+          },
+          "lastOffsiteAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
           }
         },
         "additionalProperties": false

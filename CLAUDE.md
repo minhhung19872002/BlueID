@@ -397,5 +397,5 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Short names (1.80, D161): `tenant.tenant_slugs` holds present and former ones under one unique index and survives a purge; renamed only by `RenameSlugAsync`. Never look an organisation up by a fixed slug
   (it can change). Portal tiles of products: `Directory/LaunchTiles.cs`, declared in the product file. Tests: `Contract180Tests`.
 - Backups (BUG-210, D162): `docker exec` can cut its output short with exit code 0, so anything written through it is read back whole (`backup.sh`); copies on another machine:
-  `backup-offsite.sh` (public key on the server, add-only). Checks: `backup-rotate-check.sh`, `backup-offsite-check.sh` (CI). Never export `MSYS_NO_PATHCONV` around native `openssl`.
+  `backup-offsite.sh` (public key on the server, add-only; notes `blueid.offsite_backup` on the database for the portal, contract 1.81, D163, `Contract181Tests`). Checks: `backup-rotate-check.sh`, `backup-offsite-check.sh` (CI). Never export `MSYS_NO_PATHCONV` around native `openssl`.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

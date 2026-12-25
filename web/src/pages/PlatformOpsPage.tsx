@@ -106,7 +106,14 @@ export function PlatformOpsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) 
           <Space direction="vertical" style={{ width: "100%" }}>
             <Alert showIcon type={backup.data.state === "OK" ? "success" : backup.data.state === "OFF" ? "info" : "error"} message={t(`platform.backup_${backup.data.state}`)}
               description={backup.data.state === "NONE" || backup.data.state === "LATE" ? t("platform.backup_help", { hours: backup.data.lateAfterHours }) : undefined} />
-            <Descriptions size="small" items={[{ key: "last", label: t("platform.backup_last"), children: backup.data.lastBackupAt ? formatDateTime(backup.data.lastBackupAt, prefs) : "—" }]} />
+            {backup.data.offsiteState !== "OFF" && (
+              <Alert showIcon type={{ OK: "success", NONE: "warning", LATE: "error" }[backup.data.offsiteState] as "success" | "warning" | "error"} message={t(`platform.offsite_${backup.data.offsiteState}`)}
+                description={backup.data.offsiteState === "OK" ? undefined : t("platform.offsite_help")} />
+            )}
+            <Descriptions size="small" column={1} items={[
+              { key: "last", label: t("platform.backup_last"), children: backup.data.lastBackupAt ? formatDateTime(backup.data.lastBackupAt, prefs) : "—" },
+              { key: "offsite", label: t("platform.offsite_last"), children: backup.data.lastOffsiteAt ? formatDateTime(backup.data.lastOffsiteAt, prefs) : "—" },
+            ]} />
           </Space>
         )}
       </Card>

@@ -57,6 +57,13 @@ export BID_BACKUP_SSH="echo hello"
 check "$(result sh "$tool" send "$dir/here" "$cert" ssh:keeper@example)" refused "a machine that answers something else"
 unset BID_BACKUP_SSH
 
+# The note for the portal, with a docker that only writes down what it is asked.
+mkdir "$dir/bin"
+printf '#!/bin/sh\necho "$*" >> "%s"\n' "$dir/asked" > "$dir/bin/docker"
+chmod +x "$dir/bin/docker"
+check "$(PATH="$dir/bin:$PATH" BID_BACKUP_DB="pg blueid ids" result sh "$tool" send "$dir/here" "$cert" "$dir/there")" accepted "with a note in the database"
+check "$(grep -c "exec pg psql -U blueid -d ids .*blueid.offsite_backup = %L.*'2026-01-03T00:00:00Z'" "$dir/asked")" 1 "of the time the backup was taken"
+
 echo damaged >> "$dir/here/$last"
 check "$(result sh "$tool" send "$dir/here" "$cert" "$dir/there")" refused "a dump that no longer matches its checksum"
 dump $last; touch -d '3 days ago' "$dir/here/$last"

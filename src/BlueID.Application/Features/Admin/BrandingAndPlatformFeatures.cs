@@ -104,7 +104,9 @@ public sealed record GetMailHealth : IRequest<MailHealthDto>;
 /// Contract 1.71 (docs/00 D153, BUG-185): when the database was last backed up, as noted by scripts/ops/backup.sh. State: NONE (never), OK, LATE (longer
 /// ago than LateAfterHours) or OFF (BID_BACKUP_LATE_HOURS=0: backups are watched elsewhere).
 /// </summary>
-public sealed record BackupHealthDto(string State, DateTimeOffset? LastBackupAt, int LateAfterHours);
+/// <param name="OffsiteState">The same for copies on another machine (backup-offsite.sh, contract 1.81): NONE = none is known.</param>
+/// <param name="LastOffsiteAt">When the newest backup that arrived there was taken.</param>
+public sealed record BackupHealthDto(string State, DateTimeOffset? LastBackupAt, int LateAfterHours, string OffsiteState, DateTimeOffset? LastOffsiteAt);
 
 public sealed record GetBackupHealth : IRequest<BackupHealthDto>;
 
@@ -320,16 +322,27 @@ public sealed partial class PlatformHandlers(BlueIdDbContext db, ICurrentUser me
     /// <summary>What backup.sh writes as the comment of the database. pg_dump leaves it out, so a restored copy starts as "never backed up".</summary>
     private const string BackupMark = "blueid-backup ";
 
+    /// <summary>What backup-offsite.sh sets on the database (docs/00 D163). Not in a dump either, and older versions of BlueID do not look at it.</summary>
+    private const string OffsiteMark = "blueid.offsite_backup=";
+
     public async Task<BackupHealthDto> Handle(GetBackupHealth r, CancellationToken ct)
     {
         var late = int.TryParse(config["BID_BACKUP_LATE_HOURS"], out var h) && h is >= 0 and <= 24 * 366 ? h : BackupLateHours;
         var note = await db.Database.SqlQuery<string?>(
             $"SELECT shobj_description(oid, 'pg_database') AS \"Value\" FROM pg_database WHERE datname = current_database()").SingleAsync(ct);
-        DateTimeOffset? last = note is not null && note.StartsWith(BackupMark, StringComparison.Ordinal) &&
-            DateTimeOffset.TryParse(note[BackupMark.Length..], System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var at)
-            ? at : null;
-        var state = late == 0 ? "OFF" : last is null ? "NONE" : last < clock.GetUtcNow().AddHours(-late) ? "LATE" : "OK";
-        return new BackupHealthDto(state, last, late);
+        // Read from the catalogue, not with current_setting: a pooled connection keeps the value it started with.
+        var offsite = await db.Database.SqlQuery<string?>($"""
+            SELECT (SELECT substr(c, length({OffsiteMark}) + 1) FROM pg_db_role_setting s CROSS JOIN unnest(s.setconfig) c
+                    WHERE s.setrole = 0 AND s.setdatabase = d.oid AND starts_with(c, {OffsiteMark})) AS "Value"
+            FROM pg_database d WHERE d.datname = current_database()
+            """).SingleAsync(ct);
+        var last = Time(note is not null && note.StartsWith(BackupMark, StringComparison.Ordinal) ? note[BackupMark.Length..] : null);
+        var lastOffsite = Time(offsite);
+        return new BackupHealthDto(State(last), last, late, State(lastOffsite), lastOffsite);
+
+        string State(DateTimeOffset? at) => late == 0 ? "OFF" : at is null ? "NONE" : at < clock.GetUtcNow().AddHours(-late) ? "LATE" : "OK";
+        static DateTimeOffset? Time(string? text) => DateTimeOffset.TryParse(text, System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AssumeUniversal, out var at) ? at : null;
     }
 
     [System.Text.RegularExpressions.GeneratedRegex(@"[^\s<>""'(),;:]+@[^\s<>""'(),;:]+")]
