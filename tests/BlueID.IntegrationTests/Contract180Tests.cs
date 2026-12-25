@@ -70,6 +70,20 @@ public sealed class Contract180Tests(StackFixture stack)
         Code(await RenameAsync(op, other, w.Slug)).Should().Be("tenant_slug_taken");
     }
 
+    /// <summary>BUG-209: a renamed sample organisation still gets what later versions add to the sample data.</summary>
+    [Fact]
+    public async Task Sample_data_finds_an_organisation_by_its_former_name()
+    {
+        var w = await WorldAsync();
+        var (op, _) = await Phase12TenantAdminTests.OperatorAsync(stack);
+        (await RenameAsync(op, w, w.Slug + "-new")).Status.Should().Be(HttpStatusCode.OK);
+        await using var scope = stack.WebScope();
+        var units = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>().OrgUnits.IgnoreQueryFilters().Where(o => o.TenantId == w.Tenant);
+        (await units.CountAsync()).Should().Be(0);
+        await scope.ServiceProvider.GetRequiredService<BlueID.Application.Seeding.SampleDataSeeder>().SeedSampleOrgUnitsAsync([w.Slug], default);
+        (await units.CountAsync()).Should().BePositive();
+    }
+
     [Fact]
     public async Task Only_operators_rename_and_only_to_a_name_that_can_be_an_address()
     {

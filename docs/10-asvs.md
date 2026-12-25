@@ -204,4 +204,4 @@ liên kết của sản phẩm.
 
 ## Còn lại (theo dõi)
 
-1. **6.4.x** HSM/KMS (ngoài phạm vi theo PROMPT 7).
+1. **6.4.x** HSM phần cứng: BlueID không nói chuyện thẳng với HSM; ai cần thì để Vault/OpenBao giữ khoá chủ (D48) và niêm phong Vault bằng HSM.
