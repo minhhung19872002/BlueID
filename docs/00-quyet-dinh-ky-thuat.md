@@ -2573,3 +2573,13 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - **Báo tới khi có người xác nhận**, kể cả khi dòng đã được trả về như cũ: việc nó từng bị sửa mới là điều cần xem. Xác nhận là hành động có ghi nhật ký, cần
   `platform.keys.write` (quyền an ninh sẵn có của người vận hành). Không có nút "sửa chuỗi": viết lại chuỗi là xoá bằng chứng.
 - **Giới hạn**: dòng đã xác nhận mà bị sửa lần nữa thì không báo lại.
+
+## D160. Lệnh thêm người vận hành nền tảng (2026-12-25)
+
+- Vấn đề: `PLATFORM_ADMIN` chỉ có từ lúc cài đặt (D77), nên bản cài chỉ có một người vận hành; người đó mất mật khẩu mà máy chủ chưa gửi được thư thì
+  không ai điều hành được nền tảng.
+- **Quyết định**: `blueid add-operator` chạy trong container `web`. D77 giữ nguyên: không API, không nút trên cổng. Ai chạy được lệnh trong container đã có CSDL và
+  khoá chủ, nên lệnh không cho thêm quyền nào họ chưa có.
+- Lệnh không chạy migration, không mở cổng, không chạy việc nền; ghi qua `IDirectoryWriter` như mọi đường ghi khác (nhật ký, sự kiện). Mật khẩu tạm do CSPRNG sinh, chỉ in ra
+  màn hình của người chạy, buộc đổi ở lần đăng nhập đầu; không nhận mật khẩu qua tham số vì tham số lộ trong danh sách tiến trình và lịch sử lệnh.
+- Không có lệnh đặt lại mật khẩu người vận hành: có người thứ hai thì người đó đặt lại trên cổng, có tên trong nhật ký.

@@ -121,3 +121,19 @@ cho dev).
 
 `README.md` (mục Dev environment): compose dev (PostgreSQL, Valkey, Mailpit, Caddy với CA nội bộ, Keycloak đối chứng, OpenLDAP 10 000
 người, bộ kiểm thử tuân thủ OpenID), `scripts/dev-run.sh web|api|sample`, các script kiểm thật `scripts/dev-*-check.py`.
+
+## 7. Thêm người vận hành nền tảng
+
+Lúc cài đặt chỉ có một người vận hành (`BID_PLATFORM_ADMIN_UPN`). Nên có hai: một người quên mật khẩu hoặc mất điện thoại thì người kia đặt lại giúp.
+Vai trò này không gán được qua cổng hay API (D77, D160), chỉ bằng lệnh trên máy chủ:
+
+```sh
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env exec web-a blueid add-operator ten@ten-mien-nen-tang "Họ và Tên"
+```
+
+- Người **chưa có**: được tạo trong tổ chức nền tảng. Mật khẩu tạm hiện một lần ở màn hình lệnh, không vào nhật ký; lần đăng nhập đầu phải đổi.
+  Tên đăng nhập phải thuộc một tên miền đã xác minh của tổ chức nền tảng.
+- Người **đã có** trong tổ chức nền tảng và đang hoạt động: nhận vai trò, giữ mật khẩu cũ (không cần ghi họ tên).
+- Người của tổ chức khác, người đang bị khoá, tên miền lạ: từ chối, không đổi gì (mã thoát 1).
+- Nhật ký kiểm toán ghi người thực hiện là `server command add-operator`.
+- Bớt một người vận hành: cổng, trang Tổ chức của tổ chức nền tảng → *Vai trò quản trị* → *Gỡ*. Người cuối cùng không gỡ, khoá hay xoá được.

@@ -282,7 +282,7 @@ public sealed class AccessHandlers(BlueIdDbContext db, ICurrentUser me, IDirecto
         if (state == PolicyState.On && (g.Block || g.RequireMfa || g.RequirePhishingResistant || g.RequireAuthenticationStrength is not null))
         {
             // PROMPT 6.6: there is always a way in that no policy can close.
-            if (!await db.EmergencyAccounts.AsNoTracking().AnyAsync(e => e.TenantId == me.TenantId, ct))
+            if ((await EmergencyAccess.UsableAsync(db, me.TenantId, ct)).Count == 0)
             {
                 throw AppException.Unprocessable("emergency_account_required");
             }

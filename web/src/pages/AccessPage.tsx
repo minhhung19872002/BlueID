@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Switch, Table, Tag, Typography } from "antd";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Alert, App, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Switch, Table, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type DirectoryUser, type Group, type Me, type Page } from "../api/client";
 import { formatDateTime, type DisplayPrefs } from "../format";
@@ -86,6 +86,8 @@ export function AccessPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
   const locationOptions = [{ value: "any", label: t("access.any_location") }, { value: "trusted", label: t("access.trusted") }, ...locations.map((l) => ({ value: l.id, label: l.name }))];
   const appOptions = [{ value: "blueid", label: "BlueID" }, ...(apps.data ?? []).map((a) => ({ value: a.clientId, label: a.name }))];
   const groupOptions = (groups.data?.items ?? []).map((g) => ({ value: g.id, label: g.displayName }));
+  const emergencyIds = setup.data?.emergencyAccounts ?? [];
+  const emergencyPeople = useQueries({ queries: emergencyIds.map((id) => ({ queryKey: ["user", id], queryFn: () => api<DirectoryUser>(`/admin/v1/users/${id}`) })) });
   const personOptions = (people.data?.items ?? []).map((u) => ({ value: u.id, label: `${u.displayName} (${u.userPrincipalName})` }));
   const stateTag = (s: string) => <Tag color={s === "ON" ? "green" : s === "REPORT_ONLY" ? "blue" : "default"}>{t(`access.state_${s.toLowerCase()}`)}</Tag>;
   const effect = (p: Policy) => [
@@ -231,7 +233,12 @@ export function AccessPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
 
       <Card title={t("access.emergency")}>
         <Typography.Paragraph type="secondary">{t("access.emergency_intro")}</Typography.Paragraph>
-        <Typography.Paragraph>{t("access.emergency_count", { count: setup.data?.emergencyAccounts.length ?? 0 })}</Typography.Paragraph>
+        {emergencyIds.length === 0 && setup.data && <Alert type="warning" showIcon style={{ marginBottom: 12 }} message={t("access.emergency_none")} />}
+        <Space wrap style={{ marginBottom: 12 }}>
+          {emergencyPeople.map((p, i) => (
+            <Tag key={emergencyIds[i]} color={p.data && p.data.status !== "ACTIVE" ? "red" : "default"}>{p.data ? `${p.data.displayName} (${p.data.userPrincipalName})` : "…"}</Tag>
+          ))}
+        </Space>
         {canWrite && (
           <Space wrap>
             <Select mode="multiple" showSearch filterOption={false} onSearch={setQ} options={personOptions} value={emergency ?? []} onChange={setEmergency}

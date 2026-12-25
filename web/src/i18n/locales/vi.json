@@ -1039,9 +1039,9 @@
     "new_location": "Vị trí mới",
     "ranges": "Dải IP",
     "emergency": "Tài khoản khẩn cấp",
-    "emergency_intro": "Quản trị viên toàn cục mà không chính sách nào áp dụng: lối vào lại khi chính sách sai. Hãy cất thông tin đăng nhập của họ ngoại tuyến.",
-    "emergency_count": "{{count}} tài khoản khẩn cấp",
-    "pick_admins": "Chọn quản trị viên toàn cục"
+    "emergency_intro": "Quản trị viên toàn quyền mà không chính sách nào áp lên: lối vào lại khi một chính sách đặt sai. Cất thông tin đăng nhập ở nơi không nối mạng. Tài khoản cuối cùng không xoá, không khoá được.",
+    "pick_admins": "Chọn quản trị viên toàn cục",
+    "emergency_none": "Chưa có. Khi chưa có thì không bật được chính sách chặn hoặc đòi thêm bước."
   },
   "federation": {
     "title": "Đăng nhập liên kết",

@@ -181,18 +181,15 @@ public sealed partial class DirectoryWriter
             throw new ValidationFailedException([new FieldError("userIds", "emergency_accounts_count")]);
         }
 
-        var admins = await (from u in db.Users.IgnoreQueryFilters()
-                            join a in db.AdminRoleAssignments.IgnoreQueryFilters() on u.Id equals a.UserId
-                            where u.TenantId == tenantId && ids.Contains(u.Id) && u.DeletedAt == null && u.Status == UserStatus.Active &&
-                                  u.AccountType == AccountType.Member && a.RoleCode == Security.AdminRoles.GlobalAdmin && a.DeletedAt == null
-                            select u.Id).Distinct().CountAsync(ct);
-        if (admins != ids.Count)
-        {
-            throw new ValidationFailedException([new FieldError("userIds", "emergency_account_not_admin")]);
-        }
-
         await InTransactionAsync(async () =>
         {
+            // Under the tenant lock: a parallel delete or role removal sees the new list, and this one sees its result.
+            await LockTenantAsync(tenantId, ct);
+            if (await Access.EmergencyAccess.Candidates(db, tenantId).CountAsync(id => ids.Contains(id), ct) != ids.Count)
+            {
+                throw new ValidationFailedException([new FieldError("userIds", "emergency_account_not_admin")]);
+            }
+
             var before = await db.EmergencyAccounts.IgnoreQueryFilters().Where(e => e.TenantId == tenantId && e.DeletedAt == null).Select(e => e.UserId).ToListAsync(ct);
             await db.EmergencyAccounts.IgnoreQueryFilters().Where(e => e.TenantId == tenantId && e.DeletedAt == null && !ids.Contains(e.UserId))
                 .ExecuteUpdateAsync(e => e.SetProperty(x => x.DeletedAt, clock.GetUtcNow()), ct);

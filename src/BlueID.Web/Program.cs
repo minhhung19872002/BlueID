@@ -125,6 +125,13 @@ if (!settings.ServesHttp)
 
 var app = builder.Build();
 
+if (args is [BlueID.Application.Seeding.OperatorCommand.Name, ..])
+{
+    // A command on the server, not a start: no migrations, no listener, no background work (docs/00 D160).
+    Environment.ExitCode = await BlueID.Application.Seeding.OperatorCommand.RunAsync(app.Services, args, Console.Out, Console.Error);
+    return;
+}
+
 await StartupTasks.RunAsync(app.Services, builder.Configuration);
 
 app.UseForwardedHeaders();

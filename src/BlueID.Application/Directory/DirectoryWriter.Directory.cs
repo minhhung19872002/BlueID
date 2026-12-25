@@ -1686,7 +1686,7 @@ public sealed partial class DirectoryWriter
     /// </summary>
     private async Task EnsureNotLastGlobalAdminAsync(Guid tenantId, Guid userId, CancellationToken ct)
     {
-        foreach (var role in KeptRoles)
+        foreach (var role in Access.EmergencyAccess.Roles)
         {
             var holders = await ActiveHoldersAsync(tenantId, role, ct);
             if (holders.Contains(userId) && holders.Count <= 1)
@@ -1694,9 +1694,13 @@ public sealed partial class DirectoryWriter
                 throw AppException.Conflict("last_global_admin");
             }
         }
-    }
 
-    private static readonly string[] KeptRoles = [Security.AdminRoles.GlobalAdmin, Security.AdminRoles.PlatformAdmin];
+        // The last emergency account that works stays too: policies may be on that only it can pass (BUG-206).
+        if (await Access.EmergencyAccess.UsableAsync(db, tenantId, ct) is [var last] && last == userId)
+        {
+            throw AppException.Conflict("user_is_emergency_account");
+        }
+    }
 
     /// <summary>People who can use the role now and permanently, for the whole tenant.</summary>
     private Task<List<Guid>> ActiveHoldersAsync(Guid tenantId, string role, CancellationToken ct) =>
@@ -1712,13 +1716,19 @@ public sealed partial class DirectoryWriter
                   ?? throw AppException.NotFound("role_not_assigned");
         await InTransactionAsync(async () =>
         {
-            if (KeptRoles.Contains(row.RoleCode) && row.Scope == AdminScope.Tenant && row.ExpiresAt is null)
+            if (Access.EmergencyAccess.Roles.Contains(row.RoleCode) && row.Scope == AdminScope.Tenant && row.ExpiresAt is null)
             {
                 // Somebody else who can sign in keeps the role; under the tenant lock, so two parallel removals cannot both pass (BUG-204).
                 await LockTenantAsync(tenantId, ct);
                 if (!(await ActiveHoldersAsync(tenantId, row.RoleCode, ct)).Any(id => id != row.UserId))
                 {
                     throw AppException.Conflict("last_global_admin");
+                }
+
+                if (await Access.EmergencyAccess.UsableAsync(db, tenantId, ct) is [var last] && last == row.UserId &&
+                    (await Access.EmergencyAccess.UsableAsync(db, tenantId, ct, withoutAssignment: row.Id)).Count == 0)
+                {
+                    throw AppException.Conflict("user_is_emergency_account");
                 }
             }
 

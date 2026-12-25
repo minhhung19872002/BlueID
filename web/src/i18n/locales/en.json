@@ -1039,9 +1039,9 @@
     "new_location": "New location",
     "ranges": "IP ranges",
     "emergency": "Emergency accounts",
-    "emergency_intro": "Global administrators that no policy ever applies to: the way back in if a policy goes wrong. Keep their credentials offline.",
-    "emergency_count": "{{count}} emergency account(s)",
-    "pick_admins": "Choose global administrators"
+    "emergency_intro": "Administrators with full rights that no policy ever applies to: the way back in if a policy goes wrong. Keep their credentials offline. The last one cannot be deleted or disabled.",
+    "pick_admins": "Choose global administrators",
+    "emergency_none": "None yet. Without one, no policy that blocks or asks for more can be switched on."
   },
   "federation": {
     "title": "Federated sign-in",

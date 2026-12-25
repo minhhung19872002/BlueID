@@ -13,7 +13,7 @@ namespace BlueID.Application.Directory;
 public sealed class LicenseRequests(BlueIdDbContext db, MailQueue mail)
 {
     /// <summary>Built-in roles that assign licences (tenant-wide) and hear about new requests.</summary>
-    public static readonly string[] Approvers = [AdminRoles.GlobalAdmin, AdminRoles.UserAdmin];
+    public static readonly string[] Approvers = [AdminRoles.GlobalAdmin, AdminRoles.PlatformAdmin, AdminRoles.UserAdmin];
 
     public async Task NotifyApproversAsync(LicenseRequest request, CancellationToken ct)
     {

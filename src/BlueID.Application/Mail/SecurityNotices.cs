@@ -127,7 +127,7 @@ public sealed class SecurityNotices(BlueIdDbContext db, MailQueue queue, TimePro
             template = "group_expiring_no_owner";
             recipients = await (from a in db.AdminRoleAssignments.IgnoreQueryFilters()
                                 join u in db.Users.IgnoreQueryFilters() on a.UserId equals u.Id
-                                where a.TenantId == tenant.Id && a.RoleCode == Security.AdminRoles.GlobalAdmin && a.DeletedAt == null && u.DeletedAt == null &&
+                                where a.TenantId == tenant.Id && Access.EmergencyAccess.Roles.Contains(a.RoleCode) && a.DeletedAt == null && u.DeletedAt == null &&
                                       u.Mail != null && u.Status == UserStatus.Active
                                 select u).AsNoTracking().Distinct().ToListAsync(ct);
         }

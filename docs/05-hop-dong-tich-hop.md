@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.78** · Ngày: 2026-12-25 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.79** · Ngày: 2026-12-25 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -1721,7 +1721,7 @@ nút); sản phẩm nhiều nút đăng ký `IBlueIdRevocations` / `IBlueIdEvent
 | `bad_request` | 400 | Thân hoặc tham số không đọc được (JSON hỏng, sai kiểu); (1.29) `errors[].field` chỉ trường sai khi biết (mục 8.1) |
 | `preauthorized_resource_invalid` | 400 | (1.26) Chỉ sản phẩm Blue được uỷ quyền trước cho API của ứng dụng |
 | `group_source_managed` | 422 | (1.25) Nhóm do SCIM/LDAP đồng bộ: khôi phục ở hệ thống nguồn |
-| `user_is_emergency_account` | 409 | (1.24) Tài khoản truy cập khẩn cấp không đổi thành hộp thư dùng chung |
+| `user_is_emergency_account` | 409 | (1.24) Tài khoản truy cập khẩn cấp không đổi thành hộp thư dùng chung; (1.79) tài khoản khẩn cấp dùng được cuối cùng của tổ chức không bị xoá, khoá, gỡ vai trò toàn quyền (mục 13.52) |
 | `scope_product_only` | 400 | Phạm vi chỉ dành cho sản phẩm Blue / (1.23) BlueAdmin, không cho ứng dụng của tenant hay luật Token Exchange |
 | `profile_field_too_long`, `country_invalid`, `phone_invalid`, `email_invalid` | 400 | (1.23) `PATCH /admin/v1/tenant { profile }`, xem `errors[].field` (`profile.country`…) |
 | `tenant_suspended` | 403 | Tenant tạm ngừng (`/directory/v1`, (1.23) `/admin/v1` với thẻ) |
@@ -2304,6 +2304,12 @@ Duyệt trước khi kích hoạt vai trò quản trị (docs/00 D141), bật ch
 - `GET /me/v1/groups`: mỗi nhóm có thêm `canLeave`. `false` = chỉ ở trong nhóm qua một nhóm khác, hoặc nhóm do quy tắc, SCIM, LDAP giữ; gọi `leave` sẽ bị từ chối.
 - `GET /me/v1/groups/joinable` và `…/requestable` không còn liệt kê nhóm mà người gọi đã ở trong qua một nhóm khác. `join` không đổi.
 
+### 13.52. Thêm ở 1.79 (BUG-204, BUG-206): người giữ lối vào cuối cùng
+
+- Tài khoản khẩn cấp *dùng được* = người của tổ chức, đang hoạt động, giữ `GLOBAL_ADMIN` (tenant nền tảng: cả `PLATFORM_ADMIN`) toàn tổ chức và không có hạn. `PUT /admin/v1/access/emergency-accounts` chỉ nhận người như vậy (400 `emergency_account_not_admin`); bật chính sách chặn hoặc đòi thêm cần ít nhất một tài khoản dùng được (422 `emergency_account_required`).
+- Xoá, khoá (cổng, SCIM, BlueID Connect) hoặc gỡ vai trò của tài khoản khẩn cấp dùng được **cuối cùng**: 409 `user_is_emergency_account`. Đặt tài khoản khác trước rồi làm lại.
+- 409 `last_global_admin` áp cả cho người vận hành nền tảng (`PLATFORM_ADMIN`) cuối cùng còn hoạt động; người đang bị khoá không tính là người còn lại.
+
 ## 14. Lịch sử thay đổi hợp đồng
 
 | Phiên bản | Ngày | Thay đổi |
@@ -2335,6 +2341,7 @@ Duyệt trước khi kích hoạt vai trò quản trị (docs/00 D141), bật ch
 | 1.66 | 2026-12-24 | Thêm (docs/13 dòng 7l; docs/00 D145; mục 13.40): thuộc tính mở rộng của tổ chức qua SCIM đi vào. Phép thử: `Phase10OrganisationTests`. Gói 1.66.0 (không đổi API) |
 | 1.67 | 2026-12-24 | Thêm (docs/13 dòng 10e; docs/00 D146; mục 13.41): đẩy SCIM gửi thêm trường do quản trị viên chọn (`attributes`). Phép thử: `Phase11Tests`. Gói 1.67.0 (không đổi API) |
 | 1.78 | 2026-12-25 | Thêm (tự rà, BUG-201; mục 13.51): `canLeave` ở `GET /me/v1/groups`; `joinable`, `requestable` bỏ nhóm đã ở trong qua nhóm khác. Gói 1.78.0 (không đổi API). Phép thử: `Contract178Tests` |
+| 1.79 | 2026-12-25 | Thêm (tự rà, BUG-204, BUG-206; mục 13.52): giữ tài khoản khẩn cấp dùng được cuối cùng và người vận hành nền tảng cuối cùng (409, mã đã có); tài khoản khẩn cấp phải giữ vai trò toàn quyền lâu dài, nhận cả `PLATFORM_ADMIN`. Gói 1.79.0 (không đổi API). Phép thử: `Contract179Tests` |
 | 1.77 | 2026-12-25 | Thêm (tự rà, BUG-196; docs/00 D159; mục 13.50): `GET /admin/v1/platform/audit-health`, `POST …/audit-health/acknowledge`, việc nền `AUDIT_CHAIN`. Gói 1.77.0 (không đổi API). Phép thử: `Contract177Tests` |
 | 1.76 | 2026-12-25 | Thêm (tự rà, BUG-195; docs/00 D158; mục 13.49): `GET /admin/v1/platform/disk-health`. Gói 1.76.0 (không đổi API). Phép thử: `Contract176Tests` |
 | 1.75 | 2026-12-25 | Thêm (tự rà, BUG-190; docs/00 D157; mục 13.48): loại `tls_certificate` trong `GET /admin/v1/reports/expiring-secrets` của tenant nền tảng. Gói 1.75.0 (không đổi API). Phép thử: `Contract175Tests` |

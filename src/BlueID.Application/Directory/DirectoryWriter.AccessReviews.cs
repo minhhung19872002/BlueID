@@ -429,7 +429,7 @@ public sealed partial class DirectoryWriter
 
                     outcome = review.Kind == AccessReviewRules.Guests ? "DISABLED" : "REMOVED";
                 }
-                catch (AppException e) when (e.Code == "last_global_admin")
+                catch (AppException e) when (e.Code is "last_global_admin" or "user_is_emergency_account")
                 {
                     outcome = "KEPT_LAST_ADMIN";
                 }

@@ -17,7 +17,7 @@ namespace BlueID.Application.OAuth;
 public sealed class ConsentRequests(BlueIdDbContext db, IDirectoryWriter writer, IOpenIddictScopeManager scopeManager, MailQueue mail)
 {
     /// <summary>Roles whose people decide (tenant-wide apps.write) and hear about new requests.</summary>
-    public static readonly string[] Approvers = [AdminRoles.GlobalAdmin, AdminRoles.AppAdmin];
+    public static readonly string[] Approvers = [AdminRoles.GlobalAdmin, AdminRoles.PlatformAdmin, AdminRoles.AppAdmin];
 
     /// <summary>The person's pending request for the application, if any (the consent page shows it instead of the form).</summary>
     public Task<ConsentRequest?> PendingAsync(Guid tenantId, Guid userId, Guid applicationId, CancellationToken ct) =>
