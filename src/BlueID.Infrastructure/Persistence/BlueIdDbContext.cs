@@ -259,7 +259,8 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
         {
             e.ToTable("sign_in_logs", "auth");
             e.Property(x => x.Result).UpperEnum().HasMaxLength(16);
-            e.Property(x => x.Kind).UpperEnum().HasMaxLength(16).HasDefaultValueSql("'INTERACTIVE'");
+            // Named as the sentinel: it is the default anyway, and EF would warn at every start and in the middle of "blueid add-operator".
+            e.Property(x => x.Kind).UpperEnum().HasMaxLength(16).HasDefaultValueSql("'INTERACTIVE'").HasSentinel(SignInKind.Interactive);
             e.Property(x => x.ConditionalAccess).HasColumnType("jsonb");
             e.Property(x => x.Risk).HasColumnType("jsonb");
             e.Property(x => x.FailureCode).HasMaxLength(64);
