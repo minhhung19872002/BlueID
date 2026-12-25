@@ -53,6 +53,7 @@ builder.Services.AddSingleton<BlueID.Application.Features.Directory.DeletedUserP
 builder.Services.AddSingleton<BlueID.Application.Directory.SubscriptionMonitor>();
 builder.Services.AddSingleton<BlueID.Application.Directory.GroupExpiryMonitor>();
 builder.Services.AddSingleton<BlueID.Application.Monitoring.CredentialExpiryMonitor>();
+builder.Services.AddSingleton<BlueID.Application.Monitoring.ConnectionMonitor>();
 builder.Services.AddSingleton<BlueID.Application.Directory.RoleActivationMonitor>();
 builder.Services.AddSingleton<BlueID.Application.Directory.AccessReviewMonitor>();
 builder.Services.AddSingleton<BlueID.Application.Directory.LifecycleWorkflowMonitor>();
@@ -66,6 +67,7 @@ if (settings.RunsBackgroundWork)
     builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Directory.SubscriptionMonitor>());
     builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Directory.GroupExpiryMonitor>());
     builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Monitoring.CredentialExpiryMonitor>());
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Monitoring.ConnectionMonitor>());
     builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Directory.RoleActivationMonitor>());
     builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Directory.AccessReviewMonitor>());
     builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Directory.LifecycleWorkflowMonitor>());

@@ -15,6 +15,12 @@ public sealed class AdminInsightController(ISender mediator) : ControllerBase
     [RequirePermission(Permissions.UsersRead)]
     public async Task<ApiResponse<OverviewDto>> Overview(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetOverview(), ct));
 
+    /// <summary>Contract 1.73 (docs/00 D155): connections of the organisation that have not worked for a while; empty = all is well.</summary>
+    [HttpGet("connection-health")]
+    [RequirePermission(Permissions.AppsRead)]
+    public async Task<ApiResponse<IReadOnlyList<ConnectionProblemDto>>> ConnectionHealth(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new ListConnectionProblems(), ct));
+
     [HttpGet("sign-in-logs")]
     [RequirePermission(Permissions.SignInLogsRead)]
     public async Task<ApiResponse<IReadOnlyList<AdminSignInDto>>> SignInLogs([FromQuery] Guid? userId, [FromQuery] string? result, [FromQuery] string? clientId,

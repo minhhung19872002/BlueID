@@ -256,6 +256,7 @@ async Task RunAsync(CancellationToken hostStopping)
     tasks.Add(Task.Run(async () =>
     {
         var interval = TimeSpan.FromSeconds(config.GetValue("Sync:IntervalSeconds", 300));
+        engine.IntervalSeconds = (int)interval.TotalSeconds;
         var fullEvery = TimeSpan.FromHours(config.GetValue("Sync:FullEveryHours", 24.0));
         var lastFull = DateTimeOffset.MinValue;
         while (!stop.IsCancellationRequested)

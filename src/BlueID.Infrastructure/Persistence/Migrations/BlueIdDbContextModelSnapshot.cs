@@ -2003,6 +2003,60 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.ToTable("applications", "apps");
                 });
 
+            modelBuilder.Entity("BlueID.Domain.ConnectionProblem", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTimeOffset>("AlertAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("alert_at");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("connection_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTimeOffset?>("NotifiedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("notified_at");
+
+                    b.Property<string>("Problem")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("problem");
+
+                    b.Property<DateTimeOffset>("Since")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("since");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_connection_problems");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_connection_problems_tenant_id");
+
+                    b.HasIndex("ConnectionId", "Problem")
+                        .IsUnique()
+                        .HasDatabaseName("ux_connection_problems_connection");
+
+                    b.ToTable("connection_problems", "auth");
+                });
+
             modelBuilder.Entity("BlueID.Domain.Consent", b =>
                 {
                     b.Property<Guid>("Id")

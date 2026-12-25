@@ -76,6 +76,14 @@ public sealed record GetAuthenticationMethodsReport : IRequest<AuthenticationMet
 /// </summary>
 public sealed record ExpiringSecretDto(Guid ApplicationId, string ClientId, string Name, DateTimeOffset ExpiresAt, bool Expired, string Kind = "client_secret");
 
+/// <summary>
+/// Contract 1.73 (docs/00 D155). Kind: AGENT (BlueID Connect), APP_PROVISIONING (Id = the application) or LOG_STREAM. Problem: SILENT (the agent stopped
+/// calling; Since = its last call) or FAILING (runs report errors; Since = when BlueID first saw it).
+/// </summary>
+public sealed record ConnectionProblemDto(string Kind, Guid Id, string Name, string Problem, DateTimeOffset Since);
+
+public sealed record ListConnectionProblems : IRequest<IReadOnlyList<ConnectionProblemDto>>;
+
 public sealed record ListExpiringSecrets(int Days = 30) : IRequest<IReadOnlyList<ExpiringSecretDto>>;
 
 public sealed record OverviewDto(string Name, int Members, int Guests, int Disabled, int Groups, int Domains, int VerifiedDomains, double MfaPercent,
@@ -89,7 +97,7 @@ public sealed class InsightHandlers(BlueIdDbContext db, ICurrentUser me, Auth.Po
     : IRequestHandler<ListSignInLogs, IReadOnlyList<AdminSignInDto>>, IRequestHandler<ListAuditLogs, IReadOnlyList<AuditDto>>,
       IRequestHandler<GetMfaCoverage, MfaCoverageDto>, IRequestHandler<ListInactiveUsers, IReadOnlyList<PersonRef>>,
       IRequestHandler<ListFailedSignIns, IReadOnlyList<FailedSignInsDto>>, IRequestHandler<ListExpiringSecrets, IReadOnlyList<ExpiringSecretDto>>,
-      IRequestHandler<GetOverview, OverviewDto>, IRequestHandler<ListApplicationUsage, IReadOnlyList<ApplicationUsageDto>>,
+      IRequestHandler<ListConnectionProblems, IReadOnlyList<ConnectionProblemDto>>, IRequestHandler<GetOverview, OverviewDto>, IRequestHandler<ListApplicationUsage, IReadOnlyList<ApplicationUsageDto>>,
       IRequestHandler<GetAuthenticationMethodsReport, AuthenticationMethodsReportDto>
 {
     private static readonly string[] MethodNames = ["PASSKEY", "SECURITY_KEY", "TOTP", "EMAIL_OTP", "RECOVERY_CODES"];
@@ -228,6 +236,9 @@ public sealed class InsightHandlers(BlueIdDbContext db, ICurrentUser me, Auth.Po
         return groups.Select(g => new FailedSignInsDto(g.First().UserId, g.First().UserId is { } id && names.TryGetValue(id, out var n) ? n : null, g.Count(),
             g.Max(f => f.OccurredAt), g.Select(f => f.Ip).Distinct().Count())).ToList();
     }
+
+    public Task<IReadOnlyList<ConnectionProblemDto>> Handle(ListConnectionProblems r, CancellationToken ct) =>
+        Monitoring.ConnectionHealth.ListAsync(db, me.TenantId, clock.GetUtcNow(), ct);
 
     public Task<IReadOnlyList<ExpiringSecretDto>> Handle(ListExpiringSecrets r, CancellationToken ct) =>
         Monitoring.ExpiringCredentials.ListAsync(db, me.TenantId, clock.GetUtcNow(), TimeSpan.FromDays(Math.Clamp(r.Days, 1, 365)), ct);

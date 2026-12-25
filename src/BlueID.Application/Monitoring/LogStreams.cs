@@ -68,7 +68,25 @@ public sealed class LogStreamPusher(IServiceScopeFactory scopes, IHttpClientFact
             catch (Exception e) when (!ct.IsCancellationRequested)
             {
                 log.LogError(e, "Log stream {Id} stopped", id);
+                await RecordStoppedAsync(id, e, ct);
             }
+        }
+    }
+
+    /// <summary>BUG-187: a stream that stops before it sends (its header can no longer be read, perhaps) counts as failing too.</summary>
+    private async Task RecordStoppedAsync(Guid id, Exception e, CancellationToken ct)
+    {
+        try
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            var again = clock.GetUtcNow().AddHours(1);
+            var error = $"the stream stopped ({e.GetType().Name}); saving the header value again may help";
+            await scope.ServiceProvider.GetRequiredService<BlueIdDbContext>().LogStreams.IgnoreQueryFilters().Where(s => s.Id == id)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.LastError, error).SetProperty(x => x.FailureCount, x => x.FailureCount + 1).SetProperty(x => x.NextAttemptAt, again), ct);
+        }
+        catch (Exception failed) when (!ct.IsCancellationRequested)
+        {
+            log.LogError(failed, "The failure of log stream {Id} could not be saved", id);
         }
     }
 

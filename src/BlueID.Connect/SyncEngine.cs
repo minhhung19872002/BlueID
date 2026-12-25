@@ -14,6 +14,8 @@ public sealed class SyncReport
     public string Mode { get; set; } = "full";
     public DateTimeOffset StartedAt { get; set; }
     public DateTimeOffset? FinishedAt { get; set; }
+    /// <summary>How often this agent syncs when it runs as a service: BlueID tells administrators when it stays silent longer (contract 1.73).</summary>
+    public int? IntervalSeconds { get; set; }
     public int UsersRead { get; set; }
     public int GroupsRead { get; set; }
     private readonly int[] _counts = new int[9];
@@ -55,7 +57,7 @@ public sealed class SyncReport
 
     public JsonObject ToJson() => new()
     {
-        ["mode"] = Mode, ["startedAt"] = StartedAt.ToString("O"), ["finishedAt"] = FinishedAt?.ToString("O"),
+        ["mode"] = Mode, ["startedAt"] = StartedAt.ToString("O"), ["finishedAt"] = FinishedAt?.ToString("O"), ["intervalSeconds"] = IntervalSeconds,
         ["users"] = new JsonObject
         {
             ["read"] = UsersRead, ["created"] = UsersCreated, ["updated"] = UsersUpdated, ["unchanged"] = UsersUnchanged, ["disabled"] = UsersDisabled,
@@ -86,12 +88,14 @@ public sealed class SyncEngine(SignedClient client, IDirectorySource directory, 
 
     private const string Enterprise = "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User";
 
+    public int? IntervalSeconds { get; set; }
+
     // What the last full run refused to do; repeated in the reports of the short runs after it, which would otherwise hide it within minutes.
     private string? _refused;
 
     public async Task<SyncReport> RunAsync(DateTimeOffset? changedSince, CancellationToken ct)
     {
-        var report = new SyncReport { Mode = changedSince is null ? "full" : "delta", StartedAt = DateTimeOffset.UtcNow };
+        var report = new SyncReport { Mode = changedSince is null ? "full" : "delta", StartedAt = DateTimeOffset.UtcNow, IntervalSeconds = IntervalSeconds };
         try
         {
             await SyncAsync(report, changedSince, ct);

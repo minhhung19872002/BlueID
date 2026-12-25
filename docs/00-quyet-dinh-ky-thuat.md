@@ -2527,3 +2527,13 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - **Khoá theo ngày hết hạn**: gia hạn thì ngày đổi, việc nhắc bắt đầu lại; không phải dọn đánh dấu khi sửa ứng dụng.
 - **Không nhắc**: tenant đang tạm ngưng, ứng dụng đã tắt, chứng chỉ ứng dụng đã có bản mới. Thứ **đã** hết hạn không gửi thư nữa, vẫn đỏ trong báo cáo.
 - **Phương án bỏ**: đánh dấu trên từng bảng (sáu bảng, dễ quên khi thêm loại); sự kiện cho sản phẩm (không sản phẩm nào cần).
+
+## D155. Báo khi kết nối của tổ chức hỏng (contract 1.73, 2026-12-25, BUG-187)
+
+- **Vấn đề**: tác tử chết là người nghỉ việc không bị tắt tài khoản; đẩy SCIM lỗi là họ còn quyền ở ứng dụng. Cả hai chỉ thấy khi tự mở đúng trang.
+- **Quyết định**: mỗi 5 phút so tình trạng thật với bảng ghi nhớ `auth.connection_problems`: mới hỏng thì ghi, chạy lại thì xoá, đủ lâu thì báo trên
+  portal và gửi **một** thư. Lần hỏng sau là dòng mới nên được báo lại.
+- **Đủ lâu**: lỗi 3 giờ (lượt sau có thể tự khỏi). Im lặng tính theo nhịp thật của tác tử, nên tác tử tự báo nhịp; không báo thì 26 giờ để tác tử chạy
+  mỗi ngày một lần không bị báo nhầm. Khi thấy im lặng còn chờ thêm 10 phút, phòng khi chính BlueID vừa ngừng.
+- **Không xét**: bên gọi SCIM bằng token (không biết nhịp), tác tử chưa gọi lần nào, tenant tạm ngưng, kết nối đã tắt.
+- **Phương án bỏ**: gửi thư báo đã khỏi (thêm thư, portal đã hết cảnh báo).

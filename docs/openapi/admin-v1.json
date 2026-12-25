@@ -6811,6 +6811,35 @@
         }
       }
     },
+    "/admin/v1/connection-health": {
+      "get": {
+        "tags": [
+          "AdminInsight"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfIReadOnlyListOfConnectionProblemDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfIReadOnlyListOfConnectionProblemDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfIReadOnlyListOfConnectionProblemDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1/sign-in-logs": {
       "get": {
         "tags": [
@@ -16727,6 +16756,32 @@
         },
         "additionalProperties": false
       },
+      "ApiResponseOfIReadOnlyListOfConnectionProblemDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectionProblemDto"
+            },
+            "nullable": true
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "ApiResponseOfIReadOnlyListOfConsentDto": {
         "type": "object",
         "properties": {
@@ -19963,6 +20018,29 @@
           },
           "forDevices": {
             "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ConnectionProblemDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "problem": {
+            "type": "string"
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "additionalProperties": false

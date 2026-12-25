@@ -354,6 +354,22 @@ public sealed class ExpiryNotice
 }
 
 /// <summary>
+/// Contract 1.73 (docs/00 D155): a connection of the tenant that does not work now (Kind and Problem: ConnectionHealth). Administrators see it and get
+/// one mail from <see cref="AlertAt"/> on; the row goes when the connection works again.
+/// </summary>
+public sealed class ConnectionProblem
+{
+    public long Id { get; set; }
+    public Guid TenantId { get; set; }
+    public Guid ConnectionId { get; set; }
+    public string Kind { get; set; } = "";
+    public string Problem { get; set; } = "";
+    public DateTimeOffset Since { get; set; }
+    public DateTimeOffset AlertAt { get; set; }
+    public DateTimeOffset? NotifiedAt { get; set; }
+}
+
+/// <summary>
 /// A message waiting for the SMTP sender. Subject and body are encrypted (purpose "mail-outbox"): reset links and codes
 /// must not sit in the database in clear. The body is wiped once the message is sent.
 /// </summary>

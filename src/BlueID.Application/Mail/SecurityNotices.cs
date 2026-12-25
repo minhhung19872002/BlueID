@@ -153,16 +153,9 @@ public sealed class SecurityNotices(BlueIdDbContext db, MailQueue queue, TimePro
     public async Task<int> CredentialsExpiringAsync(Guid tenantId, IReadOnlyList<Features.Admin.ExpiringSecretDto> due, CancellationToken ct)
     {
         var tenant = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstAsync(t => t.Id == tenantId, ct);
-        string[] roles = [Security.AdminRoles.GlobalAdmin, Security.AdminRoles.PlatformAdmin, Security.AdminRoles.AppAdmin];
-        var holders = await db.AdminRoleAssignments.IgnoreQueryFilters()
-            .Where(a => a.TenantId == tenantId && a.DeletedAt == null && a.UserId != null && a.Scope == AdminScope.Tenant && roles.Contains(a.RoleCode))
-            .Select(a => new { UserId = a.UserId!.Value, a.RoleCode }).ToListAsync(ct);
-        // Those who activate the role only when needed must hear it too: they may be the only administrators.
-        holders.AddRange(await db.AdminRoleEligibilities.IgnoreQueryFilters()
-            .Where(a => a.TenantId == tenantId && a.DeletedAt == null && a.Scope == AdminScope.Tenant && roles.Contains(a.RoleCode))
-            .Select(a => new { a.UserId, a.RoleCode }).ToListAsync(ct));
+        var holders = await ConnectionAdminsAsync(tenantId, ct);
         var admins = holders.Select(h => h.UserId).ToHashSet();
-        var readsReports = holders.Where(h => h.RoleCode != Security.AdminRoles.AppAdmin).Select(h => h.UserId).ToHashSet();
+        var readsReports = holders.Where(h => h.Role != Security.AdminRoles.AppAdmin).Select(h => h.UserId).ToHashSet();
         var applications = due.Where(c => c.Kind is "client_secret" or "client_certificate").Select(c => c.ApplicationId).ToList();
         var owners = (await db.AppOwners.IgnoreQueryFilters().Where(o => o.DeletedAt == null && applications.Contains(o.ApplicationId))
             .Select(o => new { o.UserId, o.ApplicationId }).ToListAsync(ct)).ToLookup(o => o.UserId, o => o.ApplicationId);
@@ -187,6 +180,59 @@ public sealed class SecurityNotices(BlueIdDbContext db, MailQueue queue, TimePro
         }
 
         return people.Count;
+    }
+
+    /// <summary>Who may repair applications and connections of the tenant, with the role that lets them.</summary>
+    private async Task<List<(Guid UserId, string Role)>> ConnectionAdminsAsync(Guid tenantId, CancellationToken ct)
+    {
+        string[] roles = [Security.AdminRoles.GlobalAdmin, Security.AdminRoles.PlatformAdmin, Security.AdminRoles.AppAdmin];
+        var active = await db.AdminRoleAssignments.IgnoreQueryFilters()
+            .Where(a => a.TenantId == tenantId && a.DeletedAt == null && a.UserId != null && a.Scope == AdminScope.Tenant && roles.Contains(a.RoleCode))
+            .Select(a => new { UserId = a.UserId!.Value, a.RoleCode }).ToListAsync(ct);
+        // Those who activate the role only when needed must hear it too: they may be the only administrators.
+        var eligible = await db.AdminRoleEligibilities.IgnoreQueryFilters()
+            .Where(a => a.TenantId == tenantId && a.DeletedAt == null && a.Scope == AdminScope.Tenant && roles.Contains(a.RoleCode))
+            .Select(a => new { a.UserId, a.RoleCode }).ToListAsync(ct);
+        return [.. active.Concat(eligible).Select(a => (a.UserId, a.RoleCode))];
+    }
+
+    /// <summary>
+    /// Contract 1.73 (docs/00 D155): connections that stopped working. Application administrators hear of pushes into applications, the others of all.
+    /// Returns the number of mails.
+    /// </summary>
+    public async Task<int> ConnectionsBrokenAsync(Guid tenantId, IReadOnlyList<Features.Admin.ConnectionProblemDto> broken, CancellationToken ct)
+    {
+        var tenant = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstAsync(t => t.Id == tenantId, ct);
+        var holders = await ConnectionAdminsAsync(tenantId, ct);
+        var ids = holders.Select(h => h.UserId).Distinct().ToList();
+        var people = await db.Users.IgnoreQueryFilters().AsNoTracking()
+            .Where(u => ids.Contains(u.Id) && u.TenantId == tenantId && u.DeletedAt == null && u.Mail != null && u.Status == UserStatus.Active).ToListAsync(ct);
+        var mails = 0;
+        foreach (var person in people)
+        {
+            var all = holders.Any(h => h.UserId == person.Id && h.Role != Security.AdminRoles.AppAdmin);
+            var mine = all ? broken : [.. broken.Where(b => b.Kind == Monitoring.ConnectionHealth.App)];
+            if (mine.Count == 0)
+            {
+                continue;
+            }
+
+            var language = LanguageOf(person, tenant);
+            var culture = CultureInfo.GetCultureInfo(language);
+            await queue.EnqueueAsync(tenantId, person.Id, "connections_broken", person.Mail!, language, new Dictionary<string, object?>
+            {
+                ["name"] = person.DisplayName,
+                ["tenant"] = tenant.Name,
+                ["count"] = mine.Count,
+                ["items"] = string.Join("\n", mine.Select(b => "- " + b.Name + ": " + JsonStringLocalizerFactory.Format(
+                    JsonStringLocalizerFactory.Get($"mail.connections_broken.{b.Kind}_{b.Problem}", culture), culture,
+                    new Dictionary<string, object?> { ["time"] = FormatTime(b.Since, person, tenant, language) }))),
+                ["link"] = settings.Issuer + "/portal/",
+            }, ct);
+            mails++;
+        }
+
+        return mails;
     }
 
     /// <summary>Contract 1.47 (docs/00 D125): an operator asks for a support session; every global administrator of the tenant may answer.</summary>

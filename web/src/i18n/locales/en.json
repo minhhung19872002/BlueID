@@ -1544,6 +1544,13 @@
     "taken": "{{name}} already has an owner. Nothing more to do.",
     "home": "My account"
   },
+  "connections": {
+    "title": "Some connections do not work",
+    "AGENT_SILENT": "this BlueID Connect agent has not called since {{time}}. New people do not arrive, people who left keep their access, and password checks through it fail. Check the service on that machine.",
+    "AGENT_FAILING": "this BlueID Connect agent has reported errors in every run since {{time}}. Some changes of your directory do not arrive.",
+    "APP_PROVISIONING_FAILING": "pushing people into this application has failed since {{time}}. People who left may still have access there.",
+    "LOG_STREAM_FAILING": "sending logs to this collector has failed since {{time}}. Nothing is lost yet; BlueID keeps trying."
+  },
   "service_plans": {
     "title": "Apps in {{sku}}",
     "via_group": "on through a group"

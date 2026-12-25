@@ -67,6 +67,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<SupportRequest> SupportRequests => Set<SupportRequest>();
     public DbSet<TenantAppLink> TenantAppLinks => Set<TenantAppLink>();
     public DbSet<ExpiryNotice> ExpiryNotices => Set<ExpiryNotice>();
+    public DbSet<ConnectionProblem> ConnectionProblems => Set<ConnectionProblem>();
     public DbSet<MailMessage> MailMessages => Set<MailMessage>();
     public DbSet<Group> Groups => Set<Group>();
     public DbSet<GroupMember> GroupMembers => Set<GroupMember>();
@@ -302,6 +303,14 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.Credential).HasMaxLength(400);
             e.HasIndex(x => new { x.TenantId, x.Credential, x.ExpiresAt, x.Days }).IsUnique().HasDatabaseName("ux_expiry_notices_reminder");
             e.HasIndex(x => x.ExpiresAt);
+        });
+        b.Entity<ConnectionProblem>(e =>
+        {
+            e.ToTable("connection_problems", "auth");
+            e.Property(x => x.Kind).HasMaxLength(32);
+            e.Property(x => x.Problem).HasMaxLength(16);
+            e.HasIndex(x => new { x.ConnectionId, x.Problem }).IsUnique().HasDatabaseName("ux_connection_problems_connection");
+            e.HasIndex(x => x.TenantId);
         });
         b.Entity<MailMessage>(e =>
         {
