@@ -278,7 +278,7 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
     {
         var password = config["BID_CONFORMANCE_USER_PASSWORD"] ?? throw new InvalidOperationException("BID_CONFORMANCE_USER_PASSWORD is required in conformance mode.");
         var suite = (config["BID_CONFORMANCE_SUITE_URL"] ?? "https://localhost.emobix.co.uk:8443").TrimEnd('/') + "/test/a/blueid";
-        var tenant = await db.Tenants.IgnoreQueryFilters().FirstOrDefaultAsync(t => t.Slug == "conformance" && t.DeletedAt == null, ct);
+        var tenant = await SampleDataSeeder.SeededTenants(db, ["conformance"]).FirstOrDefaultAsync(ct);
         if (tenant is null)
         {
             await using var tx = await db.Database.BeginTransactionAsync(ct);

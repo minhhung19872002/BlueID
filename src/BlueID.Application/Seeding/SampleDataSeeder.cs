@@ -155,7 +155,7 @@ public sealed class SampleDataSeeder(BlueIdDbContext db, IDirectoryWriter writer
     /// </summary>
     public async Task SeedSampleExtrasAsync(IReadOnlyList<string> slugs, bool development, CancellationToken ct)
     {
-        var tenants = await SampleTenants(slugs).ToListAsync(ct);
+        var tenants = await SeededTenants(db, slugs).ToListAsync(ct);
         var sampleIds = tenants.Select(t => t.Id).ToList();
         foreach (var tenant in tenants)
         {
@@ -219,7 +219,7 @@ public sealed class SampleDataSeeder(BlueIdDbContext db, IDirectoryWriter writer
     {
         foreach (var slug in slugs)
         {
-            var tenant = await SampleTenants([slug]).FirstOrDefaultAsync(ct);
+            var tenant = await SeededTenants(db, [slug]).FirstOrDefaultAsync(ct);
             if (tenant is null || await db.OrgUnits.IgnoreQueryFilters().AnyAsync(o => o.TenantId == tenant.Id && o.DeletedAt == null, ct))
             {
                 continue;
@@ -275,7 +275,7 @@ public sealed class SampleDataSeeder(BlueIdDbContext db, IDirectoryWriter writer
 
         foreach (var slug in slugs)
         {
-            var tenant = await SampleTenants([slug]).FirstOrDefaultAsync(ct);
+            var tenant = await SeededTenants(db, [slug]).FirstOrDefaultAsync(ct);
             if (tenant is null)
             {
                 continue;
@@ -329,7 +329,7 @@ public sealed class SampleDataSeeder(BlueIdDbContext db, IDirectoryWriter writer
     }
 
     /// <summary>By the name the seed gave them, also when an operator has renamed them since (BUG-209).</summary>
-    private IQueryable<Tenant> SampleTenants(IReadOnlyList<string> slugs) => db.Tenants.IgnoreQueryFilters().Where(t => t.DeletedAt == null &&
+    internal static IQueryable<Tenant> SeededTenants(BlueIdDbContext db, IReadOnlyList<string> slugs) => db.Tenants.IgnoreQueryFilters().Where(t => t.DeletedAt == null &&
         (slugs.Contains(t.Slug) || db.TenantSlugs.IgnoreQueryFilters().Any(s => s.TenantId == t.Id && slugs.Contains(s.Slug))));
 
     private async Task SeedTenantAsync(string name, string slug, string domain, string locale, string timeZone, string[] departments, int users, int seed,
