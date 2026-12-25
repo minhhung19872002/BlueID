@@ -117,7 +117,9 @@ export function EnterpriseAppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs 
   const setup = useQuery({ queryKey: ["enterprise-apps"], queryFn: () => api<Setup>("/admin/v1/enterprise-apps") });
   const refresh = () => qc.invalidateQueries({ queryKey: ["enterprise-apps"] });
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [open, setOpen] = useState<{ id: string; name: string; provisioning: Outbound | null } | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
+  // Looked up again on every answer: a copy kept from the click still showed what was removed or missed what was just saved (BUG-200).
+  const open = [...(setup.data?.saml ?? []), ...(setup.data?.oidc ?? [])].find((a) => a.id === openId);
 
   const save = useMutation({
     mutationFn: (d: Draft) => d.id
@@ -192,7 +194,7 @@ export function EnterpriseAppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs 
               title: t("common.actions"),
               render: (_, a) => (
                 <Space wrap>
-                  <Button size="small" onClick={() => setOpen({ id: a.id, name: a.name, provisioning: a.provisioning })}>{t("eapps.access")}</Button>
+                  <Button size="small" onClick={() => setOpenId(a.id)}>{t("eapps.access")}</Button>
                   {canWrite && <Button size="small" onClick={() => setDraft(draftOf(a))}>{t("common.edit")}</Button>}
                   {canWrite && (
                     <Popconfirm title={t("eapps.delete_confirm")} onConfirm={() => remove.mutate(a.id)}>
@@ -261,12 +263,12 @@ export function EnterpriseAppsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs 
             },
             {
               title: t("common.actions"),
-              render: (_, a) => <Button size="small" onClick={() => setOpen({ id: a.id, name: a.name, provisioning: a.provisioning })}>{t("eapps.access")}</Button>,
+              render: (_, a) => <Button size="small" onClick={() => setOpenId(a.id)}>{t("eapps.access")}</Button>,
             },
           ]}
         />
       </Card>
-      {open && <AccessDrawer app={open} canWrite={canWrite} prefs={prefs} onClose={() => setOpen(null)} onChanged={refresh} />}
+      {open && <AccessDrawer app={open} canWrite={canWrite} prefs={prefs} onClose={() => setOpenId(null)} onChanged={refresh} />}
     </Space>
   );
 }
@@ -316,7 +318,7 @@ function AccessDrawer({ app, canWrite, prefs, onClose, onChanged }: {
   });
   const stopProvisioning = useMutation({
     mutationFn: () => api(`/admin/v1/enterprise-apps/${app.id}/provisioning`, { method: "DELETE" }),
-    onSuccess: () => { setUrl(""); setToken(""); setExtra([]); setPushGroups(false); onChanged(); },
+    onSuccess: () => { setUrl(""); setToken(""); setEnabled(true); setExtra([]); setPushGroups(false); onChanged(); },
     onError,
   });
   const report = app.provisioning?.lastReport;
