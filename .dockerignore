@@ -1,0 +1,19 @@
+# Only what deploy/docker/blueid.Dockerfile copies. Never what a developer machine built: its bin/obj and node_modules would replace
+# what the image restores itself, and make every build send hundreds of megabytes.
+*
+!Directory.Build.props
+!Directory.Packages.props
+!BlueID.slnx
+!.editorconfig
+!src
+!web
+!deploy
+deploy/*
+!deploy/docker
+**/bin
+**/obj
+**/node_modules
+**/*.tsbuildinfo
+**/.env
+web/dist
+src/BlueID.Web/wwwroot/portal
