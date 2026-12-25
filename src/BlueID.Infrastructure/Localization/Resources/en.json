@@ -280,6 +280,7 @@
   "mail.credentials_expiring.kind_idp_signing_certificate": "Identity provider certificate",
   "mail.credentials_expiring.kind_saml_app_signing_certificate": "SAML application signing certificate",
   "mail.credentials_expiring.kind_saml_app_encryption_certificate": "SAML application encryption certificate",
+  "mail.credentials_expiring.kind_tls_certificate": "BlueID's own HTTPS certificate",
   "mail.credentials_expiring.kind_certificate_authority": "Certificate authority (sign-in, devices)",
   "mail.group_expiring.subject": "The group {group} expires in {days} days",
   "mail.group_expiring.body": "Hello {name},\n\nYou own the group {group}. Under your organisation's group policy it expires on {time} unless an owner renews it. An expired group is deleted (an administrator can restore it within 30 days).\n\nTo keep it, open your account, find it under \"Groups I own\" and choose Renew:\n{link}",

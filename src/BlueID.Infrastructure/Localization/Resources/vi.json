@@ -280,6 +280,7 @@
   "mail.credentials_expiring.kind_idp_signing_certificate": "Chứng chỉ của IdP liên kết",
   "mail.credentials_expiring.kind_saml_app_signing_certificate": "Chứng chỉ ký của ứng dụng SAML",
   "mail.credentials_expiring.kind_saml_app_encryption_certificate": "Chứng chỉ mã hoá của ứng dụng SAML",
+  "mail.credentials_expiring.kind_tls_certificate": "Chứng chỉ HTTPS của BlueID",
   "mail.credentials_expiring.kind_certificate_authority": "CA phát chứng thư (đăng nhập, thiết bị)",
   "mail.group_expiring.subject": "Nhóm {group} hết hạn sau {days} ngày",
   "mail.group_expiring.body": "Xin chào {name},\n\nBạn là chủ sở hữu nhóm {group}. Theo chính sách nhóm của tổ chức, nhóm hết hạn lúc {time} nếu không có chủ sở hữu nào gia hạn. Nhóm hết hạn sẽ bị xoá (quản trị viên khôi phục được trong 30 ngày).\n\nĐể giữ nhóm, hãy mở tài khoản của bạn, tìm nhóm ở mục \"Nhóm tôi sở hữu\" và chọn Gia hạn:\n{link}",

@@ -93,7 +93,8 @@ public sealed record SeatUseDto(string Sku, int Seats, int Used);
 
 public sealed record GetOverview : IRequest<OverviewDto>;
 
-public sealed class InsightHandlers(BlueIdDbContext db, ICurrentUser me, Auth.PolicyReader policies, BlueID.Application.Directory.Licensing licensing, TimeProvider clock)
+public sealed class InsightHandlers(BlueIdDbContext db, ICurrentUser me, Auth.PolicyReader policies, BlueID.Application.Directory.Licensing licensing, TimeProvider clock,
+    Monitoring.OwnCertificate own)
     : IRequestHandler<ListSignInLogs, IReadOnlyList<AdminSignInDto>>, IRequestHandler<ListAuditLogs, IReadOnlyList<AuditDto>>,
       IRequestHandler<GetMfaCoverage, MfaCoverageDto>, IRequestHandler<ListInactiveUsers, IReadOnlyList<PersonRef>>,
       IRequestHandler<ListFailedSignIns, IReadOnlyList<FailedSignInsDto>>, IRequestHandler<ListExpiringSecrets, IReadOnlyList<ExpiringSecretDto>>,
@@ -241,7 +242,7 @@ public sealed class InsightHandlers(BlueIdDbContext db, ICurrentUser me, Auth.Po
         Monitoring.ConnectionHealth.ListAsync(db, me.TenantId, clock.GetUtcNow(), ct);
 
     public Task<IReadOnlyList<ExpiringSecretDto>> Handle(ListExpiringSecrets r, CancellationToken ct) =>
-        Monitoring.ExpiringCredentials.ListAsync(db, me.TenantId, clock.GetUtcNow(), TimeSpan.FromDays(Math.Clamp(r.Days, 1, 365)), ct);
+        Monitoring.ExpiringCredentials.ListAsync(db, own, me.TenantId, clock.GetUtcNow(), TimeSpan.FromDays(Math.Clamp(r.Days, 1, 365)), ct);
 
     public async Task<OverviewDto> Handle(GetOverview r, CancellationToken ct)
     {

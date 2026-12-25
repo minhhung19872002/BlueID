@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.74** · Ngày: 2026-12-25 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.75** · Ngày: 2026-12-25 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -2277,6 +2277,13 @@ Duyệt trước khi kích hoạt vai trò quản trị (docs/00 D141), bật ch
   được lần nào). `lastError` chỉ là loại lỗi; chi tiết ở nhật ký máy chủ. `name` là mã; màn hình phải chịu được mã lạ.
 - `/health` của `worker` không đổi: một việc lỗi không làm container bị khởi động lại.
 
+### 13.48. Thêm ở 1.75 (BUG-190): chứng chỉ HTTPS của chính BlueID
+
+- `GET /admin/v1/reports/expiring-secrets` của tenant nền tảng có thêm loại `tls_certificate`: chứng chỉ mà địa chỉ của BlueID (issuer) đang trình ra
+  (`applicationId` toàn số 0, `clientId` = vân tay, `name` = tên máy chủ). Chỉ hiện khi còn dưới một phần năm thời hạn (nhiều nhất 30 ngày), tức
+  khi việc gia hạn tự động đáng ra đã xong; `overview` đếm cả nó, và thư nhắc của mục 13.45 gồm cả nó.
+- BlueID không kết nối được tới địa chỉ của chính nó thì không có dòng này. Tenant khác không bao giờ thấy.
+
 ## 14. Lịch sử thay đổi hợp đồng
 
 | Phiên bản | Ngày | Thay đổi |
@@ -2307,6 +2314,7 @@ Duyệt trước khi kích hoạt vai trò quản trị (docs/00 D141), bật ch
 | 1.65 | 2026-12-24 | Thêm (tự rà, BUG-164; docs/00 D144; mục 13.39): `GET /admin/v1/platform/mail-health`. Phép thử: `Contract165Tests`. Gói 1.65.0 (không đổi API) |
 | 1.66 | 2026-12-24 | Thêm (docs/13 dòng 7l; docs/00 D145; mục 13.40): thuộc tính mở rộng của tổ chức qua SCIM đi vào. Phép thử: `Phase10OrganisationTests`. Gói 1.66.0 (không đổi API) |
 | 1.67 | 2026-12-24 | Thêm (docs/13 dòng 10e; docs/00 D146; mục 13.41): đẩy SCIM gửi thêm trường do quản trị viên chọn (`attributes`). Phép thử: `Phase11Tests`. Gói 1.67.0 (không đổi API) |
+| 1.75 | 2026-12-25 | Thêm (tự rà, BUG-190; docs/00 D157; mục 13.48): loại `tls_certificate` trong `GET /admin/v1/reports/expiring-secrets` của tenant nền tảng. Gói 1.75.0 (không đổi API). Phép thử: `Contract175Tests` |
 | 1.74 | 2026-12-25 | Thêm (tự rà, BUG-189; docs/00 D156; mục 13.47): `GET /admin/v1/platform/background-health`. Gói 1.74.0 (không đổi API). Phép thử: `Contract174Tests` |
 | 1.73 | 2026-12-25 | Thêm (tự rà, BUG-187; docs/00 D155; mục 13.46): `GET /admin/v1/connection-health`, thư khi một kết nối hỏng, `intervalSeconds` trong báo cáo của tác tử. Gói 1.73.0 (không đổi API). Phép thử: `Contract173Tests` |
 | 1.72 | 2026-12-25 | Thêm (tự rà, BUG-186; docs/00 D154; mục 13.45): `GET /admin/v1/reports/expiring-secrets` có loại `certificate_authority`; thư nhắc trước 30, 7, 1 ngày. Gói 1.72.0 (không đổi API). Phép thử: `Contract172Tests` |

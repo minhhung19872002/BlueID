@@ -2546,3 +2546,11 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - **Ngưỡng**: 5 phút không nhịp là dừng; 3 giờ không lượt nào tốt là lỗi (vòng dài nhất chạy mỗi giờ). Worker vừa khởi động lại thì tính lại từ đầu.
 - **Ghi trong bộ nhớ, lưu mỗi phút**: có vòng chạy hai lần mỗi giây, ghi thẳng CSDL thì tốn.
 - **Phương án bỏ**: cho `/health` của worker báo hỏng khi một việc lỗi — container bị khởi động lại liên tục vì một lỗi mà khởi động lại không chữa được.
+
+## D157. Canh chứng chỉ HTTPS của chính BlueID (contract 1.75, 2026-12-25, BUG-190)
+
+- **Quyết định**: mở một kết nối TLS tới `BID_ISSUER` và đọc hạn của chứng chỉ được trình ra, kết quả giữ 10 phút. Nhìn từ ngoài như người dùng nên đúng với
+  mọi proxy, kể cả Caddy dùng chung; không đọc file hay API của proxy. Không gửi gì qua kết nối đó và không tin gì từ nó.
+- **Ngưỡng**: còn dưới một phần năm thời hạn, nhiều nhất 30 ngày. Caddy gia hạn khi còn một phần ba, nên tới một phần năm là gia hạn đang hỏng; tính theo
+  tỉ lệ thì chứng chỉ 6 ngày, 90 ngày hay một năm đều đúng.
+- **Không kết nối được**: không báo gì. Có mạng không cho máy bên trong gọi ra địa chỉ công khai của chính nó; báo động giả thường xuyên thì không ai đọc.

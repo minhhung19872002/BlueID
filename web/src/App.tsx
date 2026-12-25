@@ -38,6 +38,8 @@ const { Header, Sider, Content } = Layout;
 // Hover and pressed colours are named too: antd derives them by fading the accent, down to 2.4:1 (BUG-158).
 const LIGHT_TOKENS = {
   colorPrimary: "#0b57d0", colorLink: "#0b57d0", colorError: "#c5221f", colorSuccess: "#137333", colorWarning: "#b06000",
+  // antd fades the dark green into a muddy grey behind success notices.
+  colorSuccessBg: "#e6f4ea", colorSuccessBorder: "#a8dab5",
   colorLinkHover: "#0842a0", colorPrimaryHover: "#0842a0", colorErrorHover: "#a50e0e",
   colorTextDescription: "rgba(0, 0, 0, 0.64)", colorTextTertiary: "rgba(0, 0, 0, 0.64)", colorTextPlaceholder: "rgba(0, 0, 0, 0.58)",
 };
@@ -124,7 +126,7 @@ function Shell({ me }: { me: Me }) {
         </Header>
         <Content style={{ padding: 16 }}>
           <main>
-            {canTenants && location.pathname !== "/platform/operations" && <PlatformAlerts />}
+            {canTenants && location.pathname !== "/platform/operations" && <PlatformAlerts prefs={prefs} />}
             {canApps && <ConnectionAlerts prefs={prefs} canPolicies={canPolicies} />}
             <Routes>
               <Route path="/" element={<AccountPage me={me} prefs={prefs} />} />

@@ -11,7 +11,8 @@ namespace BlueID.Application.Monitoring;
 /// <summary>Secrets and certificates of a tenant that end soon or have ended: the report and the reminders read the same list.</summary>
 public static class ExpiringCredentials
 {
-    public static async Task<IReadOnlyList<ExpiringSecretDto>> ListAsync(BlueIdDbContext db, Guid tenantId, DateTimeOffset now, TimeSpan within, CancellationToken ct)
+    public static async Task<IReadOnlyList<ExpiringSecretDto>> ListAsync(BlueIdDbContext db, OwnCertificate own, Guid tenantId, DateTimeOffset now, TimeSpan within,
+        CancellationToken ct)
     {
         var until = now + within;
         var secrets = await db.ClientApplications.IgnoreQueryFilters().AsNoTracking()
@@ -76,6 +77,12 @@ public static class ExpiringCredentials
             .Where(c => c.TenantId == tenantId && c.DeletedAt == null && c.NotAfter <= until)
             .Select(c => new ExpiringSecretDto(c.Id, c.Thumbprint, c.Name, c.NotAfter, c.NotAfter <= now, "certificate_authority")).ToListAsync(ct));
 
+        // BlueID's own HTTPS certificate (contract 1.75) is the business of the operators.
+        if (await db.Tenants.IgnoreQueryFilters().AnyAsync(t => t.Id == tenantId && t.Type == TenantType.Platform, ct) && await own.DueAsync(ct) is { } tls && tls.ExpiresAt <= until)
+        {
+            secrets.Add(tls);
+        }
+
         return [.. secrets.Concat(saml).Concat(registered).OrderBy(x => x.ExpiresAt).ThenBy(x => x.ApplicationId)];
     }
 }
@@ -120,7 +127,7 @@ public sealed class CredentialExpiryMonitor(IServiceScopeFactory scopes, TimePro
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
         var now = clock.GetUtcNow();
-        var ending = (await ExpiringCredentials.ListAsync(db, tenantId, now, TimeSpan.FromDays(NoticeDays[0]), ct)).Where(c => c.ExpiresAt > now).ToList();
+        var ending = (await ExpiringCredentials.ListAsync(db, scope.ServiceProvider.GetRequiredService<OwnCertificate>(), tenantId, now, TimeSpan.FromDays(NoticeDays[0]), ct)).Where(c => c.ExpiresAt > now).ToList();
         if (ending.Count == 0)
         {
             return 0;
