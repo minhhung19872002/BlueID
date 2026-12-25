@@ -23,6 +23,20 @@ if sh "$here/backup-rotate.sh" "$1" "$2" no_such_database "$dir/out" > /dev/null
 check "$r" refused "a dump that fails ends with an error"
 check "$(find "$dir/out" -name '*.dump' | wc -l | tr -d ' ')" "$before" "and prunes nothing"
 
+# A docker that loses the end of a dump and reports success (BUG-210): once, then always.
+mkdir "$dir/bin" "$dir/cut"
+cat > "$dir/bin/docker" <<SHIM
+#!/bin/sh
+case " \$* " in *" pg_dump "*) [ -e "$dir/whole" ] || { [ -e "$dir/always" ] || : > "$dir/whole"; "$(command -v docker)" "\$@" | head -c -1000; exit; } ;; esac
+exec "$(command -v docker)" "\$@"
+SHIM
+chmod +x "$dir/bin/docker"
+if PATH="$dir/bin:$PATH" sh "$here/backup.sh" "$1" "$2" "$3" "$dir/cut" > "$dir/log" 2> "$dir/err"; then r=accepted; else r=refused; fi
+check "$r, $(grep -c 'trying again' "$dir/err")" "accepted, 1" "a dump cut short once is taken again"
+rm -rf "$dir/whole" "$dir/cut"; : > "$dir/always"
+if PATH="$dir/bin:$PATH" sh "$here/backup.sh" "$1" "$2" "$3" "$dir/cut" > /dev/null 2>&1; then r=accepted; else r=refused; fi
+check "$r, $(find "$dir/cut" -name '*.dump' | wc -l | tr -d ' ')" "refused, 0" "one that is always cut short is no backup"
+
 mkdir "$dir/out/.backup.lock"
 if sh "$here/backup-rotate.sh" "$1" "$2" "$3" "$dir/out" > /dev/null 2>&1; then r=accepted; else r=refused; fi
 check "$r" refused "a second run at the same time"

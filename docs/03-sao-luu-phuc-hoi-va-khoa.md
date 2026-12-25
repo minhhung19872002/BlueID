@@ -21,15 +21,36 @@ scripts/ops/backup.sh <postgres-container> <db-user> <db-name> <thư-mục>
 ```
 
 - `pg_dump` định dạng custom (nén, phục hồi chọn lọc được), không kèm chủ sở hữu/quyền (phục hồi được vào máy khác).
-- Ngay sau khi ghi, `pg_restore --list` đọc lại bản sao: một tệp không đọc được không phải bản sao lưu.
+- Ngay sau khi ghi, `pg_restore` đọc lại bản sao tới dòng cuối; bản bị cụt thì ghi lại, tối đa ba lần, vẫn cụt thì lệnh báo lỗi (BUG-210).
 - Kèm tệp `.sha256`.
 - **Lịch**: `scripts/ops/backup-rotate.sh` (cùng tham số) sao lưu một lần rồi dọn bản cũ: giữ mọi bản trong 48 giờ, bản mới nhất mỗi ngày
   trong 35 ngày, mỗi tháng trong 12 tháng. Bản mới hỏng thì không xoá gì. Đặt vào cron, mỗi giờ:
   `17 * * * * sh ~/BlueID/scripts/ops/backup-rotate.sh blueid-postgres-1 blueid blueid ~/backups/blueid/scheduled >> ~/backups/blueid/scheduled.log 2>&1`
   Không cần dừng BlueID (`pg_dump` đọc một ảnh chụp nhất quán). Kiểm script: `sh scripts/ops/backup-rotate-check.sh <container> <user> <db>`.
 - Cổng quản trị cảnh báo người điều hành nền tảng khi chưa có bản sao lưu nào hoặc bản gần nhất quá 26 giờ (`BID_BACKUP_LATE_HOURS`; 0 = tắt, khi sao lưu bằng công cụ khác).
-- Lịch này giữ bản sao **trên cùng máy chủ**: hỏng ổ đĩa thì mất cả hai. Phải chép thêm ra máy khác.
+- Lịch này giữ bản sao **trên cùng máy chủ**: hỏng ổ đĩa thì mất cả hai. Phải chép thêm ra máy khác: mục 2a.
 - Mục tiêu: **RPO ≤ 1 giờ** với lịch trên; muốn nhỏ hơn thì bật lưu trữ WAL liên tục của PostgreSQL (ngoài phạm vi bản này).
+
+## 2a. Bản sao mã hoá ở máy khác (D162)
+
+`scripts/ops/backup-offsite.sh` mã hoá bản sao lưu mới nhất rồi gửi tới một máy khác qua SSH, hoặc chép vào một thư mục đã gắn (NAS). Máy chủ
+chỉ giữ khoá công khai: máy chủ và nơi cất đều không đọc được bản sao. Cần OpenSSL 3 ở máy chủ và máy của người giữ khoá.
+
+1. **Trên máy của người giữ khoá** (không phải máy chủ): `sh scripts/ops/backup-offsite.sh keys <thư-mục-mới>`. Lệnh hỏi một mật khẩu cho khoá riêng.
+   Cất `backup-private.pem` và mật khẩu ở hai nơi an toàn: **mất khoá này thì không mở được bản sao nào**. Chép `backup-certificate.pem` lên máy chủ.
+2. **Trên máy cất bản sao**: tạo một người dùng riêng và một thư mục của người đó, chép script vào, rồi thêm khoá SSH của máy chủ vào
+   `~/.ssh/authorized_keys` với lệnh bắt buộc:
+   `restrict,command="sh /home/keeper/backup-offsite.sh receive /srv/blueid" ssh-ed25519 AAAA…`
+   Khoá đó chỉ **thêm** được bản sao mới; không đọc, ghi đè hay xoá được, kể cả khi máy chủ bị chiếm.
+3. **Cron trên máy chủ**, sau lịch sao lưu mỗi giờ:
+   `27 * * * * BID_BACKUP_SSH="ssh -i $HOME/.ssh/blueid-offsite -o BatchMode=yes" sh ~/BlueID/scripts/ops/backup-offsite.sh send ~/backups/blueid/scheduled ~/backup-certificate.pem ssh:keeper@may-khac >> ~/backups/blueid/offsite.log 2>&1`
+
+- **Khôi phục**: chép tệp `.dump.cms` về máy của người giữ khoá, `sh scripts/ops/backup-offsite.sh open <tệp> <backup-private.pem> <thư-mục>`, rồi
+  `restore.sh` với tệp `.dump` vừa mở. Làm thử một lần ngay sau khi đặt lịch, và mỗi quý.
+- **Khoá chủ không nằm trong bản sao**: cất riêng, nếu không bản sao phục hồi được nhưng các bí mật bên trong thì không (mục 5).
+- Script không xoá bản sao cũ; máy cất tự dọn theo lịch của nó.
+- Cổng quản trị chỉ biết bản sao lưu trên máy chủ, **không biết bản sao ở máy khác có tới nơi không**. Lệnh lỗi thì trả mã khác 0 và ghi vào `offsite.log`.
+- Kiểm script (không cần máy chủ): `sh scripts/ops/backup-offsite-check.sh`.
 
 ## 3. Phục hồi
 

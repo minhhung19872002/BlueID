@@ -2595,3 +2595,11 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - **Không cho vào thẻ**: thẻ sống lâu hơn một lần đổi tên, và mọi thẻ dài thêm vì một sản phẩm.
 - **Không có redirect ký tự đại diện**: giữ luật khớp chính xác; sản phẩm dùng một địa chỉ nhận chung.
 - Ô "BlueSite" trên cổng do sản phẩm khai (`launchTiles`), không viết cứng trong BlueID; không khai thì cổng như cũ.
+
+## D162. Bản sao lưu mã hoá ở máy khác (2026-12-25)
+
+- `backup-offsite.sh` mã hoá bằng khoá công khai (CMS, AES-256-GCM, RSA-4096 OAEP, lệnh `openssl` có sẵn): máy chủ không giữ thứ gì mở được bản sao.
+- **Chỉ thêm, không xoá**: khoá SSH của máy chủ bị giới hạn ở lệnh `receive`. Kẻ chiếm máy chủ không xoá được bản sao cũ. Dọn bản cũ là việc của máy cất.
+- Bản sao chỉ mang tên thật khi mã kiểm tra khớp; đứt giữa chừng không để lại bản cụt.
+- **Không gửi lại bản cũ**: bản mới nhất quá 26 giờ thì lệnh báo lỗi, để việc sao lưu đã ngừng không bị che.
+- Không viết thành dịch vụ trong BlueID: BlueID không được giữ quyền tới bản sao lưu của chính nó.
