@@ -2554,3 +2554,12 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - **Ngưỡng**: còn dưới một phần năm thời hạn, nhiều nhất 30 ngày. Caddy gia hạn khi còn một phần ba, nên tới một phần năm là gia hạn đang hỏng; tính theo
   tỉ lệ thì chứng chỉ 6 ngày, 90 ngày hay một năm đều đúng.
 - **Không kết nối được**: không báo gì. Có mạng không cho máy bên trong gọi ra địa chỉ công khai của chính nó; báo động giả thường xuyên thì không ai đọc.
+
+## D158. Canh dung lượng ổ đĩa (contract 1.76, 2026-12-25, BUG-195)
+
+- **Quyết định**: đọc dung lượng trống của ổ gốc trong container. Đó là ổ chứa dữ liệu của Docker, cũng là ổ của CSDL trong `docker-compose.yml`, và tính cả
+  chỗ mà ứng dụng khác trên máy đã dùng. Không cần quyền hay cấu hình gì thêm.
+- **Ngưỡng**: dưới một phần mười ổ; chặn trên 20 GB để ổ lớn không báo quá sớm, chặn dưới 2 GB cho ổ nhỏ.
+- **Thư mỗi ngày một lần**, đếm bằng chính hàng đợi thư (khoá advisory, nhiều worker vẫn một thư). `/health/ready` không đổi: ngừng nhận khách vì ổ sắp đầy
+  chỉ làm sự cố đến sớm hơn.
+- **Giới hạn**: PostgreSQL ở máy khác, hoặc volume đặt trên ổ khác, thì không thấy; docs/05 13.49 nói rõ.

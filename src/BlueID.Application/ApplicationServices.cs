@@ -66,6 +66,7 @@ public static class ApplicationServices
         services.AddScoped<Apps.AppAccess>();
         services.AddScoped<OAuth.ClientLookup>();
         services.AddSingleton<Monitoring.OwnCertificate>();
+        services.AddSingleton<Monitoring.DiskSpace>();
         services.AddSingleton<Events.SetFactory>();
         services.AddSingleton<Events.EventPoll>();
         services.AddScoped<Events.PlatformNotices>();

@@ -41,7 +41,7 @@ public static class JobHealth
 }
 
 /// <summary>Saves <see cref="JobHealth"/> each minute (auth.background_jobs). Several workers: the latest moment wins.</summary>
-public sealed class JobHeartbeat(IServiceScopeFactory scopes, ILogger<JobHeartbeat> log) : BackgroundService
+public sealed class JobHeartbeat(IServiceScopeFactory scopes, DiskSpace disk, ILogger<JobHeartbeat> log) : BackgroundService
 {
     private readonly DateTimeOffset started = DateTimeOffset.UtcNow;
 
@@ -55,6 +55,19 @@ public sealed class JobHeartbeat(IServiceScopeFactory scopes, ILogger<JobHeartbe
         foreach (var job in JobHealth.Names)
         {
             await SaveAsync(db, job, JobHealth.Good.TryGetValue(job, out var good) ? good : null, JobHealth.Bad.TryGetValue(job, out var bad) ? bad : null, ct);
+        }
+    }
+
+    /// <summary>Contract 1.76 (docs/00 D158): the operators hear of a disk that fills up while mail still leaves.</summary>
+    public async Task WarnOfDiskAsync(CancellationToken ct)
+    {
+        if (disk.Now() is { } space && DiskSpace.IsLow(space))
+        {
+            await using var scope = scopes.CreateAsyncScope();
+            if (await scope.ServiceProvider.GetRequiredService<Events.PlatformNotices>().DiskSpaceLowAsync(space, ct))
+            {
+                log.LogWarning("Only {Free} of {Total} bytes are free on the disk of this server", space.FreeBytes, space.TotalBytes);
+            }
         }
     }
 
@@ -81,6 +94,7 @@ public sealed class JobHeartbeat(IServiceScopeFactory scopes, ILogger<JobHeartbe
             try
             {
                 await RunOnceAsync(stoppingToken);
+                await WarnOfDiskAsync(stoppingToken);
             }
             catch (Exception e) when (e is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {

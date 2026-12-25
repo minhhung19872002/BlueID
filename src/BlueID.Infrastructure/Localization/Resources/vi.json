@@ -456,6 +456,8 @@
   "error.app_passwords_disabled": "Tổ chức của bạn không cho phép mật khẩu ứng dụng.",
   "error.app_passwords_too_many": "Bạn đã đạt giới hạn 20 mật khẩu ứng dụng. Hãy thu hồi mật khẩu không còn dùng.",
   "error.app_password_not_found": "Mật khẩu ứng dụng này không tồn tại hoặc đã bị thu hồi.",
+  "mail.disk_space_low.subject": "Máy chủ BlueID sắp hết dung lượng ổ đĩa",
+  "mail.disk_space_low.body": "Ổ đĩa của máy chủ BlueID chỉ còn trống {free} GB trên {total} GB.\n\nKhi ổ đĩa đầy, cơ sở dữ liệu dừng và không ai đăng nhập được vào sản phẩm nào. Hãy xoá những thứ không cần nữa (image cũ, bộ nhớ đệm build, bản sao lưu cũ) hoặc tăng dung lượng ổ đĩa. Thư này gửi mỗi ngày một lần cho tới khi đủ chỗ trống.",
   "mail.event_delivery_failing.subject": "Sự kiện bảo mật không đến được {resource}",
   "mail.event_delivery_failing.body": "BlueID không gửi được sự kiện bảo mật tới {resource} ({identifier}) tại {endpoint} và đã ngừng thử lại một số sự kiện.\n\nSản phẩm vẫn lấy được chúng bằng cách kéo (poll) trong 7 ngày. Hãy kiểm tra endpoint nhận sự kiện có truy cập được và chấp nhận sự kiện của BlueID không.",
   "device.title": "Kết nối thiết bị",

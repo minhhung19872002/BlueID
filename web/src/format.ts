@@ -18,6 +18,11 @@ export function formatDateTime(iso: string | null, p: DisplayPrefs): string {
   }).format(new Date(iso));
 }
 
+/** Gigabytes with one digit after the point, in the person's number format. */
+export function formatGigabytes(bytes: number | null, p: DisplayPrefs): string {
+  return bytes === null ? "—" : new Intl.NumberFormat(p.locale, { style: "unit", unit: "gigabyte", maximumFractionDigits: 1 }).format(bytes / 2 ** 30);
+}
+
 /** IANA zones the browser knows (Intl.supportedValuesOf), with UTC first. */
 export function timeZones(): string[] {
   const all = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.("timeZone") ?? [];

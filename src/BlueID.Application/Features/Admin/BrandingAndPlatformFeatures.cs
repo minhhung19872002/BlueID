@@ -119,6 +119,14 @@ public sealed record BackgroundHealthDto(string State, DateTimeOffset? LastSeenA
 
 public sealed record GetBackgroundHealth : IRequest<BackgroundHealthDto>;
 
+/// <summary>
+/// Contract 1.76 (docs/00 D158, BUG-195): the space left on the disk of the server that answers. State: OK, LOW (free some before PostgreSQL stops) or
+/// UNKNOWN (it could not be read).
+/// </summary>
+public sealed record DiskHealthDto(string State, long? FreeBytes, long? TotalBytes);
+
+public sealed record GetDiskHealth : IRequest<DiskHealthDto>;
+
 public sealed record SigningKeyDto(string Kid, string Algorithm, string Status, DateTimeOffset CreatedAt, DateTimeOffset? ActivatedAt, DateTimeOffset? RetireAt,
     bool CanBecomeActive);
 
@@ -187,10 +195,10 @@ public sealed class BrandingHandlers(BlueIdDbContext db, ICurrentUser me, IDirec
 }
 
 public sealed partial class PlatformHandlers(BlueIdDbContext db, ICurrentUser me, KeyRing ring, AuditWriter audit, TimeProvider clock,
-    Microsoft.Extensions.Configuration.IConfiguration config)
+    Microsoft.Extensions.Configuration.IConfiguration config, Monitoring.DiskSpace disk)
     : IRequestHandler<ListPlatformResources, IReadOnlyList<PlatformResourceDto>>, IRequestHandler<GetEventHealth, IReadOnlyList<EventHealthDto>>,
       IRequestHandler<GetMailHealth, MailHealthDto>, IRequestHandler<GetBackupHealth, BackupHealthDto>,
-      IRequestHandler<GetBackgroundHealth, BackgroundHealthDto>,
+      IRequestHandler<GetBackgroundHealth, BackgroundHealthDto>, IRequestHandler<GetDiskHealth, DiskHealthDto>,
       IRequestHandler<ListSigningKeys, IReadOnlyList<SigningKeyDto>>, IRequestHandler<RotateSigningKey, IReadOnlyList<SigningKeyDto>>
 {
     /// <summary>So many messages in a row that did not leave: the server is at fault, not one recipient.</summary>
@@ -267,6 +275,9 @@ public sealed partial class PlatformHandlers(BlueIdDbContext db, ICurrentUser me
 
     /// <summary>A daily backup may take its time; one that is missed shows within hours.</summary>
     private const int BackupLateHours = 26;
+
+    public Task<DiskHealthDto> Handle(GetDiskHealth r, CancellationToken ct) =>
+        Task.FromResult(disk.Now() is { } s ? new DiskHealthDto(Monitoring.DiskSpace.IsLow(s) ? "LOW" : "OK", s.FreeBytes, s.TotalBytes) : new DiskHealthDto("UNKNOWN", null, null));
 
     /// <summary>What backup.sh writes as the comment of the database. pg_dump leaves it out, so a restored copy starts as "never backed up".</summary>
     private const string BackupMark = "blueid-backup ";

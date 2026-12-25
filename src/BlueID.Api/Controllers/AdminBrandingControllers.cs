@@ -139,6 +139,11 @@ public sealed class PlatformOperationsController(ISender mediator) : ControllerB
     [RequirePermission(Permissions.PlatformTenantsRead)]
     public async Task<ApiResponse<BackgroundHealthDto>> BackgroundHealth(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetBackgroundHealth(), ct));
 
+    /// <summary>Contract 1.76 (docs/00 D158): the space left on the server's disk.</summary>
+    [HttpGet("disk-health")]
+    [RequirePermission(Permissions.PlatformTenantsRead)]
+    public async Task<ApiResponse<DiskHealthDto>> DiskHealth(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetDiskHealth(), ct));
+
     [HttpGet("signing-keys")]
     [RequirePermission(Permissions.PlatformTenantsRead)]
     public async Task<ApiResponse<IReadOnlyList<SigningKeyDto>>> Keys(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new ListSigningKeys(), ct));

@@ -456,6 +456,8 @@
   "error.app_passwords_disabled": "Your organisation does not allow app passwords.",
   "error.app_passwords_too_many": "You have reached the limit of 20 app passwords. Revoke one you no longer use.",
   "error.app_password_not_found": "This app password does not exist or was already revoked.",
+  "mail.disk_space_low.subject": "BlueID's server is running out of disk space",
+  "mail.disk_space_low.body": "Only {free} GB of {total} GB are free on the disk of the BlueID server.\n\nWhen the disk is full the database stops, and nobody can sign in to any product. Remove what is no longer needed (old images, build caches, old backups) or enlarge the disk. This message comes once a day until there is enough space.",
   "mail.event_delivery_failing.subject": "Security events are not reaching {resource}",
   "mail.event_delivery_failing.body": "BlueID could not deliver security events to {resource} ({identifier}) at {endpoint} and has stopped retrying some of them.\n\nThe product can still fetch them by polling for 7 days. Check that its event endpoint is reachable and accepts BlueID's events.",
   "device.title": "Connect a device",

@@ -317,9 +317,10 @@ public sealed class EventPoll(IServiceScopeFactory scopes, SetFactory sets, Time
     }
 }
 
-/// <summary>Mail to platform administrators about operational problems (docs/05 7.3), at most one per resource per hour.</summary>
+/// <summary>Mail to platform administrators about operational problems (docs/05 7.3, 13.49).</summary>
 public sealed class PlatformNotices(BlueIdDbContext db, MailQueue mail, TimeProvider clock)
 {
+    /// <summary>At most one per resource per hour.</summary>
     public async Task EventDeliveryFailingAsync(ApiResource resource, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
@@ -331,6 +332,30 @@ public sealed class PlatformNotices(BlueIdDbContext db, MailQueue mail, TimeProv
             return;
         }
 
+        await ToOperatorsAsync("event_delivery_failing",
+            new Dictionary<string, object?> { ["resource"] = resource.Name, ["identifier"] = resource.Identifier, ["endpoint"] = resource.EventEndpoint }, ct);
+    }
+
+    /// <summary>Contract 1.76 (docs/00 D158): at most once a day, however many workers look.</summary>
+    public async Task<bool> DiskSpaceLowAsync(Monitoring.DiskSpace.Space space, CancellationToken ct)
+    {
+        const string template = "disk_space_low";
+        await using var tx = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"notice:" + template}, 0))", ct);
+        var dayAgo = clock.GetUtcNow().AddDays(-1);
+        if (await db.MailMessages.IgnoreQueryFilters().AnyAsync(m => m.Template == template && m.CreatedAt > dayAgo, ct))
+        {
+            return false;
+        }
+
+        static string Gigabytes(long bytes) => (bytes / (double)(1L << 30)).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+        await ToOperatorsAsync(template, new Dictionary<string, object?> { ["free"] = Gigabytes(space.FreeBytes), ["total"] = Gigabytes(space.TotalBytes) }, ct);
+        await tx.CommitAsync(ct);
+        return true;
+    }
+
+    private async Task ToOperatorsAsync(string template, IReadOnlyDictionary<string, object?> args, CancellationToken ct)
+    {
         var admins = await (from a in db.AdminRoleAssignments.IgnoreQueryFilters()
                             join u in db.Users.IgnoreQueryFilters() on a.UserId equals u.Id
                             join t in db.Tenants.IgnoreQueryFilters() on u.TenantId equals t.Id
@@ -339,8 +364,7 @@ public sealed class PlatformNotices(BlueIdDbContext db, MailQueue mail, TimeProv
                             select new { u.Id, u.TenantId, u.Mail, u.Locale }).ToListAsync(ct);
         foreach (var a in admins)
         {
-            await mail.EnqueueAsync(a.TenantId, a.Id, "event_delivery_failing", a.Mail!, a.Locale ?? JsonStringLocalizerFactory.Fallback,
-                new Dictionary<string, object?> { ["resource"] = resource.Name, ["identifier"] = resource.Identifier, ["endpoint"] = resource.EventEndpoint }, ct);
+            await mail.EnqueueAsync(a.TenantId, a.Id, template, a.Mail!, a.Locale ?? JsonStringLocalizerFactory.Fallback, args, ct);
         }
     }
 }

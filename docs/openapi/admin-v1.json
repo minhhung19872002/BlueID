@@ -13320,6 +13320,35 @@
         }
       }
     },
+    "/admin/v1/platform/disk-health": {
+      "get": {
+        "tags": [
+          "PlatformOperations"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfDiskHealthDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfDiskHealthDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfDiskHealthDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1/platform/signing-keys": {
       "get": {
         "tags": [
@@ -16059,6 +16088,28 @@
           },
           "data": {
             "$ref": "#/components/schemas/DirectoryUserDto"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ApiResponseOfDiskHealthDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/DiskHealthDto"
           },
           "message": {
             "type": "string",
@@ -20763,6 +20814,25 @@
           "eTag": {
             "type": "string",
             "readOnly": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "DiskHealthDto": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "freeBytes": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "totalBytes": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
           }
         },
         "additionalProperties": false

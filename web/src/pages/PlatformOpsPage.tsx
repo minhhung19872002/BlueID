@@ -3,8 +3,8 @@ import { useState } from "react";
 import { Alert, App, Button, Card, Descriptions, Form, Input, Modal, Popconfirm, Select, Space, Table, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type Me } from "../api/client";
-import { formatDateTime, type DisplayPrefs } from "../format";
-import type { BackgroundHealth, BackgroundJob, BackupHealth } from "./PlatformAlerts";
+import { formatDateTime, formatGigabytes, type DisplayPrefs } from "../format";
+import type { BackgroundHealth, BackgroundJob, BackupHealth, DiskHealth } from "./PlatformAlerts";
 
 interface Resource { id: string; identifier: string; name: string; owner: string; eventEndpoint: string | null; eventsEnabled: boolean; clients: number }
 interface Health { resourceId: string; identifier: string; name: string; pending: number; failed: number; deliveredLastHour: number; oldestPendingAt: string | null; lastError: string | null; state: "IDLE" | "OK" | "FAILING"; lastDeliveredAt: string | null }
@@ -22,6 +22,7 @@ export function PlatformOpsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) 
   const health = useQuery({ queryKey: ["platform", "health"], queryFn: () => api<Health[]>("/admin/v1/platform/event-health"), refetchInterval: 30_000 });
   const work = useQuery({ queryKey: ["platform", "background"], queryFn: () => api<BackgroundHealth>("/admin/v1/platform/background-health"), refetchInterval: 30_000 });
   const backup = useQuery({ queryKey: ["platform", "backup"], queryFn: () => api<BackupHealth>("/admin/v1/platform/backup-health") });
+  const disk = useQuery({ queryKey: ["platform", "disk"], queryFn: () => api<DiskHealth>("/admin/v1/platform/disk-health"), refetchInterval: 30_000 });
   const mail = useQuery({ queryKey: ["platform", "mail"], queryFn: () => api<MailHealth>("/admin/v1/platform/mail-health"), refetchInterval: 30_000 });
   const keys = useQuery({ queryKey: ["platform", "keys"], queryFn: () => api<Key[]>("/admin/v1/platform/signing-keys") });
   const rotate = useMutation({
@@ -99,6 +100,16 @@ export function PlatformOpsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) 
             <Alert showIcon type={backup.data.state === "OK" ? "success" : backup.data.state === "OFF" ? "info" : "error"} message={t(`platform.backup_${backup.data.state}`)}
               description={backup.data.state === "NONE" || backup.data.state === "LATE" ? t("platform.backup_help", { hours: backup.data.lateAfterHours }) : undefined} />
             <Descriptions size="small" items={[{ key: "last", label: t("platform.backup_last"), children: backup.data.lastBackupAt ? formatDateTime(backup.data.lastBackupAt, prefs) : "—" }]} />
+          </Space>
+        )}
+      </Card>
+      <Card title={t("platform.disk")} loading={disk.isPending}>
+        {disk.data && (
+          <Space direction="vertical" style={{ width: "100%" }}>
+            <Alert showIcon type={disk.data.state === "OK" ? "success" : disk.data.state === "LOW" ? "error" : "info"}
+              message={t(`platform.disk_${disk.data.state}`, { free: formatGigabytes(disk.data.freeBytes, prefs), total: formatGigabytes(disk.data.totalBytes, prefs) })}
+              description={disk.data.state === "LOW" ? t("platform.disk_help") : undefined} />
+            <Descriptions size="small" items={[{ key: "free", label: t("platform.disk_free"), children: `${formatGigabytes(disk.data.freeBytes, prefs)} / ${formatGigabytes(disk.data.totalBytes, prefs)}` }]} />
           </Space>
         )}
       </Card>

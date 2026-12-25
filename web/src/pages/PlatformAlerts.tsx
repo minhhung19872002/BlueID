@@ -3,12 +3,14 @@ import { Alert, Space } from "antd";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 import { api } from "../api/client";
-import { formatDateTime, type DisplayPrefs } from "../format";
+import { formatDateTime, formatGigabytes, type DisplayPrefs } from "../format";
 
 export interface BackupHealth { state: "NONE" | "OK" | "LATE" | "OFF"; lastBackupAt: string | null; lateAfterHours: number }
 
 export interface BackgroundJob { name: string; late: boolean; lastOkAt: string | null; lastErrorAt: string | null; lastError: string | null }
 export interface BackgroundHealth { state: "OK" | "FAILING" | "STOPPED"; lastSeenAt: string | null; jobs: BackgroundJob[] }
+
+export interface DiskHealth { state: "OK" | "LOW" | "UNKNOWN"; freeBytes: number | null; totalBytes: number | null }
 
 /**
  * detailsBelow: the operations page has a card for each of these, except the certificate.
@@ -19,19 +21,24 @@ export function PlatformAlerts({ prefs, detailsBelow }: { prefs: DisplayPrefs; d
   const mail = useQuery({ queryKey: ["platform", "mail"], queryFn: () => api<{ state: string }>("/admin/v1/platform/mail-health"), refetchInterval: 300_000 });
   const backup = useQuery({ queryKey: ["platform", "backup"], queryFn: () => api<BackupHealth>("/admin/v1/platform/backup-health"), refetchInterval: 300_000 });
   const work = useQuery({ queryKey: ["platform", "background"], queryFn: () => api<BackgroundHealth>("/admin/v1/platform/background-health"), refetchInterval: 300_000 });
+  const disk = useQuery({ queryKey: ["platform", "disk"], queryFn: () => api<DiskHealth>("/admin/v1/platform/disk-health"), refetchInterval: 300_000 });
   const expiring = useQuery({ queryKey: ["report", "secrets"], queryFn: () => api<{ kind: string; name: string; expiresAt: string; expired: boolean }[]>("/admin/v1/reports/expiring-secrets"), refetchInterval: 300_000 });
   const tls = (expiring.data ?? []).find((c) => c.kind === "tls_certificate");
   const failing = (events.data ?? []).filter((h) => h.state === "FAILING").map((h) => h.name);
   const mailFails = mail.data?.state === "FAILING";
   const noBackup = backup.data?.state === "NONE" || backup.data?.state === "LATE";
   const workFails = work.data !== undefined && work.data.state !== "OK";
-  const others = !detailsBelow && (failing.length > 0 || mailFails || noBackup || workFails);
+  const others = !detailsBelow && (failing.length > 0 || mailFails || noBackup || workFails || disk.data?.state === "LOW");
   if (!others && !tls) return null;
   return (
     <Space direction="vertical" style={{ width: "100%", marginBottom: 16 }}>
       {tls && (
         <Alert showIcon type="error" message={t(tls.expired ? "platform.tls_expired" : "platform.tls_due", { host: tls.name, time: formatDateTime(tls.expiresAt, prefs) })}
           description={t("platform.tls_help")} />
+      )}
+      {others && disk.data?.state === "LOW" && (
+        <Alert showIcon type="error" message={t("platform.disk_LOW", { free: formatGigabytes(disk.data.freeBytes, prefs), total: formatGigabytes(disk.data.totalBytes, prefs) })}
+          description={t("platform.disk_help")} />
       )}
       {others && work.data && workFails && (
         <Alert showIcon type="error" message={t(`platform.work_${work.data.state}`)}
