@@ -68,6 +68,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<TenantAppLink> TenantAppLinks => Set<TenantAppLink>();
     public DbSet<ExpiryNotice> ExpiryNotices => Set<ExpiryNotice>();
     public DbSet<ConnectionProblem> ConnectionProblems => Set<ConnectionProblem>();
+    public DbSet<BackgroundJob> BackgroundJobs => Set<BackgroundJob>();
     public DbSet<MailMessage> MailMessages => Set<MailMessage>();
     public DbSet<Group> Groups => Set<Group>();
     public DbSet<GroupMember> GroupMembers => Set<GroupMember>();
@@ -311,6 +312,13 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.Problem).HasMaxLength(16);
             e.HasIndex(x => new { x.ConnectionId, x.Problem }).IsUnique().HasDatabaseName("ux_connection_problems_connection");
             e.HasIndex(x => x.TenantId);
+        });
+        b.Entity<BackgroundJob>(e =>
+        {
+            e.ToTable("background_jobs", "auth");
+            e.HasKey(x => x.Name);
+            e.Property(x => x.Name).HasMaxLength(32);
+            e.Property(x => x.LastError).HasMaxLength(200);
         });
         b.Entity<MailMessage>(e =>
         {

@@ -132,11 +132,13 @@ public sealed class KeyRingRefresher(KeyRing ring, Microsoft.Extensions.Dependen
                     await ring.RotateAsync(stoppingToken);
                     await using var scope = scopes.CreateAsyncScope();
                     await HousekeepingAsync(scope.ServiceProvider, stoppingToken);
+                    Monitoring.JobHealth.Ran("HOUSEKEEPING");
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
                 // Keep the keys already loaded; the next tick tries again.
+                Monitoring.JobHealth.Failed("HOUSEKEEPING", ex);
                 log.LogError(ex, "Key ring refresh failed");
             }
         }

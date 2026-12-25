@@ -165,9 +165,11 @@ public sealed class CredentialExpiryMonitor(IServiceScopeFactory scopes, TimePro
                 {
                     log.LogInformation("{Mails} reminders of expiring credentials queued", mails);
                 }
+                Monitoring.JobHealth.Ran("CREDENTIAL_EXPIRY");
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
+                Monitoring.JobHealth.Failed("CREDENTIAL_EXPIRY", ex);
                 log.LogWarning(ex, "Reminders of expiring credentials failed");
             }
         }

@@ -177,9 +177,11 @@ public sealed class SignInLogRetention(IServiceScopeFactory scopes, TimeProvider
                 {
                     log.LogInformation("Sign-in log retention: {Removed} rows removed", removed);
                 }
+                Monitoring.JobHealth.Ran("LOG_RETENTION");
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
+                Monitoring.JobHealth.Failed("LOG_RETENTION", ex);
                 log.LogWarning(ex, "Sign-in log retention run failed");
             }
         }

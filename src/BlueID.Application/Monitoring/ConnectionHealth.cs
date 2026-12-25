@@ -181,9 +181,11 @@ public sealed class ConnectionMonitor(IServiceScopeFactory scopes, TimeProvider 
             try
             {
                 await RunOnceAsync(stoppingToken);
+                Monitoring.JobHealth.Ran("CONNECTIONS");
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
+                Monitoring.JobHealth.Failed("CONNECTIONS", ex);
                 log.LogWarning(ex, "Connection monitor run failed");
             }
         }

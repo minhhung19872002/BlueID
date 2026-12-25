@@ -82,9 +82,11 @@ public sealed class BackchannelLogoutSender(IServiceScopeFactory scopes, IHttpCl
                             lanes.Add(Task.Run(() => DrainAsync(client, stoppingToken), CancellationToken.None));
                         }
                     }
+                    Monitoring.JobHealth.Ran("LOGOUT");
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
                 {
+                    Monitoring.JobHealth.Failed("LOGOUT", ex);
                     log.LogError(ex, "Back-channel logout delivery loop failed");
                 }
             }

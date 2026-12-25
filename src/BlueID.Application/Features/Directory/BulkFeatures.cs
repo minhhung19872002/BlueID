@@ -226,9 +226,11 @@ public sealed class DeletedUserPurger(IServiceScopeFactory scopes, TimeProvider 
             try
             {
                 await RunOnceAsync(stoppingToken);
+                Monitoring.JobHealth.Ran("USER_PURGE");
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
+                Monitoring.JobHealth.Failed("USER_PURGE", ex);
                 log.LogWarning(ex, "Purge of deleted users failed");
             }
         }

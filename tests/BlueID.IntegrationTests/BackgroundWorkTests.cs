@@ -149,6 +149,19 @@ public sealed class BackgroundWorkTests(StackFixture stack)
         sources.Where(f => File.ReadAllText(f).Contains("is not OperationCanceledException)", StringComparison.Ordinal)).Should().BeEmpty();
     }
 
+    [Fact]
+    public void Every_background_loop_says_how_it_goes()
+    {
+        // BUG-189: a loop that is not in the list could fail for ever without anybody seeing it.
+        var loops = System.IO.Directory.GetFiles(Path.Combine(StackFixture.RepoRoot(), "src", "BlueID.Application"), "*.cs", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal) && !f.EndsWith("JobHealth.cs", StringComparison.Ordinal))
+            .Select(File.ReadAllText).Where(s => s.Contains(": BackgroundService", StringComparison.Ordinal)).ToList();
+        string[] Said(string call) => [.. loops.SelectMany(s => System.Text.RegularExpressions.Regex.Matches(s, "JobHealth\\." + call + "\\(\"([A-Z_]+)\"").Select(m => m.Groups[1].Value))];
+        loops.Should().HaveCount(BlueID.Application.Monitoring.JobHealth.Names.Count);
+        Said("Ran").Should().BeEquivalentTo(BlueID.Application.Monitoring.JobHealth.Names);
+        Said("Failed").Should().BeEquivalentTo(BlueID.Application.Monitoring.JobHealth.Names);
+    }
+
     /// <summary>A mail server for one address; other tests' messages, should any be due, are left alone by failing them.</summary>
     private sealed class Server(string address, Func<CancellationToken, Task>? onFirst = null, Func<CancellationToken, Task>? onSecond = null) : IMailTransport
     {

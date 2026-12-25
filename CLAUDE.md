@@ -375,6 +375,8 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   `mail.credentials_expiring.kind_<kind>` and portal `reports.kind_<kind>`. Tests: `Contract172Tests`.
 - Connection health (1.73, D155): `Monitoring/ConnectionHealth.LookAsync` says what does not work now, `ConnectionMonitor` keeps `auth.connection_problems` and mails once per outage. A new kind of
   connection goes into `LookAsync`, plus `mail.connections_broken.<KIND>_<PROBLEM>` and portal `connections.<KIND>_<PROBLEM>`. Tests: `Contract173Tests`.
+- Background health (1.74, D156): every loop of a `BackgroundService` in Application calls `Monitoring.JobHealth.Ran("NAME")` after a good pass and `.Failed("NAME", e)` in its catch; the name goes into
+  `JobHealth.Names` and portal `platform.job_<NAME>` (`BackgroundWorkTests` scans). Tests: `Contract174Tests`.
 - BlueID Connect (BUG-172, 173): `PassThroughWorker` answers up to 16 checks at once (one poller, slot first); a run that stops still sends its report, and `SyncReport.Error` keeps reports under the
   16 KB the server takes. The portal shows the report's `errors`: what an administrator must know goes there, not only into the agent's log. Tests: `Phase10ConnectTests`.
 - Images (D152): `sh scripts/ops/scan-images.sh [blueid-image]`, weekly workflow `scan-images`. Front proxy header limit = Kestrel's (`max_header_size 40KiB`, BUG-183); read Caddy's breaking changes before a bump.

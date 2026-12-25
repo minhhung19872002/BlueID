@@ -369,6 +369,18 @@ public sealed class ConnectionProblem
     public DateTimeOffset? NotifiedAt { get; set; }
 }
 
+/// <summary>Contract 1.74 (docs/00 D156): when a background loop last worked and last failed (names: JobHealth). Of the platform, no tenant's.</summary>
+public sealed class BackgroundJob
+{
+    public string Name { get; set; } = "";
+    /// <summary>When the newest process that runs it started.</summary>
+    public DateTimeOffset StartedAt { get; set; }
+    public DateTimeOffset? LastOkAt { get; set; }
+    public DateTimeOffset? LastErrorAt { get; set; }
+    /// <summary>The kind of error only; the log has the rest.</summary>
+    public string? LastError { get; set; }
+}
+
 /// <summary>
 /// A message waiting for the SMTP sender. Subject and body are encrypted (purpose "mail-outbox"): reset links and codes
 /// must not sit in the database in clear. The body is wiped once the message is sent.

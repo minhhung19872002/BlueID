@@ -84,9 +84,11 @@ public sealed class EventPusher(IServiceScopeFactory scopes, IHttpClientFactory 
                             lanes.Add(Task.Run(() => DrainAsync(resource, stoppingToken), CancellationToken.None));
                         }
                     }
+                    Monitoring.JobHealth.Ran("EVENTS");
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
                 {
+                    Monitoring.JobHealth.Failed("EVENTS", ex);
                     log.LogError(ex, "Security event delivery loop failed");
                 }
             }

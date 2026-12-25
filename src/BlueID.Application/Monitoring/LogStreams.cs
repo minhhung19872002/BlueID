@@ -38,9 +38,11 @@ public sealed class LogStreamPusher(IServiceScopeFactory scopes, IHttpClientFact
             try
             {
                 await RunOnceAsync(stoppingToken);
+                Monitoring.JobHealth.Ran("LOG_STREAMS");
             }
             catch (Exception e) when (e is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
+                Monitoring.JobHealth.Failed("LOG_STREAMS", e);
                 log.LogError(e, "Log stream run failed");
             }
 

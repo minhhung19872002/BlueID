@@ -1473,6 +1473,36 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.ToTable("authentication_strengths", "policy");
                 });
 
+            modelBuilder.Entity("BlueID.Domain.BackgroundJob", b =>
+                {
+                    b.Property<string>("Name")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("last_error");
+
+                    b.Property<DateTimeOffset?>("LastErrorAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_error_at");
+
+                    b.Property<DateTimeOffset?>("LastOkAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_ok_at");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.HasKey("Name")
+                        .HasName("pk_background_jobs");
+
+                    b.ToTable("background_jobs", "auth");
+                });
+
             modelBuilder.Entity("BlueID.Domain.BlockedApplication", b =>
                 {
                     b.Property<Guid>("Id")

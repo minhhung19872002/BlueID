@@ -63,9 +63,11 @@ public sealed class SubscriptionMonitor(IServiceScopeFactory scopes, TimeProvide
             try
             {
                 await RunOnceAsync(stoppingToken);
+                Monitoring.JobHealth.Ran("SUBSCRIPTIONS");
             }
             catch (Exception e) when (e is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
+                Monitoring.JobHealth.Failed("SUBSCRIPTIONS", e);
                 log.LogError(e, "Subscription monitor failed; next run in a minute");
             }
 

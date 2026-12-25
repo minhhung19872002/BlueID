@@ -25,9 +25,11 @@ public sealed class RoleActivationMonitor(IServiceScopeFactory scopes, TimeProvi
             try
             {
                 await RunOnceAsync(stoppingToken);
+                Monitoring.JobHealth.Ran("ROLE_ACTIVATIONS");
             }
             catch (Exception e) when (e is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
+                Monitoring.JobHealth.Failed("ROLE_ACTIVATIONS", e);
                 log.LogError(e, "Role activation expiry failed");
             }
 

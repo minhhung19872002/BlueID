@@ -4,7 +4,7 @@ import { Alert, App, Button, Card, Descriptions, Form, Input, Modal, Popconfirm,
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type Me } from "../api/client";
 import { formatDateTime, type DisplayPrefs } from "../format";
-import type { BackupHealth } from "./PlatformAlerts";
+import type { BackgroundHealth, BackgroundJob, BackupHealth } from "./PlatformAlerts";
 
 interface Resource { id: string; identifier: string; name: string; owner: string; eventEndpoint: string | null; eventsEnabled: boolean; clients: number }
 interface Health { resourceId: string; identifier: string; name: string; pending: number; failed: number; deliveredLastHour: number; oldestPendingAt: string | null; lastError: string | null; state: "IDLE" | "OK" | "FAILING"; lastDeliveredAt: string | null }
@@ -20,6 +20,7 @@ export function PlatformOpsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) 
   const qc = useQueryClient();
   const resources = useQuery({ queryKey: ["platform", "resources"], queryFn: () => api<Resource[]>("/admin/v1/platform/resources") });
   const health = useQuery({ queryKey: ["platform", "health"], queryFn: () => api<Health[]>("/admin/v1/platform/event-health"), refetchInterval: 30_000 });
+  const work = useQuery({ queryKey: ["platform", "background"], queryFn: () => api<BackgroundHealth>("/admin/v1/platform/background-health"), refetchInterval: 30_000 });
   const backup = useQuery({ queryKey: ["platform", "backup"], queryFn: () => api<BackupHealth>("/admin/v1/platform/backup-health") });
   const mail = useQuery({ queryKey: ["platform", "mail"], queryFn: () => api<MailHealth>("/admin/v1/platform/mail-health"), refetchInterval: 30_000 });
   const keys = useQuery({ queryKey: ["platform", "keys"], queryFn: () => api<Key[]>("/admin/v1/platform/signing-keys") });
@@ -74,6 +75,21 @@ export function PlatformOpsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) 
               { key: "last", label: t("platform.mail_last"), children: mail.data.lastSentAt ? formatDateTime(mail.data.lastSentAt, prefs) : "—" },
               { key: "error", label: t("platform.last_error"), children: <span style={{ overflowWrap: "anywhere" }}>{mail.data.lastError ?? "—"}</span> },
             ]} />
+          </Space>
+        )}
+      </Card>
+      <Card title={t("platform.work")} loading={work.isPending}>
+        {work.data && (
+          <Space direction="vertical" style={{ width: "100%" }}>
+            <Alert showIcon type={work.data.state === "OK" ? "success" : "error"} message={t(`platform.work_${work.data.state}`)}
+              description={work.data.state === "OK" ? undefined : t(`platform.work_help_${work.data.state}`)} />
+            <Table<BackgroundJob> rowKey="name" dataSource={work.data.jobs} pagination={false} size="small" style={{ overflowX: "auto" }}
+              columns={[
+                { title: t("platform.job"), render: (_, j) => t(`platform.job_${j.name}`) },
+                { title: t("guests.state"), render: (_, j) => <Tag color={j.late ? "red" : "green"}>{t(j.late ? "platform.job_late" : "platform.job_ok")}</Tag> },
+                { title: t("platform.job_last_ok"), dataIndex: "lastOkAt", render: (v: string | null) => (v ? formatDateTime(v, prefs) : "—") },
+                { title: t("platform.last_error"), render: (_, j) => (j.lastErrorAt ? `${formatDateTime(j.lastErrorAt, prefs)} — ${j.lastError}` : "—") },
+              ]} />
           </Space>
         )}
       </Card>

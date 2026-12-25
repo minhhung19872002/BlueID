@@ -362,9 +362,11 @@ public sealed class LifecycleWorkflowMonitor(IServiceScopeFactory scopes, TimePr
             try
             {
                 await RunOnceAsync(stoppingToken);
+                Monitoring.JobHealth.Ran("LIFECYCLE_WORKFLOWS");
             }
             catch (Exception e) when (e is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
+                Monitoring.JobHealth.Failed("LIFECYCLE_WORKFLOWS", e);
                 log.LogError(e, "Lifecycle workflow run failed");
             }
 

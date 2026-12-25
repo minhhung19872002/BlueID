@@ -13291,6 +13291,35 @@
         }
       }
     },
+    "/admin/v1/platform/background-health": {
+      "get": {
+        "tags": [
+          "PlatformOperations"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfBackgroundHealthDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfBackgroundHealthDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfBackgroundHealthDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1/platform/signing-keys": {
       "get": {
         "tags": [
@@ -15744,6 +15773,28 @@
           },
           "data": {
             "$ref": "#/components/schemas/AuthenticationStrengthsDto"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ApiResponseOfBackgroundHealthDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/BackgroundHealthDto"
           },
           "message": {
             "type": "string",
@@ -19565,6 +19616,52 @@
           },
           "sku": {
             "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BackgroundHealthDto": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string"
+          },
+          "lastSeenAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackgroundJobDto"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "BackgroundJobDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "late": {
+            "type": "boolean"
+          },
+          "lastOkAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lastErrorAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lastError": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false

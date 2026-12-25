@@ -108,6 +108,17 @@ public sealed record BackupHealthDto(string State, DateTimeOffset? LastBackupAt,
 
 public sealed record GetBackupHealth : IRequest<BackupHealthDto>;
 
+/// <summary>Late: no good pass for three hours. LastError: the kind of the last error, kept after the loop works again.</summary>
+public sealed record BackgroundJobDto(string Name, bool Late, DateTimeOffset? LastOkAt, DateTimeOffset? LastErrorAt, string? LastError);
+
+/// <summary>
+/// Contract 1.74 (docs/00 D156, BUG-189): is the background work (mail, events, clean-up, reminders …) being done. State: OK, FAILING (a loop is late)
+/// or STOPPED (no process has run it for five minutes).
+/// </summary>
+public sealed record BackgroundHealthDto(string State, DateTimeOffset? LastSeenAt, IReadOnlyList<BackgroundJobDto> Jobs);
+
+public sealed record GetBackgroundHealth : IRequest<BackgroundHealthDto>;
+
 public sealed record SigningKeyDto(string Kid, string Algorithm, string Status, DateTimeOffset CreatedAt, DateTimeOffset? ActivatedAt, DateTimeOffset? RetireAt,
     bool CanBecomeActive);
 
@@ -179,6 +190,7 @@ public sealed partial class PlatformHandlers(BlueIdDbContext db, ICurrentUser me
     Microsoft.Extensions.Configuration.IConfiguration config)
     : IRequestHandler<ListPlatformResources, IReadOnlyList<PlatformResourceDto>>, IRequestHandler<GetEventHealth, IReadOnlyList<EventHealthDto>>,
       IRequestHandler<GetMailHealth, MailHealthDto>, IRequestHandler<GetBackupHealth, BackupHealthDto>,
+      IRequestHandler<GetBackgroundHealth, BackgroundHealthDto>,
       IRequestHandler<ListSigningKeys, IReadOnlyList<SigningKeyDto>>, IRequestHandler<RotateSigningKey, IReadOnlyList<SigningKeyDto>>
 {
     /// <summary>So many messages in a row that did not leave: the server is at fault, not one recipient.</summary>
@@ -239,6 +251,18 @@ public sealed partial class PlatformHandlers(BlueIdDbContext db, ICurrentUser me
             await mail.CountAsync(m => m.Status == MailStatus.Failed && m.CreatedAt >= weekAgo, ct),
             await mail.CountAsync(m => m.Status == MailStatus.Sent && m.CreatedAt >= weekAgo, ct),
             last?.SentAt, oldest, error is null ? null : Address().Replace(error, "…"));
+    }
+
+    public async Task<BackgroundHealthDto> Handle(GetBackgroundHealth r, CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var rows = await db.BackgroundJobs.AsNoTracking().ToDictionaryAsync(j => j.Name, ct);
+        var seen = rows.GetValueOrDefault(Monitoring.JobHealth.Process)?.LastOkAt;
+        var late = now - Monitoring.JobHealth.LateAfter;
+        var jobs = Monitoring.JobHealth.Names.Select(n => rows.GetValueOrDefault(n)).OfType<BackgroundJob>()
+            .Select(j => new BackgroundJobDto(j.Name, j.StartedAt < late && (j.LastOkAt is null || j.LastOkAt < late), j.LastOkAt, j.LastErrorAt, j.LastError)).ToList();
+        var state = seen is null || seen < now - Monitoring.JobHealth.StoppedAfter ? "STOPPED" : jobs.Any(j => j.Late) ? "FAILING" : "OK";
+        return new BackgroundHealthDto(state, seen, jobs);
     }
 
     /// <summary>A daily backup may take its time; one that is missed shows within hours.</summary>

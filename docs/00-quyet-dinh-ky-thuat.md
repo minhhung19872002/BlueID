@@ -2537,3 +2537,12 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
   mỗi ngày một lần không bị báo nhầm. Khi thấy im lặng còn chờ thêm 10 phút, phòng khi chính BlueID vừa ngừng.
 - **Không xét**: bên gọi SCIM bằng token (không biết nhịp), tác tử chưa gọi lần nào, tenant tạm ngưng, kết nối đã tắt.
 - **Phương án bỏ**: gửi thư báo đã khỏi (thêm thư, portal đã hết cảnh báo).
+
+## D156. Báo khi việc chạy nền dừng (contract 1.74, 2026-12-25, BUG-189)
+
+- **Vấn đề**: mọi thư nhắc và cảnh báo đều do worker làm; worker chết thì chính các cảnh báo đó im theo.
+- **Quyết định**: worker ghi nhịp mỗi phút và mỗi vòng ghi lượt tốt, lượt lỗi gần nhất vào `auth.background_jobs`. Trang do `api` trả lời nên vẫn báo
+  được khi worker chết. Báo trên portal, **không** gửi thư: chính worker là bên gửi thư.
+- **Ngưỡng**: 5 phút không nhịp là dừng; 3 giờ không lượt nào tốt là lỗi (vòng dài nhất chạy mỗi giờ). Worker vừa khởi động lại thì tính lại từ đầu.
+- **Ghi trong bộ nhớ, lưu mỗi phút**: có vòng chạy hai lần mỗi giây, ghi thẳng CSDL thì tốn.
+- **Phương án bỏ**: cho `/health` của worker báo hỏng khi một việc lỗi — container bị khởi động lại liên tục vì một lỗi mà khởi động lại không chữa được.

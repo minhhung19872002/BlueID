@@ -6,18 +6,27 @@ import { api } from "../api/client";
 
 export interface BackupHealth { state: "NONE" | "OK" | "LATE" | "OFF"; lastBackupAt: string | null; lateAfterHours: number }
 
+export interface BackgroundJob { name: string; late: boolean; lastOkAt: string | null; lastErrorAt: string | null; lastError: string | null }
+export interface BackgroundHealth { state: "OK" | "FAILING" | "STOPPED"; lastSeenAt: string | null; jobs: BackgroundJob[] }
+
 /** Contract 1.70 (docs/00 D151): what operators must know on every page — the notice by mail does not arrive when mail itself is broken. */
 export function PlatformAlerts() {
   const { t } = useTranslation();
   const events = useQuery({ queryKey: ["platform", "health"], queryFn: () => api<{ name: string; state: string }[]>("/admin/v1/platform/event-health"), refetchInterval: 300_000 });
   const mail = useQuery({ queryKey: ["platform", "mail"], queryFn: () => api<{ state: string }>("/admin/v1/platform/mail-health"), refetchInterval: 300_000 });
   const backup = useQuery({ queryKey: ["platform", "backup"], queryFn: () => api<BackupHealth>("/admin/v1/platform/backup-health"), refetchInterval: 300_000 });
+  const work = useQuery({ queryKey: ["platform", "background"], queryFn: () => api<BackgroundHealth>("/admin/v1/platform/background-health"), refetchInterval: 300_000 });
   const failing = (events.data ?? []).filter((h) => h.state === "FAILING").map((h) => h.name);
   const mailFails = mail.data?.state === "FAILING";
   const noBackup = backup.data?.state === "NONE" || backup.data?.state === "LATE";
-  if (failing.length === 0 && !mailFails && !noBackup) return null;
+  const workFails = work.data !== undefined && work.data.state !== "OK";
+  if (failing.length === 0 && !mailFails && !noBackup && !workFails) return null;
   return (
     <Space direction="vertical" style={{ width: "100%", marginBottom: 16 }}>
+      {work.data && workFails && (
+        <Alert showIcon type="error" message={t(`platform.work_${work.data.state}`)}
+          description={<>{t(`platform.work_help_${work.data.state}`)} <Link to="/platform/operations">{t("platform.open_operations")}</Link></>} />
+      )}
       {failing.length > 0 && (
         <Alert showIcon type="error" message={t("platform.events_FAILING", { products: failing.join(", ") })}
           description={<>{t("platform.events_help")} <Link to="/platform/operations">{t("platform.open_operations")}</Link></>} />

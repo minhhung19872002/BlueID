@@ -50,9 +50,11 @@ public sealed class TenantPurger(IServiceScopeFactory scopes, TimeProvider clock
             try
             {
                 await RunOnceAsync(stoppingToken);
+                Monitoring.JobHealth.Ran("TENANT_PURGE");
             }
             catch (Exception e) when (e is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
+                Monitoring.JobHealth.Failed("TENANT_PURGE", e);
                 log.LogError(e, "Tenant purge failed; next run in ten minutes");
             }
 

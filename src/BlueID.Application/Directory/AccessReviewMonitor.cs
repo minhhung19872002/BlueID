@@ -38,9 +38,11 @@ public sealed class AccessReviewMonitor(IServiceScopeFactory scopes, TimeProvide
             try
             {
                 await RunOnceAsync(stoppingToken);
+                Monitoring.JobHealth.Ran("ACCESS_REVIEWS");
             }
             catch (Exception e) when (e is not OperationCanceledException || !stoppingToken.IsCancellationRequested)
             {
+                Monitoring.JobHealth.Failed("ACCESS_REVIEWS", e);
                 log.LogError(e, "Access review completion failed");
             }
 
