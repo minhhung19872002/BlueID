@@ -37,10 +37,9 @@ public sealed partial class DirectoryWriter
             }
 
             tenant.Slug = slug;
-            if (!await db.TenantSlugs.IgnoreQueryFilters().AnyAsync(s => s.TenantId == tenantId && s.Slug == slug, ct))
-            {
-                db.TenantSlugs.Add(new TenantSlug { TenantId = tenantId, Slug = slug });
-            }
+            // The name it leaves too: an organisation created by a node still on the version before 1.80 has no row yet (BUG-207).
+            var known = await db.TenantSlugs.IgnoreQueryFilters().Where(s => s.TenantId == tenantId).Select(s => s.Slug).ToListAsync(ct);
+            db.TenantSlugs.AddRange(new[] { before, slug }.Except(known, StringComparer.Ordinal).Select(n => new TenantSlug { TenantId = tenantId, Slug = n }));
 
             await SaveUniqueAsync(ct, SlugTaken);
             await ChangeAsync(tenantId, "tenant", tenantId, "slug_changed", new { slug, previousSlug = before }, ct, "tenant.slug_changed");

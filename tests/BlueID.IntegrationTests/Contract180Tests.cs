@@ -54,6 +54,22 @@ public sealed class Contract180Tests(StackFixture stack)
         Strings(await AtProductAsync(w.Tenant), "formerSlugs").Should().Equal(name);
     }
 
+    /// <summary>BUG-207: during a rolling upgrade a node of the version before may still create organisations, without a row among the short names.</summary>
+    [Fact]
+    public async Task An_organisation_created_by_the_version_before_keeps_its_name_too()
+    {
+        var (w, other) = (await WorldAsync(), await WorldAsync());
+        await using (var scope = stack.WebScope())
+        {
+            (await scope.ServiceProvider.GetRequiredService<BlueIdDbContext>().TenantSlugs.IgnoreQueryFilters().Where(s => s.TenantId == w.Tenant).ExecuteDeleteAsync()).Should().Be(1);
+        }
+
+        var (op, _) = await Phase12TenantAdminTests.OperatorAsync(stack);
+        Code(await RenameAsync(op, other, w.Slug)).Should().Be("tenant_slug_taken");
+        Strings((await RenameAsync(op, w, w.Slug + "-new")).Body.GetProperty("data"), "formerSlugs").Should().Equal(w.Slug);
+        Code(await RenameAsync(op, other, w.Slug)).Should().Be("tenant_slug_taken");
+    }
+
     [Fact]
     public async Task Only_operators_rename_and_only_to_a_name_that_can_be_an_address()
     {

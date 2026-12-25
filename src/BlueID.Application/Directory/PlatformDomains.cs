@@ -67,7 +67,8 @@ public static partial class PlatformDomains
     {
         var domain = suffix is null ? null : $"{name}.{suffix}";
         return db.Domains.IgnoreQueryFilters().Where(d => d.Domain == domain && d.TenantId != tenantId && d.VerifiedAt != null).Select(d => d.Id)
-            .Concat(db.TenantSlugs.IgnoreQueryFilters().Where(s => s.Slug == name && s.TenantId != tenantId).Select(s => s.Id)).AnyAsync(ct);
+            .Concat(db.TenantSlugs.IgnoreQueryFilters().Where(s => s.Slug == name && s.TenantId != tenantId).Select(s => s.Id))
+            .Concat(db.Tenants.IgnoreQueryFilters().Where(t => t.Slug == name && t.Id != tenantId).Select(t => t.Id)).AnyAsync(ct);
     }
 
     /// <summary>At start: marks the initial domains given before contract 1.55 (the migration does not know the platform's domain). Idempotent.</summary>
