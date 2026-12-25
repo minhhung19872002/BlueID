@@ -3,7 +3,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Switch, Table, Tag, Typography, Upload } from "antd";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type Me } from "../api/client";
-import { timeZones } from "../format";
+import { formatDateTime, timeZones } from "../format";
+import { streamProblem } from "../readable";
 import { ExtensionAttributesCard } from "./ExtensionAttributes";
 import { TenantProfileCard } from "./TenantProfile";
 import { SignUpPolicyCard } from "./SignUpPolicy";
@@ -262,8 +263,8 @@ export function SettingsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
               { title: t("settings.stream_name"), render: (_, x) => <><div>{x.name}</div><Typography.Text type="secondary" style={{ wordBreak: "break-all" }}>{x.targetUrl}</Typography.Text></> },
               { title: t("settings.stream_logs"), render: (_, x) => <>{x.auditLogs && <Tag>{t("settings.stream_audit")}</Tag>}{x.signInLogs && <Tag>{t("settings.stream_signins")}</Tag>}</> },
               { title: t("settings.stream_status"), render: (_, x) => !x.enabled ? <Tag>{t("settings.stream_off")}</Tag>
-                : x.lastError ? <Tag color="red">{x.lastError}</Tag>
-                : x.lastSentAt ? <Tag color="green">{new Date(x.lastSentAt).toLocaleString()}</Tag> : <Tag>{t("settings.stream_waiting")}</Tag> },
+                : x.lastError ? <Tag color="red" title={x.lastError} style={{ whiteSpace: "normal" }}>{streamProblem(t, x.lastError)}</Tag>
+                : x.lastSentAt ? <Tag color="green">{formatDateTime(x.lastSentAt, prefs)}</Tag> : <Tag>{t("settings.stream_waiting")}</Tag> },
               { title: t("common.actions"), render: (_, x) => can("policies.write") && (
                 <Space wrap>
                   <Button size="small" onClick={() => setStreamDraft({ id: x.id, name: x.name, targetUrl: x.targetUrl, format: x.format, auditLogs: x.auditLogs, signInLogs: x.signInLogs,
@@ -318,8 +319,8 @@ export function SettingsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
       {can("policies.read") && <GroupPolicyCard canWrite={can("policies.write")} />}
       {can("policies.read") && <LicenseAutoClaimCard canWrite={can("policies.write")} />}
       {can("policies.read") && <SupportAccessCard canDecide={can("roles.write")} prefs={prefs} />}
-      {can("policies.read") && <CertificateAuthCard canWrite={can("policies.write")} />}
-      {can("lifecycle.read") && <LifecycleWorkflowsCard canWrite={can("lifecycle.write")} />}
+      {can("policies.read") && <CertificateAuthCard prefs={prefs} canWrite={can("policies.write")} />}
+      {can("lifecycle.read") && <LifecycleWorkflowsCard prefs={prefs} canWrite={can("lifecycle.write")} />}
       {can("policies.read") && <ProfileFieldsCard canWrite={can("policies.write")} />}
       {can("policies.read") && <ProfileCardPolicyCard canWrite={can("policies.write")} />}
       {can("directory.users.read") && <ExtensionAttributesCard canWrite={can("tenant.settings.write")} />}

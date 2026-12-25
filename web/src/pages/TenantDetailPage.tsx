@@ -7,19 +7,12 @@ import {
   api, ApiFailure, download, type DirectoryUser, type Page, type PlatformCatalog, type ProductTenantStatus, type Subscription, type TenantAuditEntry,
   type TenantDetail,
 } from "../api/client";
-import { formatDateTime, type DisplayPrefs } from "../format";
+import { formatDateTime, fromDateTimeInput, toDateTimeInput, type DisplayPrefs } from "../format";
 import { SentSupportRequests } from "./SupportAccess";
 
 import { ScheduleChangeModal, ScheduledChanges } from "./SubscriptionChanges";
 
 interface SubDraft { sku: string; seats: number; validTo: string | null; isTrial: boolean; existing: boolean }
-
-/** An ISO instant as the value of a datetime-local input (the browser's own time zone). */
-function toLocalInput(iso: string): string {
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
 
 /** Platform operators: one tenant (docs/00 D37–D41) — domains, people, subscriptions, products, history, support, the end. */
 export function TenantDetailPage({ prefs }: { prefs: DisplayPrefs }) {
@@ -189,16 +182,16 @@ export function TenantDetailPage({ prefs }: { prefs: DisplayPrefs }) {
                 options={(catalog.data?.skus ?? []).map((s) => ({ value: s.sku, label: `${s.sku} — ${s.product}` }))} />
             </Form.Item>
             <Form.Item label={t("tenants.seats")} htmlFor="sub-seats"><InputNumber id="sub-seats" min={0} max={1000000} value={sub.seats} onChange={(v) => setSub({ ...sub, seats: v ?? 0 })} /></Form.Item>
-            <Form.Item label={t("tenants.valid_to")} htmlFor="sub-to" extra={sub.isTrial ? t("tenants.trial_needs_end") : t("tenants.empty_no_end")}>
-              <Input id="sub-to" type="datetime-local" style={{ maxWidth: 260 }} value={sub.validTo ? toLocalInput(sub.validTo) : ""}
-                onChange={(e) => setSub({ ...sub, validTo: e.target.value ? new Date(e.target.value).toISOString() : null })} />
+            <Form.Item label={t("tenants.valid_to")} htmlFor="sub-to" extra={`${sub.isTrial ? t("tenants.trial_needs_end") : t("tenants.empty_no_end")} ${t("common.in_time_zone", { zone: prefs.timeZone })}`}>
+              <Input id="sub-to" type="datetime-local" style={{ maxWidth: 260 }} value={sub.validTo ? toDateTimeInput(sub.validTo, prefs.timeZone) : ""}
+                onChange={(e) => setSub({ ...sub, validTo: e.target.value ? fromDateTimeInput(e.target.value, prefs.timeZone) : null })} />
             </Form.Item>
             <Checkbox checked={sub.isTrial} onChange={(e) => setSub({ ...sub, isTrial: e.target.checked })}>{t("tenants.trial")}</Checkbox>
           </Form>
         )}
       </Modal>
 
-      {changing && <ScheduleChangeModal tenantId={id!} subscription={changing} catalog={catalog.data} onClose={() => setChanging(null)}
+      {changing && <ScheduleChangeModal prefs={prefs} tenantId={id!} subscription={changing} catalog={catalog.data} onClose={() => setChanging(null)}
         onSaved={async () => { setChanging(null); await refresh(); }} />}
 
       <Modal open={support !== null} title={t("tenants.support")} okText={t("tenants.support_start")} cancelText={t("common.cancel")}

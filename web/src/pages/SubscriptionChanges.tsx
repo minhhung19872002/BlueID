@@ -3,7 +3,7 @@ import { useMutation } from "@tanstack/react-query";
 import { App, Button, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type PlatformCatalog, type Subscription } from "../api/client";
-import { formatDateTime, type DisplayPrefs } from "../format";
+import { formatDateTime, fromDateTimeInput, type DisplayPrefs } from "../format";
 
 /** Contract 1.50 (B-41, docs/00 D128): the scheduled changes of a subscription; platform operators may withdraw them (onCancel). */
 export function ScheduledChanges({ subscription, prefs, onCancel, cancelling }: {
@@ -34,8 +34,8 @@ export function ScheduledChanges({ subscription, prefs, onCancel, cancelling }: 
 }
 
 /** Platform operators: another number of seats and/or another SKU of the same product at a later moment. */
-export function ScheduleChangeModal({ tenantId, subscription, catalog, onClose, onSaved }: {
-  tenantId: string; subscription: Subscription; catalog: PlatformCatalog | undefined; onClose: () => void; onSaved: () => Promise<void>;
+export function ScheduleChangeModal({ tenantId, subscription, catalog, onClose, onSaved, prefs }: {
+  prefs: DisplayPrefs; tenantId: string; subscription: Subscription; catalog: PlatformCatalog | undefined; onClose: () => void; onSaved: () => Promise<void>;
 }) {
   const { t } = useTranslation();
   const { message } = App.useApp();
@@ -46,7 +46,7 @@ export function ScheduleChangeModal({ tenantId, subscription, catalog, onClose, 
   const others = (catalog?.skus ?? []).filter((s) => s.product === product && s.sku !== subscription.sku);
   const save = useMutation({
     mutationFn: () => api(`/admin/v1/platform/tenants/${tenantId}/subscriptions/${encodeURIComponent(subscription.sku)}/changes`, {
-      method: "POST", body: { effectiveAt: new Date(at).toISOString(), seats, toSku: toSku ?? null },
+      method: "POST", body: { effectiveAt: fromDateTimeInput(at, prefs.timeZone), seats, toSku: toSku ?? null },
     }),
     onSuccess: async () => { void message.success(t("sub_changes.scheduled")); await onSaved(); },
     onError: (e: unknown) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed")),
@@ -55,7 +55,7 @@ export function ScheduleChangeModal({ tenantId, subscription, catalog, onClose, 
     <Modal open title={t("sub_changes.title", { sku: subscription.sku })} okText={t("sub_changes.schedule")} cancelText={t("common.cancel")}
       okButtonProps={{ loading: save.isPending, disabled: !at || (seats === null && !toSku) }} onOk={() => save.mutate()} onCancel={onClose} destroyOnHidden>
       <Form layout="vertical">
-        <Form.Item label={t("sub_changes.at")} htmlFor="change-at" required>
+        <Form.Item label={t("sub_changes.at")} htmlFor="change-at" required extra={t("common.in_time_zone", { zone: prefs.timeZone })}>
           <Input id="change-at" type="datetime-local" style={{ maxWidth: 260 }} value={at} onChange={(e) => setAt(e.target.value)} />
         </Form.Item>
         <Form.Item label={t("sub_changes.new_seats")} htmlFor="change-seats" extra={t("sub_changes.seats_help")}>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { formatDateTime } from "./format";
-import { deviceName, failureText } from "./readable";
+import { formatDate, formatDateTime, fromDateTimeInput, toDateTimeInput } from "./format";
+import { deviceName, failureText, streamProblem } from "./readable";
 import { fromB64u, toB64u } from "./webauthn";
 import en from "./i18n/locales/en.json";
 import vi from "./i18n/locales/vi.json";
@@ -14,6 +14,45 @@ describe("formatDateTime", () => {
 
   it("shows a dash for missing values", () => {
     expect(formatDateTime(null, { locale: "en", timeZone: "UTC", hourCycle: null })).toBe("—");
+  });
+});
+
+describe("date and time fields", () => {
+  it("read and write the person's own time zone, whatever the browser's is", () => {
+    expect(toDateTimeInput("2026-11-25T18:30:00Z", "Asia/Ho_Chi_Minh")).toBe("2026-11-26T01:30");
+    expect(fromDateTimeInput("2026-11-26T01:30", "Asia/Ho_Chi_Minh")).toBe("2026-11-25T18:30:00.000Z");
+    expect(toDateTimeInput("2026-11-25T17:00:00Z", "Asia/Ho_Chi_Minh")).toBe("2026-11-26T00:00");
+    expect(formatDate("2026-11-25T18:30:00Z", { locale: "en-GB", timeZone: "Asia/Ho_Chi_Minh", hourCycle: null })).toBe("26 Nov 2026");
+  });
+
+  it("keep a year that is still being typed", () => {
+    for (const local of ["0002-11-25T10:30", "0202-11-25T10:30"]) {
+      expect(toDateTimeInput(fromDateTimeInput(local, "Asia/Ho_Chi_Minh"), "Asia/Ho_Chi_Minh")).toBe(local);
+    }
+  });
+
+  it("agree around a change of the clocks", () => {
+    // New York: 2026-03-08 02:00 → 03:00, 2026-11-01 02:00 → 01:00.
+    for (const local of ["2026-03-08T01:30", "2026-03-08T03:30", "2026-03-07T23:00", "2026-11-01T00:30", "2026-11-01T02:30", "2026-07-01T12:00"]) {
+      expect(toDateTimeInput(fromDateTimeInput(local, "America/New_York"), "America/New_York")).toBe(local);
+    }
+  });
+});
+
+describe("no page formats dates on its own", () => {
+  it("goes through format.ts", () => {
+    const pages = import.meta.glob("./**/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+    expect(Object.keys(pages).length).toBeGreaterThan(20);
+    expect(Object.entries(pages).filter(([, text]) => /toLocale(Date|Time)?String\(/.test(text)).map(([name]) => name)).toEqual([]);
+  });
+});
+
+describe("streamProblem", () => {
+  it("puts the server's short answers into words", () => {
+    const t = ((key: string, o?: { status?: string }) => key + (o?.status ?? "")) as never;
+    expect(streamProblem(t, "timeout")).toBe("settings.stream_timeout");
+    expect(streamProblem(t, "HTTP 503")).toBe("settings.stream_refused503");
+    expect(streamProblem(t, "unreachable: ConnectionError")).toBe("settings.stream_unreachable");
   });
 });
 

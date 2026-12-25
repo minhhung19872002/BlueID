@@ -33,3 +33,12 @@ export function roleName(t: TFunction, code: string): string {
 export function permissionName(t: TFunction, permission: string): string {
   return t(`permission.${permission.replaceAll(".", "_")}`, { defaultValue: permission });
 }
+
+/** Why a log stream could not deliver: the server says "timeout", "HTTP 503" or "unreachable: <reason>". */
+export function streamProblem(t: TFunction, error: string): string {
+  if (error === "timeout") {
+    return t("settings.stream_timeout");
+  }
+  const status = /^HTTP (\d{3})$/.exec(error)?.[1];
+  return status ? t("settings.stream_refused", { status }) : error.startsWith("unreachable") ? t("settings.stream_unreachable") : error;
+}

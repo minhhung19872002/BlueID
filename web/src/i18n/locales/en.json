@@ -39,7 +39,8 @@
     "cancel": "Cancel",
     "empty": "Nothing here yet",
     "edit": "Edit",
-    "delete": "Delete"
+    "delete": "Delete",
+    "in_time_zone": "In your time zone: {{zone}}"
   },
   "account": {
     "title": "My account",
@@ -814,7 +815,10 @@
     "background": "Background picture (PNG or JPEG)",
     "background_remove": "Remove the background",
     "logo_dark": "Upload logo for dark backgrounds (PNG)",
-    "logo_dark_remove": "Remove logo for dark backgrounds"
+    "logo_dark_remove": "Remove logo for dark backgrounds",
+    "stream_timeout": "The receiver did not answer in time",
+    "stream_refused": "The receiver refused (HTTP {{status}})",
+    "stream_unreachable": "The receiver cannot be reached"
   },
   "platform": {
     "title": "Operations",

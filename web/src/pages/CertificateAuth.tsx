@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, App, Button, Card, Form, Input, Modal, Popconfirm, Select, Space, Switch, Table, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure } from "../api/client";
+import { formatDate, type DisplayPrefs } from "../format";
 
 interface CertificateAuthPolicy {
   available: boolean;
@@ -32,8 +33,8 @@ const failure = (e: unknown) => (e instanceof ApiFailure ? e.message : String(e)
  * Contract 1.42 (docs/00 D117, docs/13 row 5i): the organisation's own certificate authorities and whether people may sign in with a
  * certificate (smart card or software certificate) they issue.
  */
-export function CertificateAuthCard({ canWrite }: { canWrite: boolean }) {
-  const { t, i18n } = useTranslation();
+export function CertificateAuthCard({ canWrite, prefs }: { canWrite: boolean; prefs: DisplayPrefs }) {
+  const { t } = useTranslation();
   const { message } = App.useApp();
   const qc = useQueryClient();
   const policy = useQuery({ queryKey: ["policy", "certificate-auth"], queryFn: () => api<CertificateAuthPolicy>("/admin/v1/policies/certificate-auth") });
@@ -70,7 +71,7 @@ export function CertificateAuthCard({ canWrite }: { canWrite: boolean }) {
     onSuccess: refresh,
     onError: (e) => setProblem(failure(e)),
   });
-  const date = (v: string) => new Date(v).toLocaleDateString(i18n.language);
+  const date = (v: string) => formatDate(v, prefs);
 
   if (policy.data && !policy.data.available) {
     return (

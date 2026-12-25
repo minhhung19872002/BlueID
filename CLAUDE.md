@@ -391,4 +391,5 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   `canLeave` (1.78) must stay what `LeaveGroup` does (`Contract178Tests`).
 - Role and permission names (BUG-203): `roleName`/`permissionName`; a new admin role or permission gets `role.*`, `role_about.*`, `permission.*` in en+vi (`PortalWordsTests`). The last active holder of
   GLOBAL_ADMIN or PLATFORM_ADMIN is never removed (`EnsureNotLastGlobalAdminAsync`, BUG-204): a new way to take a role or a person away calls it under the tenant lock.
+- Portal dates (BUG-205): shown and typed only through `web/src/format.ts` (the person's time zone, never the browser's); `format.test.ts` scans the pages.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

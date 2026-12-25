@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, App, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Switch, Table, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type DirectoryUser, type Group, type OrgUnit, type Page, type Subscription } from "../api/client";
+import { formatDateTime, type DisplayPrefs } from "../format";
 
 interface Task { type: string; groupIds?: string[] | null; skus?: string[] | null }
 
@@ -40,7 +41,7 @@ const tasksOf: Record<Workflow["kind"], string[]> = {
 const statusColor: Record<string, string> = { COMPLETED: "green", DONE: "green", FAILED: "red", SKIPPED: "default", RUNNING: "blue" };
 
 /** Contract 1.42 (docs/00 D115, docs/13 row 18g): joiner and leaver workflows that run on people's hire and leave dates. */
-export function LifecycleWorkflowsCard({ canWrite }: { canWrite: boolean }) {
+export function LifecycleWorkflowsCard({ canWrite, prefs }: { canWrite: boolean; prefs: DisplayPrefs }) {
   const { t } = useTranslation();
   const { message } = App.useApp();
   const qc = useQueryClient();
@@ -82,7 +83,7 @@ export function LifecycleWorkflowsCard({ canWrite }: { canWrite: boolean }) {
           ) },
         ]} />
       {draft && <WorkflowEditor draft={draft} problem={problem} setProblem={setProblem} onClose={() => setDraft(null)} />}
-      {runsOf && <RunsModal workflow={runsOf} canWrite={canWrite} onClose={() => setRunsOf(null)} />}
+      {runsOf && <RunsModal prefs={prefs} workflow={runsOf} canWrite={canWrite} onClose={() => setRunsOf(null)} />}
     </Card>
   );
 }
@@ -168,7 +169,7 @@ function WorkflowEditor({ draft, problem, setProblem, onClose }: { draft: Draft;
   );
 }
 
-function RunsModal({ workflow, canWrite, onClose }: { workflow: Workflow; canWrite: boolean; onClose: () => void }) {
+function RunsModal({ workflow, canWrite, onClose, prefs }: { prefs: DisplayPrefs; workflow: Workflow; canWrite: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   const qc = useQueryClient();
   const runs = useQuery({ queryKey: ["lifecycle", workflow.id, "runs"], queryFn: () => api<Run[]>(`/admin/v1/lifecycle-workflows/${workflow.id}/runs`) });
@@ -204,7 +205,7 @@ function RunsModal({ workflow, canWrite, onClose }: { workflow: Workflow; canWri
               <Tag key={x.type} color={statusColor[x.status]}>{x.type === "RUN" ? x.code : t(`lifecycle.task_${x.type}`)}{x.code && x.type !== "RUN" ? ` (${x.code})` : ""}</Tag>
             ))}</Space>
           ) },
-          { title: t("lifecycle.at"), render: (_, r) => new Date(r.createdAt).toLocaleString() },
+          { title: t("lifecycle.at"), render: (_, r) => formatDateTime(r.createdAt, prefs) },
         ]} />
     </Modal>
   );

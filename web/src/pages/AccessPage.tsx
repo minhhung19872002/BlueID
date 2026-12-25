@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { App, Button, Card, Checkbox, Form, Input, InputNumber, Modal, Popconfirm, Select, Space, Switch, Table, Tag, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type DirectoryUser, type Group, type Me, type Page } from "../api/client";
-import { type DisplayPrefs } from "../format";
+import { formatDateTime, type DisplayPrefs } from "../format";
 import { AccessReviewsCard } from "./AccessReviewsCard";
 import { AccessPackagesCard } from "./AccessPackagesCard";
 
@@ -179,7 +179,7 @@ export function AccessPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
             { title: t("access.risk_level"), dataIndex: "level", render: (v: string) => <Tag color={v === "HIGH" ? "red" : v === "MEDIUM" ? "orange" : "default"}>{t(`access.risk_${v.toLowerCase()}`)}</Tag> },
             { title: t("access.risk_state"), dataIndex: "state", render: (v: string) => t(`access.rs_${v}`) },
             { title: t("access.risk_reason"), dataIndex: "reason", render: (v: string) => t(`access.rr_${v}`) },
-            { title: t("access.risk_changed"), dataIndex: "changedAt", render: (v: string) => new Date(v).toLocaleString() },
+            { title: t("access.risk_changed"), dataIndex: "changedAt", render: (v: string) => formatDateTime(v, prefs) },
             { title: t("common.actions"), render: (_, x) => canWrite && (x.state === "AT_RISK" || x.state === "CONFIRMED_COMPROMISED") && (
               <Space wrap>
                 {x.state === "AT_RISK" && (
@@ -360,7 +360,7 @@ export function AccessPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
           columns={[
             { title: t("access.terms_person"), render: (_, a) => <Typography.Text style={{ overflowWrap: "anywhere" }}>{a.displayName} ({a.userPrincipalName})</Typography.Text> },
             { title: t("access.terms_version"), dataIndex: "version", render: (v: number) => (v === acceptancesOf?.version ? v : <Tag>{v}</Tag>) },
-            { title: t("access.terms_when"), dataIndex: "acceptedAt", render: (v: string) => new Date(v).toLocaleString() },
+            { title: t("access.terms_when"), dataIndex: "acceptedAt", render: (v: string) => formatDateTime(v, prefs) },
           ]} />
       </Modal>
 

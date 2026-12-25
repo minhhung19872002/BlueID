@@ -39,7 +39,8 @@
     "cancel": "Huỷ",
     "empty": "Chưa có gì",
     "edit": "Sửa",
-    "delete": "Xoá"
+    "delete": "Xoá",
+    "in_time_zone": "Theo múi giờ của bạn: {{zone}}"
   },
   "account": {
     "title": "Tài khoản của tôi",
@@ -814,7 +815,10 @@
     "background": "Ảnh nền (PNG hoặc JPEG)",
     "background_remove": "Bỏ ảnh nền",
     "logo_dark": "Tải logo cho nền tối (PNG)",
-    "logo_dark_remove": "Bỏ logo cho nền tối"
+    "logo_dark_remove": "Bỏ logo cho nền tối",
+    "stream_timeout": "Nơi nhận không trả lời kịp",
+    "stream_refused": "Nơi nhận từ chối (HTTP {{status}})",
+    "stream_unreachable": "Không kết nối được tới nơi nhận"
   },
   "platform": {
     "title": "Vận hành",
