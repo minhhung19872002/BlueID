@@ -25,5 +25,6 @@ RUN chmod 0755 /usr/local/bin/blueid
 USER blueid
 ENV ASPNETCORE_HTTP_PORTS=8080 DOTNET_gcServer=1
 EXPOSE 8080
-HEALTHCHECK --interval=15s --timeout=3s --retries=5 CMD ["/usr/local/bin/blueid", "healthcheck"]
+# The first start applies every migration before it answers: until then a copy is "starting", not unhealthy (BUG-193).
+HEALTHCHECK --start-period=10m --interval=15s --timeout=3s --retries=5 CMD ["/usr/local/bin/blueid", "healthcheck"]
 ENTRYPOINT ["/usr/local/bin/blueid"]
