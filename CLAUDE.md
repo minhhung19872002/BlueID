@@ -143,7 +143,8 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Erasure: `PurgeUserAsync` must clear every new table that points at a user — `Phase12Tests` scans all uuid and text columns.
 - Backup/restore: `scripts/ops/backup.sh|restore.sh`, real check `scripts/ops/backup-restore-check.py` (copy on web 5190 / api 5191).
 - Upgrades (docs/04 4b): `scripts/ops/upgrade-check.py <url> --save|--compare state.json --client id=redirect…` before/after; rehearse with the
-  old image tag in a throwaway compose project (`-p blueid-upg`, trial env) before touching a real install.
+  old image tag in a throwaway compose project (`-p blueid-upg`, trial env) before touching a real install. A rehearsal with real product addresses maps them
+  to 127.0.0.1 (`extra_hosts` of web, api, worker): its worker delivers events and logouts (BUG-191).
   `dev-run.sh` takes BID_RUN_DB, BID_RUN_WEB_PORT, BID_RUN_API_PORT, BID_RUN_CONFIGURATION.
 - Performance: `tests/perf/prepare.py` (measurement DB, Release, tokens) → k6 `grafana/k6:1.4.2` → `prepare.py stop` (drops the DB).
   `prepare.py stop` also kills 5190/5191: do not run it between two measurements that share refresh chains.

@@ -84,6 +84,10 @@ Sau mỗi lượt triển khai kiểm chính thứ vừa đổi trên máy thậ
 Migration của BlueID chỉ thêm (bảng, cột, chỉ mục mới; không đổi định dạng thẻ, khoá ký, issuer). Web chạy migration khi khởi động. Cách làm
 đã chạy thử từ 1.21 (`7d9950b`) lên 1.35 trên bản thử có dữ liệu mẫu (2026-12-08): thẻ refresh cấp ở bản cũ vẫn dùng được sau khi nâng.
 
+Diễn tập trên bản sao dữ liệu thật: worker của bản diễn tập **gửi thật** sự kiện, đăng xuất, đẩy SCIM, luồng nhật ký và thư, ký bằng đúng khoá và issuer
+thật nên bên nhận sẽ tin. Trước khi bật, trỏ mọi tên miền nhận về `127.0.0.1` (`extra_hosts` cho web, api, worker; BUG-191), tắt đẩy SCIM và luồng nhật
+ký trong CSDL bản sao, đặt `BID_SMTP_HOST=127.0.0.1`.
+
 1. Trước: `python scripts/ops/upgrade-check.py https://<BID_HOST> --save before.json --client <id>=<redirect> …` (mọi client sản phẩm;
    `BID_CHECK_USER`/`BID_CHECK_PASSWORD` của một người thử không có MFA để đi hết đường đăng nhập + đổi mã + refresh). Ghi lại tag image đang chạy.
 2. Sao lưu: `scripts/ops/backup.sh` + bản sao `deploy/.env` và tệp sản phẩm (`BID_PRODUCT_CLIENTS_FILE`) — `.env` có khoá chủ, để 600 trên máy.

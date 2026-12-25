@@ -10,8 +10,10 @@ export interface BackupHealth { state: "NONE" | "OK" | "LATE" | "OFF"; lastBacku
 export interface BackgroundJob { name: string; late: boolean; lastOkAt: string | null; lastErrorAt: string | null; lastError: string | null }
 export interface BackgroundHealth { state: "OK" | "FAILING" | "STOPPED"; lastSeenAt: string | null; jobs: BackgroundJob[] }
 
-/** Contract 1.70 (docs/00 D151): what operators must know on every page — the notice by mail does not arrive when mail itself is broken. */
-export function PlatformAlerts({ prefs }: { prefs: DisplayPrefs }) {
+/**
+ * detailsBelow: the operations page has a card for each of these, except the certificate.
+ * Contract 1.70 (docs/00 D151): what operators must know on every page — the notice by mail does not arrive when mail itself is broken. */
+export function PlatformAlerts({ prefs, detailsBelow }: { prefs: DisplayPrefs; detailsBelow: boolean }) {
   const { t } = useTranslation();
   const events = useQuery({ queryKey: ["platform", "health"], queryFn: () => api<{ name: string; state: string }[]>("/admin/v1/platform/event-health"), refetchInterval: 300_000 });
   const mail = useQuery({ queryKey: ["platform", "mail"], queryFn: () => api<{ state: string }>("/admin/v1/platform/mail-health"), refetchInterval: 300_000 });
@@ -23,25 +25,26 @@ export function PlatformAlerts({ prefs }: { prefs: DisplayPrefs }) {
   const mailFails = mail.data?.state === "FAILING";
   const noBackup = backup.data?.state === "NONE" || backup.data?.state === "LATE";
   const workFails = work.data !== undefined && work.data.state !== "OK";
-  if (failing.length === 0 && !mailFails && !noBackup && !workFails && !tls) return null;
+  const others = !detailsBelow && (failing.length > 0 || mailFails || noBackup || workFails);
+  if (!others && !tls) return null;
   return (
     <Space direction="vertical" style={{ width: "100%", marginBottom: 16 }}>
       {tls && (
         <Alert showIcon type="error" message={t(tls.expired ? "platform.tls_expired" : "platform.tls_due", { host: tls.name, time: formatDateTime(tls.expiresAt, prefs) })}
           description={t("platform.tls_help")} />
       )}
-      {work.data && workFails && (
+      {others && work.data && workFails && (
         <Alert showIcon type="error" message={t(`platform.work_${work.data.state}`)}
           description={<>{t(`platform.work_help_${work.data.state}`)} <Link to="/platform/operations">{t("platform.open_operations")}</Link></>} />
       )}
-      {failing.length > 0 && (
+      {others && failing.length > 0 && (
         <Alert showIcon type="error" message={t("platform.events_FAILING", { products: failing.join(", ") })}
           description={<>{t("platform.events_help")} <Link to="/platform/operations">{t("platform.open_operations")}</Link></>} />
       )}
-      {mailFails && (
+      {others && mailFails && (
         <Alert showIcon type="error" message={t("platform.mail_FAILING")} description={<Link to="/platform/operations">{t("platform.open_operations")}</Link>} />
       )}
-      {backup.data && noBackup && (
+      {others && backup.data && noBackup && (
         <Alert showIcon type="error" message={t(`platform.backup_${backup.data.state}`)} description={<Link to="/platform/operations">{t("platform.open_operations")}</Link>} />
       )}
     </Space>

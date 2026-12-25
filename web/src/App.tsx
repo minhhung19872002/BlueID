@@ -126,7 +126,7 @@ function Shell({ me }: { me: Me }) {
         </Header>
         <Content style={{ padding: 16 }}>
           <main>
-            {canTenants && location.pathname !== "/platform/operations" && <PlatformAlerts prefs={prefs} />}
+            {canTenants && <PlatformAlerts prefs={prefs} detailsBelow={location.pathname === "/platform/operations"} />}
             {canApps && <ConnectionAlerts prefs={prefs} canPolicies={canPolicies} />}
             <Routes>
               <Route path="/" element={<AccountPage me={me} prefs={prefs} />} />
