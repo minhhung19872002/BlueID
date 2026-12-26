@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net.Mail;
 using System.Text.Json;
 using BlueID.Domain;
 using BlueID.Infrastructure.Localization;
@@ -46,13 +47,56 @@ public sealed class MailQueue(BlueIdDbContext db, MasterKey master, TimeProvider
 }
 
 /// <summary>
+/// When a mail that did not leave is tried again (BUG-213). A mail the server refuses is given up after <see cref="MaxRefusals"/> attempts; a server that is
+/// down, busy or refuses our sign-in says nothing about the mail, so it waits until the server works again, for as long as its content is of use.
+/// </summary>
+public static class MailRetry
+{
+    public const int MaxRefusals = 8;
+    /// <summary>An outage over a weekend night is survived; later than this, news of a sign-in or a request confuses more than it helps.</summary>
+    public static readonly TimeSpan Patience = TimeSpan.FromDays(2);
+    private static readonly TimeSpan LongestPause = TimeSpan.FromMinutes(15);
+
+    /// <summary>A code or link is not worth sending after it stopped working.</summary>
+    public static TimeSpan UsefulFor(string template) => template switch
+    {
+        "email_code" => Auth.MfaService.EmailCodeLifetime,
+        "guest_code" => Guests.Invitations.CodeLifetime,
+        "password_reset" => Auth.PasswordResetService.Lifetime,
+        "signup_link" => Auth.SelfServiceSignUp.Lifetime,
+        _ => Patience,
+    };
+
+    /// <summary>The answer is about this mail and final (5xx to the recipient or the content), or the mail itself cannot be written.</summary>
+    public static bool IsRefusal(Exception error) => error switch
+    {
+        SmtpException smtp => (int)smtp.StatusCode is >= 550 and <= 554,
+        TimeoutException or IOException or System.Net.Sockets.SocketException => false,
+        _ => true,
+    };
+
+    /// <summary>The next attempt, or null when there is no point in one.</summary>
+    public static DateTimeOffset? Next(string template, DateTimeOffset createdAt, int attempts, Exception error, DateTimeOffset now)
+    {
+        if (attempts >= MaxRefusals && IsRefusal(error))
+        {
+            return null;
+        }
+
+        var pause = TimeSpan.FromSeconds(Math.Min(LongestPause.TotalSeconds, 10 * Math.Pow(2, attempts)));
+        return now + pause < createdAt + UsefulFor(template) ? now + pause : null;
+    }
+}
+
+/// <summary>
 /// Delivers queued mail over <see cref="IMailTransport"/>. Several nodes can run it: rows are claimed with
-/// FOR UPDATE SKIP LOCKED. Failures retry with back-off; after the last attempt (or once sent) the text is wiped.
+/// FOR UPDATE SKIP LOCKED. Failures retry with back-off (<see cref="MailRetry"/>); after the last attempt (or once sent) the text is wiped.
 /// </summary>
 public sealed class MailSender(IServiceScopeFactory scopes, IMailTransport transport, MasterKey master, TimeProvider clock, ILogger<MailSender> log,
     TimeSpan? sendTimeout = null) : BackgroundService
 {
-    public const int MaxAttempts = 8;
+    /// <summary>So many silences in a row: the server is not answering anybody, and every further wait would only hold the rows longer.</summary>
+    private const int SilencesInARow = 2;
     /// <summary>SmtpClient.Timeout does not apply to asynchronous sends (BUG-170): without this, a server that accepts and says nothing stops all mail.</summary>
     private readonly TimeSpan limit = sendTimeout ?? TimeSpan.FromSeconds(30);
     private static readonly TimeSpan Every = TimeSpan.FromSeconds(2);
@@ -99,6 +143,7 @@ public sealed class MailSender(IServiceScopeFactory scopes, IMailTransport trans
             ORDER BY id LIMIT 20 FOR UPDATE SKIP LOCKED
             """).ToListAsync(ct);
         var sent = 0;
+        var silences = 0;
         foreach (var m in due)
         {
             using var patience = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -111,6 +156,7 @@ public sealed class MailSender(IServiceScopeFactory scopes, IMailTransport trans
                 m.SentAt = clock.GetUtcNow();
                 m.Content = null;
                 sent++;
+                silences = 0;
             }
             catch (Exception) when (ct.IsCancellationRequested)
             {
@@ -125,17 +171,22 @@ public sealed class MailSender(IServiceScopeFactory scopes, IMailTransport trans
                 var cause = ex.GetBaseException();
                 var text = ReferenceEquals(cause, ex) ? ex.Message : ex.Message + " " + cause.Message;
                 m.LastError = ex.GetType().Name + ": " + (text.Length > 400 ? text[..400] : text);
-                if (m.Attempts >= MaxAttempts)
+                if (MailRetry.Next(m.Template, m.CreatedAt, m.Attempts, ex, clock.GetUtcNow()) is { } next)
+                {
+                    m.NextAttemptAt = next;
+                }
+                else
                 {
                     m.Status = MailStatus.Failed;
                     m.Content = null;
                 }
-                else
-                {
-                    m.NextAttemptAt = clock.GetUtcNow() + TimeSpan.FromSeconds(10 * Math.Pow(2, m.Attempts));
-                }
 
                 log.LogWarning("Mail {MailId} ({Template}) attempt {Attempt} failed: {Error}", m.Id, m.Template, m.Attempts, ex.GetType().Name);
+                silences = ex is TimeoutException ? silences + 1 : 0;
+                if (silences == SilencesInARow)
+                {
+                    break;
+                }
             }
         }
 

@@ -333,7 +333,7 @@ mình không chiếm được tài khoản. Đặt xong: mọi phiên kết thú
 authenticator của kẻ trộm hay gỡ của chủ; portal đưa qua `/login?fresh=true`.
 
 **Thư hệ thống.** `auth.mail_messages` (ghi trong giao dịch của thay đổi), nội dung mã hoá khoá con `mail-outbox`, xoá sau khi
-gửi; `MailSender` (dịch vụ nền của Web, `FOR UPDATE SKIP LOCKED`, thử lại lùi dần 8 lần). SMTP bằng `System.Net.Mail`
+gửi; `MailSender` (dịch vụ nền của Web, `FOR UPDATE SKIP LOCKED`, thử lại lùi dần: D164). SMTP bằng `System.Net.Mail`
 (STARTTLS, SMTPUTF8) — **không dùng MailKit** vì kéo BouncyCastle (thư viện mật mã ngoài, trái nguyên tắc mục 1); cổng 465
 (TLS ngầm) vì thế không hỗ trợ, dùng 587. Hangfire (đặc tả mục 1) chưa cần ở Phase 3; đã quyết ở D30 (không dùng: hàng đợi PostgreSQL của BlueID)
 (Phase 5). Thông báo bảo mật: thiết bị mới (không gửi ở lần đăng nhập đầu tiên đời tài khoản), đổi mật khẩu, thêm/bớt
@@ -2610,3 +2610,11 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
   bản cũ không đọc được chú thích có thêm phần khác và sẽ báo nhầm là chưa sao lưu. Bản sao lưu cũng không mang thiết lập này theo.
 - Ghi lúc **chụp**, không phải lúc gửi: đó là mốc mà phục hồi từ nơi kia đưa về được.
 - Đã có rồi ngừng thì báo ở mọi trang; chưa từng có thì chỉ nhắc ở trang Vận hành, vì có nơi chép bản sao bằng công cụ khác.
+
+## D164. Thư chờ được máy chủ thư hỏng (2026-12-26, BUG-213)
+
+- **Máy chủ từ chối chính thư đó** (550–554, hoặc thư không viết ra được): bỏ sau 8 lần, khoảng 42 phút, như trước.
+- **Máy chủ hỏng, bận, không trả lời hoặc từ chối đăng nhập của BlueID**: lỗi không nằm ở thư, nên thư chờ tới **2 ngày**, mỗi lần cách nhau tối đa 15 phút. Lâu hơn thì tin
+  "có lượt đăng nhập mới" hay lời nhờ duyệt gây hiểu nhầm hơn là có ích.
+- **Mã và liên kết ngắn hạn** (mã đăng nhập, mã khách, đặt lại mật khẩu, tự đăng ký) chỉ chờ tới khi hết hạn dùng; nội dung bị xoá ngay lúc đó.
+- Hai thư liền không nhận được trả lời thì dừng lượt gửi: đợi 30 giây cho từng thư trong 20 thư chỉ giữ khoá các dòng lâu hơn.

@@ -59,6 +59,48 @@ public sealed class BackgroundWorkTests(StackFixture stack)
         }
     }
 
+    /// <summary>BUG-213.</summary>
+    [Fact]
+    public async Task Mail_waits_for_a_server_that_is_down_but_not_for_one_that_refuses_it()
+    {
+        var (ids, address) = await QueueAsync(2);
+        try
+        {
+            await using (var scope = stack.WebScope())
+            {
+                await scope.ServiceProvider.GetRequiredService<BlueIdDbContext>().MailMessages.Where(m => ids.Contains(m.Id))
+                    .ExecuteUpdateAsync(x => x.SetProperty(m => m.Attempts, 30));
+            }
+
+            await Sender(new Server(address,
+                onFirst: _ => throw new System.Net.Mail.SmtpException("Failure sending mail.", new IOException("Connection refused")),
+                onSecond: _ => throw new System.Net.Mail.SmtpFailedRecipientException(System.Net.Mail.SmtpStatusCode.MailboxUnavailable, address))).RunOnceAsync(default);
+            var rows = await RowsAsync(ids);
+            rows.Select(r => r.Status).Should().Equal(MailStatus.Pending, MailStatus.Failed);
+            rows.Select(r => r.Content is null).Should().Equal(false, true);
+        }
+        finally
+        {
+            await RemoveAsync(ids);
+        }
+    }
+
+    [Fact]
+    public async Task A_silent_mail_server_is_not_asked_for_every_mail_of_a_pass()
+    {
+        var (ids, address) = await QueueAsync(4);
+        try
+        {
+            await Sender(new Server(address, onFirst: ct => Task.Delay(Timeout.Infinite, ct), onSecond: ct => Task.Delay(Timeout.Infinite, ct)),
+                TimeSpan.FromMilliseconds(200)).RunOnceAsync(default);
+            (await RowsAsync(ids)).Select(r => r.Attempts).Should().Equal(1, 1, 0, 0);
+        }
+        finally
+        {
+            await RemoveAsync(ids);
+        }
+    }
+
     [Fact]
     public async Task An_interrupted_leaver_run_goes_on_where_it_stopped()
     {
@@ -200,7 +242,7 @@ public sealed class BackgroundWorkTests(StackFixture stack)
         var content = scope.ServiceProvider.GetRequiredService<MasterKey>().Encrypt(MailQueue.Purpose, JsonSerializer.SerializeToUtf8Bytes(new { Subject = "s", Body = "b" }));
         var rows = Enumerable.Range(0, count).Select(_ => new MailMessage
         {
-            TenantId = tenant, Template = "password_reset", ToAddress = address, Content = content, Status = MailStatus.Pending,
+            TenantId = tenant, Template = "security_password_changed", ToAddress = address, Content = content, Status = MailStatus.Pending,
             NextAttemptAt = DateTimeOffset.UtcNow.AddHours(12), CreatedAt = DateTimeOffset.UtcNow,
         }).ToList();
         foreach (var r in rows)
