@@ -25,11 +25,11 @@ public sealed class LanguageCookie : RequestCultureProvider
         if (http.Features.Get<IRequestCultureFeature>() is { Provider: QueryStringRequestCultureProvider } chosen
             && chosen.RequestCulture.UICulture.TwoLetterISOLanguageName is var language && Read(http) != language)
         {
-            http.Response.Cookies.Append(CookieName(http), language, Options(http));
+            http.Response.Cookies.Append(CookieName(http), language, CookieSettings(http));
         }
     }
 
-    public static void Forget(HttpContext http) => http.Response.Cookies.Delete(CookieName(http), Options(http));
+    public static void Forget(HttpContext http) => http.Response.Cookies.Delete(CookieName(http), CookieSettings(http));
 
     private static string? Read(HttpContext http) =>
         http.Request.Cookies[CookieName(http)] is { } value && JsonStringLocalizerFactory.Languages.Contains(value) ? value : null;
@@ -42,7 +42,7 @@ public sealed class LanguageCookie : RequestCultureProvider
         return env.IsDevelopment() || env.IsEnvironment("Testing");
     }
 
-    private static CookieOptions Options(HttpContext http) => new()
+    private static CookieOptions CookieSettings(HttpContext http) => new()
     {
         HttpOnly = true,
         Secure = !Plain(http) || http.Request.IsHttps,
