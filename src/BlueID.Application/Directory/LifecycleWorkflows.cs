@@ -99,6 +99,7 @@ public sealed class LifecycleWorkflows(BlueIdDbContext db, IDirectoryWriter writ
                                 t.DeletedAt == null && (t.Status == TenantStatus.Active || t.Status == TenantStatus.Trial) &&
                                 // The date was moved meanwhile: that day no longer applies to the person.
                                 (r.OnDemand || r.TriggerDate == (w.Kind == LifecycleTasks.Joiner ? u.EmployeeHireDate : u.EmployeeLeaveDate))
+                          orderby r.Id
                           select new { Run = r, Workflow = w }).Take(500).ToListAsync(ct);
         var count = 0;
         foreach (var x in open)

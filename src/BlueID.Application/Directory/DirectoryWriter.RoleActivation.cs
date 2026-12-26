@@ -300,9 +300,9 @@ public sealed partial class DirectoryWriter
     {
         var now = clock.GetUtcNow();
         var ended = await db.AdminRoleAssignments.IgnoreQueryFilters().Where(a => a.ExpiresAt != null && a.ExpiresAt <= now && a.DeletedAt == null)
-            .Select(a => new { a.Id, a.TenantId, a.UserId, a.RoleCode }).Take(1000).ToListAsync(ct);
+            .OrderBy(a => a.Id).Select(a => new { a.Id, a.TenantId, a.UserId, a.RoleCode }).Take(1000).ToListAsync(ct);
         var gone = await db.AdminRoleEligibilities.IgnoreQueryFilters().Where(e => e.ExpiresAt != null && e.ExpiresAt <= now && e.DeletedAt == null)
-            .Select(e => new { e.Id, e.TenantId, e.UserId, e.RoleCode }).Take(1000).ToListAsync(ct);
+            .OrderBy(e => e.Id).Select(e => new { e.Id, e.TenantId, e.UserId, e.RoleCode }).Take(1000).ToListAsync(ct);
         if (ended.Count == 0 && gone.Count == 0)
         {
             return 0;

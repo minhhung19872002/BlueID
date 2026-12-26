@@ -362,7 +362,7 @@ public sealed partial class DirectoryWriter
         var staleBefore = now.AddDays(-AccessPackageRules.PendingDays);
         var due = await db.AccessPackageAssignments.IgnoreQueryFilters().AsNoTracking()
             .Where(a => a.DeletedAt == null && ((a.Status == "DELIVERED" && a.ExpiresAt <= now) || (a.Status == "PENDING" && (a.FirstDecidedAt ?? a.CreatedAt) <= staleBefore)))
-            .Select(a => new { a.Id, a.TenantId }).Take(500).ToListAsync(ct);
+            .OrderBy(a => a.Id).Select(a => new { a.Id, a.TenantId }).Take(500).ToListAsync(ct);
         foreach (var x in due)
         {
             await DueItemAsync("Access package assignment", x.TenantId, x.Id, () => InTransactionAsync(async () =>
