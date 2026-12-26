@@ -5,6 +5,7 @@
 - Một máy Linux có Docker Engine 24+ và Docker Compose v2 (mục tiêu hiệu năng của PROMPT 7 đo trên 8 nhân / 16 GB).
 - Tên miền trỏ về máy (ví dụ `id.example.com`), cổng 80 và 443 mở (Caddy xin chứng chỉ ACME).
 - Máy gửi thư SMTP (STARTTLS cổng 587) cho thư đặt lại mật khẩu, mã đăng nhập, thông báo an ninh.
+  Thư bị nơi nhận trả lại chỉ hiện trong BlueID khi máy gửi thư báo về (`POST /internal/v1/mail/returns`, contract 1.82; BlueMail làm việc này).
   Máy gửi thư chạy trên cùng máy chủ sau NAT: tên công khai của nó thường không tới được từ container. Khi đó thêm
   `extra_hosts: ["smtp.example.com:host-gateway"]` cho `worker` (tiến trình gửi thư) trong tệp compose riêng của máy; vẫn dùng tên công khai để kiểm chứng chỉ.
 

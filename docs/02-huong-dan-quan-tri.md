@@ -36,6 +36,9 @@ Cổng quản trị: `https://<BlueID>/portal/` (mục quản trị hiện theo 
 
 ## Vai trò quản trị và nhóm mang quyền
 
+Người dùng nói không nhận được thư đặt lại mật khẩu (từ 1.82): mở người đó → thẻ *Địa chỉ*. Có cảnh báo *Thư gửi người này không tới nơi* thì nơi nhận đã trả thư
+lại; sửa địa chỉ hoặc tạo hộp thư ở đó. Cảnh báo tự mất khi một thư sau tới nơi. Không có cảnh báo thì bảo họ xem thư rác.
+
 Tài khoản của một quản trị viên (mọi vai trò) chỉ quản trị viên toàn cục mới đặt lại mật khẩu/MFA, khoá, xoá, đổi tên được. Nhóm giữ
 vai trò trong sản phẩm hoặc được nêu trong chính sách truy cập có điều kiện là **nhóm đặc quyền**: chỉ quản trị viên toàn cục đổi thành
 viên của nó. Nhóm mang quyền nên là nhóm **gán tay** — nhóm động nhận người theo thuộc tính, mà thuộc tính thì quản trị viên người dùng
