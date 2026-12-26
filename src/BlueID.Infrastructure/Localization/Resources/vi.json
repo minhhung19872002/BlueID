@@ -362,6 +362,7 @@
   "error.recent_sign_in_required": "Vì an toàn, hãy đăng nhập lại trước khi thay đổi phương thức đăng nhập.",
   "error.passkey_invalid": "Không đăng ký được khoá truy cập. Hãy thử lại.",
   "error.address_is_primary": "Không thể xoá địa chỉ chính; hãy đổi nó trước (đổi tên đăng nhập của người dùng, hoặc đổi địa chỉ của nhóm).",
+  "error.mail_not_found": "Không có thư này.",
   "error.address_not_found": "Không tìm thấy địa chỉ.",
   "error.address_invalid": "Hãy nhập địa chỉ hợp lệ, ví dụ ten@congty.vn.",
   "error.admin_role_unknown": "Vai trò quản trị không tồn tại.",

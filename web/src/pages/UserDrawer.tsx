@@ -42,6 +42,12 @@ export function UserDrawer({ id, me, prefs, onClose }: { id: string; me: Me; pre
     queryFn: () => api<{ id: string; lastSeenAt: string; ip: string | null; userAgent: string | null; rememberedUntil: string | null }[]>(`/admin/v1/users/${id}/devices`),
     enabled: canSecurity,
   });
+  // docs/00 D165 (contract 1.82): a wrong or missing mailbox shows here, not only when the person asks where the reset link is.
+  const mailProblems = useQuery({
+    queryKey: ["user", id, "mail-problems"],
+    queryFn: () => api<{ address: string; state: string; at: string; reason: string | null }[]>(`/admin/v1/users/${id}/mail-problems`),
+    enabled: canSecurity,
+  });
   // docs/00 D91 (docs/13 row 5h): temporary access pass — the code is in the create answer only.
   const pass = useQuery({
     queryKey: ["user", id, "access-pass"],
@@ -134,6 +140,12 @@ export function UserDrawer({ id, me, prefs, onClose }: { id: string; me: Me; pre
               label: t("user.tab_addresses"),
               children: (
                 <Space direction="vertical" style={{ width: "100%" }}>
+                  {(mailProblems.data ?? []).length > 0 && (
+                    <Alert showIcon type="warning" message={t("user.mail_problems")} style={{ overflowWrap: "anywhere" }}
+                      description={mailProblems.data?.map((p) => (
+                        <div key={p.address}>{t("user.mail_problem_row", { address: p.address, at: formatDateTime(p.at, prefs), reason: p.reason ?? "—" })}</div>
+                      ))} />
+                  )}
                   <List
                     dataSource={u.addresses}
                     renderItem={(a) => (

@@ -2618,3 +2618,12 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
   "có lượt đăng nhập mới" hay lời nhờ duyệt gây hiểu nhầm hơn là có ích.
 - **Mã và liên kết ngắn hạn** (mã đăng nhập, mã khách, đặt lại mật khẩu, tự đăng ký) chỉ chờ tới khi hết hạn dùng; nội dung bị xoá ngay lúc đó.
 - Hai thư liền không nhận được trả lời thì dừng lượt gửi: đợi 30 giây cho từng thư trong 20 thư chỉ giữ khoá các dòng lâu hơn.
+
+## D165. Thư bị nơi nhận trả lại (contract 1.82, 2026-12-26, BUG-214)
+
+- **Máy chủ thư báo cho BlueID**, BlueID không đọc hộp thư báo lỗi: cách kia cần giữ thêm một mật khẩu IMAP và phân tích thư của người lạ.
+- Nhận ra thư bằng **Message-ID ngẫu nhiên**, tạo lúc xếp hàng và lưu cùng thư. Nó phải có trước khi gửi: thư có thể bị trả về trước khi lượt gửi kịp ghi lại. Người không cầm thư
+  không đoán được mã, nên không đánh dấu bừa được thư của người khác.
+- Không tự gửi lại: nơi nhận đã trả lời dứt khoát. Quản trị viên thấy địa chỉ hỏng ở trang của người đó và sửa địa chỉ.
+- **Một địa chỉ sai không phải là hỏng máy chủ thư**: trang Vận hành chỉ báo động khi ba địa chỉ khác nhau liền nhau đều bị trả.
+- Máy chủ thư khác BlueMail không báo được thì mọi thứ như trước.

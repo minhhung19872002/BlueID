@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.81** · Ngày: 2026-12-25 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.82** · Ngày: 2026-12-26 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -266,6 +266,7 @@ không tự xin được nó khi đăng nhập. BlueAdmin chỉ nhận thẻ có
 | `internal.users.lookup` | ứng dụng | `GET /internal/v1/users/by-address` |
 | `internal.sessions.read` | ứng dụng | `GET /internal/v1/sessions/{sid}` |
 | `internal.tenants.read` | ứng dụng, chỉ tài nguyên đã đăng ký | (1.19) `GET /internal/v1/tenants` — tenant sản phẩm phục vụ (mục 3.4, 10) |
+| `internal.mail.returns` | ứng dụng, chỉ tài nguyên đã đăng ký | (1.82) `POST /internal/v1/mail/returns` — báo thư của BlueID bị trả lại (mục 10, 13.55) |
 | `admin.read` | uỷ quyền, **chỉ ứng dụng BlueAdmin** | (1.23) Đọc `/admin/v1` theo vai trò quản trị của chính người dùng (mục 8.7) |
 | `admin.readwrite` | uỷ quyền, **chỉ ứng dụng BlueAdmin** | (1.23) Đọc và ghi `/admin/v1` theo vai trò quản trị của chính người dùng (mục 8.7) |
 
@@ -1656,6 +1657,7 @@ Giới hạn tốc độ theo máy khách. Khuôn trả lời như 8.1.
 | GET | `/internal/v1/sessions/{sid}` | `internal.sessions.read` | `{ "active": true, "sub", "tid", "revokedAt": null, "revokeReason": null }` — `active` = phiên chưa thu hồi, chưa hết hạn, người dùng còn hoạt động; 404 `session_not_found` |
 | GET | `/internal/v1/tenants?top=200&cursor=…` | `internal.tenants.read` | (1.19) Tenant sản phẩm phục vụ (mục 3.4): `{ "items": [{ "id", "name", "status", "defaultLocale", "defaultTimeZone", "dataRegion", "subscriptions": [{ "sku", "seats", "validFrom", "validTo", "trial", "limits": { … } }] }], "nextCursor" }` (`limits` từ 1.20); (1.80) thêm `slug`, `formerSlugs[]` (mục 13.53) — chỉ SKU của tài nguyên người gọi; sắp theo `id`. (1.23) Với ứng dụng BlueAdmin: **mọi** tenant đang hoạt động/dùng thử và mọi gói còn hiệu lực của chúng (mục 3.5). (1.70) `&includeSuspended=true`: thêm tenant `SUSPENDED` đang có hoặc từng có gói của sản phẩm (`subscriptions` có thể rỗng); không có tham số thì như cũ |
 | PUT | `/internal/v1/users/{sub}/legal-hold` | `internal.users.legal_hold` | (1.4) `{ "until": "2027-11-29T00:00:00Z" }` (hoặc `null` để bỏ) → `204`. Sản phẩm phải giữ dữ liệu của người này vì lý do pháp lý: khi bị xoá hẳn, BlueID xoá mật khẩu, MFA, phiên, mật khẩu ứng dụng, địa chỉ và thông tin cá nhân nhưng **giữ một bản ghi tối thiểu** (`sub`, `tid`) tới `until`, rồi mới xoá hẳn |
+| POST | `/internal/v1/mail/returns` | `internal.mail.returns` | (1.82) `{ "messageId", "recipient", "status"?, "reason"?, "occurredAt"? }` → `204`; 404 `mail_not_found` = BlueID không biết thư này, đừng thử lại (mục 13.55) |
 
 Người gọi phải là ứng dụng first-party **bí mật gắn với tài nguyên** (`resource` của ứng dụng, mục 3.1); ứng dụng khác — kể cả
 máy khách công khai của sản phẩm (1.19) → `403 forbidden`. Nhóm có thư ở `by-address` trả `{ "groupId", "tid", "primary", "isAlias": false }`; (1.44) `isAlias = true` khi hỏi bằng địa chỉ phụ của nhóm, `primary` là địa chỉ chính. Giới hạn mặc định 6000
@@ -1889,6 +1891,7 @@ nút); sản phẩm nhiều nút đăng ký `IBlueIdRevocations` / `IBlueIdEvent
 | `app_certificate_invalid`, `app_certificate_weak`, `app_certificate_expired` | 400 | (1.39) Chứng chỉ của ứng dụng (mục 8.7); trong `errors[].code` |
 | `app_certificate_exists`, `app_certificate_limit`, `app_certificate_not_allowed` | 409 | (1.39) Đã có / quá 3 / ứng dụng không nhận chứng chỉ |
 | `app_certificate_not_found` | 404 | (1.39) Chứng chỉ không thuộc ứng dụng |
+| `mail_not_found` | 404 | (1.82) Không có thư nào của BlueID mang Message-ID đó gửi tới địa chỉ đó (mục 13.55) |
 
 Lỗi OAuth/OIDC dùng đúng mã của RFC 6749/OIDC; SCIM dùng `scimType` của RFC 7644.
 
@@ -2334,6 +2337,19 @@ Mỗi tổ chức có một tên ngắn (`slug`) từ lúc tạo. Từ 1.80 sả
 - `GET /admin/v1/platform/backup-health` thêm `offsiteState` (`NONE` = chưa thấy bản nào, `OK`, `LATE`, `OFF`, cùng ngưỡng `lateAfterHours`) và `lastOffsiteAt`: lúc **chụp** bản sao lưu
   mới nhất đã tới máy khác (`scripts/ops/backup-offsite.sh`, docs/00 D163). `state` giữ nguyên nghĩa: chỉ nói bản sao lưu trên máy chủ.
 
+### 13.55. Thêm ở 1.82: thư bị nơi nhận trả lại
+
+BlueID giao thư cho một máy chủ thư. Máy chủ đó nhận xong mới biết nơi nhận có chịu nhận hay không, nên sản phẩm chuyển thư (BlueMail) báo lại:
+
+- `POST /internal/v1/mail/returns` (mục 10), chỉ khi **bỏ hẳn**: lỗi 5xx cuối cùng, hết hạn thử lại, hoặc thư báo lỗi tới sau. Không báo lỗi tạm. Không gửi tiêu đề hay nội dung thư.
+- `messageId`: Message-ID của thư, có hoặc không có `< >`. `recipient`: người nhận, không phân biệt hoa thường. Mỗi cặp là một thư; báo lại vẫn `204`, báo cáo **đầu tiên** được giữ.
+- `status`: mã `x.y.z` (RFC 3463), mã khác dạng bị bỏ qua. `reason`: lời của nơi nhận, tối đa 500 ký tự (dài hơn bị cắt), luôn hiện như chữ thuần.
+  `occurredAt`: ISO 8601; thiếu hoặc ở tương lai thì lấy giờ nhận báo cáo.
+- BlueID nhớ thư 30 ngày; báo muộn hơn, hoặc về thư gửi trước bản 1.82 → 404 `mail_not_found`. BlueID cũ hơn 1.82 trả 404 **không có** mã này.
+- `GET /admin/v1/users/{id}/mail-problems` (quyền `directory.users.security`): các địa chỉ của người này mà thư **mới nhất** không tới,
+  `[{ "address", "state": "FAILED" | "RETURNED", "at", "reason" }]`. Một thư gửi được sau đó làm địa chỉ biến khỏi danh sách.
+- `GET /admin/v1/platform/mail-health` thêm `returned` (7 ngày); thư bị trả không còn tính trong `sent`. `state` là `FAILING` cả khi ba thư gần nhất, tới ba địa chỉ khác nhau, đều bị trả.
+
 ## 14. Lịch sử thay đổi hợp đồng
 
 | Phiên bản | Ngày | Thay đổi |
@@ -2365,6 +2381,7 @@ Mỗi tổ chức có một tên ngắn (`slug`) từ lúc tạo. Từ 1.80 sả
 | 1.66 | 2026-12-24 | Thêm (docs/13 dòng 7l; docs/00 D145; mục 13.40): thuộc tính mở rộng của tổ chức qua SCIM đi vào. Phép thử: `Phase10OrganisationTests`. Gói 1.66.0 (không đổi API) |
 | 1.67 | 2026-12-24 | Thêm (docs/13 dòng 10e; docs/00 D146; mục 13.41): đẩy SCIM gửi thêm trường do quản trị viên chọn (`attributes`). Phép thử: `Phase11Tests`. Gói 1.67.0 (không đổi API) |
 | 1.78 | 2026-12-25 | Thêm (tự rà, BUG-201; mục 13.51): `canLeave` ở `GET /me/v1/groups`; `joinable`, `requestable` bỏ nhóm đã ở trong qua nhóm khác. Gói 1.78.0 (không đổi API). Phép thử: `Contract178Tests` |
+| 1.82 | 2026-12-26 | Thêm (BUG-214; docs/00 D165; mục 10, 12, 13.55): `POST /internal/v1/mail/returns`, phạm vi `internal.mail.returns`; `GET /admin/v1/users/{id}/mail-problems`; `returned` ở `GET /admin/v1/platform/mail-health`. Gói 1.82.0 (không đổi API). Phép thử: `Contract182Tests` |
 | 1.81 | 2026-12-25 | Thêm (tự rà; docs/00 D163; mục 13.54): `offsiteState`, `lastOffsiteAt` ở `GET /admin/v1/platform/backup-health`. Gói 1.81.0 (không đổi API). Phép thử: `Contract181Tests` |
 | 1.80 | 2026-12-25 | Thêm (chủ dự án: địa chỉ riêng của từng tổ chức cho BlueSite; docs/00 D161; mục 3.1, 7.2, 8.4, 10, 12, 13.53): đổi tên ngắn `PUT /admin/v1/platform/tenants/{id}/slug`, `formerSlugs`; `slug` ở `GET /directory/v1/tenant` và `GET /internal/v1/tenants`; sự kiện `tenant.slug_changed`; `launchTiles` và `kind = product` ở `GET /me/v1/launch`; mã lỗi `slug_not_an_address`. Gói 1.80.0: `BlueIdServedTenant.Slug`, `FormerSlugs`. Phép thử: `Contract180Tests` |
 | 1.79 | 2026-12-25 | Thêm (tự rà, BUG-204, BUG-206; mục 13.52): giữ tài khoản khẩn cấp dùng được cuối cùng và người vận hành nền tảng cuối cùng (409, mã đã có); tài khoản khẩn cấp phải giữ vai trò toàn quyền lâu dài, nhận cả `PLATFORM_ADMIN`. Gói 1.79.0 (không đổi API). Phép thử: `Contract179Tests` |

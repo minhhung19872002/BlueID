@@ -74,6 +74,8 @@
     "sign_out": "Sign out"
   },
   "user": {
+    "mail_problems": "Mail to this person does not arrive",
+    "mail_problem_row": "{{address}} — {{at}}: {{reason}}",
     "givenName": "Given name",
     "familyName": "Family name",
     "to_shared": "Turn into a shared mailbox",
@@ -904,9 +906,10 @@
     "tls_expired": "The HTTPS certificate of {{host}} ended on {{time}}.",
     "tls_help": "Once it has ended nobody can sign in to any product. Check the log of the proxy that renews it, or replace the certificate file.",
     "mail_FAILING": "Email is not being delivered.",
-    "mail_help": "Password reset links, sign-in codes, invitations and security notices do not reach people. Check the mail server settings (BID_SMTP_…) and that the worker is running.",
+    "mail_help": "Password reset links, sign-in codes, invitations and security notices do not reach people. Look at the last error: either the mail server settings (BID_SMTP_…) or the worker are at fault, or receivers refuse this sender.",
     "mail_sent": "Sent (7 days)",
     "mail_failed": "Failed (7 days)",
+    "mail_returned": "Returned by the receiver (7 days)",
     "mail_last": "Last sent",
     "keys": "Signing keys",
     "algorithm": "Algorithm",

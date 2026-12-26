@@ -335,7 +335,8 @@ public sealed class TokenPolicy : Entity
     public int? RefreshTokenDays { get; set; }
 }
 
-public enum MailStatus { Pending, Sent, Failed }
+/// <summary>Returned (contract 1.82): it left, and the mail server of its receiver refused it afterwards.</summary>
+public enum MailStatus { Pending, Sent, Failed, Returned }
 
 /// <summary>
 /// Contract 1.72 (docs/00 D154): a reminder that was sent for a credential about to end. The unique key makes each reminder go out once; a renewed
@@ -399,4 +400,8 @@ public sealed class MailMessage
     public string? LastError { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? SentAt { get; set; }
+    /// <summary>The left part of the Message-ID: the same for every attempt, and what a returned mail is recognised by.</summary>
+    public string? MessageId { get; set; }
+    /// <summary>When its receiver refused it (contract 1.82).</summary>
+    public DateTimeOffset? ReturnedAt { get; set; }
 }

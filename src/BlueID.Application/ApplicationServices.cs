@@ -43,6 +43,7 @@ public static class ApplicationServices
         services.AddScoped<Mail.SecurityNotices>();
         services.AddScoped<Features.Me.RecentSignIn>();
         services.AddScoped<AppPasswords>();
+        services.AddScoped<Mail.MailReturns>();
         services.AddScoped<OAuth.ExchangeRules>();
         services.AddScoped<OAuth.OAuthTargets>();
         services.AddScoped<Guests.GuestAccess>();

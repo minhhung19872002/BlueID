@@ -39,9 +39,13 @@ public sealed class MailQueue(BlueIdDbContext db, MasterKey master, TimeProvider
             Content = master.Encrypt(Purpose, JsonSerializer.SerializeToUtf8Bytes(new Content(subject, body))),
             NextAttemptAt = now,
             CreatedAt = now,
+            MessageId = NewMessageId(),
         });
         await db.SaveChangesAsync(ct);
     }
+
+    /// <summary>Random: receivers need not learn how many mails there were, and only who saw the mail can report it returned.</summary>
+    internal static string NewMessageId() => Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
 
     internal sealed record Content(string Subject, string Body);
 }
@@ -127,10 +131,6 @@ public sealed class MailSender(IServiceScopeFactory scopes, IMailTransport trans
         }
     }
 
-    /// <summary>Not the row number itself: receivers need not learn how many mails there were.</summary>
-    private static string MessageId(MailMessage m) => Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
-        System.Text.Encoding.UTF8.GetBytes(FormattableString.Invariant($"{m.Id}|{m.CreatedAt.UtcTicks}|{m.ToAddress}"))))[..32];
-
     /// <summary>Sends what is due now; returns how many messages were sent.</summary>
     public async Task<int> RunOnceAsync(CancellationToken ct)
     {
@@ -150,8 +150,10 @@ public sealed class MailSender(IServiceScopeFactory scopes, IMailTransport trans
             patience.CancelAfter(limit);
             try
             {
+                // Only a mail queued before contract 1.82 has none.
+                m.MessageId ??= MailQueue.NewMessageId();
                 var content = JsonSerializer.Deserialize<MailQueue.Content>(master.Decrypt(MailQueue.Purpose, m.Content!))!;
-                await transport.SendAsync(new OutgoingMail(m.ToAddress, content.Subject, content.Body, MessageId(m)), patience.Token);
+                await transport.SendAsync(new OutgoingMail(m.ToAddress, content.Subject, content.Body, m.MessageId), patience.Token);
                 m.Status = MailStatus.Sent;
                 m.SentAt = clock.GetUtcNow();
                 m.Content = null;

@@ -341,6 +341,8 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.ToAddress).HasMaxLength(320);
             e.Property(x => x.Status).UpperEnum().HasMaxLength(16);
             e.Property(x => x.LastError).HasMaxLength(512);
+            e.Property(x => x.MessageId).HasMaxLength(64);
+            e.HasIndex(x => x.MessageId).IsUnique().HasDatabaseName("ux_mail_messages_message_id");
             e.HasIndex(x => new { x.Status, x.NextAttemptAt });
             e.HasIndex(x => new { x.UserId, x.CreatedAt });
         });

@@ -9,7 +9,7 @@ import { brokenRows, type AuditHealth, type BackgroundHealth, type BackgroundJob
 
 interface Resource { id: string; identifier: string; name: string; owner: string; eventEndpoint: string | null; eventsEnabled: boolean; clients: number }
 interface Health { resourceId: string; identifier: string; name: string; pending: number; failed: number; deliveredLastHour: number; oldestPendingAt: string | null; lastError: string | null; state: "IDLE" | "OK" | "FAILING"; lastDeliveredAt: string | null }
-interface MailHealth { state: "IDLE" | "OK" | "FAILING"; pending: number; failed: number; sent: number; lastSentAt: string | null; oldestPendingAt: string | null; lastError: string | null }
+interface MailHealth { state: "IDLE" | "OK" | "FAILING"; pending: number; failed: number; sent: number; returned: number; lastSentAt: string | null; oldestPendingAt: string | null; lastError: string | null }
 /** docs/05 9: which product may call which on a user's behalf (Token Exchange), with which scopes of the callee. */
 interface Rule { id: string; from: string; to: string; scopes: string[]; updatedAt: string }
 interface Key { kid: string; algorithm: string; status: string; createdAt: string; activatedAt: string | null; retireAt: string | null; canBecomeActive: boolean }
@@ -79,6 +79,7 @@ export function PlatformOpsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) 
             <Descriptions size="small" column={{ xs: 1, md: 2 }} items={[
               { key: "sent", label: t("platform.mail_sent"), children: mail.data.sent },
               { key: "failed", label: t("platform.mail_failed"), children: mail.data.failed },
+              { key: "returned", label: t("platform.mail_returned"), children: mail.data.returned },
               { key: "pending", label: t("platform.pending"), children: mail.data.pending },
               { key: "last", label: t("platform.mail_last"), children: mail.data.lastSentAt ? formatDateTime(mail.data.lastSentAt, prefs) : "—" },
               { key: "error", label: t("platform.last_error"), children: <span style={{ overflowWrap: "anywhere" }}>{mail.data.lastError ?? "—"}</span> },

@@ -94,6 +94,18 @@ public sealed class InternalController(BlueIdDbContext db, AppPasswords appPassw
     }
 
     /// <summary>
+    /// Contract 1.82 (docs/00 D165): the mail server took a mail of BlueID and its receiver returned it later. Known by its Message-ID, which only those
+    /// who carried the mail have seen. Reporting it again changes nothing.
+    /// </summary>
+    [HttpPost("mail/returns")]
+    [RequireScope("internal.mail.returns")]
+    public async Task<IActionResult> MailReturned([FromBody] MailReturnBody body, [FromServices] BlueID.Application.Mail.MailReturns returns, CancellationToken ct)
+    {
+        await ProductAsync(ct);
+        return await returns.RecordAsync(body.MessageId ?? "", body.Recipient ?? "", body.Status, body.Reason, body.OccurredAt, ct) ? NoContent() : Error(HttpStatusCode.NotFound, "mail_not_found");
+    }
+
+    /// <summary>
     /// Contract 1.19 (R5, R7): the tenants the calling product serves — active or trial, with a live subscription of one of its SKUs —
     /// with those subscriptions (seats, dates, trial). Ordered by id, cursor = the last id of the previous page. Contract 1.23 (B-06 c):
     /// the admin center serves every active or trial tenant and sees every live subscription. Contract 1.70: <c>includeSuspended=true</c> adds the
@@ -164,6 +176,8 @@ public sealed class InternalController(BlueIdDbContext db, AppPasswords appPassw
     private ObjectResult Error(HttpStatusCode status, string code) => new(ApiResponses.Error(HttpContext, code)) { StatusCode = (int)status };
 
     public sealed record VerifyBody(string? Username, string? Password, string? ClientIp, string? Protocol);
+
+    public sealed record MailReturnBody(string? MessageId, string? Recipient, string? Status, string? Reason, DateTimeOffset? OccurredAt);
 
     public sealed record LegalHoldBody(DateTimeOffset? Until);
 }

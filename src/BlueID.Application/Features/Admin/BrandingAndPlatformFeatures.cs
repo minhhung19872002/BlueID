@@ -94,9 +94,9 @@ public sealed record GetEventHealth : IRequest<IReadOnlyList<EventHealthDto>>;
 
 /// <summary>
 /// Contract 1.65 (docs/00 D144, BUG-164): whether BlueID's own mail leaves the server. State: IDLE (nothing was ever queued), OK, or FAILING. The
-/// numbers cover seven days; addresses are taken out of LastError.
+/// numbers cover seven days; addresses are taken out of LastError. Contract 1.82: Returned counts mails their receivers sent back, no longer in Sent.
 /// </summary>
-public sealed record MailHealthDto(string State, int Pending, int Failed, int Sent, DateTimeOffset? LastSentAt, DateTimeOffset? OldestPendingAt, string? LastError);
+public sealed record MailHealthDto(string State, int Pending, int Failed, int Sent, DateTimeOffset? LastSentAt, DateTimeOffset? OldestPendingAt, string? LastError, int Returned);
 
 public sealed record GetMailHealth : IRequest<MailHealthDto>;
 
@@ -260,19 +260,25 @@ public sealed partial class PlatformHandlers(BlueIdDbContext db, ICurrentUser me
         var now = clock.GetUtcNow();
         var weekAgo = now.AddDays(-7);
         var mail = db.MailMessages.AsNoTracking();
-        var last = await mail.Where(m => m.Status == MailStatus.Sent).OrderByDescending(m => m.Id).Select(m => new { m.Id, m.SentAt }).FirstOrDefaultAsync(ct);
+        // A returned mail did leave: the mail server works, its receiver did not want it.
+        var left = mail.Where(m => m.Status == MailStatus.Sent || m.Status == MailStatus.Returned);
+        var last = await left.OrderByDescending(m => m.Id).Select(m => new { m.Id, m.SentAt }).FirstOrDefaultAsync(ct);
         var lastId = last?.Id ?? 0;
-        var failuresSince = await mail.CountAsync(m => m.Id > lastId && m.Status != MailStatus.Sent && m.LastError != null, ct);
+        var failuresSince = await mail.CountAsync(m => m.Id > lastId && m.LastError != null, ct);
         var oldest = await mail.Where(m => m.Status == MailStatus.Pending).OrderBy(m => m.CreatedAt).Select(m => (DateTimeOffset?)m.CreatedAt).FirstOrDefaultAsync(ct);
         var before = now - Untouched;
         var untouched = await mail.AnyAsync(m => m.Status == MailStatus.Pending && m.Attempts == 0 && m.NextAttemptAt < before, ct);
         var error = await mail.Where(m => m.LastError != null && m.CreatedAt >= weekAgo).OrderByDescending(m => m.Id).Select(m => m.LastError).FirstOrDefaultAsync(ct);
-        var failing = untouched || failuresSince >= (last is null ? 1 : FailuresInARow);
+        // Several people's mail coming back in a row is not about one wrong address: receivers refuse this sender.
+        var latest = await left.OrderByDescending(m => m.Id).Take(FailuresInARow).Select(m => new { m.Status, m.ToAddress }).ToListAsync(ct);
+        var refused = latest.Where(m => m.Status == MailStatus.Returned).Select(m => m.ToAddress).Distinct(StringComparer.OrdinalIgnoreCase).Count() == FailuresInARow;
+        var failing = untouched || refused || failuresSince >= (last is null ? 1 : FailuresInARow);
         return new MailHealthDto(failing ? "FAILING" : last is null && oldest is null ? "IDLE" : "OK",
             await mail.CountAsync(m => m.Status == MailStatus.Pending, ct),
             await mail.CountAsync(m => m.Status == MailStatus.Failed && m.CreatedAt >= weekAgo, ct),
             await mail.CountAsync(m => m.Status == MailStatus.Sent && m.CreatedAt >= weekAgo, ct),
-            last?.SentAt, oldest, error is null ? null : Address().Replace(error, "…"));
+            last?.SentAt, oldest, error is null ? null : Address().Replace(error, "…"),
+            await mail.CountAsync(m => m.Status == MailStatus.Returned && m.CreatedAt >= weekAgo, ct));
     }
 
     public async Task<BackgroundHealthDto> Handle(GetBackgroundHealth r, CancellationToken ct)

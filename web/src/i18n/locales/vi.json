@@ -74,6 +74,8 @@
     "sign_out": "Đăng xuất"
   },
   "user": {
+    "mail_problems": "Thư gửi người này không tới nơi",
+    "mail_problem_row": "{{address}} — {{at}}: {{reason}}",
     "givenName": "Tên",
     "familyName": "Họ",
     "to_shared": "Chuyển thành hộp thư dùng chung",
@@ -904,9 +906,10 @@
     "tls_expired": "Chứng chỉ HTTPS của {{host}} đã hết hạn lúc {{time}}.",
     "tls_help": "Khi nó hết hạn, không ai đăng nhập được vào sản phẩm nào. Hãy xem nhật ký của proxy lo việc gia hạn, hoặc thay file chứng chỉ.",
     "mail_FAILING": "Thư không gửi đi được.",
-    "mail_help": "Liên kết đặt lại mật khẩu, mã đăng nhập, thư mời và thông báo bảo mật không tới người nhận. Kiểm cấu hình máy chủ thư (BID_SMTP_…) và xem tiến trình worker có đang chạy.",
+    "mail_help": "Liên kết đặt lại mật khẩu, mã đăng nhập, lời mời và thông báo bảo mật không tới được người nhận. Xem lỗi gần nhất: hoặc cấu hình máy chủ thư (BID_SMTP_…) hay worker có vấn đề, hoặc nơi nhận từ chối người gửi này.",
     "mail_sent": "Đã gửi (7 ngày)",
     "mail_failed": "Thất bại (7 ngày)",
+    "mail_returned": "Bị nơi nhận trả lại (7 ngày)",
     "mail_last": "Gửi gần nhất",
     "keys": "Khoá ký",
     "algorithm": "Thuật toán",

@@ -399,4 +399,5 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Backups (BUG-210, D162): `docker exec` can cut its output short with exit code 0, so anything written through it is read back whole (`backup.sh`); copies on another machine:
   `backup-offsite.sh` (public key on the server, add-only; notes `blueid.offsite_backup` on the database for the portal, contract 1.81, D163, `Contract181Tests`). Checks: `backup-rotate-check.sh`, `backup-offsite-check.sh` (CI). Never export `MSYS_NO_PATHCONV` around native `openssl`.
 - Mail retries (BUG-213, D164): `Mail/MailRetry` only; a new mail with a code or link that ends sooner than two days gets its line in `UsefulFor`. Tests: `MailRetryTests`.
+- Returned mail (1.82, BUG-214, D165): `Mail/MailReturns.cs`, known by the random `MessageId` stored when queued (never derive or change it later). A mail that "left" is `Sent` or `Returned`. Tests: `Contract182Tests`.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

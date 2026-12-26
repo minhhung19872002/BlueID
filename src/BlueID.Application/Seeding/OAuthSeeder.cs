@@ -38,6 +38,8 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
         new("internal.sessions.read", "Read the state of sign-in sessions (Blue products only)", true),
         new("internal.users.legal_hold", "Report a legal hold on a person's data (Blue products only)", true),
         new("internal.tenants.read", "List the organisations the product serves and their subscriptions (Blue products only)", true),
+        // Contract 1.82: the product that delivers BlueID's mail says which one came back.
+        new("internal.mail.returns", "Report system mail that its receiver returned (Blue products only)", true),
         new("events.poll", "Fetch the security events of the product's resource (RFC 8936)", true),
         // Contract 1.23 (B-02): /admin/v1 on an administrator's behalf, the admin center only (AdminCenter); their roles still decide.
         new("admin.read", "Read the administration of your organisation on your behalf (admin center only)", true),
@@ -169,7 +171,7 @@ public sealed class OAuthSeeder(BlueIdDbContext db, ApplicationRegistry registry
         // own migration of its shared mailboxes and rooms to resource accounts (docs/05 13).
         "directory.read", "directory.readwrite", "directory.read.all", "directory.delta", "events.poll", "internal.app_passwords.verify", "internal.users.lookup",
         "internal.sessions.read", "internal.users.legal_hold",
-        "internal.tenants.read",
+        "internal.tenants.read", "internal.mail.returns",
         // Contract 1.26 (BlueChat R1): obtained by exchanging the person's product token, without an exchange rule (docs/05 4.1).
         "directory.guests.invite",
     ];

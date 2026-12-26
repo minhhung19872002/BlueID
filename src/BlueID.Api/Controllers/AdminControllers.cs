@@ -97,6 +97,12 @@ public sealed class AdminUsersController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<IReadOnlyList<Application.Features.Me.MyDeviceDto>>> Devices(Guid id, CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(new ListUserDevices(id), ct));
 
+    /// <summary>Contract 1.82 (docs/00 D165): the person's addresses whose latest mail from BlueID did not arrive.</summary>
+    [HttpGet("{id:guid}/mail-problems")]
+    [RequirePermission(Permissions.UsersSecurity)]
+    public async Task<ApiResponse<IReadOnlyList<Application.Mail.MailProblemDto>>> MailProblems(Guid id, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Mail.ListMailProblems(id), ct));
+
     /// <summary>docs/00 D91 (docs/13 row 5h): the person's temporary access pass, without its code (null = none).</summary>
     [HttpGet("{id:guid}/access-pass")]
     [RequirePermission(Permissions.UsersSecurity)]
