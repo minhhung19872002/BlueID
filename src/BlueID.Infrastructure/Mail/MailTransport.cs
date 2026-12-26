@@ -39,16 +39,20 @@ public sealed record SmtpSettings(string Host, int Port, SmtpSecurity Security, 
     }
 }
 
-/// <summary>SMTP through System.Net.Mail (no outside library: TLS by SslStream). SMTPUTF8 for non-ASCII addresses (RFC 6531).</summary>
+/// <summary>SMTP through System.Net.Mail (no outside library: TLS by SslStream). SMTPUTF8 only for non-ASCII addresses (RFC 6531).</summary>
 public sealed class SmtpMailTransport(SmtpSettings settings) : IMailTransport
 {
+    private static bool NeedsUtf8(string address) => !Ascii.IsValid(new MailAddress(address).User);
+
     public async Task SendAsync(OutgoingMail mail, CancellationToken ct)
     {
         using var client = new SmtpClient(settings.Host, settings.Port)
         {
             EnableSsl = settings.Security == SmtpSecurity.StartTls,
             DeliveryMethod = SmtpDeliveryMethod.Network,
-            DeliveryFormat = SmtpDeliveryFormat.International,
+            // A mail marked SMTPUTF8 is returned by every server on its way that does not know it, so a Vietnamese subject travels encoded
+            // (RFC 2047) and only an address that cannot be written otherwise asks for it (BUG-212). Domains have their ASCII form.
+            DeliveryFormat = NeedsUtf8(mail.To) || NeedsUtf8(settings.From) ? SmtpDeliveryFormat.International : SmtpDeliveryFormat.SevenBit,
             Timeout = 30_000,
         };
         if (settings.User is not null)
