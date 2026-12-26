@@ -1649,6 +1649,8 @@ Tài khoản điều hành duy nhất của dev (`admin@blue.test`) bắt đổi
 - Thứ tự mới của trang (thay PROMPT 0.2): `ui_locales` → ngôn ngữ chọn trên trang (cookie) → cài đặt của chính người dùng → tiếng Anh.
   `Accept-Language` của trình duyệt và ngôn ngữ mặc định của tenant không còn quyết định thay người dùng (`SessionCultureProvider`, Web
   `Program.cs`). Portal theo cùng quy tắc (`pickLanguage`) và gửi ngôn ngữ của nó trong `Accept-Language` khi gọi API.
+- Cookie đó là `bid_lang` (`LanguageCookie`, thêm 2026-12-27, BUG-215): ghi mỗi khi `ui_locales` quyết định ngôn ngữ của một trang, dù do người
+  dùng bấm hay do ứng dụng gửi, để cả lượt đăng nhập cùng một ngôn ngữ. Hết khi đóng trình duyệt; chọn ngôn ngữ trong cài đặt tài khoản thì xoá nó.
 - API giữ `Accept-Language` (docs/05 mục 7: `message` dịch theo nó) vì đó là lựa chọn của bên gọi, không phải đoán; thiếu thì tiếng Anh.
   Không đổi hợp đồng.
 - Thư: ngôn ngữ của người nhận, không có thì tiếng Anh (cả thư mời khách và mã của khách, trước đây theo tenant).

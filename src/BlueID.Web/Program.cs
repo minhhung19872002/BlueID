@@ -195,7 +195,14 @@ app.UseRequestLocalization(o =>
     // otherwise English (docs/00 D80): the browser's Accept-Language and the tenant default no longer choose for the person.
     o.RequestCultureProviders.Insert(0, new QueryStringRequestCultureProvider { QueryStringKey = "ui_locales", UIQueryStringKey = "ui_locales" });
     o.RequestCultureProviders.Remove(o.RequestCultureProviders.OfType<AcceptLanguageHeaderRequestCultureProvider>().First());
+    o.RequestCultureProviders.Remove(o.RequestCultureProviders.OfType<CookieRequestCultureProvider>().First());
+    o.RequestCultureProviders.Insert(o.RequestCultureProviders.Count, new BlueID.Application.Web.LanguageCookie());
     o.RequestCultureProviders.Insert(o.RequestCultureProviders.Count, new BlueID.Application.Web.SessionCultureProvider());
+});
+app.Use((http, next) =>
+{
+    BlueID.Application.Web.LanguageCookie.Remember(http);
+    return next(http);
 });
 app.UseRouting();
 app.UseRateLimiter();

@@ -16,7 +16,17 @@ public sealed class MeController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<MeDto>> Get(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetMe(), ct));
 
     [HttpPatch("settings")]
-    public async Task<ApiResponse<UserDto>> UpdateSettings([FromBody] UpdateMySettings body, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(body, ct));
+    public async Task<ApiResponse<UserDto>> UpdateSettings([FromBody] UpdateMySettings body, CancellationToken ct)
+    {
+        var user = await mediator.Send(body, ct);
+        if (body.Locale is not null)
+        {
+            // The newer choice counts on the sign-in pages too (BUG-215).
+            LanguageCookie.Forget(HttpContext);
+        }
+
+        return ApiResponses.Ok(user);
+    }
 
     [HttpGet("org")]
     public async Task<ApiResponse<MyOrgDto>> Org(CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new GetMyOrg(), ct));
