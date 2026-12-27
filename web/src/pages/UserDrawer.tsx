@@ -76,6 +76,9 @@ export function UserDrawer({ id, me, prefs, onClose }: { id: string; me: Me; pre
     queryFn: () => api<Page<DirectoryUser>>(`/admin/v1/users?top=20&search=${encodeURIComponent(managerSearch)}`),
     enabled: managerSearch.length > 0,
   });
+  const managerId = user.data?.managerId;
+  const manager = useQuery({ queryKey: ["user", id, "manager", managerId], queryFn: () => api<DirectoryUser>(`/admin/v1/users/${id}/manager`), enabled: !!managerId, retry: false });
+  const reports = useQuery({ queryKey: ["user", id, "direct-reports"], queryFn: () => api<DirectoryUser[]>(`/admin/v1/users/${id}/direct-reports`) });
   const [alias, setAlias] = useState("");
   const [newName, setNewName] = useState("");
   const [password, setPassword] = useState("");
@@ -186,12 +189,19 @@ export function UserDrawer({ id, me, prefs, onClose }: { id: string; me: Me; pre
                       value={u.managerId ?? undefined}
                       placeholder={t("user.manager_pick")}
                       options={[
-                        ...(u.managerId ? [{ value: u.managerId, label: t("user.current_manager") }] : []),
-                        ...(candidates.data?.items ?? []).filter((c) => c.id !== u.id).map((c) => ({ value: c.id, label: `${c.displayName} (${c.userPrincipalName})` })),
+                        ...(u.managerId ? [{ value: u.managerId, label: manager.data ? `${manager.data.displayName} (${manager.data.userPrincipalName})` : t("user.current_manager") }] : []),
+                        ...(candidates.data?.items ?? []).filter((c) => c.id !== u.id && c.id !== u.managerId).map((c) => ({ value: c.id, label: `${c.displayName} (${c.userPrincipalName})` })),
                       ]}
                       onChange={(v) => send("/manager", "PUT", { managerId: v ?? null })}
                     />
                   </Form.Item>
+                  {(reports.data ?? []).length > 0 && (
+                    <Form.Item label={t("user.direct_reports", { count: reports.data!.length })}>
+                      <ul style={{ margin: 0, paddingInlineStart: 20, maxHeight: 240, overflowY: "auto", overflowWrap: "anywhere" }} tabIndex={0} aria-label={t("user.direct_reports", { count: reports.data!.length })}>
+                        {reports.data!.map((r) => <li key={r.id}>{r.displayName} ({r.userPrincipalName})</li>)}
+                      </ul>
+                    </Form.Item>
+                  )}
                   <Form.Item label={t("user.org_unit")}>
                     <Select aria-label={t("user.org_unit")}
                       allowClear

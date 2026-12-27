@@ -185,6 +185,15 @@ public sealed class AdminUsersController(ISender mediator) : ControllerBase
     [RequirePermission(Permissions.UsersRead)]
     public async Task<ApiResponse<IReadOnlyList<DirectoryGroupDto>>> MemberOf(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new UserMemberOf(id), ct));
 
+    /// <summary>Contract 1.88: 404 manager_not_found when there is none, or none the administrator reaches.</summary>
+    [HttpGet("{id:guid}/manager")]
+    [RequirePermission(Permissions.UsersRead)]
+    public async Task<ApiResponse<DirectoryUserDto>> Manager(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new UserManager(id), ct));
+
+    [HttpGet("{id:guid}/direct-reports")]
+    [RequirePermission(Permissions.UsersRead)]
+    public async Task<ApiResponse<IReadOnlyList<DirectoryUserDto>>> DirectReports(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new UserDirectReports(id), ct));
+
     [HttpGet("{id:guid}/licenses")]
     [RequirePermission(Permissions.UsersRead)]
     public async Task<ApiResponse<IReadOnlyList<LicenseDto>>> Licenses(Guid id, CancellationToken ct) => ApiResponses.Ok(await mediator.Send(new UserLicenses(id), ct));

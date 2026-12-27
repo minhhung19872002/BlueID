@@ -208,13 +208,15 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
             .OrderByDescending(g => g.DeletedAt).ThenBy(g => g.Id).Take(MaxTop).ToListAsync(ct))
         .Select(g => new DeletedGroupDto(g.Id, g.DisplayName, g.Description, g.Mail, g.Type, g.Membership, g.Source, g.DeletedAt!.Value, g.RestoreUntil!.Value)).ToList();
 
-    public async Task<DirectoryUserDto?> ManagerAsync(User user, CancellationToken ct) =>
-        user.ManagerId is { } m && await db.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(u => u.Id == m && u.DeletedAt == null, ct) is { } mgr
+    /// <param name="scope">The people the caller may see (an org-unit administrator); null = everyone.</param>
+    public async Task<DirectoryUserDto?> ManagerAsync(User user, CancellationToken ct, Expression<Func<User, bool>>? scope = null) =>
+        user.ManagerId is { } m && await db.Users.IgnoreQueryFilters().AsNoTracking().Where(scope ?? (u => true))
+            .FirstOrDefaultAsync(u => u.Id == m && u.TenantId == user.TenantId && u.DeletedAt == null, ct) is { } mgr
             ? await UserDtoAsync(mgr, ct)
             : null;
 
-    public async Task<IReadOnlyList<DirectoryUserDto>> DirectReportsAsync(User user, CancellationToken ct) =>
-        await ToDtosAsync(await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.ManagerId == user.Id && u.TenantId == user.TenantId && u.DeletedAt == null)
+    public async Task<IReadOnlyList<DirectoryUserDto>> DirectReportsAsync(User user, CancellationToken ct, Expression<Func<User, bool>>? scope = null) =>
+        await ToDtosAsync(await db.Users.IgnoreQueryFilters().AsNoTracking().Where(scope ?? (u => true)).Where(u => u.ManagerId == user.Id && u.TenantId == user.TenantId && u.DeletedAt == null)
             .OrderBy(u => u.DisplayName).ThenBy(u => u.Id).Take(MaxTop).ToListAsync(ct), ct);
 
     public async Task<IReadOnlyList<LicenseDto>> LicensesAsync(User user, CancellationToken ct)

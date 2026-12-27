@@ -206,6 +206,7 @@
     "manager": "Manager",
     "manager_pick": "Search for the manager…",
     "current_manager": "Current manager",
+    "direct_reports": "People who report to this person ({{count}})",
     "org_unit": "Organisational unit",
     "groups": "Groups",
     "licenses": "Licences",

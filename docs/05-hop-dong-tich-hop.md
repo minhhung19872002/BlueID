@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.87** · Ngày: 2026-12-27 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.88** · Ngày: 2026-12-27 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -1036,7 +1036,7 @@ toán: lọc theo thời gian (`from`, `to`), người (`userId` / `actorId`), t
 
 | Nhóm | Endpoint |
 |---|---|
-| Người dùng | `GET users` (thêm 1.23: `isAdmin=true\|false` — có vai trò quản trị BlueID; `licensed=true\|false` — có giấy phép trực tiếp hoặc qua nhóm; khách: `filter=accountType eq "GUEST"`; bị chặn: `filter=accountEnabled eq false`; tài khoản tài nguyên: `filter=accountType eq "RESOURCE"`), `GET/POST/PATCH/DELETE users[/{id}]`, `POST users/{id}/disable\|enable\|revoke-sessions\|reset-mfa\|rename\|restore`, `POST users/{id}/reset-password` (1.23: bỏ `password` → BlueID sinh mật khẩu ≥ 20 ký tự, trả **một lần** ở `data.password`), `POST/DELETE users/{id}/aliases`, `PUT users/{id}/manager\|org-unit`, `GET users/{id}/member-of\|licenses`, `PUT/DELETE/GET users/{id}/photo`, `POST users/import\|bulk`, `GET users/export.csv`, (1.40) `GET users/{id}/devices`, `DELETE users/{id}/devices/{deviceId}` (`directory.users.security`: trình duyệt người đó đã đăng nhập; quên = lần sau tính là thiết bị mới, mất "nhớ thiết bị") |
+| Người dùng | `GET users` (thêm 1.23: `isAdmin=true\|false` — có vai trò quản trị BlueID; `licensed=true\|false` — có giấy phép trực tiếp hoặc qua nhóm; khách: `filter=accountType eq "GUEST"`; bị chặn: `filter=accountEnabled eq false`; tài khoản tài nguyên: `filter=accountType eq "RESOURCE"`), `GET/POST/PATCH/DELETE users[/{id}]`, `POST users/{id}/disable\|enable\|revoke-sessions\|reset-mfa\|rename\|restore`, `POST users/{id}/reset-password` (1.23: bỏ `password` → BlueID sinh mật khẩu ≥ 20 ký tự, trả **một lần** ở `data.password`), `POST/DELETE users/{id}/aliases`, `PUT users/{id}/manager\|org-unit`, `GET users/{id}/member-of\|licenses`, (1.88) `GET users/{id}/manager` (404 `manager_not_found` khi không có, hoặc người đó ngoài đơn vị mình quản trị) và `GET users/{id}/direct-reports` (mảng Người dùng, tối đa 999; quản trị viên đơn vị chỉ thấy người trong đơn vị mình), `PUT/DELETE/GET users/{id}/photo`, `POST users/import\|bulk`, `GET users/export.csv`, (1.40) `GET users/{id}/devices`, `DELETE users/{id}/devices/{deviceId}` (`directory.users.security`: trình duyệt người đó đã đăng nhập; quên = lần sau tính là thiết bị mới, mất "nhớ thiết bị") |
 | Đơn vị tổ chức | `GET/POST org-units` (`{ id, name, parentId }`), `PATCH org-units/{id}` (`name`, `parentId`, `moveToRoot`), `DELETE org-units/{id}`; người vào/ra đơn vị: `PUT users/{id}/org-unit` (`orgUnitId`, `null` = gỡ); (1.48) nhóm vào/ra đơn vị: `PUT groups/{id}/org-unit`. Đã có từ 1.23, nay ghi vào bảng (1.27) |
 | Người đã xoá | `GET users/deleted` (`deletedAt`, `restoreUntil`), `POST users/{id}/restore`, `DELETE users/{id}/permanent` |
 | Khách | `GET guests`, `POST guests/invitations`, `POST guests/{id}/review` |
@@ -2453,6 +2453,12 @@ BlueID giao thư cho một máy chủ thư. Máy chủ đó nhận xong mới bi
 |---|---|---|
 | B-58 đối tác quản trị tổ chức khách | Có, có rào chắn theo quyết định của chủ dự án (2026-12-27) | Mục 8.7 "Quan hệ đối tác", 5.3 (`acct`, `bid_partner`), 7.2. Không uỷ thác `GLOBAL_ADMIN` và vai trò cấp được vai trò |
 
+### 13.61. Yêu cầu xử lý ở 1.88
+
+| Yêu cầu | 1.88 | Ở đâu / lý do |
+|---|---|---|
+| Đọc người quản lý và cấp dưới qua `/admin/v1` (BlueAdmin, sau B-58) | Có | Mục 8.7 dòng "Người dùng". Quản trị viên đơn vị không thấy tên người ngoài đơn vị, như mọi chỗ khác của `/admin/v1` |
+
 ## 14. Lịch sử thay đổi hợp đồng
 
 | Phiên bản | Ngày | Thay đổi |
@@ -2486,6 +2492,7 @@ BlueID giao thư cho một máy chủ thư. Máy chủ đó nhận xong mới bi
 | 1.78 | 2026-12-25 | Thêm (tự rà, BUG-201; mục 13.51): `canLeave` ở `GET /me/v1/groups`; `joinable`, `requestable` bỏ nhóm đã ở trong qua nhóm khác. Gói 1.78.0 (không đổi API). Phép thử: `Contract178Tests` |
 | 1.86 | 2026-12-27 | Thêm (yêu cầu B-57 của BlueAdmin; docs/00 D169; mục 5.3, 8.3, 8.7, 12, 13.59): nhóm giữ vai trò quản trị — `isAssignableToRole` ở Group và `POST groups`; `groupId` ở `POST admin-role-assignments`; `groupId`, `groupName` ở `GET admin-role-assignments` và `GET me/admin-access`; `assignableTo` của vai trò BlueID thêm `GROUP`; mã lỗi `group_role_assignable_invalid`, `group_not_role_assignable`, `group_role_members_only`, `role_from_group`. Nhóm đã có không giữ được vai trò. OpenAPI cập nhật. Phép thử: `Contract186Tests`. Gói 1.86.0 (không đổi API) |
 | 1.87 | 2026-12-27 | Thêm (yêu cầu B-58 của BlueAdmin; docs/00 D170; mục 5.3, 7.2, 8.7, 12, 13.60): quan hệ đối tác — `/admin/v1/partners…`, `/admin/v1/customers…`, trang `/partner/{id}/start`; giá trị `partner` của `acct` và claim `bid_partner` (chỉ trong thẻ của BlueAdmin); lý do `partner_access_ended`; `partnershipId`, `partnerName` ở `admin-role-assignments`; `partnerHomeTenantId` ở `GET /me/v1`; mã lỗi mới. Phép thử: `Contract187Tests`. Gói 1.87.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
+| 1.88 | 2026-12-27 | Thêm (yêu cầu của BlueAdmin; mục 8.7, 13.61): `GET /admin/v1/users/{id}/manager`, `GET /admin/v1/users/{id}/direct-reports` (quyền `directory.users.read`). OpenAPI cập nhật. Phép thử: `Contract188Tests`. Gói 1.88.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.85 | 2026-12-27 | Thêm (yêu cầu B-56 của BlueAdmin; docs/00 D168; mục 7.2, 13.58): sự kiện `user.admin_roles_changed` với toàn bộ vai trò quản trị còn lại. Tài nguyên có `eventTypes` rỗng hoặc `user.*` nhận ngay; sản phẩm chưa biết loại này trả 2xx và bỏ qua (mục 7.3). Phép thử: `Contract185Tests`. Gói 1.85.0 (không đổi API) |
 | 1.84 | 2026-12-27 | Thêm (yêu cầu B-59 của BlueAdmin; docs/00 D167; mục 7.2, 8.3, 8.7, 12, 13.57): loại nhóm `COLLABORATION`, `allowGuests` ở Group, `POST groups`, `PATCH groups/{id}`; `visibility`, `allowGuests` trong `group.created`; mã lỗi `group_guests_not_allowed`, `group_nesting_not_allowed`, `group_guest_setting_not_allowed`. Nhóm đã có không đổi. OpenAPI cập nhật. Phép thử: `Contract184Tests`. Gói 1.84.0 (không đổi API) |
 | 1.83 | 2026-12-27 | Thêm (yêu cầu B-60 của BlueAdmin; docs/00 D166; mục 8.4, 8.7, 12, 13.56): `GET\|PUT /admin/v1/policies/release-track`, `GET /directory/v1/users/{id}/releaseTrack`; mã lỗi `release_track_*`. Mặc định như trước. OpenAPI cập nhật. Phép thử: `Contract183Tests`. Gói 1.83.0 (không đổi API) |

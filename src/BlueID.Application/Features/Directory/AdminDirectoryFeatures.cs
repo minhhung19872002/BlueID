@@ -28,6 +28,9 @@ public sealed record ResetUserPassword(Guid Id, string? Password, bool MustChang
 /// <param name="Password">The password BlueID made; null when the administrator chose it.</param>
 public sealed record ResetPasswordResult(string? Password);
 public sealed record UserMemberOf(Guid Id) : IRequest<IReadOnlyList<DirectoryGroupDto>>;
+/// <summary>Contract 1.88 (docs/05 13.61): the person's manager and direct reports, as far as the administrator reaches.</summary>
+public sealed record UserManager(Guid Id) : IRequest<DirectoryUserDto>;
+public sealed record UserDirectReports(Guid Id) : IRequest<IReadOnlyList<DirectoryUserDto>>;
 public sealed record UserLicenses(Guid Id) : IRequest<IReadOnlyList<LicenseDto>>;
 /// <summary>Contract 1.54 (B-46): the plans a licence does not give, replaced as a whole.</summary>
 public sealed record SetUserLicensePlans(Guid Id, string Sku, IReadOnlyList<string>? DisabledPlans) : IRequest<IReadOnlyList<LicenseDto>>;
@@ -39,6 +42,7 @@ public sealed class PeopleHandlers(IDirectoryWriter writer, ICurrentUser me, Adm
     IRequestHandler<SetManager, DirectoryUserDto>, IRequestHandler<SetUserOrgUnit, DirectoryUserDto>, IRequestHandler<DeleteUser, Unit>,
     IRequestHandler<ListDeletedUsers, IReadOnlyList<DirectoryUserDto>>, IRequestHandler<RestoreUser, DirectoryUserDto>, IRequestHandler<PurgeUser, Unit>,
     IRequestHandler<ResetUserMfa, Unit>, IRequestHandler<ResetUserPassword, ResetPasswordResult>, IRequestHandler<UserMemberOf, IReadOnlyList<DirectoryGroupDto>>,
+    IRequestHandler<UserManager, DirectoryUserDto>, IRequestHandler<UserDirectReports, IReadOnlyList<DirectoryUserDto>>,
     IRequestHandler<UserLicenses, IReadOnlyList<LicenseDto>>, IRequestHandler<AssignUserLicense, IReadOnlyList<LicenseDto>>,
     IRequestHandler<RemoveUserLicense, IReadOnlyList<LicenseDto>>, IRequestHandler<SetUserLicensePlans, IReadOnlyList<LicenseDto>>
 {
@@ -146,6 +150,18 @@ public sealed class PeopleHandlers(IDirectoryWriter writer, ICurrentUser me, Adm
 
     public async Task<IReadOnlyList<DirectoryGroupDto>> Handle(UserMemberOf r, CancellationToken ct) =>
         await queries.MemberOfAsync(await reach.UserAsync(Permissions.UsersRead, r.Id, ct), false, ct);
+
+    public async Task<DirectoryUserDto> Handle(UserManager r, CancellationToken ct)
+    {
+        var user = await reach.UserAsync(Permissions.UsersRead, r.Id, ct);
+        return await queries.ManagerAsync(user, ct, await reach.UsersAsync(Permissions.UsersRead, ct)) ?? throw AppException.NotFound("manager_not_found");
+    }
+
+    public async Task<IReadOnlyList<DirectoryUserDto>> Handle(UserDirectReports r, CancellationToken ct)
+    {
+        var user = await reach.UserAsync(Permissions.UsersRead, r.Id, ct);
+        return await queries.DirectReportsAsync(user, ct, await reach.UsersAsync(Permissions.UsersRead, ct));
+    }
 
     public async Task<IReadOnlyList<LicenseDto>> Handle(UserLicenses r, CancellationToken ct) =>
         await queries.LicensesAsync(await reach.UserAsync(Permissions.UsersRead, r.Id, ct), ct);

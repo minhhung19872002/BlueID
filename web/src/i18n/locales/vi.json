@@ -206,6 +206,7 @@
     "manager": "Quản lý",
     "manager_pick": "Tìm người quản lý…",
     "current_manager": "Quản lý hiện tại",
+    "direct_reports": "Người báo cáo cho người này ({{count}})",
     "org_unit": "Đơn vị tổ chức",
     "groups": "Nhóm",
     "licenses": "Giấy phép",
