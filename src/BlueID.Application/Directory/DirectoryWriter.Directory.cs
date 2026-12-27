@@ -18,11 +18,12 @@ public sealed record NewGroup(
     GroupVisibility Visibility = GroupVisibility.Private,
     string? ExternalId = null,
     UserSource Source = UserSource.Local,
-    Guid? OrgUnitId = null);
+    Guid? OrgUnitId = null,
+    bool? AllowGuests = null);
 
 /// <summary>Null = unchanged; "" clears an optional text.</summary>
 public sealed record GroupPatch(string? DisplayName = null, string? Description = null, GroupVisibility? Visibility = null, string? DynamicRule = null,
-    string? Mail = null);
+    string? Mail = null, bool? AllowGuests = null);
 
 /// <summary>Who holds an app role: exactly one of user, group, application.</summary>
 public sealed record RoleHolder(Guid? UserId = null, Guid? GroupId = null, Guid? ApplicationId = null)
@@ -697,6 +698,7 @@ public sealed partial class DirectoryWriter
         }
 
         var mail = await GroupMailAsync(tenantId, input.Type, input.Mail, ct);
+        EnsureGuestSetting(input.Type, input.AllowGuests);
         var rule = input.Membership == GroupMembership.Dynamic ? await ValidateRuleAsync(tenantId, input.DynamicRule, ct) : input.DynamicRule is null ? null
             : throw new ValidationFailedException([new FieldError("dynamicRule", "group_rule_only_dynamic")]);
         if (input.OrgUnitId is { } ou)
@@ -715,6 +717,7 @@ public sealed partial class DirectoryWriter
             Membership = input.Membership,
             DynamicRule = rule,
             Visibility = input.Visibility,
+            AllowGuests = input.AllowGuests ?? false,
             Source = input.Source,
             ExternalId = Clean(input.ExternalId),
         };
@@ -728,8 +731,9 @@ public sealed partial class DirectoryWriter
 
             await SaveUniqueAsync(ct, ("ux_user_addresses_address", "group_mail_taken"), ("ux_groups_external_id", "external_id_taken"));
             await ChangeAsync(tenantId, "group", group.Id, "created",
-                new { name, type = EnumConversions.ToUpperName(group.Type), mail }, ct, "group.created");
-            await audit.WriteAsync(Audit(actor, tenantId, "group.created", "group", group.Id, null, new { name, type = group.Type.ToString(), mail, rule, group.OrgUnitId }), ct);
+                new { name, type = EnumConversions.ToUpperName(group.Type), mail, visibility = EnumConversions.ToUpperName(group.Visibility), allowGuests = group.GuestSetting },
+                ct, "group.created");
+            await audit.WriteAsync(Audit(actor, tenantId, "group.created", "group", group.Id, null, new { name, type = group.Type.ToString(), mail, rule, group.OrgUnitId, allowGuests = group.GuestSetting }), ct);
             if (rule is not null)
             {
                 await RecomputeDynamicGroupAsync(group, actor, ct);
@@ -777,6 +781,15 @@ public sealed partial class DirectoryWriter
         }
 
         var ruleChanged = false;
+        EnsureGuestSetting(group.Type, patch.AllowGuests);
+        if (patch.AllowGuests is { } guests && guests != group.AllowGuests)
+        {
+            // Guests who are in stay (contract 1.84); a dynamic group follows the new setting at once.
+            group.AllowGuests = guests;
+            changed.Add("allowGuests");
+            ruleChanged = group.Membership == GroupMembership.Dynamic;
+        }
+
         if (patch.DynamicRule is { } r)
         {
             if (group.Membership != GroupMembership.Dynamic)
@@ -956,6 +969,7 @@ public sealed partial class DirectoryWriter
         {
             // One lock per tenant for membership changes: two parallel nestings cannot together close a cycle.
             await LockTenantAsync(tenantId, ct);
+            await EnsureMayJoinAsync(group, userId is { } joining ? [joining] : [], memberGroupId is not null, ct);
             if (memberGroupId is { } child)
             {
                 if (child == groupId || (await graph.DescendantGroupsAsync(child, ct)).Contains(groupId))
@@ -1055,6 +1069,38 @@ public sealed partial class DirectoryWriter
             : await AddressInTenantAsync(tenantId, mail, "mail", ct);
     }
 
+    private static void EnsureGuestSetting(GroupType type, bool? allowGuests)
+    {
+        if (allowGuests is not null && type != GroupType.Collaboration)
+        {
+            throw new ValidationFailedException([new FieldError("allowGuests", "group_guest_setting_not_allowed")]);
+        }
+    }
+
+    /// <summary>
+    /// Contract 1.84 (docs/00 D167): a collaboration group holds people only, and guests only when it allows them. Every way that adds members
+    /// by hand or by synchronisation passes here; dynamic groups apply the same rule in <see cref="TakesGuests"/>.
+    /// </summary>
+    private async Task EnsureMayJoinAsync(Group group, IReadOnlyCollection<Guid> users, bool groups, CancellationToken ct)
+    {
+        if (group.Type != GroupType.Collaboration)
+        {
+            return;
+        }
+
+        if (groups)
+        {
+            throw AppException.Unprocessable("group_nesting_not_allowed");
+        }
+
+        if (!group.AllowGuests && users.Count > 0 && await db.Users.IgnoreQueryFilters().AnyAsync(u => users.Contains(u.Id) && u.AccountType == AccountType.Guest, ct))
+        {
+            throw AppException.Unprocessable("group_guests_not_allowed");
+        }
+    }
+
+    private static bool TakesGuests(GroupType type, bool allowGuests) => type != GroupType.Collaboration || allowGuests;
+
     private async Task<string> ValidateRuleAsync(Guid tenantId, string? rule, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(rule))
@@ -1100,7 +1146,7 @@ public sealed partial class DirectoryWriter
     {
         var groups = await db.Groups.IgnoreQueryFilters()
             .Where(g => g.TenantId == user.TenantId && g.Membership == GroupMembership.Dynamic && g.DeletedAt == null && g.DynamicRule != null)
-            .Select(g => new { g.Id, g.DynamicRule }).ToListAsync(ct);
+            .Select(g => new { g.Id, g.DynamicRule, g.Type, g.AllowGuests }).ToListAsync(ct);
         if (groups.Count == 0)
         {
             return;
@@ -1118,7 +1164,7 @@ public sealed partial class DirectoryWriter
         foreach (var g in groups)
         {
             var key = g.DynamicRule!.Contains(ExtensionAttributes.FilterPrefix, StringComparison.Ordinal) ? g.DynamicRule + "\n" + types : g.DynamicRule;
-            var match = user.DeletedAt is null && CompiledRules.GetOrAdd(key, _ => Filter.Parse(g.DynamicRule, attributes).Compile())(user);
+            var match = user.DeletedAt is null && (user.AccountType != AccountType.Guest || TakesGuests(g.Type, g.AllowGuests)) && CompiledRules.GetOrAdd(key, _ => Filter.Parse(g.DynamicRule, attributes).Compile())(user);
             if (match && !current.Contains(g.Id))
             {
                 db.GroupMembers.Add(new GroupMember { TenantId = user.TenantId, GroupId = g.Id, MemberUserId = user.Id });
@@ -1155,7 +1201,8 @@ public sealed partial class DirectoryWriter
     {
         await LockTenantAsync(group.TenantId, ct);
         var rule = Filter.Parse(group.DynamicRule!, await db.WithExtensionsAsync(group.TenantId, FilterAttributes.DynamicRule, group.DynamicRule!, ct));
-        var matching = (await db.Users.IgnoreQueryFilters().Where(u => u.TenantId == group.TenantId && u.DeletedAt == null).Where(rule)
+        var guests = TakesGuests(group.Type, group.AllowGuests);
+        var matching = (await db.Users.IgnoreQueryFilters().Where(u => u.TenantId == group.TenantId && u.DeletedAt == null && (guests || u.AccountType != AccountType.Guest)).Where(rule)
             .Select(u => u.Id).ToListAsync(ct)).ToHashSet();
         var current = (await DirectUsersAsync(group.Id, ct)).ToHashSet();
         var add = matching.Except(current).ToList();

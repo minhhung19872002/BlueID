@@ -37,10 +37,11 @@ public sealed record DirectoryUserDto(
 /// <summary>The Group object of docs/05 8.3.</summary>
 /// <param name="Addresses">Contract 1.44 (B-36): every address of the group, the primary one (= <c>mail</c>) first; empty without mail.</param>
 /// <param name="OrgUnitId">Contract 1.48 (B-40): the org unit whose administrators manage the group; null = none.</param>
+/// <param name="AllowGuests">Contract 1.84 (B-59): whether a collaboration group takes guests; null for the other types.</param>
 public sealed record DirectoryGroupDto(
     Guid Id, string DisplayName, string? Description, string? Mail, GroupType Type, GroupMembership Membership, string? DynamicRule,
     GroupVisibility Visibility, UserSource Source, string? ExternalId, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, IReadOnlyList<AddressDto> Addresses,
-    Guid? OrgUnitId);
+    Guid? OrgUnitId, bool? AllowGuests);
 
 /// <summary>Contract 1.25 (B-19): a deleted group that can still be restored (until <paramref name="RestoreUntil"/>).</summary>
 public sealed record DeletedGroupDto(Guid Id, string DisplayName, string? Description, string? Mail, GroupType Type, GroupMembership Membership,
@@ -265,7 +266,7 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
         return groups.Select(g => new DirectoryGroupDto(g.Id, g.DisplayName, g.Description, g.Mail, g.Type, g.Membership, g.DynamicRule, g.Visibility, g.Source,
             g.ExternalId, g.CreatedAt, g.UpdatedAt,
             addresses[g.Id].OrderByDescending(a => a.Type == AddressType.Primary).ThenBy(a => a.Address, StringComparer.Ordinal)
-                .Select(a => new AddressDto(a.Address, a.Type)).ToList(), g.OrgUnitId)).ToList();
+                .Select(a => new AddressDto(a.Address, a.Type)).ToList(), g.OrgUnitId, g.GuestSetting)).ToList();
     }
 
     public async Task<Page<DirectoryGroupDto>> GroupsAsync(Guid tenantId, string? filter, string? search, int top, string? cursor, bool count,

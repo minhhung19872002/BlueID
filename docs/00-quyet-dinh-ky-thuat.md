@@ -2636,3 +2636,12 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Sản phẩm đọc ở danh bạ, **không có claim mới**: thẻ sống lâu làm lựa chọn có hiệu lực chậm, và mọi thẻ dài thêm vì một thứ ít khi dùng.
 - API sản phẩm chỉ trả `STANDARD`/`TARGETED` của một người, không trả danh sách nhóm: sản phẩm khỏi tự tính nhóm bắc cầu, và người đọc không suy ra được nhóm riêng tư của người khác.
 - Không phải quyền: tính năng cần quyền vẫn phải kiểm quyền. Không đọc được thì coi như kênh chuẩn.
+
+## D167. Nhóm cộng tác (contract 1.84, 2026-12-27, BlueAdmin B-59)
+
+- Thêm **một loại nhóm**, không thêm đối tượng mới: thành viên, chủ, địa chỉ, hạn dùng, xin vào, khôi phục đều đã có sẵn cho nhóm. BlueID không tạo hộp thư, phòng chat hay thư mục;
+  mỗi sản phẩm tự mở phần của mình khi thấy loại này.
+- **Mặc định không nhận khách**, khác Microsoft: khách vào nhóm là thấy ngay thư, chat và tệp của nhóm ở mọi sản phẩm, nên phải có người chủ động bật.
+- Tắt `allowGuests` không tự đuổi khách đang có: gỡ người là việc nhìn thấy được, làm riêng. Nhóm động thì theo luật, nên gỡ ngay.
+- **Không lồng nhóm vào trong**: sản phẩm có đúng danh sách người, và khách không lọt vào qua một nhóm con.
+- Không tính là nhóm bảo mật trong claim `groups`, như Entra: nhóm do chủ tự quản lý không nên thành quyền ở ứng dụng chỉ hỏi nhóm bảo mật.

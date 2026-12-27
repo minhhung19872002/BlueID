@@ -2902,6 +2902,10 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("accepts_join_requests");
 
+                    b.Property<bool>("AllowGuests")
+                        .HasColumnType("boolean")
+                        .HasColumnName("allow_guests");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");

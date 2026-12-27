@@ -20696,6 +20696,10 @@
             "type": "string",
             "format": "uuid",
             "nullable": true
+          },
+          "allowGuests": {
+            "type": "boolean",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -21010,6 +21014,10 @@
           "orgUnitId": {
             "type": "string",
             "format": "uuid",
+            "nullable": true
+          },
+          "allowGuests": {
+            "type": "boolean",
             "nullable": true
           }
         },
@@ -21690,6 +21698,10 @@
           "mail": {
             "type": "string",
             "nullable": true
+          },
+          "allowGuests": {
+            "type": "boolean",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -21710,7 +21722,8 @@
         "enum": [
           "SECURITY",
           "DISTRIBUTION",
-          "MAIL_SECURITY"
+          "MAIL_SECURITY",
+          "COLLABORATION"
         ],
         "type": "string"
       },

@@ -52,7 +52,7 @@ public sealed class DirectoryClaims(BlueIdDbContext db, GroupGraph graph, Licens
         {
             var ids = resource.GroupClaims == Domain.GroupClaims.All
                 ? groups
-                : await db.Groups.IgnoreQueryFilters().Where(g => groups.Contains(g.Id) && g.DeletedAt == null && g.Type != GroupType.Distribution)
+                : await db.Groups.IgnoreQueryFilters().Where(g => groups.Contains(g.Id) && g.DeletedAt == null && (g.Type == GroupType.Security || g.Type == GroupType.MailSecurity))
                     .Select(g => g.Id).ToListAsync(ct);
             if (ids.Count > MaxGroupsInToken)
             {

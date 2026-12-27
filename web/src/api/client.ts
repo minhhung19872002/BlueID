@@ -193,7 +193,7 @@ export interface DirectoryUser extends User {
   restoreUntil: string | null;
 }
 
-export type GroupType = "SECURITY" | "DISTRIBUTION" | "MAIL_SECURITY";
+export type GroupType = "SECURITY" | "DISTRIBUTION" | "MAIL_SECURITY" | "COLLABORATION";
 
 export interface Group {
   id: string;
@@ -210,6 +210,8 @@ export interface Group {
   addresses: Address[];
   /** Contract 1.48: the org unit whose administrators manage the group. */
   orgUnitId: string | null;
+  /** Contract 1.84: null unless the group is a collaboration group. */
+  allowGuests: boolean | null;
 }
 
 export interface Member {

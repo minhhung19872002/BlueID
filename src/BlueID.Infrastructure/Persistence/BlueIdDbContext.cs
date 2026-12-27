@@ -402,6 +402,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.Visibility).UpperEnum().HasMaxLength(16);
             e.Property(x => x.Source).UpperEnum().HasMaxLength(16);
             e.Property(x => x.DynamicRule).HasMaxLength(2048);
+            e.Ignore(x => x.GuestSetting);
             e.HasIndex(x => new { x.TenantId, x.DisplayName, x.Id });
             e.HasIndex(x => x.OrgUnitId);
             e.HasIndex(x => new { x.TenantId, x.ExternalId }, "ux_groups_external_id").IsUnique()

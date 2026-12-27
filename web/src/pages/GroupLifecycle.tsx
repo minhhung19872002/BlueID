@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Card, Form, Input, Popconfirm, Radio, Space, Table, Typography } from "antd";
+import { App, Button, Card, Checkbox, Form, Input, Popconfirm, Radio, Space, Table, Typography } from "antd";
 import { useTranslation } from "react-i18next";
 import { api, ApiFailure, type Group } from "../api/client";
 import { formatDateTime, type DisplayPrefs } from "../format";
@@ -70,9 +70,9 @@ export function GroupExpiry({ groupId, canWrite, prefs }: { groupId: string; can
 }
 
 /** Name, description, visibility and the rule of a dynamic group. */
-export function GroupDetailsForm({ group, disabled, saving, onSave }: { group: Group; disabled: boolean; saving: boolean; onSave: (patch: Record<string, string>) => void }) {
+export function GroupDetailsForm({ group, disabled, saving, onSave }: { group: Group; disabled: boolean; saving: boolean; onSave: (patch: Record<string, string | boolean>) => void }) {
   const { t } = useTranslation();
-  const [d, setD] = useState({ displayName: group.displayName, description: group.description ?? "", visibility: group.visibility as string, dynamicRule: group.dynamicRule ?? "" });
+  const [d, setD] = useState({ displayName: group.displayName, description: group.description ?? "", visibility: group.visibility as string, dynamicRule: group.dynamicRule ?? "", allowGuests: group.allowGuests ?? false });
   const dynamic = group.membership === "DYNAMIC";
   return (
     <Form layout="vertical" disabled={disabled}>
@@ -82,6 +82,9 @@ export function GroupDetailsForm({ group, disabled, saving, onSave }: { group: G
         <Radio.Group aria-label={t("groups.visibility")} value={d.visibility} onChange={(e) => setD({ ...d, visibility: e.target.value as string })}
           options={["PRIVATE", "PUBLIC"].map((x) => ({ value: x, label: t(`groups.visibility_${x.toLowerCase()}`) }))} />
       </Form.Item>
+      {group.allowGuests !== null && (
+        <Form.Item><Checkbox checked={d.allowGuests} onChange={(e) => setD({ ...d, allowGuests: e.target.checked })}>{t("groups.allow_guests")}</Checkbox></Form.Item>
+      )}
       {dynamic && (
         <Form.Item label={t("groups.rule")} htmlFor="gd-rule" extra={t("groups.rule_help")} required>
           <Input.TextArea id="gd-rule" value={d.dynamicRule} onChange={(e) => setD({ ...d, dynamicRule: e.target.value })} />
@@ -89,7 +92,7 @@ export function GroupDetailsForm({ group, disabled, saving, onSave }: { group: G
       )}
       {!disabled && (
         <Button loading={saving} disabled={!d.displayName.trim() || (dynamic && !d.dynamicRule.trim())}
-          onClick={() => onSave({ displayName: d.displayName, description: d.description, visibility: d.visibility, ...(dynamic ? { dynamicRule: d.dynamicRule } : {}) })}>{t("common.save")}</Button>
+          onClick={() => onSave({ displayName: d.displayName, description: d.description, visibility: d.visibility, ...(dynamic ? { dynamicRule: d.dynamicRule } : {}), ...(group.allowGuests !== null ? { allowGuests: d.allowGuests } : {}) })}>{t("common.save")}</Button>
       )}
     </Form>
   );

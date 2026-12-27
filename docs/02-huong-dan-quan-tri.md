@@ -23,7 +23,7 @@ Cổng quản trị: `https://<BlueID>/portal/` (mục quản trị hiện theo 
   chỉ hiện một lần; đưa cho người đó qua kênh tin cậy (gặp trực tiếp, điện thoại). Tạo mã mới thì mã cũ thôi dùng được. **Khoá phần cứng
   (OATH)**: nhập số sê-ri và bí mật base32 từ tệp của nhà cung cấp, bước 30/60 giây, mã 6/8 số, cùng mã khoá đang hiện (nhập sai bí mật thì
   không qua). Mỗi khoá chỉ thuộc một người; gỡ bằng **Đặt lại MFA** hoặc người đó tự xoá ở trang Bảo mật.
-- Nhóm: bảo mật / thư / bảo mật có thư; thành viên trực tiếp hoặc lồng (≤ 5 tầng, không vòng); nhóm động theo luật. Sửa tên, mô tả, luật ở
+- Nhóm: bảo mật / thư / bảo mật có thư / **cộng tác** (từ 1.84: người làm việc cùng nhau; chỉ nhận người, chỉ nhận khách khi bật *Khách được làm thành viên*); thành viên trực tiếp hoặc lồng (≤ 5 tầng, không vòng); nhóm động theo luật. Sửa tên, mô tả, luật ở
   ngăn *Thông tin*; nhóm đã xoá nằm ở thẻ *Nhóm đã xoá* cuối trang, khôi phục được 30 ngày. Quy tắc đặt tên và thời hạn nhóm: trang *Cài đặt*.
 - Trang *Cài đặt* còn có: địa chỉ và liên hệ của tổ chức, *Bộ phận hỗ trợ* (các sản phẩm hiện cho người dùng khi cần giúp), ai được mời khách, tự đặt lại mật khẩu, cấp giấy phép khi dùng lần đầu, mục hồ sơ tuỳ chọn.
 - Người nghỉ việc mà địa chỉ thư vẫn cần: ngăn *Bảo mật* của người đó → *Chuyển thành hộp thư dùng chung*.

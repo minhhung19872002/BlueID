@@ -4663,7 +4663,8 @@
         "enum": [
           "SECURITY",
           "DISTRIBUTION",
-          "MAIL_SECURITY"
+          "MAIL_SECURITY",
+          "COLLABORATION"
         ],
         "type": "string"
       },
@@ -5116,6 +5117,10 @@
           "orgUnitId": {
             "type": "string",
             "format": "uuid",
+            "nullable": true
+          },
+          "allowGuests": {
+            "type": "boolean",
             "nullable": true
           },
           "canLeave": {

@@ -1,6 +1,7 @@
 namespace BlueID.Domain;
 
-public enum GroupType { Security, Distribution, MailSecurity }
+/// <summary>Collaboration (contract 1.84, BlueAdmin B-59, docs/00 D167): people who work together; the products open a shared mailbox, chat and folder for it.</summary>
+public enum GroupType { Security, Distribution, MailSecurity, Collaboration }
 
 public enum GroupMembership { Assigned, Dynamic }
 
@@ -26,6 +27,10 @@ public sealed class Group : Entity
     public Guid? OrgUnitId { get; set; }
     /// <summary>Contract 1.61 (docs/00 D139): members of the organisation find this private group and may ask its owners to let them in.</summary>
     public bool AcceptsJoinRequests { get; set; }
+    /// <summary>Contract 1.84: whether guests may be members of a collaboration group; says nothing about the other types, which take anybody.</summary>
+    public bool AllowGuests { get; set; }
+    /// <summary><see cref="AllowGuests"/> as products and administrators see it: null where the setting does not exist.</summary>
+    public bool? GuestSetting => Type == GroupType.Collaboration ? AllowGuests : null;
     /// <summary>Contract 1.25 (B-19): a deleted group can be restored until then; null on a deleted group = deleted for good.</summary>
     public DateTimeOffset? RestoreUntil { get; set; }
     /// <summary>Contract 1.28 (B-22): last renewal under the tenant's group expiry policy; null = counts from creation.</summary>

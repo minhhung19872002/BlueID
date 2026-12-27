@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.83** · Ngày: 2026-12-27 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.84** · Ngày: 2026-12-27 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -685,7 +685,7 @@ gọi API danh bạ.
 | `user.credentials_changed` | user | `{ "kind": "password \| mfa_added \| mfa_removed \| app_password_revoked", "appPasswordId"?: "…" }` |
 | `user.license_changed` | user | `{ "added": ["mail.standard"], "removed": [] }` — chỉ SKU của tài nguyên nhận |
 | | | (1.54) Tài nguyên có khai `servicePlans`: thêm `"plans": ["mail.webmail"]` — các ứng dụng con **đang bật** sau thay đổi. Chỉ đổi ứng dụng con thì `added` và `removed` đều rỗng |
-| `group.created` | group | `{ "name", "type", "mail" }` |
+| `group.created` | group | `{ "name", "type", "mail" }`; (1.84) thêm `"visibility"`, `"allowGuests"` (null trừ nhóm cộng tác) |
 | `group.updated` | group | `{ "changed": [...] }` |
 | `group.deleted` | group | `{}`; (1.25) `{ "restoreUntil": "…", "permanent": false }` — xoá có thể khôi phục trong 30 ngày (mục 8.7); hết hạn hoặc quản trị viên xoá hẳn: gửi lần nữa với `restoreUntil = null`, `permanent = true`; (1.28) nhóm bị xoá vì hết hạn dùng có thêm `"reason": "expired"` |
 | `group.restored` | group | (1.25) `{}` — nhóm đã xoá được khôi phục, cùng `id`; theo sau là `group.membership_changed` (thành viên trở lại, và ở nhóm cha), `role.assignment_changed`, `user.license_changed` khi có |
@@ -872,10 +872,11 @@ Bên nhận **PHẢI** bỏ qua tên không biết. Không có trong thẻ, SCIM
 (mục 8.7). Ghi bằng `PATCH users/{id}` (`/admin/v1`, `/directory/v1` với quyền ghi người dùng); chuỗi rỗng = xoá; sai dạng → 400 `employee_date_invalid`;
 đổi thì `user.updated` có `changed` chứa tên trường. Không có trong thẻ, SCIM hay bộ lọc.
 
-**Group**: `{ id, displayName, description, mail, type: SECURITY|DISTRIBUTION|MAIL_SECURITY, membership:
+**Group**: `{ id, displayName, description, mail, type: SECURITY|DISTRIBUTION|MAIL_SECURITY|COLLABORATION, membership:
 ASSIGNED|DYNAMIC, dynamicRule, visibility: PUBLIC|PRIVATE, source, externalId, createdAt, updatedAt, addresses }`
 (1.44, B-36) `addresses`: mọi địa chỉ của nhóm `[{ "address", "type": "PRIMARY"|"ALIAS" }]`, địa chỉ chính (= `mail`) đứng đầu; `[]` với nhóm
 không có thư. Thư tới địa chỉ nào cũng là của nhóm. Có ở mọi nơi trả Group, kể cả `/groups/delta`.
+(1.84, B-59) `type = COLLABORATION`: **nhóm cộng tác**, và `allowGuests` (true/false; null với loại khác) — mục 8.7 "Nhóm cộng tác".
 
 **Domain**: `{ name, verified, verifiedAt, isDefault, federated }` — `name` dạng A-label (Punycode) chữ thường, kèm
 `unicodeName`.
@@ -1272,6 +1273,17 @@ truy cập cần quản trị viên toàn cục (403 `group_is_privileged`, như
 - **Sản phẩm đọc** `GET /directory/v1/users/{id}/releaseTrack` → `{ "track": "STANDARD" | "TARGETED" }`. Thẻ uỷ quyền: của chính mình, hoặc người có quyền đọc mọi nhóm; người
   khác → 403. Giữ được 5 phút; **không có sự kiện** khi đổi. BlueID chỉ nói ai thuộc kênh nào: tính năng nào mở sớm do sản phẩm quyết. KHÔNG ĐƯỢC dùng nó để cấp quyền;
   không đọc được, hoặc BlueID cũ hơn 1.83 (404) thì coi là `STANDARD`.
+
+**Nhóm cộng tác (1.84, B-59, docs/00 D167).** Những người làm việc cùng nhau, như nhóm Microsoft 365: một nhóm, và mỗi sản phẩm tự mở phần của mình (hộp thư chung, phòng chat, thư mục).
+
+- `POST groups` nhận `type: "COLLABORATION"` (bắt buộc `mail`) và `allowGuests` (mặc định `false`); `PATCH groups/{id}` nhận `allowGuests`. Loại chọn lúc tạo, không đổi được.
+- Thành viên là **người**: thêm nhóm khác vào → 422 `group_nesting_not_allowed`. Nhóm cộng tác vẫn làm thành viên của nhóm khác được. Khách chỉ vào được khi `allowGuests = true`
+  (422 `group_guests_not_allowed`, ở mọi đường thêm người). Tắt đi thì khách đang có **vẫn ở lại** tới khi được gỡ; riêng nhóm động gỡ họ ngay theo luật.
+- `visibility`, chủ nhóm, địa chỉ phụ, hạn dùng, xin vào nhóm, xoá và khôi phục: như mọi nhóm. Claim `groups` với `groupClaims = SECURITY` **không** gồm nhóm này (như nhóm phân phối).
+- **Sản phẩm** mở phần của mình khi nhận `group.created` có `type = COLLABORATION` (nhóm có sẵn: `GET /directory/v1/groups?filter=type eq "COLLABORATION"`), theo `id` của nhóm, làm lại
+  nhiều lần vẫn chỉ có một. Thành viên và chủ đọc từ danh bạ, đổi theo `group.membership_changed` và `group.updated` (`changed` có `owners`, `mail`, `visibility`, `allowGuests`).
+  `group.deleted` có `permanent = false`: đóng lại nhưng **giữ dữ liệu** tới `restoreUntil`, vì nhóm khôi phục được (`group.restored`).
+- Sản phẩm chưa làm phần này coi nó là loại nhóm lạ (mục 1, quy tắc 2): không lỗi, không cần làm gì.
 
 **Nhóm trong đơn vị (1.48, B-40, docs/00 D126).** Một nhóm thuộc nhiều nhất một đơn vị; đơn vị chỉ quyết định **ai quản lý** nhóm, không đổi thành viên.
 
@@ -1718,6 +1730,8 @@ nút); sản phẩm nhiều nút đăng ký `IBlueIdRevocations` / `IBlueIdEvent
 | `support_request_not_found` / `support_request_decided`, `support_request_expired`, `support_request_not_approved`, `support_request_used` | 404 / 409 | (1.47) Yêu cầu hỗ trợ không có (hoặc của người điều hành khác) / đã quyết định, quá 12 giờ, chưa được duyệt, đã mở phiên rồi |
 | `support_approval_required` | 409 | (1.47) Tổ chức vừa bật duyệt phiên hỗ trợ: gửi lại để tạo yêu cầu |
 | `group_nesting_cycle`, `group_nesting_too_deep` | 422 | |
+| `group_guests_not_allowed`, `group_nesting_not_allowed` | 422 | (1.84) nhóm cộng tác không nhận khách / không nhận nhóm khác làm thành viên |
+| `group_guest_setting_not_allowed` | 400 | (1.84) `allowGuests` ở nhóm không phải nhóm cộng tác |
 | `etag_mismatch` | 412 | `If-Match` lệch |
 | `delta_token_expired`, `cursor_invalid` | 410 / 400 | |
 | `domain_in_use` | 409 | Tên miền còn được người dùng/địa chỉ dùng; (1.23) thông báo nêu số lượng, số liệu có cấu trúc ở `GET /admin/v1/domains/{id}/usage` |
@@ -2367,6 +2381,12 @@ BlueID giao thư cho một máy chủ thư. Máy chủ đó nhận xong mới bi
 |---|---|---|
 | B-60 kênh phát hành của tổ chức | Có | Mục 8.7 "Kênh phát hành", 8.4. Đề nghị gốc cho claim hoặc danh bạ: chọn danh bạ, để đổi kênh có hiệu lực trong 5 phút chứ không đợi thẻ mới |
 
+### 13.57. Yêu cầu xử lý ở 1.84
+
+| Yêu cầu | 1.84 | Ở đâu / lý do |
+|---|---|---|
+| B-59 loại nhóm cộng tác | Có | Mục 8.7 "Nhóm cộng tác", 7.2, 8.3. Mặc định không nhận khách (Microsoft mặc định nhận): chọn phía chặt hơn |
+
 ## 14. Lịch sử thay đổi hợp đồng
 
 | Phiên bản | Ngày | Thay đổi |
@@ -2398,6 +2418,7 @@ BlueID giao thư cho một máy chủ thư. Máy chủ đó nhận xong mới bi
 | 1.66 | 2026-12-24 | Thêm (docs/13 dòng 7l; docs/00 D145; mục 13.40): thuộc tính mở rộng của tổ chức qua SCIM đi vào. Phép thử: `Phase10OrganisationTests`. Gói 1.66.0 (không đổi API) |
 | 1.67 | 2026-12-24 | Thêm (docs/13 dòng 10e; docs/00 D146; mục 13.41): đẩy SCIM gửi thêm trường do quản trị viên chọn (`attributes`). Phép thử: `Phase11Tests`. Gói 1.67.0 (không đổi API) |
 | 1.78 | 2026-12-25 | Thêm (tự rà, BUG-201; mục 13.51): `canLeave` ở `GET /me/v1/groups`; `joinable`, `requestable` bỏ nhóm đã ở trong qua nhóm khác. Gói 1.78.0 (không đổi API). Phép thử: `Contract178Tests` |
+| 1.84 | 2026-12-27 | Thêm (yêu cầu B-59 của BlueAdmin; docs/00 D167; mục 7.2, 8.3, 8.7, 12, 13.57): loại nhóm `COLLABORATION`, `allowGuests` ở Group, `POST groups`, `PATCH groups/{id}`; `visibility`, `allowGuests` trong `group.created`; mã lỗi `group_guests_not_allowed`, `group_nesting_not_allowed`, `group_guest_setting_not_allowed`. Nhóm đã có không đổi. OpenAPI cập nhật. Phép thử: `Contract184Tests`. Gói 1.84.0 (không đổi API) |
 | 1.83 | 2026-12-27 | Thêm (yêu cầu B-60 của BlueAdmin; docs/00 D166; mục 8.4, 8.7, 12, 13.56): `GET\|PUT /admin/v1/policies/release-track`, `GET /directory/v1/users/{id}/releaseTrack`; mã lỗi `release_track_*`. Mặc định như trước. OpenAPI cập nhật. Phép thử: `Contract183Tests`. Gói 1.83.0 (không đổi API) |
 | 1.82 | 2026-12-26 | Thêm (BUG-214; docs/00 D165; mục 10, 12, 13.55): `POST /internal/v1/mail/returns`, phạm vi `internal.mail.returns`; `GET /admin/v1/users/{id}/mail-problems`; `returned` ở `GET /admin/v1/platform/mail-health`. Gói 1.82.0 (không đổi API). Phép thử: `Contract182Tests` |
 | 1.81 | 2026-12-25 | Thêm (tự rà; docs/00 D163; mục 13.54): `offsiteState`, `lastOffsiteAt` ở `GET /admin/v1/platform/backup-health`. Gói 1.81.0 (không đổi API). Phép thử: `Contract181Tests` |

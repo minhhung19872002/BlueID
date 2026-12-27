@@ -402,4 +402,5 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Mail retries (BUG-213, D164): `Mail/MailRetry` only; a new mail with a code or link that ends sooner than two days gets its line in `UsefulFor`. Tests: `MailRetryTests`.
 - Returned mail (1.82, BUG-214, D165): `Mail/MailReturns.cs`, known by the random `MessageId` stored when queued (never derive or change it later). A mail that "left" is `Sent` or `Returned`. Tests: `Contract182Tests`.
 - Release track (1.83, D166): `Directory/ReleaseTracks.cs` says who gets new features early; never a permission. Tests: `Contract183Tests`.
+- Collaboration groups (1.84, D167): `GroupType.Collaboration` holds people only, guests only with `AllowGuests`; a new way to add members calls `EnsureMayJoinAsync`. Tests: `Contract184Tests`.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

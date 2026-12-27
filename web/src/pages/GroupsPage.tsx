@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { App, Button, Drawer, Form, Input, List, Modal, Popconfirm, Radio, Select, Space, Table, Tag, Typography } from "antd";
+import { App, Button, Checkbox, Drawer, Form, Input, List, Modal, Popconfirm, Radio, Select, Space, Table, Tag, Typography } from "antd";
 import { ServicePlanChoices, type ServicePlan } from "../ServicePlanChoices";
 import { PageTabs } from "../PageTabs";
 import { type DisplayPrefs } from "../format";
@@ -17,6 +17,7 @@ interface NewGroupForm {
   dynamicRule?: string;
   visibility: "PUBLIC" | "PRIVATE";
   orgUnitId?: string;
+  allowGuests?: boolean;
 }
 
 /** Groups (PROMPT 6.3): security, distribution, mail-enabled security; nested; dynamic by rule. */
@@ -79,10 +80,11 @@ export function GroupsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
         <Form<NewGroupForm> form={form} layout="vertical" initialValues={{ type: "SECURITY", membership: "ASSIGNED", visibility: "PRIVATE" }} onFinish={(v) => create.mutate(v)}>
           <Form.Item name="displayName" label={t("groups.name")} rules={[{ required: true }]}><Input maxLength={256} /></Form.Item>
           <Form.Item name="description" label={t("groups.description")}><Input.TextArea maxLength={1024} /></Form.Item>
-          <Form.Item name="type" label={t("groups.type")}>
-            <Radio.Group options={(["SECURITY", "DISTRIBUTION", "MAIL_SECURITY"] as const).map((x) => ({ value: x, label: t(`groups.type_${x.toLowerCase()}`) }))} />
+          <Form.Item name="type" label={t("groups.type")} extra={type === "COLLABORATION" ? t("groups.collaboration_help") : undefined}>
+            <Radio.Group options={(["SECURITY", "DISTRIBUTION", "MAIL_SECURITY", "COLLABORATION"] as const).map((x) => ({ value: x, label: t(`groups.type_${x.toLowerCase()}`) }))} />
           </Form.Item>
           {type !== "SECURITY" && <Form.Item name="mail" label={t("groups.mail")} rules={[{ required: true }]}><Input type="email" /></Form.Item>}
+          {type === "COLLABORATION" && <Form.Item name="allowGuests" valuePropName="checked"><Checkbox>{t("groups.allow_guests")}</Checkbox></Form.Item>}
           <Form.Item name="membership" label={t("groups.membership")}>
             <Radio.Group options={(["ASSIGNED", "DYNAMIC"] as const).map((x) => ({ value: x, label: t(`groups.membership_${x.toLowerCase()}`) }))} />
           </Form.Item>
@@ -180,7 +182,7 @@ function GroupDrawer({ group, me, prefs, onClose }: { group: Group; me: Me; pref
                 {canWrite && !dynamic && picker((v) => {
                   const [kind, id] = v.split(":");
                   call.mutate({ path: "/members", method: "POST", body: kind === "user" ? { userId: id } : { groupId: id } });
-                }, true)}
+                }, group.type !== "COLLABORATION")}
                 <List
                   dataSource={members.data ?? []}
                   renderItem={(m) => (

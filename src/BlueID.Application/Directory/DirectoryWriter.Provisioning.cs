@@ -72,6 +72,7 @@ public sealed partial class DirectoryWriter
             var newGroups = groupSet.Where(g => !presentGroups.Contains(g)).ToList();
             var removeSet = removeMembers.ToHashSet();
             var removed = current.Where(m => removeSet.Contains(m.MemberUserId ?? m.MemberGroupId!.Value)).ToList();
+            await EnsureMayJoinAsync(group, newUsers, newGroups.Count > 0, ct);
             foreach (var child in newGroups)
             {
                 if (child == groupId || (await graph.DescendantGroupsAsync(child, ct)).Contains(groupId))

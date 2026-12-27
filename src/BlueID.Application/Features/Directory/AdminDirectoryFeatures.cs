@@ -192,7 +192,7 @@ public sealed class PeopleHandlers(IDirectoryWriter writer, ICurrentUser me, Adm
 public sealed record ListGroups(string? Search, string? Filter, int Top, string? Cursor, bool Count) : IRequest<Page<DirectoryGroupDto>>;
 public sealed record GetGroup(Guid Id) : IRequest<DirectoryGroupDto>;
 public sealed record CreateGroup(string DisplayName, GroupType Type, string? Description, string? Mail, GroupMembership Membership, string? DynamicRule,
-    GroupVisibility Visibility, Guid? OrgUnitId = null) : IRequest<DirectoryGroupDto>;
+    GroupVisibility Visibility, Guid? OrgUnitId = null, bool? AllowGuests = null) : IRequest<DirectoryGroupDto>;
 /// <summary>Contract 1.48 (B-40): null takes the group out of its unit.</summary>
 public sealed record SetGroupOrgUnit(Guid Id, Guid? OrgUnitId) : IRequest<DirectoryGroupDto>;
 public sealed record UpdateGroup(Guid Id, GroupPatch Patch) : IRequest<DirectoryGroupDto>;
@@ -267,7 +267,7 @@ public sealed class GroupHandlers(IDirectoryWriter writer, ICurrentUser me, Dire
         }
 
         return await queries.GroupDtoAsync(await writer.CreateGroupAsync(me.TenantId,
-            new NewGroup(r.DisplayName ?? "", r.Type, r.Description, r.Mail, r.Membership, r.DynamicRule, r.Visibility, OrgUnitId: r.OrgUnitId), me.Actor, ct), ct);
+            new NewGroup(r.DisplayName ?? "", r.Type, r.Description, r.Mail, r.Membership, r.DynamicRule, r.Visibility, OrgUnitId: r.OrgUnitId, AllowGuests: r.AllowGuests), me.Actor, ct), ct);
     }
 
     public async Task<DirectoryGroupDto> Handle(UpdateGroup r, CancellationToken ct)
