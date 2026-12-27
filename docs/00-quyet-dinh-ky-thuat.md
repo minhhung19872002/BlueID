@@ -2629,3 +2629,10 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Không tự gửi lại: nơi nhận đã trả lời dứt khoát. Quản trị viên thấy địa chỉ hỏng ở trang của người đó và sửa địa chỉ.
 - **Một địa chỉ sai không phải là hỏng máy chủ thư**: trang Vận hành chỉ báo động khi ba địa chỉ khác nhau liền nhau đều bị trả.
 - Máy chủ thư khác BlueMail không báo được thì mọi thứ như trước.
+
+## D166. Kênh phát hành của tổ chức (contract 1.83, 2026-12-27, BlueAdmin B-60)
+
+- Người thử chọn theo **nhóm**, không theo danh sách người: nhóm đã có sẵn việc thêm bớt, đồng bộ, kiểm toán.
+- Sản phẩm đọc ở danh bạ, **không có claim mới**: thẻ sống lâu làm lựa chọn có hiệu lực chậm, và mọi thẻ dài thêm vì một thứ ít khi dùng.
+- API sản phẩm chỉ trả `STANDARD`/`TARGETED` của một người, không trả danh sách nhóm: sản phẩm khỏi tự tính nhóm bắc cầu, và người đọc không suy ra được nhóm riêng tư của người khác.
+- Không phải quyền: tính năng cần quyền vẫn phải kiểm quyền. Không đọc được thì coi như kênh chuẩn.

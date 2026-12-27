@@ -778,6 +778,8 @@
   "mail.subscription_change_failed.body": "Chào {name},\n\nThay đổi gói {sku} của {tenant} hẹn lúc {time} không thực hiện được: {reason}\n\nGói vẫn giữ nguyên. Hãy xử lý nguyên nhân rồi hẹn lại.",
   "error.theme_name_invalid": "Đặt tên chủ đề, tối đa 64 ký tự.",
   "error.theme_name_taken": "Đã có chủ đề khác mang tên này.",
+  "error.release_track_invalid": "Chọn chuẩn, mọi người hoặc các nhóm đã chọn.",
+  "error.release_track_groups_invalid": "Chọn từ một tới 20 nhóm của tổ chức, chỉ khi dành cho người được chọn.",
   "error.theme_groups_invalid": "Chọn từ một tới 20 nhóm của tổ chức.",
   "error.theme_limit": "Mỗi tổ chức có tối đa năm chủ đề cho nhóm.",
   "error.theme_not_found": "Không có chủ đề này.",

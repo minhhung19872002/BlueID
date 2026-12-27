@@ -18,6 +18,7 @@ public static class ApplicationServices
         services.AddScoped<IDirectoryWriter, DirectoryWriter>();
         services.AddScoped<GroupGraph>();
         services.AddScoped<Themes>();
+        services.AddScoped<ReleaseTracks>();
         services.AddScoped<Licensing>();
         services.AddScoped<DirectoryQueries>();
         services.AddScoped<ProfileCards>();

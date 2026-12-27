@@ -1651,6 +1651,12 @@
     "via_group": "đang bật nhờ nhóm"
   },
   "tenant_policies": {
+    "track_title": "Tính năng mới",
+    "track_help": "Có thể cho một số người dùng tính năng mới của các sản phẩm Blue sớm hơn, để dùng thử và chuẩn bị cho những người khác.",
+    "track_who": "Tính năng mới đến với",
+    "track_STANDARD": "Mọi người, vào thời điểm thông thường",
+    "track_TARGETED_ALL": "Mọi người, sớm",
+    "track_TARGETED_SELECTED": "Các nhóm đã chọn, sớm",
     "enter_each": "Nhấn Enter sau mỗi mục.",
     "applies_to": "Áp dụng cho",
     "groups": "Nhóm",

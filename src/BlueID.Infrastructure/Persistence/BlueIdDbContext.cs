@@ -36,6 +36,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<Consent> Consents => Set<Consent>();
     public DbSet<LicenseRequest> LicenseRequests => Set<LicenseRequest>();
     public DbSet<LicenseRequestPolicy> LicenseRequestPolicies => Set<LicenseRequestPolicy>();
+    public DbSet<ReleaseTrackPolicy> ReleaseTrackPolicies => Set<ReleaseTrackPolicy>();
     public DbSet<ConsentRequest> ConsentRequests => Set<ConsentRequest>();
     public DbSet<BlockedApplication> BlockedApplications => Set<BlockedApplication>();
     public DbSet<AppOwner> AppOwners => Set<AppOwner>();
@@ -477,6 +478,13 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.Url).HasMaxLength(2048);
             e.HasIndex(x => x.TenantId, "ux_license_request_policies_tenant").IsUnique().HasFilter("deleted_at IS NULL")
                 .HasDatabaseName("ux_license_request_policies_tenant");
+        });
+        Owned<ReleaseTrackPolicy>(b, "policy", "release_track_policies", e =>
+        {
+            e.Property(x => x.Track).UpperEnum().HasMaxLength(32);
+            e.Property(x => x.GroupIds).HasDefaultValueSql("'{}'::uuid[]");
+            e.HasIndex(x => x.TenantId, "ux_release_track_policies_tenant").IsUnique().HasFilter("deleted_at IS NULL")
+                .HasDatabaseName("ux_release_track_policies_tenant");
         });
         Owned<AppRoleAssignment>(b, "apps", "app_role_assignments", e =>
         {

@@ -1651,6 +1651,12 @@
     "via_group": "on through a group"
   },
   "tenant_policies": {
+    "track_title": "New features",
+    "track_help": "Some people can get new features of the Blue products before everybody else, to try them and prepare the others.",
+    "track_who": "New features come to",
+    "track_STANDARD": "Everybody at the usual time",
+    "track_TARGETED_ALL": "Everybody early",
+    "track_TARGETED_SELECTED": "Chosen groups early",
     "enter_each": "Press Enter after each one.",
     "applies_to": "Applies to",
     "groups": "Groups",

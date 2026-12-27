@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.82** · Ngày: 2026-12-26 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.83** · Ngày: 2026-12-27 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -891,6 +891,7 @@ không có thư. Thư tới địa chỉ nào cũng là của nhóm. Có ở m�
 | GET | `/users/{id}/memberOf`, `/users/{id}/transitiveMemberOf` | `directory.read` | Nhóm trực tiếp / bắc cầu |
 | GET | `/users/{id}/photo?size=48\|96\|240` | `directory.read` | Ảnh (`ETag`, `Cache-Control: private, max-age=3600`); 404 nếu không có |
 | GET | `/users/{id}/theme` | `directory.read` | (1.51) Màu và logo sản phẩm hiện cho người này (mục 8.7 "Chủ đề theo nhóm"); giữ được 5 phút. Thẻ uỷ quyền: của chính mình, hoặc người có quyền đọc mọi nhóm; người khác → 403 |
+| GET | `/users/{id}/releaseTrack` | `directory.read` | (1.83) `{ "track": "STANDARD" \| "TARGETED" }`: người này có được dùng tính năng mới sớm không (mục 8.7 "Kênh phát hành"); giữ được 5 phút. Quyền đọc như `/theme` |
 | GET | `/users/{id}/card` | `directory.read` | (1.52) Thẻ hồ sơ: các trường tổ chức chọn hiện, có giá trị, đúng thứ tự (mục 8.7 "Thẻ hồ sơ") |
 | GET | `/users/{id}/licenses` | `directory.read` | Giấy phép |
 | POST / DELETE | `/users/{id}/licenses` `{ "sku" }`, `/users/{id}/licenses/{sku}` | `directory.readwrite[.all]` | (1.19) Gán / gỡ giấy phép trực tiếp (quyền `licenses.write` của chính người dùng với thẻ uỷ quyền); trả danh sách giấy phép mới; SKU lạ → 400 `license_sku_unknown`, hết ghế → 409 `license_seats_exhausted`, tài khoản tài nguyên → 422 `resource_account_unlicensed` |
@@ -1262,6 +1263,15 @@ truy cập cần quản trị viên toàn cục (403 `group_is_privileged`, như
   `message` bắt buộc khi bật, ≤ 1000 ký tự, văn bản thuần, giữ xuống dòng (400 `license_request_policy_message_invalid`); `url` tuỳ chọn, chỉ https, ≤ 2048 (400 `license_request_policy_url_invalid`).
   Tắt mà vẫn gửi `message`, `url` thì BlueID giữ lại cho lần bật sau. Khi bật: `POST /me/v1/license-requests` → 422 `license_requests_own_process` (kể cả sửa yêu cầu đang chờ);
   `GET /me/v1/license-requests` trả `requestable: []` và `ownProcess: { "message", "url" }` (null khi tắt, hoặc khi người đó không có gì để xin). Yêu cầu đã gửi vẫn hiện và vẫn duyệt được.
+
+**Kênh phát hành (1.83, B-60, docs/00 D166).** Ai trong tổ chức được dùng tính năng mới của các sản phẩm sớm hơn người khác.
+
+- `GET/PUT policies/release-track` (`policies.read`/`policies.write`) → `{ "track", "groupIds" }`. `track`: `STANDARD` (mặc định: không ai sớm), `TARGETED_ALL` (mọi người),
+  `TARGETED_SELECTED` (người trong `groupIds`, tính bắc cầu; 1–20 nhóm). Hai giá trị đầu đòi `groupIds` rỗng hoặc bỏ trống. Lỗi: 400 `release_track_invalid`,
+  `release_track_groups_invalid`. Nhóm đã xoá không hiện trong `groupIds`; khôi phục nhóm thì nó tính lại.
+- **Sản phẩm đọc** `GET /directory/v1/users/{id}/releaseTrack` → `{ "track": "STANDARD" | "TARGETED" }`. Thẻ uỷ quyền: của chính mình, hoặc người có quyền đọc mọi nhóm; người
+  khác → 403. Giữ được 5 phút; **không có sự kiện** khi đổi. BlueID chỉ nói ai thuộc kênh nào: tính năng nào mở sớm do sản phẩm quyết. KHÔNG ĐƯỢC dùng nó để cấp quyền;
+  không đọc được, hoặc BlueID cũ hơn 1.83 (404) thì coi là `STANDARD`.
 
 **Nhóm trong đơn vị (1.48, B-40, docs/00 D126).** Một nhóm thuộc nhiều nhất một đơn vị; đơn vị chỉ quyết định **ai quản lý** nhóm, không đổi thành viên.
 
@@ -1753,6 +1763,7 @@ nút); sản phẩm nhiều nút đăng ký `IBlueIdRevocations` / `IBlueIdEvent
 | `domain_is_fallback`, `platform_domain_limit` | 409 | (1.55) |
 | `domain_not_platform`, `platform_domain_unavailable` | 422 | (1.55) |
 | `service_plan_unknown` | 400 | (1.54) `disabledPlans` có `id` mà SKU không khai |
+| `release_track_invalid`, `release_track_groups_invalid` | 400 | (1.83) lỗi trường `track`, `groupIds` của kênh phát hành |
 | `theme_not_found` | 404 | (1.51) |
 | `theme_name_invalid`, `theme_groups_invalid`, `theme_order_invalid` | 400 | (1.51) lỗi trường của chủ đề theo nhóm |
 | `theme_limit`, `theme_name_taken` | 409 | (1.51) |
@@ -2350,6 +2361,12 @@ BlueID giao thư cho một máy chủ thư. Máy chủ đó nhận xong mới bi
   `[{ "address", "state": "FAILED" | "RETURNED", "at", "reason" }]`. Một thư gửi được sau đó làm địa chỉ biến khỏi danh sách.
 - `GET /admin/v1/platform/mail-health` thêm `returned` (7 ngày); thư bị trả không còn tính trong `sent`. `state` là `FAILING` cả khi ba thư gần nhất, tới ba địa chỉ khác nhau, đều bị trả.
 
+### 13.56. Yêu cầu xử lý ở 1.83
+
+| Yêu cầu | 1.83 | Ở đâu / lý do |
+|---|---|---|
+| B-60 kênh phát hành của tổ chức | Có | Mục 8.7 "Kênh phát hành", 8.4. Đề nghị gốc cho claim hoặc danh bạ: chọn danh bạ, để đổi kênh có hiệu lực trong 5 phút chứ không đợi thẻ mới |
+
 ## 14. Lịch sử thay đổi hợp đồng
 
 | Phiên bản | Ngày | Thay đổi |
@@ -2381,6 +2398,7 @@ BlueID giao thư cho một máy chủ thư. Máy chủ đó nhận xong mới bi
 | 1.66 | 2026-12-24 | Thêm (docs/13 dòng 7l; docs/00 D145; mục 13.40): thuộc tính mở rộng của tổ chức qua SCIM đi vào. Phép thử: `Phase10OrganisationTests`. Gói 1.66.0 (không đổi API) |
 | 1.67 | 2026-12-24 | Thêm (docs/13 dòng 10e; docs/00 D146; mục 13.41): đẩy SCIM gửi thêm trường do quản trị viên chọn (`attributes`). Phép thử: `Phase11Tests`. Gói 1.67.0 (không đổi API) |
 | 1.78 | 2026-12-25 | Thêm (tự rà, BUG-201; mục 13.51): `canLeave` ở `GET /me/v1/groups`; `joinable`, `requestable` bỏ nhóm đã ở trong qua nhóm khác. Gói 1.78.0 (không đổi API). Phép thử: `Contract178Tests` |
+| 1.83 | 2026-12-27 | Thêm (yêu cầu B-60 của BlueAdmin; docs/00 D166; mục 8.4, 8.7, 12, 13.56): `GET\|PUT /admin/v1/policies/release-track`, `GET /directory/v1/users/{id}/releaseTrack`; mã lỗi `release_track_*`. Mặc định như trước. OpenAPI cập nhật. Phép thử: `Contract183Tests`. Gói 1.83.0 (không đổi API) |
 | 1.82 | 2026-12-26 | Thêm (BUG-214; docs/00 D165; mục 10, 12, 13.55): `POST /internal/v1/mail/returns`, phạm vi `internal.mail.returns`; `GET /admin/v1/users/{id}/mail-problems`; `returned` ở `GET /admin/v1/platform/mail-health`. Gói 1.82.0 (không đổi API). Phép thử: `Contract182Tests` |
 | 1.81 | 2026-12-25 | Thêm (tự rà; docs/00 D163; mục 13.54): `offsiteState`, `lastOffsiteAt` ở `GET /admin/v1/platform/backup-health`. Gói 1.81.0 (không đổi API). Phép thử: `Contract181Tests` |
 | 1.80 | 2026-12-25 | Thêm (chủ dự án: địa chỉ riêng của từng tổ chức cho BlueSite; docs/00 D161; mục 3.1, 7.2, 8.4, 10, 12, 13.53): đổi tên ngắn `PUT /admin/v1/platform/tenants/{id}/slug`, `formerSlugs`; `slug` ở `GET /directory/v1/tenant` và `GET /internal/v1/tenants`; sự kiện `tenant.slug_changed`; `launchTiles` và `kind = product` ở `GET /me/v1/launch`; mã lỗi `slug_not_an_address`. Gói 1.80.0: `BlueIdServedTenant.Slug`, `FormerSlugs`. Phép thử: `Contract180Tests` |

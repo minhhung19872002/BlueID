@@ -5484,6 +5484,64 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.ToTable("recovery_codes", "auth");
                 });
 
+            modelBuilder.Entity("BlueID.Domain.ReleaseTrackPolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.PrimitiveCollection<List<Guid>>("GroupIds")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid[]")
+                        .HasColumnName("group_ids")
+                        .HasDefaultValueSql("'{}'::uuid[]");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Track")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("track");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_release_track_policies");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_release_track_policies_tenant_id");
+
+                    b.HasIndex(new[] { "TenantId" }, "ux_release_track_policies_tenant")
+                        .IsUnique()
+                        .HasDatabaseName("ux_release_track_policies_tenant")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("release_track_policies", "policy");
+                });
+
             modelBuilder.Entity("BlueID.Domain.RoleActivationRequest", b =>
                 {
                     b.Property<Guid>("Id")

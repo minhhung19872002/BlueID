@@ -8756,6 +8756,81 @@
         }
       }
     },
+    "/admin/v1/policies/release-track": {
+      "get": {
+        "tags": [
+          "AdminPolicies"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfReleaseTrackPolicyDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfReleaseTrackPolicyDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfReleaseTrackPolicyDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "AdminPolicies"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetReleaseTrackPolicy"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetReleaseTrackPolicy"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/SetReleaseTrackPolicy"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfReleaseTrackPolicyDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfReleaseTrackPolicyDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfReleaseTrackPolicyDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1/policies/certificate-auth": {
       "get": {
         "tags": [
@@ -18835,6 +18910,28 @@
         },
         "additionalProperties": false
       },
+      "ApiResponseOfReleaseTrackPolicyDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/ReleaseTrackPolicyDto"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "ApiResponseOfResetPasswordResult": {
         "type": "object",
         "properties": {
@@ -23549,6 +23646,24 @@
         },
         "additionalProperties": false
       },
+      "ReleaseTrackPolicyDto": {
+        "type": "object",
+        "properties": {
+          "track": {
+            "type": "string",
+            "nullable": true
+          },
+          "groupIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "RemoveAppRole": {
         "type": "object",
         "properties": {
@@ -24671,6 +24786,24 @@
           },
           "namePronunciation": {
             "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "SetReleaseTrackPolicy": {
+        "type": "object",
+        "properties": {
+          "track": {
+            "type": "string",
+            "nullable": true
+          },
+          "groupIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false

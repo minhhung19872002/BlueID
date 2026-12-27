@@ -147,6 +147,18 @@ public sealed class LicenseRequestPolicy : Entity
     public string? Url { get; set; }
 }
 
+public enum ReleaseTrack { Standard, TargetedAll, TargetedSelected }
+
+/// <summary>
+/// Contract 1.83 (BlueAdmin B-60, docs/00 D166): who in the organisation gets new features of the products early. No row = nobody.
+/// <see cref="GroupIds"/> only with <see cref="ReleaseTrack.TargetedSelected"/>.
+/// </summary>
+public sealed class ReleaseTrackPolicy : Entity
+{
+    public ReleaseTrack Track { get; set; } = ReleaseTrack.Standard;
+    public List<Guid> GroupIds { get; set; } = [];
+}
+
 /// <summary>An app role of a resource given to a user, a group or an application (PROMPT 4 apps.app_role_assignments).</summary>
 public sealed class AppRoleAssignment : Entity
 {

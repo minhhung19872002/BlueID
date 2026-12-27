@@ -138,6 +138,22 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
         return Ok(ApiResponses.Ok(await HttpContext.RequestServices.GetRequiredService<BlueID.Application.Directory.Themes>().ForUserAsync(Caller.TenantId, user.Id, ct)));
     }
 
+    /// <summary>Contract 1.83 (B-60): whether the person gets new features early (docs/05 8.7); may be kept for five minutes.</summary>
+    [HttpGet("users/{id}/releaseTrack")]
+    [RequireScope(Read, ReadAll, ReadWrite, ReadWriteAll)]
+    public async Task<IActionResult> ReleaseTrack(string id, CancellationToken ct)
+    {
+        var user = await FindUserAsync(id, ct);
+        if (Caller.UserId is { } me && me != user.Id && !await SeesAllGroupsAsync(ct))
+        {
+            // Somebody else's track tells a group they are in, perhaps a private one.
+            throw AppException.Forbidden();
+        }
+
+        Response.Headers.CacheControl = "private, max-age=300";
+        return Ok(ApiResponses.Ok(await HttpContext.RequestServices.GetRequiredService<ReleaseTracks>().ForUserAsync(Caller.TenantId, user.Id, ct)));
+    }
+
     [HttpGet("users/{id}/photo")]
     [RequireScope(Read, ReadAll, ReadWrite, ReadWriteAll)]
     public async Task<IActionResult> Photo(string id, [FromQuery] int size = 96, CancellationToken ct = default)

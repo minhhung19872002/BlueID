@@ -13,6 +13,7 @@ interface GroupPolicy {
 }
 interface AutoClaim { enabled: boolean; rules: { resource: string; sku: string }[] }
 interface ProfileFields { pronouns: boolean; namePronunciation: boolean }
+interface ReleaseTrack { track: string; groupIds: string[] }
 
 /** One policy of the organisation: read, edited as a draft, written whole. */
 function PolicyCard<T>({ name, title, help, canWrite, valid, confirm, children }: {
@@ -108,6 +109,29 @@ export function SelfServiceResetCard({ canWrite }: { canWrite: boolean }) {
                   options={["IF_REGISTERED", "REQUIRED"].map((v) => ({ value: v, label: t(`tenant_policies.reset_factor_${v}`) }))} />
               </Form.Item>
             </>
+          )}
+        </>
+      )}
+    </PolicyCard>
+  );
+}
+
+/** Contract 1.83: who gets new features of the products early. */
+export function ReleaseTrackCard({ canWrite }: { canWrite: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <PolicyCard<ReleaseTrack> name="release-track" title={t("tenant_policies.track_title")} help={t("tenant_policies.track_help")} canWrite={canWrite}
+      valid={(d) => d.track !== "TARGETED_SELECTED" || d.groupIds.length > 0}>
+      {(d, change) => (
+        <>
+          <Form.Item label={t("tenant_policies.track_who")} htmlFor="rt-who">
+            <Select id="rt-who" value={d.track} onChange={(v: string) => change({ track: v, groupIds: v === "TARGETED_SELECTED" ? d.groupIds : [] })}
+              options={["STANDARD", "TARGETED_ALL", "TARGETED_SELECTED"].map((v) => ({ value: v, label: t(`tenant_policies.track_${v}`) }))} />
+          </Form.Item>
+          {d.track === "TARGETED_SELECTED" && (
+            <Form.Item label={t("tenant_policies.groups")} htmlFor="rt-groups" required>
+              <GroupPicker id="rt-groups" label={t("tenant_policies.groups")} value={d.groupIds} onChange={(groupIds) => change({ groupIds })} />
+            </Form.Item>
           )}
         </>
       )}

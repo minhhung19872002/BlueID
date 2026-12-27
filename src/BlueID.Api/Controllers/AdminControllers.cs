@@ -883,6 +883,17 @@ public sealed class AdminPoliciesController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<Application.Features.Admin.LicenseRequestPolicyDto>> SetLicenseRequests([FromBody] Application.Features.Admin.SetLicenseRequestPolicy body, CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(body, ct));
 
+    /// <summary>Contract 1.83 (B-60, docs/00 D166): who gets new features of the products early.</summary>
+    [HttpGet("release-track")]
+    [RequirePermission(Permissions.PoliciesRead)]
+    public async Task<ApiResponse<Application.Features.Admin.ReleaseTrackPolicyDto>> GetReleaseTrack(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Admin.GetReleaseTrackPolicy(), ct));
+
+    [HttpPut("release-track")]
+    [RequirePermission(Permissions.PoliciesWrite)]
+    public async Task<ApiResponse<Application.Features.Admin.ReleaseTrackPolicyDto>> SetReleaseTrack([FromBody] Application.Features.Admin.SetReleaseTrackPolicy body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(body, ct));
+
     /// <summary>Contract 1.42 (docs/00 D117): certificate-based sign-in of the tenant (needs at least one root CA to turn on).</summary>
     [HttpGet("certificate-auth")]
     [RequirePermission(Permissions.PoliciesRead)]
