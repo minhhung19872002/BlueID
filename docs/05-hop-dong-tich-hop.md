@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.88** · Ngày: 2026-12-27 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.89** · Ngày: 2026-12-27 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -706,6 +706,7 @@ gọi API danh bạ.
 | `tenant.deleted` | tenant | (1.18) `{ "deletedAt": "…" }` — tenant đã kết thúc (hết thời gian chờ sau khi người điều hành lên lịch xoá; trước đó tenant ở trạng thái tạm ngừng, đã có `tenant.suspended` với `reason = deletion_scheduled`). Sản phẩm **PHẢI** xoá mọi dữ liệu của tenant này; BlueID không gửi `user.deleted` cho từng người. Sự kiện cũ của tenant mất các trường cá nhân như mục 7.5a |
 | `app.consent_revoked` | user hoặc tenant | `{ "clientId", "scopes": [...] }` — (1.6) phát khi người dùng gỡ quyền ở "Tài khoản của tôi" (subject = user) hoặc quản trị viên rút đồng ý cho cả tổ chức (subject = tenant); refresh token của ứng dụng cho những người đó thôi hiệu lực ngay |
 | `tenant.cross_tenant_changed` | tenant | (1.26) `{ "partnerTenantId": "…" \| null }` — tenant đổi hoặc xoá cài đặt liên tenant (khách, truy cập bên ngoài, kết nối trực tiếp — mục 4.1, 4.6); `null` = cài đặt mặc định (mọi đối tác có thể đổi). Sản phẩm đọc lại `/directory/v1/crossTenantAccess` cho các cặp có tenant này |
+| `tenant.collaboration_groups_changed` | tenant | (1.89) `{ "guestsMayAccess": true\|false }` — tổ chức bật/tắt khách ở **mọi** nhóm cộng tác (mục 8.7 "Nhóm cộng tác"): đọc lại `guestAccess` của các nhóm đang giữ. Không có `group.updated` cho từng nhóm |
 | `app.preauthorization_changed` | tenant | (1.26) `{ "applicationId", "clientId", "api": "api://…", "enabled", "preAuthorizedResources": ["https://api.chat…"] }` — ứng dụng của tenant đổi API của nó hoặc danh sách sản phẩm được uỷ quyền trước (mục 9.1); sản phẩm không còn trong danh sách bỏ thẻ tab đang giữ |
 | `role.assignment_changed` | user \| group \| app | `{ "added": ["Mail.Admin"], "removed": [] }` (vai trò của tài nguyên nhận) |
 
@@ -878,7 +879,7 @@ Bên nhận **PHẢI** bỏ qua tên không biết. Không có trong thẻ, SCIM
 ASSIGNED|DYNAMIC, dynamicRule, visibility: PUBLIC|PRIVATE, source, externalId, createdAt, updatedAt, addresses }`
 (1.44, B-36) `addresses`: mọi địa chỉ của nhóm `[{ "address", "type": "PRIMARY"|"ALIAS" }]`, địa chỉ chính (= `mail`) đứng đầu; `[]` với nhóm
 không có thư. Thư tới địa chỉ nào cũng là của nhóm. Có ở mọi nơi trả Group, kể cả `/groups/delta`.
-(1.84, B-59) `type = COLLABORATION`: **nhóm cộng tác**, và `allowGuests` (true/false; null với loại khác) — mục 8.7 "Nhóm cộng tác".
+(1.84, B-59) `type = COLLABORATION`: **nhóm cộng tác**, và `allowGuests` (true/false; null với loại khác) — mục 8.7 "Nhóm cộng tác". (1.89) `guestAccess` (true/false; null với loại khác): khách **đang** được xem nội dung nhóm hay không = `allowGuests` và thiết lập chung của tổ chức.
 (1.86, B-57) `isAssignableToRole` (true/false): nhóm tạo riêng để giữ vai trò quản trị — mục 8.7 "Nhóm giữ vai trò quản trị".
 
 **Domain**: `{ name, verified, verifiedAt, isDefault, federated }` — `name` dạng A-label (Punycode) chữ thường, kèm
@@ -1286,6 +1287,10 @@ truy cập cần quản trị viên toàn cục (403 `group_is_privileged`, như
 - **Sản phẩm** mở phần của mình khi nhận `group.created` có `type = COLLABORATION` (nhóm có sẵn: `GET /directory/v1/groups?filter=type eq "COLLABORATION"`), theo `id` của nhóm, làm lại
   nhiều lần vẫn chỉ có một. Thành viên và chủ đọc từ danh bạ, đổi theo `group.membership_changed` và `group.updated` (`changed` có `owners`, `mail`, `visibility`, `allowGuests`).
   `group.deleted` có `permanent = false`: đóng lại nhưng **giữ dữ liệu** tới `restoreUntil`, vì nhóm khôi phục được (`group.restored`).
+- **Thiết lập chung về khách (1.89, B-61, docs/00 D171)**: `GET|PUT /admin/v1/policies/collaboration-groups` `{ "guestsMayAccess": true }` (chưa đặt = `true`; bỏ trống khi ghi → 400 `policy_value_invalid`).
+  `false`: không thêm được khách vào nhóm cộng tác **nào** (422 `group_guests_not_allowed`, ở mọi đường thêm người, dù nhóm có `allowGuests = true`); khách đang có vẫn là thành viên, kể cả ở nhóm
+  động. Sản phẩm PHẢI quyết việc cho khách xem nội dung nhóm theo `guestAccess`, không theo `allowGuests`; thiếu trường này (BlueID cũ hơn 1.89) thì dùng `allowGuests`. Bật lại thì khách xem được như
+  cũ, và nhóm động nhận những khách khớp luật trong lúc tắt. `allowGuests` của từng nhóm không đổi khi bật hay tắt thiết lập này.
 - Sản phẩm chưa làm phần này coi nó là loại nhóm lạ (mục 1, quy tắc 2): không lỗi, không cần làm gì.
 
 **Nhóm giữ vai trò quản trị (1.86, B-57, docs/00 D169).** Như `isAssignableToRole` của Entra ID.
@@ -2459,6 +2464,12 @@ BlueID giao thư cho một máy chủ thư. Máy chủ đó nhận xong mới bi
 |---|---|---|
 | Đọc người quản lý và cấp dưới qua `/admin/v1` (BlueAdmin, sau B-58) | Có | Mục 8.7 dòng "Người dùng". Quản trị viên đơn vị không thấy tên người ngoài đơn vị, như mọi chỗ khác của `/admin/v1` |
 
+### 13.62. Yêu cầu xử lý ở 1.89
+
+| Yêu cầu | 1.89 | Ở đâu / lý do |
+|---|---|---|
+| B-61 thiết lập khách chung cho mọi nhóm cộng tác | Có, đúng khuôn đề nghị | Mục 8.7 "Nhóm cộng tác", 7.2, 8.3. Sự kiện: `tenant.collaboration_groups_changed` |
+
 ## 14. Lịch sử thay đổi hợp đồng
 
 | Phiên bản | Ngày | Thay đổi |
@@ -2493,6 +2504,7 @@ BlueID giao thư cho một máy chủ thư. Máy chủ đó nhận xong mới bi
 | 1.86 | 2026-12-27 | Thêm (yêu cầu B-57 của BlueAdmin; docs/00 D169; mục 5.3, 8.3, 8.7, 12, 13.59): nhóm giữ vai trò quản trị — `isAssignableToRole` ở Group và `POST groups`; `groupId` ở `POST admin-role-assignments`; `groupId`, `groupName` ở `GET admin-role-assignments` và `GET me/admin-access`; `assignableTo` của vai trò BlueID thêm `GROUP`; mã lỗi `group_role_assignable_invalid`, `group_not_role_assignable`, `group_role_members_only`, `role_from_group`. Nhóm đã có không giữ được vai trò. OpenAPI cập nhật. Phép thử: `Contract186Tests`. Gói 1.86.0 (không đổi API) |
 | 1.87 | 2026-12-27 | Thêm (yêu cầu B-58 của BlueAdmin; docs/00 D170; mục 5.3, 7.2, 8.7, 12, 13.60): quan hệ đối tác — `/admin/v1/partners…`, `/admin/v1/customers…`, trang `/partner/{id}/start`; giá trị `partner` của `acct` và claim `bid_partner` (chỉ trong thẻ của BlueAdmin); lý do `partner_access_ended`; `partnershipId`, `partnerName` ở `admin-role-assignments`; `partnerHomeTenantId` ở `GET /me/v1`; mã lỗi mới. Phép thử: `Contract187Tests`. Gói 1.87.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.88 | 2026-12-27 | Thêm (yêu cầu của BlueAdmin; mục 8.7, 13.61): `GET /admin/v1/users/{id}/manager`, `GET /admin/v1/users/{id}/direct-reports` (quyền `directory.users.read`). OpenAPI cập nhật. Phép thử: `Contract188Tests`. Gói 1.88.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
+| 1.89 | 2026-12-27 | Thêm (yêu cầu B-61 của BlueAdmin; docs/00 D171; mục 7.2, 8.3, 8.7, 13.62): `GET\|PUT /admin/v1/policies/collaboration-groups`, `guestAccess` ở Group, sự kiện `tenant.collaboration_groups_changed`. OpenAPI cập nhật. Phép thử: `Contract189Tests`. Gói 1.89.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.85 | 2026-12-27 | Thêm (yêu cầu B-56 của BlueAdmin; docs/00 D168; mục 7.2, 13.58): sự kiện `user.admin_roles_changed` với toàn bộ vai trò quản trị còn lại. Tài nguyên có `eventTypes` rỗng hoặc `user.*` nhận ngay; sản phẩm chưa biết loại này trả 2xx và bỏ qua (mục 7.3). Phép thử: `Contract185Tests`. Gói 1.85.0 (không đổi API) |
 | 1.84 | 2026-12-27 | Thêm (yêu cầu B-59 của BlueAdmin; docs/00 D167; mục 7.2, 8.3, 8.7, 12, 13.57): loại nhóm `COLLABORATION`, `allowGuests` ở Group, `POST groups`, `PATCH groups/{id}`; `visibility`, `allowGuests` trong `group.created`; mã lỗi `group_guests_not_allowed`, `group_nesting_not_allowed`, `group_guest_setting_not_allowed`. Nhóm đã có không đổi. OpenAPI cập nhật. Phép thử: `Contract184Tests`. Gói 1.84.0 (không đổi API) |
 | 1.83 | 2026-12-27 | Thêm (yêu cầu B-60 của BlueAdmin; docs/00 D166; mục 8.4, 8.7, 12, 13.56): `GET\|PUT /admin/v1/policies/release-track`, `GET /directory/v1/users/{id}/releaseTrack`; mã lỗi `release_track_*`. Mặc định như trước. OpenAPI cập nhật. Phép thử: `Contract183Tests`. Gói 1.83.0 (không đổi API) |

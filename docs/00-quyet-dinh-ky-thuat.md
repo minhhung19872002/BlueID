@@ -2693,3 +2693,10 @@ Chủ dự án đặt bốn điều (2026-12-27): khách phải chấp nhận, t
   `PARTNER` ở mục người dùng (404, `AdminReach`): chỉ qua quan hệ. Phép thử: `Contract187Tests`.
 - Giới hạn cần biết: đối tác có quyền tạo người hoặc đăng ký ứng dụng (`USER_ADMIN`, `APP_ADMIN`) thì **thứ họ đã tạo** vẫn còn sau khi quan hệ kết thúc, như mọi quản trị viên khác. Nhật ký ghi rõ
   đối tác nào tạo; khách nên xem lại khi kết thúc.
+
+## D171. Thiết lập khách chung cho nhóm cộng tác (contract 1.89, 2026-12-27, BlueAdmin B-61)
+
+- Một cột `policy.group_policies.guests_blocked` (mặc định tắt), không thêm bảng. `allowGuests` của từng nhóm giữ nguyên: bật lại thì mọi thứ như cũ.
+- Khách đang có **không bị gỡ**, kể cả ở nhóm động: gỡ thì bật lại sẽ mất dấu ai từng ở trong nhóm. Quyền xem nội dung do sản phẩm chặn theo `guestAccess`.
+- Một sự kiện mức tổ chức thay cho `group.updated` ở từng nhóm: tổ chức có hàng nghìn nhóm thì một lần bấm không được sinh hàng nghìn sự kiện.
+- Ghi mà thiếu giá trị thì từ chối, không đoán: đoán sai là mở nội dung cho khách.

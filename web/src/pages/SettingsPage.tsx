@@ -8,7 +8,7 @@ import { streamProblem } from "../readable";
 import { ExtensionAttributesCard } from "./ExtensionAttributes";
 import { TenantProfileCard } from "./TenantProfile";
 import { SignUpPolicyCard } from "./SignUpPolicy";
-import { GroupPolicyCard, GuestInvitationPolicyCard, LicenseAutoClaimCard, ProfileFieldsCard, ReleaseTrackCard, SelfServiceResetCard } from "./TenantPolicies";
+import { CollaborationGuestsCard, GroupPolicyCard, GuestInvitationPolicyCard, LicenseAutoClaimCard, ProfileFieldsCard, ReleaseTrackCard, SelfServiceResetCard } from "./TenantPolicies";
 import { ThemesCard } from "./Themes";
 import { ProfileCardPolicyCard } from "./ProfileCardPolicy";
 import { SupportAccessCard } from "./SupportAccess";
@@ -320,6 +320,7 @@ export function SettingsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
       {can("policies.read") && <GuestInvitationPolicyCard canWrite={can("policies.write")} />}
       {can("policies.read") && <GroupPolicyCard canWrite={can("policies.write")} />}
       {can("policies.read") && <LicenseAutoClaimCard canWrite={can("policies.write")} />}
+      {can("policies.read") && <CollaborationGuestsCard canWrite={can("policies.write")} />}
       {can("policies.read") && <ReleaseTrackCard canWrite={can("policies.write")} />}
       {can("policies.read") && <SupportAccessCard canDecide={can("roles.write")} prefs={prefs} />}
       {can("policies.read") && <CertificateAuthCard prefs={prefs} canWrite={can("policies.write")} />}

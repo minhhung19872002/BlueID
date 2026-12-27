@@ -39,10 +39,11 @@ public sealed record DirectoryUserDto(
 /// <param name="OrgUnitId">Contract 1.48 (B-40): the org unit whose administrators manage the group; null = none.</param>
 /// <param name="IsAssignableToRole">Contract 1.86 (B-57): the group was made to hold admin roles; only a global administrator changes it.</param>
 /// <param name="AllowGuests">Contract 1.84 (B-59): whether a collaboration group takes guests; null for the other types.</param>
+/// <param name="GuestAccess">Contract 1.89 (B-61): guests may see the group's content now (its own setting and the organisation's switch); null for the other types.</param>
 public sealed record DirectoryGroupDto(
     Guid Id, string DisplayName, string? Description, string? Mail, GroupType Type, GroupMembership Membership, string? DynamicRule,
     GroupVisibility Visibility, UserSource Source, string? ExternalId, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, IReadOnlyList<AddressDto> Addresses,
-    Guid? OrgUnitId, bool? AllowGuests, bool IsAssignableToRole);
+    Guid? OrgUnitId, bool? AllowGuests, bool? GuestAccess, bool IsAssignableToRole);
 
 /// <summary>Contract 1.25 (B-19): a deleted group that can still be restored (until <paramref name="RestoreUntil"/>).</summary>
 public sealed record DeletedGroupDto(Guid Id, string DisplayName, string? Description, string? Mail, GroupType Type, GroupMembership Membership,
@@ -266,10 +267,12 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
         var addresses = (ids.Count == 0 ? [] : await db.UserAddresses.IgnoreQueryFilters().AsNoTracking()
                 .Where(a => a.GroupId != null && ids.Contains(a.GroupId.Value) && a.DeletedAt == null).ToListAsync(ct))
             .ToLookup(a => a.GroupId!.Value);
+        var tenants = groups.Where(g => g.GuestSetting is true).Select(g => g.TenantId).Distinct().ToList();
+        var blocked = tenants.Count == 0 ? [] : await CollaborationGuests.BlockedAsync(db, tenants, ct);
         return groups.Select(g => new DirectoryGroupDto(g.Id, g.DisplayName, g.Description, g.Mail, g.Type, g.Membership, g.DynamicRule, g.Visibility, g.Source,
             g.ExternalId, g.CreatedAt, g.UpdatedAt,
             addresses[g.Id].OrderByDescending(a => a.Type == AddressType.Primary).ThenBy(a => a.Address, StringComparer.Ordinal)
-                .Select(a => new AddressDto(a.Address, a.Type)).ToList(), g.OrgUnitId, g.GuestSetting, g.AssignableToRoles)).ToList();
+                .Select(a => new AddressDto(a.Address, a.Type)).ToList(), g.OrgUnitId, g.GuestSetting, g.GuestSetting is { } own ? own && !blocked.Contains(g.TenantId) : null, g.AssignableToRoles)).ToList();
     }
 
     public async Task<Page<DirectoryGroupDto>> GroupsAsync(Guid tenantId, string? filter, string? search, int top, string? cursor, bool count,

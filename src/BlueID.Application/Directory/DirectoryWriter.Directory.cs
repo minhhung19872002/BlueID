@@ -1124,7 +1124,7 @@ public sealed partial class DirectoryWriter
             throw AppException.Unprocessable("group_nesting_not_allowed");
         }
 
-        if (!group.AllowGuests && users.Count > 0 && await db.Users.IgnoreQueryFilters().AnyAsync(u => users.Contains(u.Id) && u.AccountType == AccountType.Guest, ct))
+        if (users.Count > 0 && (!group.AllowGuests || await CollaborationGuests.BlockedAsync(db, group.TenantId, ct)) && await db.Users.IgnoreQueryFilters().AnyAsync(u => users.Contains(u.Id) && u.AccountType == AccountType.Guest, ct))
         {
             throw AppException.Unprocessable("group_guests_not_allowed");
         }
@@ -1184,6 +1184,7 @@ public sealed partial class DirectoryWriter
         }
 
         await LockTenantAsync(user.TenantId, ct);
+        var guestsBlocked = user.AccountType == AccountType.Guest && await CollaborationGuests.BlockedAsync(db, user.TenantId, ct);
         var current = (await db.GroupMembers.IgnoreQueryFilters().Where(m => m.MemberUserId == user.Id && m.DeletedAt == null)
             .Select(m => m.GroupId).ToListAsync(ct)).ToHashSet();
         var before = await licensing.EffectiveAsync([user.Id], ct);
@@ -1196,7 +1197,8 @@ public sealed partial class DirectoryWriter
         {
             var key = g.DynamicRule!.Contains(ExtensionAttributes.FilterPrefix, StringComparison.Ordinal) ? g.DynamicRule + "\n" + types : g.DynamicRule;
             var match = user.DeletedAt is null && user.AccountType != AccountType.Partner && (user.AccountType != AccountType.Guest || TakesGuests(g.Type, g.AllowGuests)) && CompiledRules.GetOrAdd(key, _ => Filter.Parse(g.DynamicRule, attributes).Compile())(user);
-            if (match && !current.Contains(g.Id))
+            // docs/00 D171: the organisation keeps guests out; one who is in already stays.
+            if (match && !current.Contains(g.Id) && !(guestsBlocked && g.Type == GroupType.Collaboration))
             {
                 db.GroupMembers.Add(new GroupMember { TenantId = user.TenantId, GroupId = g.Id, MemberUserId = user.Id });
                 changes.Add((g.Id, true));
@@ -1237,6 +1239,12 @@ public sealed partial class DirectoryWriter
             .Select(u => u.Id).ToListAsync(ct)).ToHashSet();
         var current = (await DirectUsersAsync(group.Id, ct)).ToHashSet();
         var add = matching.Except(current).ToList();
+        if (add.Count > 0 && group.Type == GroupType.Collaboration && await CollaborationGuests.BlockedAsync(db, group.TenantId, ct))
+        {
+            // docs/00 D171: the organisation keeps guests out; those who are in already stay.
+            add = await db.Users.IgnoreQueryFilters().Where(u => add.Contains(u.Id) && u.AccountType != AccountType.Guest).Select(u => u.Id).ToListAsync(ct);
+        }
+
         var remove = current.Except(matching).ToList();
         if (add.Count == 0 && remove.Count == 0)
         {

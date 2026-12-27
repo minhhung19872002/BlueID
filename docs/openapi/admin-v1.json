@@ -9444,6 +9444,81 @@
         }
       }
     },
+    "/admin/v1/policies/collaboration-groups": {
+      "get": {
+        "tags": [
+          "AdminPolicies"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfCollaborationGroupPolicyDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfCollaborationGroupPolicyDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfCollaborationGroupPolicyDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "AdminPolicies"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCollaborationGroupPolicy"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCollaborationGroupPolicy"
+              }
+            },
+            "application/*\u002Bjson": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCollaborationGroupPolicy"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfCollaborationGroupPolicyDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfCollaborationGroupPolicyDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiResponseOfCollaborationGroupPolicyDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1/policies/certificate-auth": {
       "get": {
         "tags": [
@@ -17019,6 +17094,28 @@
         },
         "additionalProperties": false
       },
+      "ApiResponseOfCollaborationGroupPolicyDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean"
+          },
+          "data": {
+            "$ref": "#/components/schemas/CollaborationGroupPolicyDto"
+          },
+          "message": {
+            "type": "string",
+            "nullable": true
+          },
+          "errors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiError"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "ApiResponseOfConsentDto": {
         "type": "object",
         "properties": {
@@ -21450,6 +21547,15 @@
         },
         "additionalProperties": false
       },
+      "CollaborationGroupPolicyDto": {
+        "type": "object",
+        "properties": {
+          "guestsMayAccess": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
       "ConnectionProblemDto": {
         "type": "object",
         "properties": {
@@ -22052,6 +22158,10 @@
             "nullable": true
           },
           "allowGuests": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "guestAccess": {
             "type": "boolean",
             "nullable": true
           },
@@ -25796,6 +25906,16 @@
             "type": "boolean"
           },
           "checkDevices": {
+            "type": "boolean",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "SetCollaborationGroupPolicy": {
+        "type": "object",
+        "properties": {
+          "guestsMayAccess": {
             "type": "boolean",
             "nullable": true
           }

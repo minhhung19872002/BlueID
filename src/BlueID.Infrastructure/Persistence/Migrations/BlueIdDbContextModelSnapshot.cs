@@ -3363,6 +3363,10 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("expiration_since");
 
+                    b.Property<bool>("GuestsBlocked")
+                        .HasColumnType("boolean")
+                        .HasColumnName("guests_blocked");
+
                     b.Property<string>("NamePrefix")
                         .IsRequired()
                         .HasMaxLength(64)

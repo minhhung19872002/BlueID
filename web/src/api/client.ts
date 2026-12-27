@@ -214,6 +214,8 @@ export interface Group {
   orgUnitId: string | null;
   /** Contract 1.84: null unless the group is a collaboration group. */
   allowGuests: boolean | null;
+  /** Contract 1.89: its own setting and the organisation's switch together. */
+  guestAccess?: boolean | null;
   /** Contract 1.86: made to hold admin roles; only a global administrator changes it. */
   isAssignableToRole: boolean;
 }

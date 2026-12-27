@@ -903,6 +903,17 @@ public sealed class AdminPoliciesController(ISender mediator) : ControllerBase
     public async Task<ApiResponse<Application.Features.Admin.ReleaseTrackPolicyDto>> SetReleaseTrack([FromBody] Application.Features.Admin.SetReleaseTrackPolicy body, CancellationToken ct) =>
         ApiResponses.Ok(await mediator.Send(body, ct));
 
+    /// <summary>Contract 1.89 (B-61, docs/00 D171): one switch over guests in every collaboration group.</summary>
+    [HttpGet("collaboration-groups")]
+    [RequirePermission(Permissions.PoliciesRead)]
+    public async Task<ApiResponse<Application.Features.Admin.CollaborationGroupPolicyDto>> GetCollaborationGroups(CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(new Application.Features.Admin.GetCollaborationGroupPolicy(), ct));
+
+    [HttpPut("collaboration-groups")]
+    [RequirePermission(Permissions.PoliciesWrite)]
+    public async Task<ApiResponse<Application.Features.Admin.CollaborationGroupPolicyDto>> SetCollaborationGroups([FromBody] Application.Features.Admin.SetCollaborationGroupPolicy body, CancellationToken ct) =>
+        ApiResponses.Ok(await mediator.Send(body, ct));
+
     /// <summary>Contract 1.42 (docs/00 D117): certificate-based sign-in of the tenant (needs at least one root CA to turn on).</summary>
     [HttpGet("certificate-auth")]
     [RequirePermission(Permissions.PoliciesRead)]

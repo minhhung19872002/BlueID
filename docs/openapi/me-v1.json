@@ -5124,6 +5124,10 @@
             "type": "boolean",
             "nullable": true
           },
+          "guestAccess": {
+            "type": "boolean",
+            "nullable": true
+          },
           "isAssignableToRole": {
             "type": "boolean"
           },

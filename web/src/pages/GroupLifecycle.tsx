@@ -83,7 +83,8 @@ export function GroupDetailsForm({ group, disabled, saving, onSave }: { group: G
           options={["PRIVATE", "PUBLIC"].map((x) => ({ value: x, label: t(`groups.visibility_${x.toLowerCase()}`) }))} />
       </Form.Item>
       {group.allowGuests !== null && (
-        <Form.Item><Checkbox checked={d.allowGuests} onChange={(e) => setD({ ...d, allowGuests: e.target.checked })}>{t("groups.allow_guests")}</Checkbox></Form.Item>
+        <Form.Item><Checkbox checked={d.allowGuests} onChange={(e) => setD({ ...d, allowGuests: e.target.checked })}>{t("groups.allow_guests")}</Checkbox>
+          {group.allowGuests && group.guestAccess === false && <div><Typography.Text type="secondary">{t("groups.guests_blocked")}</Typography.Text></div>}</Form.Item>
       )}
       {dynamic && (
         <Form.Item label={t("groups.rule")} htmlFor="gd-rule" extra={t("groups.rule_help")} required>

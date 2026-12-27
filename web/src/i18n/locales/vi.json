@@ -451,6 +451,7 @@
     "type_mail_security": "Bảo mật có thư",
     "type_collaboration": "Cộng tác",
     "collaboration_help": "Dành cho những người làm việc cùng nhau: các sản phẩm Blue có thể mở hộp thư chung, phòng chat và thư mục cho nhóm. Thành viên là người, không phải nhóm khác.",
+    "guests_blocked": "Tổ chức không cho khách vào nhóm cộng tác nào (trang Cài đặt).",
     "allow_guests": "Khách được làm thành viên",
     "role_assignable": "Có thể giữ vai trò quản trị",
     "role_assignable_help": "Không đổi được về sau. Sau đó chỉ quản trị viên toàn cục sửa được thành viên, chủ và tên nhóm. Chọn người kỹ: họ có mọi vai trò nhóm giữ.",
@@ -1732,6 +1733,10 @@
     "via_group": "đang bật nhờ nhóm"
   },
   "tenant_policies": {
+    "collab_title": "Khách trong nhóm cộng tác",
+    "collab_help": "Áp dụng cho mọi nhóm cộng tác, dù từng nhóm đặt thế nào. Tắt: không thêm được khách; khách đang có vẫn là thành viên nhưng các sản phẩm ngừng cho họ xem nội dung nhóm.",
+    "collab_guests": "Khách được ở trong nhóm cộng tác và xem nội dung nhóm",
+    "collab_off_sure": "Khách sẽ ngừng xem được nội dung của mọi nhóm cộng tác ngay. Tắt?",
     "track_title": "Tính năng mới",
     "track_help": "Có thể cho một số người dùng tính năng mới của các sản phẩm Blue sớm hơn, để dùng thử và chuẩn bị cho những người khác.",
     "track_who": "Tính năng mới đến với",

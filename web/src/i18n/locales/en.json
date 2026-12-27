@@ -451,6 +451,7 @@
     "type_mail_security": "Mail-enabled security",
     "type_collaboration": "Collaboration",
     "collaboration_help": "For people who work together: the Blue products can open a shared mailbox, chat and folder for it. Its members are people, not other groups.",
+    "guests_blocked": "The organisation keeps guests out of every collaboration group (Settings).",
     "allow_guests": "Guests may be members",
     "role_assignable": "Can hold admin roles",
     "role_assignable_help": "Cannot be changed later. Only a global administrator can then change its members, owners or name. Choose who is in it with care: they get every role the group holds.",
@@ -1732,6 +1733,10 @@
     "via_group": "on through a group"
   },
   "tenant_policies": {
+    "collab_title": "Guests in collaboration groups",
+    "collab_help": "Applies to every collaboration group, whatever the group itself says. Off: no guest can be added; guests already in a group stay members, but products stop showing them the group's content.",
+    "collab_guests": "Guests may be in collaboration groups and see their content",
+    "collab_off_sure": "Guests stop seeing the content of every collaboration group at once. Turn it off?",
     "track_title": "New features",
     "track_help": "Some people can get new features of the Blue products before everybody else, to try them and prepare the others.",
     "track_who": "New features come to",

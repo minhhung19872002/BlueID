@@ -170,6 +170,8 @@ public sealed class GroupPolicy : Entity
     public List<Guid> ExpirationGroupIds { get; set; } = [];
     /// <summary>When the expiry part last changed: no group expires sooner than 30 days after it.</summary>
     public DateTimeOffset? ExpirationSince { get; set; }
+    /// <summary>Contract 1.89 (B-61, docs/00 D171): no collaboration group takes guests, whatever the group itself says; those in one stay members.</summary>
+    public bool GuestsBlocked { get; set; }
 }
 
 /// <summary>

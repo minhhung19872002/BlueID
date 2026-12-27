@@ -117,6 +117,19 @@ export function SelfServiceResetCard({ canWrite }: { canWrite: boolean }) {
 }
 
 /** Contract 1.83: who gets new features of the products early. */
+/** Contract 1.89 (B-61): one switch over guests in every collaboration group. */
+export function CollaborationGuestsCard({ canWrite }: { canWrite: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <PolicyCard<{ guestsMayAccess: boolean }> name="collaboration-groups" title={t("tenant_policies.collab_title")} help={t("tenant_policies.collab_help")} canWrite={canWrite}
+      confirm={(d, saved) => (saved.guestsMayAccess && !d.guestsMayAccess ? t("tenant_policies.collab_off_sure") : null)}>
+      {(d, change) => (
+        <Form.Item><Checkbox checked={d.guestsMayAccess} onChange={(e) => change({ guestsMayAccess: e.target.checked })}>{t("tenant_policies.collab_guests")}</Checkbox></Form.Item>
+      )}
+    </PolicyCard>
+  );
+}
+
 export function ReleaseTrackCard({ canWrite }: { canWrite: boolean }) {
   const { t } = useTranslation();
   return (
