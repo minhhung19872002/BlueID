@@ -152,7 +152,7 @@ public sealed class Contract185Tests(StackFixture stack)
         var person = await db.Users.IgnoreQueryFilters().AsNoTracking().SingleAsync(u => u.Id == user);
         var resource = await db.ApiResources.IgnoreQueryFilters().Where(r => r.DeletedAt == null).Select(r => r.Identifier).FirstAsync();
         var claims = scope.ServiceProvider.GetRequiredService<DirectoryClaims>();
-        return [string.Join(',', (await claims.ForUserAsync(person, null, default)).AdminRoles), string.Join(',', (await claims.ForUserAsync(person, resource, default)).AdminRoles)];
+        return [string.Join(',', (await claims.ForUserAsync(person, null, default)).AdminRoles ?? []), string.Join(',', (await claims.ForUserAsync(person, resource, default)).AdminRoles ?? [])];
     }
 
     private async Task<T> DbAsync<T>(Func<BlueIdDbContext, Task<T>> work)
