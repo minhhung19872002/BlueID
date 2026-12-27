@@ -525,7 +525,9 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
         {
             if (!groups.TryGetValue(id, out var g) || g.DeletedAt is not null)
             {
-                result.Add(JsonSerializer.SerializeToElement(new Dictionary<string, object> { ["id"] = id, ["@removed"] = new { reason = g is null ? "hardDeleted" : "deleted" } },
+                // BUG-219: a purged group keeps its row without a restore window (so do groups deleted before contract 1.25): it never comes back.
+                result.Add(JsonSerializer.SerializeToElement(
+                    new Dictionary<string, object> { ["id"] = id, ["@removed"] = new { reason = g?.RestoreUntil is null ? "hardDeleted" : "deleted" } },
                     Web.WebJson.Options));
                 continue;
             }

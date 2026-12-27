@@ -182,6 +182,32 @@ public sealed class Contract125Tests(StackFixture stack)
 
     // ---- helpers --------------------------------------------------------------------------------------------------------------------
 
+    /// <summary>BUG-219: a product that missed the event learns from the delta whether the group can still come back.</summary>
+    [Fact]
+    public async Task The_delta_tells_a_group_deleted_for_good_from_one_that_can_come_back()
+    {
+        var t = await TenantAsync();
+        var group = await WriterAsync(w => w.CreateGroupAsync(t.Id, new NewGroup("Short lived", GroupType.Security), Actor.System, default));
+        var token = (await DeltaAsync(t.Id, null)).DeltaToken;
+
+        await WriterAsync(w => w.DeleteGroupAsync(t.Id, group.Id, Actor.System, default));
+        var soft = await DeltaAsync(t.Id, token);
+        ReasonOf(soft, group.Id).Should().Be("deleted");
+
+        await WriterAsync(w => w.PurgeGroupAsync(t.Id, group.Id, Actor.System, default));
+        ReasonOf(await DeltaAsync(t.Id, soft.DeltaToken), group.Id).Should().Be("hardDeleted", "the purge is a change of its own");
+        ReasonOf(await DeltaAsync(t.Id, token), group.Id).Should().Be("hardDeleted", "a product that was away for both sees the latest state");
+    }
+
+    private async Task<DeltaPage> DeltaAsync(Guid tenantId, string? token)
+    {
+        await using var scope = stack.WebScope();
+        return await scope.ServiceProvider.GetRequiredService<DirectoryQueries>().DeltaAsync(tenantId, "groups", token, null, 100, default);
+    }
+
+    private static string? ReasonOf(DeltaPage page, Guid id) =>
+        page.Items.Single(i => i.GetProperty("id").GetGuid() == id).GetProperty("@removed").GetProperty("reason").GetString();
+
     private sealed record TestTenant(Guid Id, string Domain, string Admin);
 
     private async Task<TestTenant> TenantAsync()

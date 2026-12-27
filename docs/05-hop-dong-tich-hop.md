@@ -950,6 +950,8 @@ mật khẩu do quản trị viên đặt hoặc do BlueID sinh chỉ trả về
 2. Lần sau: `GET /directory/v1/users/delta?deltaToken=…` → chỉ những đối tượng **đã đổi từ sau token**, mỗi đối tượng
    một lần (trạng thái mới nhất), đối tượng bị xoá có `"@removed": { "reason": "deleted" | "hardDeleted" }`; trang cuối
    có `deltaToken` mới.
+   (Ghi rõ 1.89, BUG-219) `deleted` = còn khôi phục được, cùng `id`; `hardDeleted` = xoá hẳn, không bao giờ trở lại. Xoá hẳn là một thay đổi
+   riêng: sản phẩm đã nhận `deleted` sẽ nhận thêm `hardDeleted` khi hết hạn khôi phục hoặc khi quản trị viên xoá hẳn.
 3. Token hết hạn sau **30 ngày** không dùng → `410 Gone`, `code = delta_token_expired`: đồng bộ lại từ đầu. (Ghi rõ 1.69) Mã lỗi này cũng trả khi BlueID được phục hồi từ
    bản sao lưu cũ hơn token; khi đó `bid_seq` nhảy lên một khoảng lớn, không bao giờ lùi.
    (Ghi rõ 1.39, câu hỏi R11 của BlueMail) Vòng đầu chỉ liệt kê đối tượng **đang sống**: người/nhóm đã xoá mềm (còn khôi phục được) không có mặt, cũng không mang `@removed`. Một `sub` sản phẩm đang giữ mà vắng mặt trong một vòng đầu **đọc trọn** (tới trang có `deltaToken`) = không còn sống trong tenant đó: coi là đã xoá (giải phóng địa chỉ duy nhất), nhưng chưa chắc xoá hẳn — khôi phục thì trở lại cùng `sub` (`user.restored`); xoá hẳn có `user.deleted` với `permanent = true`.
