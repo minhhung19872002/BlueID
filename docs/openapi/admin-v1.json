@@ -15442,6 +15442,15 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "groupId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "groupName": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -19774,7 +19783,8 @@
         "properties": {
           "userId": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "nullable": true
           },
           "role": {
             "type": "string"
@@ -19783,6 +19793,11 @@
             "$ref": "#/components/schemas/AdminScope"
           },
           "orgUnitId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "groupId": {
             "type": "string",
             "format": "uuid",
             "nullable": true
@@ -20700,6 +20715,9 @@
           "allowGuests": {
             "type": "boolean",
             "nullable": true
+          },
+          "isAssignableToRole": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -21019,6 +21037,9 @@
           "allowGuests": {
             "type": "boolean",
             "nullable": true
+          },
+          "isAssignableToRole": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -22614,6 +22635,15 @@
           "expiresAt": {
             "type": "string",
             "format": "date-time",
+            "nullable": true
+          },
+          "groupId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "groupName": {
+            "type": "string",
             "nullable": true
           }
         },

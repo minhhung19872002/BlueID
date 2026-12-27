@@ -57,7 +57,7 @@ public sealed class Contract186Tests(StackFixture stack)
         var rows = (await OkAsync(w.Chief, HttpMethod.Get, Assignments)).EnumerateArray().ToList();
         var ofGroup = rows.Single(r => r.GetProperty("userId").ValueKind == JsonValueKind.Null && r.GetProperty("role").GetString() == "USER_ADMIN");
         ofGroup.GetProperty("groupName").GetString().Should().Be("Desk");
-        var through = rows.Single(r => r.GetProperty("userId").ValueKind != JsonValueKind.Null && r.GetProperty("role").GetString() == "USER_ADMIN");
+        var through = rows.Single(r => r.GetProperty("userId").ValueKind != JsonValueKind.Null && r.GetProperty("role").GetString() == "USER_ADMIN" && r.GetProperty("groupId").ValueKind != JsonValueKind.Null);
         through.GetProperty("groupId").GetGuid().Should().Be(g);
         (await CodeAsync(w.Chief, HttpMethod.Delete, $"{Assignments}/{through.GetProperty("id").GetGuid()}")).Should().Be((HttpStatusCode.Conflict, "role_from_group"));
 
