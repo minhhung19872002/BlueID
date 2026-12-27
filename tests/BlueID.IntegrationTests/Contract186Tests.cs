@@ -190,7 +190,7 @@ public sealed class Contract186Tests(StackFixture stack)
         await using var scope = stack.WebScope();
         var db = scope.ServiceProvider.GetRequiredService<BlueIdDbContext>();
         var person = await db.Users.IgnoreQueryFilters().AsNoTracking().SingleAsync(u => u.Id == user);
-        return (await scope.ServiceProvider.GetRequiredService<DirectoryClaims>().ForUserAsync(person, null, default)).AdminRoles;
+        return (await scope.ServiceProvider.GetRequiredService<DirectoryClaims>().ForUserAsync(person, null, default)).AdminRoles ?? [];
     }
 
     private Task<List<string>> EventsAsync(Guid user) => DbAsync(async db =>
