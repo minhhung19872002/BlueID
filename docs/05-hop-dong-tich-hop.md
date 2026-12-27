@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.84** · Ngày: 2026-12-27 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.85** · Ngày: 2026-12-27 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -536,7 +536,7 @@ Gói `BlueID.AspNetCore` làm sẵn cả 7 bước (mục 11).
 | `azp`, `client_id` | `azp` | `client_id` | string | Ứng dụng đã xin thẻ |
 | `scp` | — | thẻ người dùng | string (cách nhau dấu cách) | Phạm vi đã cấp, chỉ của tài nguyên `aud` |
 | `scope` | — | ✓ | string (cách nhau dấu cách) | RFC 9068: mọi phạm vi đã cấp (cả phạm vi OIDC) — thêm ở 1.1 |
-| `bid_admin_roles` | ✓ (1.22) | ✓ (1.22, mọi tài nguyên) | string[] | Mã vai trò quản trị BlueID **toàn tenant** của người dùng (vd. `GLOBAL_ADMIN`, `USER_ADMIN`; (1.27) vai trò quản trị sản phẩm `MAIL_ADMIN`, `CHAT_ADMIN`, `DRIVE_ADMIN`, `OFFICE_ADMIN`, mục 3.1; danh sách và mô tả: `GET /admin/v1/admin-roles`, mục 8.7). Vai trò giới hạn theo đơn vị tổ chức **không** có ở đây ((1.42, B-32) đọc chúng bằng `GET /admin/v1/me/admin-access`, mục 8.7). Không có vai trò → không có claim. Mã lạ: bỏ qua (mục 1 quy tắc 2). (1.23, ghi rõ) Có cả trong ID token của lần đăng nhập không xin `resource`; người điều hành nền tảng (tenant nền tảng) có `PLATFORM_ADMIN` (B-07); vai trò quản trị chỉ gán cho **người**, không cho nhóm (docs/00 D56) |
+| `bid_admin_roles` | ✓ (1.22) | ✓ (1.22, mọi tài nguyên) | string[] | Mã vai trò quản trị BlueID **toàn tenant** của người dùng (vd. `GLOBAL_ADMIN`, `USER_ADMIN`; (1.27) vai trò quản trị sản phẩm `MAIL_ADMIN`, `CHAT_ADMIN`, `DRIVE_ADMIN`, `OFFICE_ADMIN`, mục 3.1; danh sách và mô tả: `GET /admin/v1/admin-roles`, mục 8.7). Vai trò giới hạn theo đơn vị tổ chức **không** có ở đây ((1.42, B-32) đọc chúng bằng `GET /admin/v1/me/admin-access`, mục 8.7). Không có vai trò → không có claim. Mã lạ: bỏ qua (mục 1 quy tắc 2). (1.23, ghi rõ) Có cả trong ID token của lần đăng nhập không xin `resource`; người điều hành nền tảng (tenant nền tảng) có `PLATFORM_ADMIN` (B-07); vai trò quản trị chỉ gán cho **người**, không cho nhóm (docs/00 D56). (1.85, ghi rõ, BUG-216) Vai trò tổ chức tự tạo (`CUSTOM_…`) và vai trò kích hoạt đã hết hạn **không** có ở đây. Danh sách đổi giữa hai lần làm mới thẻ: sự kiện `user.admin_roles_changed` (mục 7.2) |
 | `roles` | ✓ (vai trò của ứng dụng đăng nhập) | ✓ | string[] | Vai trò ứng dụng **của chính tài nguyên `aud`** đã gán cho người dùng/ứng dụng (trực tiếp hoặc qua nhóm) |
 | `lic` | — | ✓ | string[] | Giấy phép của tài nguyên `aud` đã gán cho người dùng, ví dụ `["mail.standard"]`. (1.29) Tenant bật tự cấp giấy phép (mục 8.7): thẻ đầu tiên của người chưa có giấy phép của tài nguyên này có thể đã mang SKU vừa được tự gán |
 | `plans` | — | ✓ | string[] | (1.54) Ứng dụng con đang bật của các SKU người dùng có (`servicePlans`, mục 3.1). **Vắng** = tài nguyên không khai ứng dụng con cho SKU nào người đó có; `[]` = tắt hết |
@@ -683,6 +683,7 @@ gọi API danh bạ.
 | `user.converted` | user | (1.24) `{ "accountType": "resource", "resourceKind": "shared_mailbox", "previousAccountType": "member" }` — người (thường là người nghỉ việc) **thành hộp thư dùng chung**, giữ nguyên `sub` và mọi địa chỉ (mục 8.6). **Không phải xoá người**: sản phẩm giữ dữ liệu (hộp thư…) và coi đối tượng là tài khoản tài nguyên từ đây. Đi sau nó, cùng giao dịch: `user.sessions_revoked` (`reason = user_converted`), `user.credentials_changed` (mật khẩu ứng dụng), `role.assignment_changed`, `user.license_changed` — sản phẩm chưa biết `user.converted` vẫn thu hồi ngay |
 | `user.sessions_revoked` | user | `{ "reason": "admin_action \| user_action \| password_reset \| refresh_token_reuse \| risk", "sessionIds": ["…"] \| null }` — `null` = mọi phiên. (1.17, ghi rõ) Phiên **khách** kết thúc theo phiên gốc mang lý do của phiên gốc: `user_disabled`, `user_deleted`, `password_changed`, `mfa_reset`, `tenant_suspended`; (1.24) `user_converted` — người thành hộp thư dùng chung (cả phiên của chính họ) |
 | `user.credentials_changed` | user | `{ "kind": "password \| mfa_added \| mfa_removed \| app_password_revoked", "appPasswordId"?: "…" }` |
+| `user.admin_roles_changed` | user | (1.85) `{ "adminRoles": ["USER_ADMIN"] }` — vai trò quản trị của người này vừa đổi (gán, gỡ, kích hoạt, hết hạn); danh sách là **toàn bộ** vai trò còn lại, đúng như claim `bid_admin_roles` sẽ ghi lúc này (mục 5.3), rỗng = không còn. Sản phẩm giữ vai trò trong phiên **NÊN** thay bằng danh sách này ngay. Vai trò theo đơn vị hoặc tự tạo đổi thì sự kiện cũng tới dù danh sách không đổi: hỏi lại `GET /admin/v1/me/admin-access` (mục 8.7) |
 | `user.license_changed` | user | `{ "added": ["mail.standard"], "removed": [] }` — chỉ SKU của tài nguyên nhận |
 | | | (1.54) Tài nguyên có khai `servicePlans`: thêm `"plans": ["mail.webmail"]` — các ứng dụng con **đang bật** sau thay đổi. Chỉ đổi ứng dụng con thì `added` và `removed` đều rỗng |
 | `group.created` | group | `{ "name", "type", "mail" }`; (1.84) thêm `"visibility"`, `"allowGuests"` (null trừ nhóm cộng tác) |
@@ -2387,6 +2388,12 @@ BlueID giao thư cho một máy chủ thư. Máy chủ đó nhận xong mới bi
 |---|---|---|
 | B-59 loại nhóm cộng tác | Có | Mục 8.7 "Nhóm cộng tác", 7.2, 8.3. Mặc định không nhận khách (Microsoft mặc định nhận): chọn phía chặt hơn |
 
+### 13.58. Yêu cầu xử lý ở 1.85
+
+| Yêu cầu | 1.85 | Ở đâu / lý do |
+|---|---|---|
+| B-56 sự kiện khi vai trò quản trị đổi | Có | Mục 7.2 `user.admin_roles_changed`. Không gửi `user.sessions_revoked`: người đổi vai trò không phải đăng nhập lại |
+
 ## 14. Lịch sử thay đổi hợp đồng
 
 | Phiên bản | Ngày | Thay đổi |
@@ -2418,6 +2425,7 @@ BlueID giao thư cho một máy chủ thư. Máy chủ đó nhận xong mới bi
 | 1.66 | 2026-12-24 | Thêm (docs/13 dòng 7l; docs/00 D145; mục 13.40): thuộc tính mở rộng của tổ chức qua SCIM đi vào. Phép thử: `Phase10OrganisationTests`. Gói 1.66.0 (không đổi API) |
 | 1.67 | 2026-12-24 | Thêm (docs/13 dòng 10e; docs/00 D146; mục 13.41): đẩy SCIM gửi thêm trường do quản trị viên chọn (`attributes`). Phép thử: `Phase11Tests`. Gói 1.67.0 (không đổi API) |
 | 1.78 | 2026-12-25 | Thêm (tự rà, BUG-201; mục 13.51): `canLeave` ở `GET /me/v1/groups`; `joinable`, `requestable` bỏ nhóm đã ở trong qua nhóm khác. Gói 1.78.0 (không đổi API). Phép thử: `Contract178Tests` |
+| 1.85 | 2026-12-27 | Thêm (yêu cầu B-56 của BlueAdmin; docs/00 D168; mục 7.2, 13.58): sự kiện `user.admin_roles_changed` với toàn bộ vai trò quản trị còn lại. Tài nguyên có `eventTypes` rỗng hoặc `user.*` nhận ngay; sản phẩm chưa biết loại này trả 2xx và bỏ qua (mục 7.3). Phép thử: `Contract185Tests`. Gói 1.85.0 (không đổi API) |
 | 1.84 | 2026-12-27 | Thêm (yêu cầu B-59 của BlueAdmin; docs/00 D167; mục 7.2, 8.3, 8.7, 12, 13.57): loại nhóm `COLLABORATION`, `allowGuests` ở Group, `POST groups`, `PATCH groups/{id}`; `visibility`, `allowGuests` trong `group.created`; mã lỗi `group_guests_not_allowed`, `group_nesting_not_allowed`, `group_guest_setting_not_allowed`. Nhóm đã có không đổi. OpenAPI cập nhật. Phép thử: `Contract184Tests`. Gói 1.84.0 (không đổi API) |
 | 1.83 | 2026-12-27 | Thêm (yêu cầu B-60 của BlueAdmin; docs/00 D166; mục 8.4, 8.7, 12, 13.56): `GET\|PUT /admin/v1/policies/release-track`, `GET /directory/v1/users/{id}/releaseTrack`; mã lỗi `release_track_*`. Mặc định như trước. OpenAPI cập nhật. Phép thử: `Contract183Tests`. Gói 1.83.0 (không đổi API) |
 | 1.82 | 2026-12-26 | Thêm (BUG-214; docs/00 D165; mục 10, 12, 13.55): `POST /internal/v1/mail/returns`, phạm vi `internal.mail.returns`; `GET /admin/v1/users/{id}/mail-problems`; `returned` ở `GET /admin/v1/platform/mail-health`. Gói 1.82.0 (không đổi API). Phép thử: `Contract182Tests` |

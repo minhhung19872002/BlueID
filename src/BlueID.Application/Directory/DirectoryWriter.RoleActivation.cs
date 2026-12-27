@@ -96,14 +96,20 @@ public sealed partial class DirectoryWriter
                   ?? throw AppException.NotFound("role_eligibility_not_found");
         await InTransactionAsync(async () =>
         {
+            await LockTenantAsync(tenantId, ct);
             var now = clock.GetUtcNow();
             row.DeletedAt = now;
             await DropActivationRequestsAsync(eligibilityId, now, ct);
-            await db.AdminRoleAssignments.IgnoreQueryFilters().Where(a => a.EligibilityId == eligibilityId && a.DeletedAt == null)
+            var ended = await db.AdminRoleAssignments.IgnoreQueryFilters().Where(a => a.EligibilityId == eligibilityId && a.DeletedAt == null)
                 .ExecuteUpdateAsync(s => s.SetProperty(a => a.DeletedAt, now), ct);
             await db.SaveChangesAsync(ct);
             await audit.WriteAsync(Audit(actor, tenantId, "admin_role.eligibility_removed", "user", row.UserId, new { role = row.RoleCode, scope = row.Scope.ToString(),
                 row.ScopeId }, null), ct);
+            if (ended > 0)
+            {
+                await AdminRolesChangedAsync(tenantId, row.UserId, ct);
+            }
+
             return true;
         }, ct);
     }
@@ -184,6 +190,7 @@ public sealed partial class DirectoryWriter
 
         return await InTransactionAsync(async () =>
         {
+            await LockTenantAsync(tenantId, ct);
             var now = clock.GetUtcNow();
             // Of two administrators who decide at once the first one counts; the row is locked from here to the end.
             var changed = await RoleActivationRequests.Waiting(db, now).Where(r => r.Id == requestId)
@@ -243,6 +250,7 @@ public sealed partial class DirectoryWriter
 
         return await InTransactionAsync(async () =>
         {
+            await LockTenantAsync(tenantId, ct);
             await DropActivationRequestsAsync(eligibility.Id, now, ct);
             // An activation that ran out but was not swept yet must not block the new one (same unique key).
             await db.AdminRoleAssignments.IgnoreQueryFilters().Where(a => a.TenantId == tenantId && a.UserId == userId && a.RoleCode == eligibility.RoleCode &&
@@ -257,6 +265,7 @@ public sealed partial class DirectoryWriter
             await SaveUniqueAsync(ct, ("ux_admin_role_assignments", "role_already_active"));
             await audit.WriteAsync(Audit(actor, tenantId, "admin_role.activated", "user", userId, null,
                 new { role = row.RoleCode, scope = row.Scope.ToString(), row.ScopeId, expiresAt = expires, justification = row.Justification }), ct);
+            await AdminRolesChangedAsync(tenantId, userId, ct);
             return row;
         }, ct);
     }
@@ -268,9 +277,11 @@ public sealed partial class DirectoryWriter
                   ?? throw AppException.NotFound("role_activation_not_found");
         await InTransactionAsync(async () =>
         {
+            await LockTenantAsync(tenantId, ct);
             row.DeletedAt = clock.GetUtcNow();
             await db.SaveChangesAsync(ct);
             await audit.WriteAsync(Audit(actor, tenantId, "admin_role.deactivated", "user", userId, new { role = row.RoleCode, row.ExpiresAt }, null), ct);
+            await AdminRolesChangedAsync(tenantId, userId, ct);
             return true;
         }, ct);
     }
@@ -310,6 +321,11 @@ public sealed partial class DirectoryWriter
 
         await InTransactionAsync(async () =>
         {
+            foreach (var tenant in ended.Select(x => x.TenantId).Distinct().Order())
+            {
+                await LockTenantAsync(tenant, ct);
+            }
+
             var endedIds = ended.Select(x => x.Id).ToList();
             var goneIds = gone.Select(x => x.Id).ToList();
             await db.AdminRoleAssignments.IgnoreQueryFilters().Where(a => endedIds.Contains(a.Id) && a.DeletedAt == null)
@@ -319,6 +335,11 @@ public sealed partial class DirectoryWriter
             foreach (var x in ended)
             {
                 await audit.WriteAsync(Audit(Actor.System, x.TenantId, "admin_role.activation_ended", "user", x.UserId ?? Guid.Empty, null, new { role = x.RoleCode }), ct);
+            }
+
+            foreach (var x in ended.Where(x => x.UserId != null).Select(x => (x.TenantId, UserId: x.UserId!.Value)).Distinct())
+            {
+                await AdminRolesChangedAsync(x.TenantId, x.UserId, ct);
             }
 
             foreach (var x in gone)

@@ -2645,3 +2645,11 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Tắt `allowGuests` không tự đuổi khách đang có: gỡ người là việc nhìn thấy được, làm riêng. Nhóm động thì theo luật, nên gỡ ngay.
 - **Không lồng nhóm vào trong**: sản phẩm có đúng danh sách người, và khách không lọt vào qua một nhóm con.
 - Không tính là nhóm bảo mật trong claim `groups`, như Entra: nhóm do chủ tự quản lý không nên thành quyền ở ứng dụng chỉ hỏi nhóm bảo mật.
+
+## D168. Sự kiện khi vai trò quản trị đổi (contract 1.85, 2026-12-27, BlueAdmin B-56)
+
+- Gửi **toàn bộ danh sách còn lại**, không gửi phần thêm và bớt: sản phẩm chỉ việc thay, lỡ một sự kiện thì sự kiện sau vẫn sửa đúng.
+- Danh sách và claim `bid_admin_roles` đọc cùng một chỗ (`AdminRoles.InTokens`), nên không lệch nhau. Mọi đường đổi vai trò lấy khoá của tổ chức **trước** khi ghi: hai người
+  cùng gỡ hai vai trò của một người thì sự kiện cuối vẫn đúng.
+- **Không thu hồi phiên** khi gỡ vai trò: BlueID kiểm vai trò ở từng lời gọi, còn sản phẩm nay biết ngay. Bắt đăng nhập lại chỉ phiền người đó.
+- Vai trò kích hoạt có hạn: thẻ thôi ghi đúng lúc hết hạn, sự kiện tới khi việc nền dọn (trong vòng một phút hoặc hơn chút).

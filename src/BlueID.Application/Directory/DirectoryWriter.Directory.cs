@@ -1716,12 +1716,14 @@ public sealed partial class DirectoryWriter
         await ValidateRoleGrantAsync(tenantId, userId, roleCode, scope, orgUnitId, ct);
         await InTransactionAsync(async () =>
         {
+            await LockTenantAsync(tenantId, ct);
             db.AdminRoleAssignments.Add(new AdminRoleAssignment
             {
                 TenantId = tenantId, UserId = userId, RoleCode = roleCode, Scope = scope, ScopeId = scope == AdminScope.OrgUnit ? orgUnitId : null,
             });
             await SaveUniqueAsync(ct, ("ux_admin_role_assignments", "role_already_assigned"));
             await audit.WriteAsync(Audit(actor, tenantId, "admin_role.assigned", "user", userId, null, new { role = roleCode, scope = scope.ToString(), orgUnitId }), ct);
+            await AdminRolesChangedAsync(tenantId, userId, ct);
             return true;
         }, ct);
     }
@@ -1763,10 +1765,10 @@ public sealed partial class DirectoryWriter
                   ?? throw AppException.NotFound("role_not_assigned");
         await InTransactionAsync(async () =>
         {
+            await LockTenantAsync(tenantId, ct);
             if (Access.EmergencyAccess.Roles.Contains(row.RoleCode) && row.Scope == AdminScope.Tenant && row.ExpiresAt is null)
             {
                 // Somebody else who can sign in keeps the role; under the tenant lock, so two parallel removals cannot both pass (BUG-204).
-                await LockTenantAsync(tenantId, ct);
                 if (!(await ActiveHoldersAsync(tenantId, row.RoleCode, ct)).Any(id => id != row.UserId))
                 {
                     throw AppException.Conflict("last_global_admin");
@@ -1782,8 +1784,23 @@ public sealed partial class DirectoryWriter
             row.DeletedAt = clock.GetUtcNow();
             await db.SaveChangesAsync(ct);
             await audit.WriteAsync(Audit(actor, tenantId, "admin_role.removed", "user", row.UserId ?? Guid.Empty, null, new { role = row.RoleCode, scope = row.Scope.ToString(), row.ScopeId }), ct);
+            if (row.UserId is { } holder)
+            {
+                await AdminRolesChangedAsync(tenantId, holder, ct);
+            }
+
             return true;
         }, ct);
+    }
+
+    /// <summary>
+    /// Contract 1.85 (BlueAdmin B-56, docs/00 D168): products hear which admin roles the person has left, exactly as <c>bid_admin_roles</c> would say
+    /// it now. The caller holds the tenant lock from the start of its transaction: two changes at once would otherwise both send an old list.
+    /// </summary>
+    private async Task AdminRolesChangedAsync(Guid tenantId, Guid userId, CancellationToken ct)
+    {
+        var roles = await Security.AdminRoles.InTokens(db.AdminRoleAssignments.IgnoreQueryFilters().AsNoTracking(), tenantId, userId, clock.GetUtcNow()).ToListAsync(ct);
+        await ChangeAsync(tenantId, "user", userId, "admin_roles", new { adminRoles = roles }, ct, "user.admin_roles_changed");
     }
 
     /// <summary>Serialises membership, licence and dynamic-group changes of one tenant (transaction-scoped advisory lock).</summary>

@@ -530,9 +530,11 @@ public sealed partial class DirectoryWriter(
         await FindUserAsync(tenantId, userId, ct);
         await InTransactionAsync(async () =>
         {
+            await LockTenantAsync(tenantId, ct);
             db.AdminRoleAssignments.Add(new AdminRoleAssignment { TenantId = tenantId, UserId = userId, RoleCode = roleCode });
             await SaveUniqueAsync(ct, ("ux_admin_role_assignments", "role_already_assigned"));
             await audit.WriteAsync(Audit(actor, tenantId, "admin_role.assigned", "user", userId, null, new { role = roleCode }), ct);
+            await AdminRolesChangedAsync(tenantId, userId, ct);
             return true;
         }, ct);
     }

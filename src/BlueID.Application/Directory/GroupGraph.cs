@@ -28,6 +28,7 @@ public sealed class GroupGraph(BlueIdDbContext db)
     /// </summary>
     public sealed record GroupOrRole(string Kind, string Value);
 
+    // The admin roles below follow the same rule as AdminRoles.InTokens (BUG-216).
     private static readonly string TenantScope = Infrastructure.Persistence.EnumConversions.ToUpperName(Domain.AdminScope.Tenant);
 
     /// <summary>
@@ -51,6 +52,7 @@ public sealed class GroupGraph(BlueIdDbContext db)
             UNION ALL
             SELECT DISTINCT 'a' AS kind, x.role_code AS value FROM policy.admin_role_assignments x
             WHERE x.user_id = {userId} AND x.tenant_id = {tenantId} AND x.scope = {TenantScope} AND x.deleted_at IS NULL
+              AND (x.expires_at IS NULL OR x.expires_at > {DateTimeOffset.UtcNow}) AND NOT starts_with(x.role_code, {Security.AdminRoles.CustomPrefix})
             """).ToListAsync(ct);
         return (rows.Where(r => r.Kind == "g").Select(r => Guid.Parse(r.Value)).ToList(),
                 rows.Where(r => r.Kind == "r").Select(r => r.Value).Order(StringComparer.Ordinal).ToList(),

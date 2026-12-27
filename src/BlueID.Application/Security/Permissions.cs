@@ -94,6 +94,12 @@ public static class AdminRoles
 
     public static bool IsCustom(string code) => code.StartsWith(CustomPrefix, StringComparison.Ordinal);
 
+    /// <summary>What <c>bid_admin_roles</c> and <c>user.admin_roles_changed</c> say (docs/05 5.3, 7.2): built-in roles for the whole tenant that work now.</summary>
+    public static IQueryable<string> InTokens(IQueryable<AdminRoleAssignment> rows, Guid tenantId, Guid userId, DateTimeOffset now) =>
+        rows.Where(a => a.TenantId == tenantId && a.UserId == userId && a.DeletedAt == null && a.Scope == AdminScope.Tenant && !a.RoleCode.StartsWith(CustomPrefix) &&
+                        (a.ExpiresAt == null || a.ExpiresAt > now))
+            .Select(a => a.RoleCode).Distinct().OrderBy(r => r);
+
     /// <summary>Product admin role → (product name, English display name).</summary>
     public static readonly IReadOnlyDictionary<string, (string Product, string Name)> ProductAdmins = new Dictionary<string, (string, string)>(StringComparer.Ordinal)
     {

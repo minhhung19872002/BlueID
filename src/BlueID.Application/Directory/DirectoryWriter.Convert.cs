@@ -104,6 +104,11 @@ public sealed partial class DirectoryWriter
                     "user.sessions_revoked");
             }
 
+            if (adminRoles.Count > 0)
+            {
+                await AdminRolesChangedAsync(tenantId, userId, ct);
+            }
+
             await RevokeAllAppPasswordsAsync(tenantId, userId, ct);
             await db.TemporaryAccessPasses.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             foreach (var g in appRoles.GroupBy(r => r.ResourceId))

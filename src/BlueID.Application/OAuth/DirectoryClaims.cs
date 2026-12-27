@@ -73,10 +73,7 @@ public sealed class DirectoryClaims(BlueIdDbContext db, GroupGraph graph, Licens
     /// scoped to an organizational unit are not listed: a product cannot tell which people they cover.
     /// </summary>
     public async Task<IReadOnlyList<string>> AdminRolesAsync(User user, CancellationToken ct) =>
-        await db.AdminRoleAssignments.IgnoreQueryFilters().AsNoTracking()
-            .Where(a => a.TenantId == user.TenantId && a.DeletedAt == null && a.Scope == AdminScope.Tenant && a.UserId == user.Id &&
-                        !a.RoleCode.StartsWith(Security.AdminRoles.CustomPrefix) && (a.ExpiresAt == null || a.ExpiresAt > DateTimeOffset.UtcNow))
-            .Select(a => a.RoleCode).Distinct().OrderBy(r => r).ToListAsync(ct);
+        await Security.AdminRoles.InTokens(db.AdminRoleAssignments.IgnoreQueryFilters().AsNoTracking(), user.TenantId, user.Id, DateTimeOffset.UtcNow).ToListAsync(ct);
 
     /// <summary>App roles given to an application acting as itself (client credentials) on a resource.</summary>
     public async Task<IReadOnlyList<string>> RolesForApplicationAsync(ClientApplication app, string resourceIdentifier, CancellationToken ct,
