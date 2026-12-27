@@ -2675,13 +2675,17 @@ Chủ dự án đặt bốn điều (2026-12-27): khách phải chấp nhận, t
   Microsoft.
 - **Người của đối tác** do quản trị viên đối tác chỉ định vào từng quan hệ, mỗi người một phần các vai trò đã nhận; chỉ thành viên đang hoạt động của đối tác. Khách thấy danh sách người này.
 - **Loại tài khoản mới `PARTNER`** trong tổ chức khách, tạo khi người đó vào lần đầu (`home_user_id`, `home_tenant_id` như khách). Không dùng `GUEST`: khách không bao giờ quản trị được, và luật đó phải giữ.
-  Gần như mọi chỗ của BlueID đòi đúng `MEMBER`, nên loại mới mặc định không được gì: không giấy phép, không nhóm, không mật khẩu, không hiện trong danh bạ, `/directory/v1`, SCIM hay sự kiện.
+  Gần như mọi chỗ của BlueID đòi đúng `MEMBER`, nên loại mới mặc định không được gì: không giấy phép, không nhóm, không mật khẩu, không hiện trong danh bạ, `/directory/v1`, SCIM; sự kiện chỉ có
+  `user.admin_roles_changed` và `user.sessions_revoked`. `sub` là mã riêng trong tổ chức khách (như khách mời), không phải `sub` ở nhà.
 - **Vai trò** là dòng của `admin_role_assignments` có `expires_at` = hết quan hệ và mã quan hệ: mọi phép kiểm quyền, thẻ và `user.admin_roles_changed` đúng sẵn. Không tính vào quản trị viên toàn cục
   cuối cùng hay tài khoản khẩn cấp.
 - **Phiên** mở từ phiên nhà (`parent_session_id`), phiên nhà phải có MFA. Kiểm ở **mỗi** yêu cầu: quan hệ còn hiệu lực, hai tổ chức còn hoạt động, người còn hoạt động ở nhà và còn được chỉ định, phiên nhà
   còn. Vì thế gỡ quan hệ là hết ngay, không đợi thẻ. Truy cập có điều kiện của tổ chức khách áp dụng như với người ngoài. Phiên hỗ trợ không mở được phiên đối tác.
-- **Thẻ** có `bid_account_kind = "partner"` và tổ chức nhà; chỉ cấp cho ứng dụng BlueAdmin và cổng BlueID. Sản phẩm khác chưa nhận loại này nên bị từ chối ở authorize.
+- **Thẻ** có `bid_account_kind = "partner"` và `bid_partner { id, tid, name, sub }` (mã quan hệ, tổ chức đối tác, `sub` ở nhà); chỉ cấp cho ứng dụng BlueAdmin và cổng BlueID. Sản phẩm khác chưa nhận loại này nên bị từ chối ở authorize.
 - **Nhật ký**: mỗi việc của quan hệ (mời, chấp nhận, từ chối, đổi người, gỡ vai trò, kết thúc, hết hạn, vào) ghi ở **cả hai** tổ chức; việc làm trong tổ chức khách ghi ở đó với tên
   `partner: <tên người> (<tên đối tác>)`.
 - **Kết thúc**: khách gỡ từng vai trò hoặc cả quan hệ, đối tác tự rút, hết hạn, hoặc một bên bị tạm ngừng/xoá. Kết thúc xoá vai trò và phiên trong cùng giao dịch; tài khoản `PARTNER` bị xoá hẳn
   sau 30 ngày. Thư báo cho quản trị viên khách khi còn 30, 7 và 1 ngày. Không tự gia hạn.
+- Bổ sung sau khi BlueAdmin xem khuôn (2026-12-27): quan hệ có **tên** do đối tác đặt; tạo lời mời trả `code` (trang chấp nhận ở BlueAdmin, BlueID không biết địa chỉ của nó) đúng một lần; mã lỗi
+  riêng cho mã đã dùng, hết hạn, đã rút, của chính tổ chức mình (chỉ người có đúng mã 256 bit mới thấy, nên không lộ gì); kết thúc thì phiên đối tác bị thu hồi bằng `user.sessions_revoked` có
+  `sessionIds`, phiên ở tổ chức nhà không bị đụng tới. Một trình duyệt mỗi lúc ở một tổ chức.
