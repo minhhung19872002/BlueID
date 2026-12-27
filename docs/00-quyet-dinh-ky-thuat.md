@@ -2698,5 +2698,6 @@ Chủ dự án đặt bốn điều (2026-12-27): khách phải chấp nhận, t
 
 - Một cột `policy.group_policies.guests_blocked` (mặc định tắt), không thêm bảng. `allowGuests` của từng nhóm giữ nguyên: bật lại thì mọi thứ như cũ.
 - Khách đang có **không bị gỡ**, kể cả ở nhóm động: gỡ thì bật lại sẽ mất dấu ai từng ở trong nhóm. Quyền xem nội dung do sản phẩm chặn theo `guestAccess`.
+- `guestAccess` chỉ theo thiết lập chung, không gộp `allowGuests`: từ 1.84 tắt `allowGuests` chỉ chặn khách mới, gộp vào thì khách cũ mất quyền mà không ai quyết.
 - Một sự kiện mức tổ chức thay cho `group.updated` ở từng nhóm: tổ chức có hàng nghìn nhóm thì một lần bấm không được sinh hàng nghìn sự kiện.
 - Ghi mà thiếu giá trị thì từ chối, không đoán: đoán sai là mở nội dung cho khách.

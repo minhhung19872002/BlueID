@@ -26,7 +26,7 @@ public sealed class Contract189Tests(StackFixture stack)
         var closed = await New("closed", new { displayName = "Closed", type = "COLLABORATION", mail = w.Address("closed") });
         var security = await New("security", new { displayName = "Security", type = "SECURITY" });
         (await OkAsync(w.Admin, HttpMethod.Get, Policy)).GetProperty("guestsMayAccess").GetBoolean().Should().BeTrue("nothing was set");
-        (await AccessAsync(w, open, closed, security)).Should().Equal(true, false, null);
+        (await AccessAsync(w, open, closed, security)).Should().Equal([true, true, null], "whether new guests may join is another question");
         await OkAsync(w.Admin, HttpMethod.Post, $"{Groups}/{open}/members", new { userId = w.Guest });
 
         (await CodeAsync(w.Admin, HttpMethod.Put, Policy, new { })).Should().Be((HttpStatusCode.BadRequest, "policy_value_invalid"));
@@ -49,7 +49,7 @@ public sealed class Contract189Tests(StackFixture stack)
         (await OkAsync(w.Admin, HttpMethod.Get, Policy)).GetProperty("guestsMayAccess").GetBoolean().Should().BeFalse("saving the other policy leaves the switch");
 
         await OkAsync(w.Admin, HttpMethod.Put, Policy, new { guestsMayAccess = true });
-        (await AccessAsync(w, open, closed, security)).Should().Equal(true, false, null);
+        (await AccessAsync(w, open, closed, security)).Should().Equal([true, true, null], "whether new guests may join is another question");
         (await DbAsync(db => db.Outbox.IgnoreQueryFilters().Where(e => e.TenantId == w.Tenant && e.EventType == "tenant.collaboration_groups_changed").OrderBy(e => e.Id)
             .Select(e => e.Payload).ToListAsync())).Select(p => JsonDocument.Parse(p).RootElement.GetProperty("guestsMayAccess").GetBoolean())
             .Should().BeEquivalentTo([false, true], "one event for each change, none for saying it again");

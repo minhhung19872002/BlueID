@@ -879,7 +879,7 @@ Bên nhận **PHẢI** bỏ qua tên không biết. Không có trong thẻ, SCIM
 ASSIGNED|DYNAMIC, dynamicRule, visibility: PUBLIC|PRIVATE, source, externalId, createdAt, updatedAt, addresses }`
 (1.44, B-36) `addresses`: mọi địa chỉ của nhóm `[{ "address", "type": "PRIMARY"|"ALIAS" }]`, địa chỉ chính (= `mail`) đứng đầu; `[]` với nhóm
 không có thư. Thư tới địa chỉ nào cũng là của nhóm. Có ở mọi nơi trả Group, kể cả `/groups/delta`.
-(1.84, B-59) `type = COLLABORATION`: **nhóm cộng tác**, và `allowGuests` (true/false; null với loại khác) — mục 8.7 "Nhóm cộng tác". (1.89) `guestAccess` (true/false; null với loại khác): khách **đang** được xem nội dung nhóm hay không = `allowGuests` và thiết lập chung của tổ chức.
+(1.84, B-59) `type = COLLABORATION`: **nhóm cộng tác**, và `allowGuests` (true/false; null với loại khác) — mục 8.7 "Nhóm cộng tác". (1.89) `guestAccess` (true/false; null với loại khác): khách đang ở trong nhóm có được xem nội dung nhóm hay không, theo thiết lập chung của tổ chức.
 (1.86, B-57) `isAssignableToRole` (true/false): nhóm tạo riêng để giữ vai trò quản trị — mục 8.7 "Nhóm giữ vai trò quản trị".
 
 **Domain**: `{ name, verified, verifiedAt, isDefault, federated }` — `name` dạng A-label (Punycode) chữ thường, kèm
@@ -1289,7 +1289,8 @@ truy cập cần quản trị viên toàn cục (403 `group_is_privileged`, như
   `group.deleted` có `permanent = false`: đóng lại nhưng **giữ dữ liệu** tới `restoreUntil`, vì nhóm khôi phục được (`group.restored`).
 - **Thiết lập chung về khách (1.89, B-61, docs/00 D171)**: `GET|PUT /admin/v1/policies/collaboration-groups` `{ "guestsMayAccess": true }` (chưa đặt = `true`; bỏ trống khi ghi → 400 `policy_value_invalid`).
   `false`: không thêm được khách vào nhóm cộng tác **nào** (422 `group_guests_not_allowed`, ở mọi đường thêm người, dù nhóm có `allowGuests = true`); khách đang có vẫn là thành viên, kể cả ở nhóm
-  động. Sản phẩm PHẢI quyết việc cho khách xem nội dung nhóm theo `guestAccess`, không theo `allowGuests`; thiếu trường này (BlueID cũ hơn 1.89) thì dùng `allowGuests`. Bật lại thì khách xem được như
+  động. Sản phẩm PHẢI quyết việc cho khách trong nhóm xem nội dung theo `guestAccess`; thiếu trường này (BlueID cũ hơn 1.89) thì coi là `true`. `guestAccess` **không** phụ thuộc `allowGuests`:
+  `allowGuests` chỉ nói có thêm được khách mới không, tắt nó thì khách cũ của nhóm vẫn dùng nhóm như trước. Bật lại thì khách xem được như
   cũ, và nhóm động nhận những khách khớp luật trong lúc tắt. `allowGuests` của từng nhóm không đổi khi bật hay tắt thiết lập này.
 - Sản phẩm chưa làm phần này coi nó là loại nhóm lạ (mục 1, quy tắc 2): không lỗi, không cần làm gì.
 
