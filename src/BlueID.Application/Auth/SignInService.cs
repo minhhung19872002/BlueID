@@ -446,7 +446,7 @@ public sealed class SignInService(
         var decision = await access.EvaluateAsync(new Access.AccessContext(fresh, clientId, ip, Access.ClientTypes.Browser, amr), ct);
         // Guests (BUG-087): the guest pages have no step-up, so a policy asking for MFA or a phishing-resistant method the methods used do
         // not meet refuses the guest session instead of letting it through (members are stepped up before they get here).
-        if (decision.Block || (fresh.AccountType == AccountType.Guest && (!decision.SatisfiedExceptTerms || decision.PasswordChangeRequired)))
+        if (decision.Block || (fresh.AccountType is AccountType.Guest or AccountType.Partner && (!decision.SatisfiedExceptTerms || decision.PasswordChangeRequired)))
         {
             await LogAsync(user.UserPrincipalName, clientId, null, ip, userAgent, fresh, tenant, Domain.SignInResult.Blocked, "blocked_by_policy", mfaUsed, ct,
                 decision.ToLogJson());
@@ -454,7 +454,9 @@ public sealed class SignInService(
             return null;
         }
 
-        if (await guests.CheckAsync(fresh, ct) is { } guestRefused)
+        if ((fresh.AccountType == AccountType.Partner
+                ? parentSessionId is null ? "partner_access_ended" : await Access.PartnerAccess.CheckAsync(db, fresh.Id, now, ct)
+                : await guests.CheckAsync(fresh, ct)) is { } guestRefused)
         {
             await LogAsync(user.UserPrincipalName, clientId, null, ip, userAgent, fresh, tenant, Domain.SignInResult.Failure, guestRefused, mfaUsed, ct);
             return null;

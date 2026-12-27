@@ -44,7 +44,7 @@ public sealed class Licensing(BlueIdDbContext db, TimeProvider clock)
             var now = clock.GetUtcNow();
             var holders = await db.Users.IgnoreQueryFilters().Where(u => ids.Contains(u.Id)).Select(u => new { u.Id, u.TenantId, u.AccountType }).ToListAsync(ct);
             // Contract 1.19: a resource account holds no licence, also through a group it is a member of.
-            foreach (var r in holders.Where(h => h.AccountType == Domain.AccountType.Resource))
+            foreach (var r in holders.Where(h => h.AccountType is Domain.AccountType.Resource or Domain.AccountType.Partner))
             {
                 result[r.Id].Clear();
             }
@@ -79,7 +79,7 @@ public sealed class Licensing(BlueIdDbContext db, TimeProvider clock)
                   JOIN directory.groups g ON g.id = a.group_id AND g.deleted_at IS NULL
                   JOIN directory.group_members m ON m.group_id = g.id AND m.member_user_id IS NOT NULL AND m.deleted_at IS NULL
                   WHERE a.tenant_id = {tenantId} AND a.product_sku = {sku} AND a.deleted_at IS NULL) h ON h.id = u.id
-            WHERE u.tenant_id = {tenantId} AND u.deleted_at IS NULL AND u.account_type <> 'RESOURCE'
+            WHERE u.tenant_id = {tenantId} AND u.deleted_at IS NULL AND u.account_type NOT IN ('RESOURCE', 'PARTNER')
             """).ToListAsync(ct);
 
     /// <summary>
@@ -178,7 +178,7 @@ public sealed class Licensing(BlueIdDbContext db, TimeProvider clock)
                   JOIN directory.groups g ON g.id = a.group_id AND g.deleted_at IS NULL
                   JOIN directory.group_members m ON m.group_id = g.id AND m.member_user_id IS NOT NULL AND m.deleted_at IS NULL
                   WHERE a.tenant_id = {tenantId} AND a.product_sku = {sku} AND a.deleted_at IS NULL) h ON h.id = u.id
-            WHERE u.tenant_id = {tenantId} AND u.deleted_at IS NULL AND u.account_type <> 'RESOURCE'
+            WHERE u.tenant_id = {tenantId} AND u.deleted_at IS NULL AND u.account_type NOT IN ('RESOURCE', 'PARTNER')
             """).ToListAsync(ct))[0];
 
     /// <summary>Seats bought: active subscriptions of the SKU valid now.</summary>

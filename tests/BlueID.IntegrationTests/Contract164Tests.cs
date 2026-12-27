@@ -29,6 +29,7 @@ public sealed class Contract164Tests(StackFixture stack)
         ["UserRisk"] = "the organisation's assessment (D142)", ["AccessReviewItem"] = "the organisation's assessment (D142)", ["LifecycleRun"] = "the organisation's process",
         ["EmergencyAccount"] = "the organisation's setting", ["LegalHold"] = "must not be told to the person", ["SupportGrant"] = "an operator's session, in the activity",
         ["SupportRequest"] = "an operator's request, not the person's data", ["SignUpRequest"] = "ends in the account itself", ["ApiRoleAssignment"] = "the organisation's setting for an API",
+        ["PartnerPerson"] = "the organisation's setting; every entry is in the audit log",
     };
 
     [Fact]

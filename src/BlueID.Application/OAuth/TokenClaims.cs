@@ -32,6 +32,8 @@ public static class TokenClaims
     public const string HasGroups = "hasgroups";
     /// <summary>Contract 1.22: the person's tenant-wide BlueID admin role codes (e.g. GLOBAL_ADMIN), in tokens of every resource.</summary>
     public const string AdminRoleCodes = "bid_admin_roles";
+    /// <summary>Contract 1.87 (B-58, docs/00 D170): the partner organisation this person administers for: { id, tid, name, sub }.</summary>
+    public const string Partner = "bid_partner";
     /// <summary>Client capabilities (docs/05 5.3): ["cp1"] = the client handles insufficient_claims re-challenges.</summary>
     public const string ClientCapabilities = "xms_cc";
     /// <summary>RFC 8693 4.1: the product acting on the user's behalf after a token exchange (docs/05 9).</summary>
@@ -65,7 +67,7 @@ public static class TokenClaims
         id.SetClaim(Claims.Subject, user.Id.ToString("D"))
             .SetClaim(Tenant, user.TenantId.ToString("D"))
             .SetClaim(Session, session.SessionId.ToString("D"))
-            .SetClaim(AccountKind, user.AccountType == AccountType.Guest ? "guest" : "member")
+            .SetClaim(AccountKind, user.AccountType switch { AccountType.Guest => "guest", AccountType.Partner => "partner", _ => "member" })
             .SetClaim(IdentityType, "user")
             .SetClaim(Claims.AuthenticationTime, session.AuthTime.ToUnixTimeSeconds())
             .SetClaim(Claims.AuthenticationContextReference, AcrOf(session.Amr))
@@ -145,6 +147,14 @@ public static class TokenClaims
             if (facts.AdminRoles is { Count: > 0 } adminRoles)
             {
                 SetArray(id, AdminRoleCodes, [.. adminRoles]);
+            }
+
+            if (facts.Partner is { } partner)
+            {
+                id.SetClaim(Partner, JsonSerializer.SerializeToElement(new Dictionary<string, string>
+                {
+                    ["id"] = partner.Id.ToString("D"), ["tid"] = partner.Tid.ToString("D"), ["name"] = partner.Name, ["sub"] = partner.Sub.ToString("D"),
+                }));
             }
         }
 
@@ -227,7 +237,7 @@ public static class TokenClaims
             case IdentityType or ResourceScopes or Licenses or Plans or ClientCapabilities or Actor:
                 yield return Destinations.AccessToken;
                 break;
-            case Roles or Groups or HasGroups or AdminRoleCodes:
+            case Roles or Groups or HasGroups or AdminRoleCodes or Partner:
                 yield return Destinations.AccessToken;
                 yield return Destinations.IdentityToken;
                 break;

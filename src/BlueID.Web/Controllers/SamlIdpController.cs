@@ -142,7 +142,8 @@ public sealed class SamlIdpController(
 
             // docs/00 D41 (BUG-074): an assertion cannot say that a platform operator acts, and the application's own session would
             // outlive the grant — a support session signs in to no SAML application.
-            if (session!.SupportGrantId is not null)
+            // Contract 1.87 (D170): nor does a partner's account, which opens the admin center only.
+            if (session!.SupportGrantId is not null || user.AccountType == AccountType.Partner)
             {
                 return Error("saml_support_session");
             }

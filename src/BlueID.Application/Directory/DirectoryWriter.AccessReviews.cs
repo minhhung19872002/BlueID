@@ -133,7 +133,7 @@ public sealed partial class DirectoryWriter
 
         // Reviewers must be people of this tenant who can sign in to decide.
         var activeReviewers = await db.Users.IgnoreQueryFilters().CountAsync(u => reviewerIds.Contains(u.Id) && u.TenantId == tenantId && u.DeletedAt == null &&
-                                                                                 u.Status == UserStatus.Active && u.AccountType != AccountType.Resource, ct);
+                                                                                 u.Status == UserStatus.Active && u.AccountType != AccountType.Resource && u.AccountType != AccountType.Partner, ct);
         if (activeReviewers != reviewerIds.Count)
         {
             throw new ValidationFailedException([new FieldError("reviewerIds", "access_review_reviewers_invalid")]);
@@ -332,7 +332,7 @@ public sealed partial class DirectoryWriter
 
                     // Reviewers who left meanwhile are left out; a SELECTED review without any cannot start.
                     var reviewers = await db.Users.IgnoreQueryFilters().Where(u => last.ReviewerIds.Contains(u.Id) && u.TenantId == last.TenantId && u.DeletedAt == null &&
-                                                                                 u.Status == UserStatus.Active && u.AccountType != AccountType.Resource).Select(u => u.Id).ToListAsync(ct);
+                                                                                 u.Status == UserStatus.Active && u.AccountType != AccountType.Resource && u.AccountType != AccountType.Partner).Select(u => u.Id).ToListAsync(ct);
                     var days = last.PlannedDays ?? (int)Math.Round((last.EndsAt - last.CreatedAt).TotalDays);
                     var review = await StartAccessReviewAsync(last.TenantId,
                         new AccessReviewInput(last.Name, last.Kind, last.GroupId, last.Reviewers, reviewers, last.DefaultDecision, days, months), Actor.System, ct);

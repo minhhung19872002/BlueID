@@ -31,10 +31,10 @@ public sealed class AdminReach(ICurrentUser me, PermissionService permissions, D
 
     public async Task<bool> TenantWideAsync(string permission, CancellationToken ct) => (await permissions.TenantWideAsync(me.UserId, ct)).Contains(permission);
 
-    /// <summary>The user, if in the tenant and within reach; else 404.</summary>
+    /// <summary>The user, if in the tenant and within reach; else 404. A partner's account is no person of the organisation (docs/00 D170).</summary>
     public async Task<User> UserAsync(string permission, Guid userId, CancellationToken ct)
     {
-        var user = await db.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId && u.TenantId == me.TenantId && u.DeletedAt == null, ct)
+        var user = await db.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId && u.TenantId == me.TenantId && u.DeletedAt == null && u.AccountType != AccountType.Partner, ct)
                    ?? throw AppException.NotFound("user_not_found");
         if (await UsersAsync(permission, ct) is { } filter && !filter.Compile()(user))
         {

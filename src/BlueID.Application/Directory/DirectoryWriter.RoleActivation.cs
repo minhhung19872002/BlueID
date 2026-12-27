@@ -310,7 +310,7 @@ public sealed partial class DirectoryWriter
     public async Task<int> ExpireRoleActivationsAsync(CancellationToken ct)
     {
         var now = clock.GetUtcNow();
-        var ended = await db.AdminRoleAssignments.IgnoreQueryFilters().Where(a => a.ExpiresAt != null && a.ExpiresAt <= now && a.DeletedAt == null)
+        var ended = await db.AdminRoleAssignments.IgnoreQueryFilters().Where(a => a.ExpiresAt != null && a.ExpiresAt <= now && a.DeletedAt == null && a.PartnershipId == null)
             .OrderBy(a => a.Id).Select(a => new { a.Id, a.TenantId, a.UserId, a.RoleCode }).Take(1000).ToListAsync(ct);
         var gone = await db.AdminRoleEligibilities.IgnoreQueryFilters().Where(e => e.ExpiresAt != null && e.ExpiresAt <= now && e.DeletedAt == null)
             .OrderBy(e => e.Id).Select(e => new { e.Id, e.TenantId, e.UserId, e.RoleCode }).Take(1000).ToListAsync(ct);

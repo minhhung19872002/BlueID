@@ -145,10 +145,18 @@ public sealed class RequireScopeAttribute(params string[] scopes) : Attribute, I
         else
         {
             // Every rule of the cookie's session check (BUG-144: expiry, support grant and operator, guest access, parent session).
-            ok = tenantOk && Guid.TryParse(p.FindFirstValue("sid"), out var sid) &&
-                 await http.RequestServices.GetRequiredService<Auth.SessionService>().LoadValidAsync(sub, sid, http.RequestAborted) is { } loaded &&
-                 loaded.User.TenantId == tid;
+            var loaded = tenantOk && Guid.TryParse(p.FindFirstValue("sid"), out var sid)
+                ? await http.RequestServices.GetRequiredService<Auth.SessionService>().LoadValidAsync(sub, sid, http.RequestAborted)
+                : null;
+            ok = loaded is not null && loaded.User.TenantId == tid;
             caller = new DirectoryCaller(tid, sub, null, granted);
+            if (ok && loaded!.User.AccountType == AccountType.Partner)
+            {
+                // Contract 1.87 (D170): partners administer through /admin/v1, where every action is recorded under their name.
+                context.Result = new ObjectResult(ApiResponses.Error(http, "guest_directory_limited")) { StatusCode = StatusCodes.Status403Forbidden };
+                return;
+            }
+
             if (ok && await db.Users.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(u => u.Id == sub && u.AccountType == AccountType.Guest, http.RequestAborted) is { } guest)
             {
                 // Guests (docs/00 D21): the same guest rules as every session check, and the directory shows them only themselves.

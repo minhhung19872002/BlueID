@@ -546,9 +546,10 @@ public sealed record AssignAppRole(Guid ResourceId, string Role, Guid? UserId, G
 public sealed record RemoveAppRole(Guid ResourceId, string Role, Guid? UserId, Guid? GroupId, Guid? ApplicationId) : IRequest<Unit>;
 
 /// <summary><c>expiresAt</c> (1.40, docs/00 D102): set on an activation of an eligible role; null = permanent.
-/// Contract 1.86 (B-57): <c>groupId</c> without <c>userId</c> = held by the group; with both = the person has it through that group.</summary>
+/// Contract 1.86 (B-57): <c>groupId</c> without <c>userId</c> = held by the group; with both = the person has it through that group.
+/// Contract 1.87 (B-58): <c>partnershipId</c>/<c>partnerName</c> = held by a person of that partner through the relationship; removed there only.</summary>
 public sealed record AdminRoleAssignmentDto(Guid Id, string Role, Guid? UserId, string? UserPrincipalName, AdminScope Scope, Guid? OrgUnitId,
-    DateTimeOffset? ExpiresAt = null, Guid? GroupId = null, string? GroupName = null);
+    DateTimeOffset? ExpiresAt = null, Guid? GroupId = null, string? GroupName = null, Guid? PartnershipId = null, string? PartnerName = null);
 public sealed record ListAdminRoleAssignments : IRequest<IReadOnlyList<AdminRoleAssignmentDto>>;
 /// <summary>Exactly one of <c>userId</c> and (contract 1.86) <c>groupId</c>.</summary>
 public sealed record AssignAdminRole(Guid? UserId, string Role, AdminScope Scope, Guid? OrgUnitId, Guid? GroupId = null) : IRequest<Unit>;
@@ -652,15 +653,23 @@ public sealed class EntitlementHandlers(IDirectoryWriter writer, ICurrentUser me
         return Unit.Value;
     }
 
-    public async Task<IReadOnlyList<AdminRoleAssignmentDto>> Handle(ListAdminRoleAssignments r, CancellationToken ct) =>
-        await (from a in db.AdminRoleAssignments
+    public async Task<IReadOnlyList<AdminRoleAssignmentDto>> Handle(ListAdminRoleAssignments r, CancellationToken ct)
+    {
+        // The partners' names in a query of their own: IgnoreQueryFilters anywhere in a query switches the tenant filter off for all of it (BUG-217).
+        var partners = await (from p in db.PartnerRelationships.IgnoreQueryFilters()
+                              join t in db.Tenants.IgnoreQueryFilters() on p.TenantId equals t.Id
+                              where p.CustomerTenantId == me.TenantId
+                              select new { p.Id, t.Name }).ToDictionaryAsync(p => p.Id, p => p.Name, ct);
+        var rows = await (from a in db.AdminRoleAssignments
                join u in db.Users on a.UserId equals u.Id into us
                from u in us.DefaultIfEmpty()
                join g in db.Groups on a.GroupId equals g.Id into gs
                from g in gs.DefaultIfEmpty()
                orderby a.RoleCode, a.Id
                select new AdminRoleAssignmentDto(a.Id, a.RoleCode, a.UserId, u != null ? u.UserPrincipalName : null, a.Scope, a.ScopeId, a.ExpiresAt,
-                   a.GroupId, g != null ? g.DisplayName : null)).ToListAsync(ct);
+                   a.GroupId, g != null ? g.DisplayName : null, a.PartnershipId, null)).ToListAsync(ct);
+        return [.. rows.Select(a => a.PartnershipId is { } p ? a with { PartnerName = partners.GetValueOrDefault(p) } : a)];
+    }
 
     public async Task<Unit> Handle(AssignAdminRole r, CancellationToken ct)
     {

@@ -129,6 +129,8 @@ public sealed partial class DirectoryWriter
             return false;
         }
 
+        // Contract 1.87 (D170): before the purge takes this organisation's lock; ending takes the other side's too.
+        await EndPartnerRelationshipsOfAsync(tenantId, ct);
         var tables = await db.Database.SqlQuery<string>($"""
             SELECT table_schema || '.' || table_name AS value FROM information_schema.columns
             WHERE column_name = 'tenant_id' AND table_schema NOT IN ('pg_catalog', 'information_schema')
@@ -234,7 +236,8 @@ public sealed partial class DirectoryWriter
         }
 
         var user = await db.Users.IgnoreQueryFilters().AsNoTracking()
-                       .FirstOrDefaultAsync(u => u.Id == userId && u.TenantId == tenantId && u.DeletedAt == null && u.Status == UserStatus.Active, ct)
+                       .FirstOrDefaultAsync(u => u.Id == userId && u.TenantId == tenantId && u.DeletedAt == null && u.Status == UserStatus.Active &&
+                                                 u.AccountType != AccountType.Partner, ct)
                    ?? throw AppException.NotFound("user_not_found");
         return (tenant, user, cleanReason);
     }

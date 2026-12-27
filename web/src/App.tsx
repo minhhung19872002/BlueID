@@ -13,6 +13,7 @@ import { SecurityPage } from "./pages/SecurityPage";
 import { ClaimGroupPage } from "./pages/ClaimGroupPage";
 import { GroupsPage } from "./pages/GroupsPage";
 import { OrganisationPage } from "./pages/OrganisationPage";
+import { PartnersPage } from "./pages/PartnersPage";
 import { UsersPage } from "./pages/UsersPage";
 import { TenantsPage } from "./pages/TenantsPage";
 import { TenantDetailPage } from "./pages/TenantDetailPage";
@@ -74,6 +75,7 @@ function Shell({ me, dark }: { me: Me; dark: boolean }) {
   const canAudit = me.permissions.includes("audit.read");
   const canApps = me.permissions.includes("apps.read");
   const canPolicies = me.permissions.includes("policies.read");
+  const canRoles = me.permissions.includes("roles.read");
   const items = [
     { key: "/", label: <Link to="/">{t("nav.account")}</Link> },
     { key: "/security", label: <Link to="/security">{t("nav.security")}</Link> },
@@ -83,6 +85,7 @@ function Shell({ me, dark }: { me: Me; dark: boolean }) {
     ...(canUsers ? [{ key: "/admin/guests", label: <Link to="/admin/guests">{t("nav.guests")}</Link> }] : []),
     ...(canUsers ? [{ key: "/admin/resources", label: <Link to="/admin/resources">{t("nav.resources")}</Link> }] : []),
     ...(canUsers ? [{ key: "/admin/organisation", label: <Link to="/admin/organisation">{t("nav.organisation")}</Link> }] : []),
+    ...(canRoles ? [{ key: "/admin/partners", label: <Link to="/admin/partners">{t("nav.partners")}</Link> }] : []),
     ...(canApps ? [{ key: "/admin/apps", label: <Link to="/admin/apps">{t("nav.apps")}</Link> }] : []),
     ...(canApps ? [{ key: "/admin/enterprise-apps", label: <Link to="/admin/enterprise-apps">{t("nav.enterprise_apps")}</Link> }] : []),
     ...(canPolicies ? [{ key: "/admin/access", label: <Link to="/admin/access">{t("nav.access")}</Link> }] : []),
@@ -126,6 +129,9 @@ function Shell({ me, dark }: { me: Me; dark: boolean }) {
           <Typography.Text strong ellipsis style={{ flex: 1 }}>
             {me.tenantName}
           </Typography.Text>
+          {me.partnerHomeTenantId && (
+            <a href={`/switch?tenant=${me.partnerHomeTenantId}&ReturnUrl=${encodeURIComponent("/portal/admin/partners")}`} style={{ whiteSpace: "nowrap" }}>{t("partners.leave")}</a>
+          )}
           <a href="/logout" style={{ whiteSpace: "nowrap" }}>{t("nav.sign_out")}</a>
         </Header>
         <Content style={{ padding: 16 }}>
@@ -142,6 +148,7 @@ function Shell({ me, dark }: { me: Me; dark: boolean }) {
               {canUsers && <Route path="/admin/guests" element={<GuestsPage me={me} prefs={prefs} />} />}
               {canUsers && <Route path="/admin/resources" element={<ResourceAccountsPage me={me} />} />}
               {canUsers && <Route path="/admin/organisation" element={<OrganisationPage me={me} prefs={prefs} />} />}
+              {canRoles && <Route path="/admin/partners" element={<PartnersPage me={me} prefs={prefs} />} />}
               {canTenants && <Route path="/platform/tenants" element={<TenantsPage />} />}
               {canTenants && <Route path="/platform/tenants/:id" element={<TenantDetailPage prefs={prefs} />} />}
               {canTenants && <Route path="/platform/operations" element={<PlatformOpsPage me={me} prefs={prefs} />} />}

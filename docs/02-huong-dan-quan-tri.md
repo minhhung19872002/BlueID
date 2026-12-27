@@ -25,6 +25,10 @@ Cổng quản trị: `https://<BlueID>/portal/` (mục quản trị hiện theo 
   không qua). Mỗi khoá chỉ thuộc một người; gỡ bằng **Đặt lại MFA** hoặc người đó tự xoá ở trang Bảo mật.
 - **Nhóm giữ vai trò quản trị** (từ 1.86): đánh dấu *Có thể giữ vai trò quản trị* lúc tạo nhóm bảo mật (chỉ quản trị viên toàn cục, không đổi được về sau), rồi gán vai trò cho nhóm ở
   trang *Tổ chức*. Người trong nhóm có mọi vai trò của nhóm; ra khỏi nhóm là hết ngay.
+- **Đối tác** (từ 1.87, trang *Đối tác*): cho một công ty khác quản trị tổ chức mình. Đối tác tạo lời mời và gửi mã cho bạn; bấm *Dùng lời mời*, **kiểm tên miền đã xác minh**, bỏ bớt vai trò không cần rồi
+  *Chấp nhận* (phải đăng nhập bằng bước hai). Quyền tự hết đúng ngày đã nhận, có thư nhắc trước 30, 7 và 1 ngày; gỡ từng vai trò hoặc *Kết thúc* lúc nào cũng được, có hiệu lực ngay. Khi kết thúc hãy xem lại
+  nhật ký: người dùng và ứng dụng họ đã tạo vẫn còn.
+- Làm đối tác của tổ chức khác: cùng trang, thẻ *Khách hàng của tổ chức* → *Mời khách hàng*, gửi mã; khi khách đã nhận thì *Chọn người* rồi *Vào quản trị*. *Về tổ chức của tôi* ở góc trên đưa về nhà.
 - Nhóm: bảo mật / thư / bảo mật có thư / **cộng tác** (từ 1.84: người làm việc cùng nhau; chỉ nhận người, chỉ nhận khách khi bật *Khách được làm thành viên*); thành viên trực tiếp hoặc lồng (≤ 5 tầng, không vòng); nhóm động theo luật. Sửa tên, mô tả, luật ở
   ngăn *Thông tin*; nhóm đã xoá nằm ở thẻ *Nhóm đã xoá* cuối trang, khôi phục được 30 ngày. Quy tắc đặt tên và thời hạn nhóm: trang *Cài đặt*.
 - Trang *Cài đặt* còn có: địa chỉ và liên hệ của tổ chức, *Bộ phận hỗ trợ* (các sản phẩm hiện cho người dùng khi cần giúp), ai được mời khách, tự đặt lại mật khẩu, cấp giấy phép khi dùng lần đầu, mục hồ sơ tuỳ chọn.

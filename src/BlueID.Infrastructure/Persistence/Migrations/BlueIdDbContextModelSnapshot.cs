@@ -619,6 +619,10 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("justification");
 
+                    b.Property<Guid?>("PartnershipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("partnership_id");
+
                     b.Property<string>("RoleCode")
                         .IsRequired()
                         .HasMaxLength(64)
@@ -4897,6 +4901,177 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.ToTable("outbox", "events");
                 });
 
+            modelBuilder.Entity("BlueID.Domain.PartnerPerson", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("AccountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("account_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<Guid>("RelationshipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("relationship_id");
+
+                    b.PrimitiveCollection<string[]>("Roles")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("roles");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_partner_people");
+
+                    b.HasIndex("AccountId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_partner_people_account")
+                        .HasFilter("account_id IS NOT NULL");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_partner_people_tenant_id");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_partner_people_user_id");
+
+                    b.HasIndex("RelationshipId", "UserId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_partner_people_user");
+
+                    b.ToTable("partner_people", "tenant");
+                });
+
+            modelBuilder.Entity("BlueID.Domain.PartnerRelationship", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("AcceptedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("accepted_at");
+
+                    b.Property<DateTimeOffset>("CodeExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("code_expires_at");
+
+                    b.Property<byte[]>("CodeHash")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("code_hash");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid?>("CustomerTenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("customer_tenant_id");
+
+                    b.Property<int>("Days")
+                        .HasColumnType("integer")
+                        .HasColumnName("days");
+
+                    b.Property<DateTimeOffset?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<DateTimeOffset?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ended_at");
+
+                    b.Property<string>("EndedBy")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("ended_by");
+
+                    b.Property<DateTimeOffset?>("EndsAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ends_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("name");
+
+                    b.PrimitiveCollection<string[]>("Roles")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("roles");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_partner_relationships");
+
+                    b.HasIndex("CodeHash")
+                        .IsUnique()
+                        .HasDatabaseName("ux_partner_relationships_code");
+
+                    b.HasIndex("CustomerTenantId")
+                        .HasDatabaseName("ix_partner_relationships_customer_tenant_id");
+
+                    b.HasIndex("EndsAt")
+                        .HasDatabaseName("ix_partner_relationships_ends_at")
+                        .HasFilter("status = 'ACTIVE'");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_partner_relationships_tenant_id");
+
+                    b.ToTable("partner_relationships", "tenant");
+                });
+
             modelBuilder.Entity("BlueID.Domain.PassThroughRequest", b =>
                 {
                     b.Property<Guid>("Id")
@@ -7795,7 +7970,7 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                     b.HasIndex("TenantId", "HomeUserId")
                         .IsUnique()
                         .HasDatabaseName("ux_users_guest_home")
-                        .HasFilter("home_user_id IS NOT NULL AND deleted_at IS NULL");
+                        .HasFilter("account_type = 'GUEST' AND home_user_id IS NOT NULL AND deleted_at IS NULL");
 
                     b.HasIndex("TenantId", "Mail")
                         .IsUnique()
@@ -8356,6 +8531,16 @@ namespace BlueID.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_admin_role_eligibilities_admin_roles_role_code");
+                });
+
+            modelBuilder.Entity("BlueID.Domain.PartnerPerson", b =>
+                {
+                    b.HasOne("BlueID.Domain.PartnerRelationship", null)
+                        .WithMany()
+                        .HasForeignKey("RelationshipId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_partner_people_partner_relationships_relationship_id");
                 });
 
             modelBuilder.Entity("BlueID.Domain.RoleActivationRequest", b =>

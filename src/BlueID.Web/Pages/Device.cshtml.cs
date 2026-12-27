@@ -81,7 +81,8 @@ public sealed class DeviceModel(BlueIdDbContext db, OAuthTargets targets, Direct
         var sessionId = Guid.Parse(cookie.Principal!.FindFirstValue(BidClaims.Session)!);
         var session = await db.Sessions.IgnoreQueryFilters().AsNoTracking().FirstAsync(s => s.Id == sessionId, ct);
         var user = await db.Users.IgnoreQueryFilters().AsNoTracking().FirstAsync(u => u.Id == session.UserId, ct);
-        if (error is not null || (!App!.MultiTenant && App.TenantId != user.TenantId))
+        if (error is not null || (!App!.MultiTenant && App.TenantId != user.TenantId) || !await Application.Access.PartnerAccess.MayOpenAsync(db, user, App,
+                HttpContext.RequestServices.GetRequiredService<BlueID.Infrastructure.Configuration.BidSettings>().AdminCenterResource, ct))
         {
             // Same rules as the authorize endpoint: a refused request ends the device's wait with access_denied.
             return Forbid(new AuthenticationProperties { RedirectUri = "/device?denied=1" }, OpenIddictServerAspNetCoreDefaults.AuthenticationScheme);

@@ -66,6 +66,8 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
     public DbSet<ExtensionAttribute> ExtensionAttributes => Set<ExtensionAttribute>();
     public DbSet<GuestInvitationPolicy> GuestInvitationPolicies => Set<GuestInvitationPolicy>();
     public DbSet<SupportGrant> SupportGrants => Set<SupportGrant>();
+    public DbSet<PartnerRelationship> PartnerRelationships => Set<PartnerRelationship>();
+    public DbSet<PartnerPerson> PartnerPeople => Set<PartnerPerson>();
     public DbSet<SupportRequest> SupportRequests => Set<SupportRequest>();
     public DbSet<TenantAppLink> TenantAppLinks => Set<TenantAppLink>();
     public DbSet<ExpiryNotice> ExpiryNotices => Set<ExpiryNotice>();
@@ -180,7 +182,7 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.HasIndex(x => new { x.TenantId, x.DisplayNameSkeleton });
             e.HasIndex(x => x.OrgUnitId);
             // A person is a guest in a tenant at most once (PROMPT 6.4).
-            e.HasIndex(x => new { x.TenantId, x.HomeUserId }).IsUnique().HasFilter("home_user_id IS NOT NULL AND deleted_at IS NULL")
+            e.HasIndex(x => new { x.TenantId, x.HomeUserId }).IsUnique().HasFilter("account_type = 'GUEST' AND home_user_id IS NOT NULL AND deleted_at IS NULL")
                 .HasDatabaseName("ux_users_guest_home");
             e.Property(x => x.InvitationState).HasMaxLength(32);
             // One invitation per e-mail address per tenant.
@@ -514,6 +516,22 @@ public sealed class BlueIdDbContext(DbContextOptions<BlueIdDbContext> options, I
             e.Property(x => x.OperatorName).HasMaxLength(320);
             e.Property(x => x.Reason).HasMaxLength(500);
             e.HasIndex(x => x.TicketHash).IsUnique().HasDatabaseName("ux_support_grants_ticket");
+        });
+        Owned<PartnerRelationship>(b, "tenant", "partner_relationships", e =>
+        {
+            e.Property(x => x.Name).HasMaxLength(128);
+            e.Property(x => x.Status).UpperEnum().HasMaxLength(16);
+            e.Property(x => x.EndedBy).UpperEnum().HasMaxLength(16);
+            e.HasIndex(x => x.CodeHash).IsUnique().HasDatabaseName("ux_partner_relationships_code");
+            e.HasIndex(x => x.CustomerTenantId);
+            e.HasIndex(x => x.EndsAt).HasFilter("status = 'ACTIVE'");
+        });
+        Owned<PartnerPerson>(b, "tenant", "partner_people", e =>
+        {
+            e.HasIndex(x => new { x.RelationshipId, x.UserId }).IsUnique().HasDatabaseName("ux_partner_people_user");
+            e.HasIndex(x => x.UserId);
+            e.HasIndex(x => x.AccountId).IsUnique().HasFilter("account_id IS NOT NULL").HasDatabaseName("ux_partner_people_account");
+            e.HasOne<PartnerRelationship>().WithMany().HasForeignKey(x => x.RelationshipId).OnDelete(DeleteBehavior.Cascade);
         });
         Owned<SupportRequest>(b, "auth", "support_requests", e =>
         {

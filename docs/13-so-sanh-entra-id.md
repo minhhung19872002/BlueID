@@ -119,6 +119,7 @@ dưới đây) cho phần giao diện quản trị thuộc BlueAdmin.
 | 8f | Chính sách đặt tên | Có | D67 | | B-22 |
 | 8g | Khôi phục nhóm đã xoá | Có | D59 | | B-19 |
 | 8h | Nhóm gán được vai trò | Có (1.86) | D169 | `isAssignableToRole` như Entra: đặt lúc tạo, thành viên chọn tay, chỉ quản trị viên toàn cục sửa; vai trò ứng dụng gán cho nhóm được | B-10, B-57 |
+| 8i | Đối tác quản trị tổ chức khách (GDAP) | Có (1.87) | D170 | Khách chấp nhận từng vai trò, 1–730 ngày, không tự gia hạn, gỡ được ngay; chặt hơn Microsoft: không uỷ thác quản trị viên toàn cục | B-58 |
 
 ### Đăng ký ứng dụng
 | # | Tính năng Entra | Trạng thái | Căn cứ | Ghi chú |

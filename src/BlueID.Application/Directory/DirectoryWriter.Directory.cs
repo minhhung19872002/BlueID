@@ -440,7 +440,7 @@ public sealed partial class DirectoryWriter
 
     public async Task<User> RestoreUserAsync(Guid tenantId, Guid userId, Actor actor, CancellationToken ct)
     {
-        var user = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == userId && u.TenantId == tenantId && u.DeletedAt != null, ct)
+        var user = await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == userId && u.TenantId == tenantId && u.DeletedAt != null && u.AccountType != AccountType.Partner, ct)
                    ?? throw AppException.NotFound("user_not_found");
         if (user.DeletedRestoreUntil is not { } until || until <= clock.GetUtcNow())
         {
@@ -485,6 +485,8 @@ public sealed partial class DirectoryWriter
             throw AppException.Conflict("user_still_provisioned");
         }
 
+        await LeavePartnerRelationshipsAsync(userId, ct);
+
         await InTransactionAsync(async () =>
         {
             await LockTenantAsync(tenantId, ct);
@@ -517,6 +519,13 @@ public sealed partial class DirectoryWriter
             await db.GroupOwnerClaims.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             await db.GroupOwnerClaims.IgnoreQueryFilters().Where(x => x.CreatedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.CreatedBy, (Guid?)null), ct);
             await db.GroupOwnerClaims.IgnoreQueryFilters().Where(x => x.UpdatedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedBy, (Guid?)null), ct);
+            // Contract 1.87 (D170): customers they could enter (their accounts there are gone already), and the account when this is one.
+            await db.PartnerPeople.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
+            await db.PartnerPeople.IgnoreQueryFilters().Where(x => x.AccountId == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.AccountId, (Guid?)null), ct);
+            await db.PartnerPeople.IgnoreQueryFilters().Where(x => x.CreatedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.CreatedBy, (Guid?)null), ct);
+            await db.PartnerPeople.IgnoreQueryFilters().Where(x => x.UpdatedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedBy, (Guid?)null), ct);
+            await db.PartnerRelationships.IgnoreQueryFilters().Where(x => x.CreatedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.CreatedBy, (Guid?)null), ct);
+            await db.PartnerRelationships.IgnoreQueryFilters().Where(x => x.UpdatedBy == userId).ExecuteUpdateAsync(s => s.SetProperty(x => x.UpdatedBy, (Guid?)null), ct);
             // Contract 1.42 (D115): runs of lifecycle workflows name the person.
             await db.LifecycleRuns.IgnoreQueryFilters().Where(x => x.UserId == userId).ExecuteDeleteAsync(ct);
             // Contract 1.42 (D113): the sign-up that created the account and any later one at its address.
@@ -1186,7 +1195,7 @@ public sealed partial class DirectoryWriter
         foreach (var g in groups)
         {
             var key = g.DynamicRule!.Contains(ExtensionAttributes.FilterPrefix, StringComparison.Ordinal) ? g.DynamicRule + "\n" + types : g.DynamicRule;
-            var match = user.DeletedAt is null && (user.AccountType != AccountType.Guest || TakesGuests(g.Type, g.AllowGuests)) && CompiledRules.GetOrAdd(key, _ => Filter.Parse(g.DynamicRule, attributes).Compile())(user);
+            var match = user.DeletedAt is null && user.AccountType != AccountType.Partner && (user.AccountType != AccountType.Guest || TakesGuests(g.Type, g.AllowGuests)) && CompiledRules.GetOrAdd(key, _ => Filter.Parse(g.DynamicRule, attributes).Compile())(user);
             if (match && !current.Contains(g.Id))
             {
                 db.GroupMembers.Add(new GroupMember { TenantId = user.TenantId, GroupId = g.Id, MemberUserId = user.Id });
@@ -1224,7 +1233,7 @@ public sealed partial class DirectoryWriter
         await LockTenantAsync(group.TenantId, ct);
         var rule = Filter.Parse(group.DynamicRule!, await db.WithExtensionsAsync(group.TenantId, FilterAttributes.DynamicRule, group.DynamicRule!, ct));
         var guests = TakesGuests(group.Type, group.AllowGuests);
-        var matching = (await db.Users.IgnoreQueryFilters().Where(u => u.TenantId == group.TenantId && u.DeletedAt == null && (guests || u.AccountType != AccountType.Guest)).Where(rule)
+        var matching = (await db.Users.IgnoreQueryFilters().Where(u => u.TenantId == group.TenantId && u.DeletedAt == null && u.AccountType != AccountType.Partner && (guests || u.AccountType != AccountType.Guest)).Where(rule)
             .Select(u => u.Id).ToListAsync(ct)).ToHashSet();
         var current = (await DirectUsersAsync(group.Id, ct)).ToHashSet();
         var add = matching.Except(current).ToList();
@@ -1433,7 +1442,7 @@ public sealed partial class DirectoryWriter
         IReadOnlyList<string>? disabledPlans = null)
     {
         // Contract 1.19: a resource account takes no seat and holds no licence (group licences pass it by, Licensing).
-        if (userId is { } holder && await db.Users.IgnoreQueryFilters().AnyAsync(u => u.Id == holder && u.AccountType == AccountType.Resource, ct))
+        if (userId is { } holder && await db.Users.IgnoreQueryFilters().AnyAsync(u => u.Id == holder && (u.AccountType == AccountType.Resource || u.AccountType == AccountType.Partner), ct))
         {
             throw AppException.Unprocessable("resource_account_unlicensed");
         }
@@ -1792,6 +1801,12 @@ public sealed partial class DirectoryWriter
         {
             // The person has it through the group: take them out of the group, or the role from the group.
             throw AppException.Conflict("role_from_group");
+        }
+
+        if (row.PartnershipId is not null)
+        {
+            // Contract 1.87 (D170): the relationship gives it: take the role, or all of it, back there.
+            throw AppException.Conflict("role_from_partner");
         }
 
         await InTransactionAsync(async () =>

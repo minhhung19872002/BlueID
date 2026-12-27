@@ -202,11 +202,11 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
           <Table<AdminRoleAssignment> rowKey="id" dataSource={roles.data ?? []} pagination={false} style={{ overflowX: "auto" }}
             columns={[
               { title: t("org.role"), render: (_, r) => <><Tag>{roleLabel(r.role)}</Tag>{r.expiresAt && <Tag color="gold">{t("org.active_until", { time: formatDateTime(r.expiresAt, prefs) })}</Tag>}</> },
-              { title: t("org.role_holder"), render: (_, r) => (r.userId ? <><bdi>{r.userPrincipalName ?? "—"}</bdi>{r.groupId && <> <Tag>{t("org.role_through_group", { group: r.groupName ?? "—" })}</Tag></>}</> : <Tag color="blue">{r.groupName ?? "—"}</Tag>) },
+              { title: t("org.role_holder"), render: (_, r) => (r.userId ? <><bdi>{r.userPrincipalName ?? "—"}</bdi>{r.groupId && <> <Tag>{t("org.role_through_group", { group: r.groupName ?? "—" })}</Tag></>}{r.partnershipId && <> <Tag>{t("org.role_through_partner", { partner: r.partnerName ?? "—" })}</Tag></>}</> : <Tag color="blue">{r.groupName ?? "—"}</Tag>) },
               { title: t("org.scope"), render: (_, r) => (r.scope === "TENANT" ? t("org.scope_tenant") : unitName(r.orgUnitId)) },
               {
                 title: t("common.actions"),
-                render: (_, r) => can("roles.write") && !(r.userId && r.groupId) && (
+                render: (_, r) => can("roles.write") && !(r.userId && r.groupId) && !r.partnershipId && (
                   <Popconfirm title={t("org.remove_role")} onConfirm={() => call.mutate({ path: `/admin/v1/admin-role-assignments/${r.id}`, method: "DELETE", key: "admin-roles" })} okText={t("common.yes")} cancelText={t("common.no")}>
                     <Button size="small" danger>{t("common.remove")}</Button>
                   </Popconfirm>

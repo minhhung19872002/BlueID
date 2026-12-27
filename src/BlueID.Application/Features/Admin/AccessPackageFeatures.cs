@@ -106,7 +106,7 @@ public sealed class AccessPackageHandlers(BlueIdDbContext db, ICurrentUser me, I
                from d in ds.DefaultIfEmpty()
                join f in db.Users.IgnoreQueryFilters() on a.FirstDecidedBy equals f.Id into fs
                from f in fs.DefaultIfEmpty()
-               where a.PackageId == r.PackageId && a.TenantId == me.TenantId
+               where a.PackageId == r.PackageId && a.TenantId == me.TenantId && a.DeletedAt == null
                orderby a.CreatedAt descending
                select new AccessPackageAssignmentDto(a.Id, a.PackageId, a.UserId, u != null ? u.UserPrincipalName : null, u != null ? u.DisplayName : null, a.Status,
                    a.Justification, d != null ? d.UserPrincipalName : null, a.DecidedAt, a.DecisionNote, a.CreatedAt, a.ExpiresAt,
@@ -174,7 +174,7 @@ public sealed class AccessPackageHandlers(BlueIdDbContext db, ICurrentUser me, I
                              join u in db.Users.AsNoTracking() on a.UserId equals u.Id
                              join f in db.Users.IgnoreQueryFilters() on a.FirstDecidedBy equals f.Id into fs
                              from f in fs.DefaultIfEmpty()
-                             where a.TenantId == me.TenantId && a.Status == "PENDING"
+                             where a.TenantId == me.TenantId && a.Status == "PENDING" && a.DeletedAt == null && p.DeletedAt == null && u.DeletedAt == null
                              orderby a.CreatedAt
                              select new { a, p, u.UserPrincipalName, u.DisplayName, u.ManagerId, First = f != null ? f.DisplayName : null }).Take(1000).ToListAsync(ct);
         return pending.Where(x => AccessPackageRules.MayApprove(x.p, x.a, x.ManagerId, me.UserId))

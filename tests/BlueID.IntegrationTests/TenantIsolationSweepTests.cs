@@ -33,6 +33,7 @@ public sealed class TenantIsolationSweepTests(StackFixture stack)
         ["enterprise-apps/assignments"] = "apps.assignments", ["enterprise-apps/oidc"] = "apps.applications", ["extension-attributes"] = "directory.extension_attributes",
         ["federation/domains"] = "tenant.domains", ["federation/providers"] = "federation.identity_providers", ["groups"] = "directory.groups", ["guests"] = "directory.users",
         ["license-requests"] = "tenant.license_requests", ["lifecycle-workflows"] = "directory.lifecycle_workflows", ["log-streams"] = "policy.log_streams",
+        ["customers"] = "tenant.partner_relationships", ["customers/invitations"] = "tenant.partner_relationships", ["partners"] = "tenant.partner_relationships",
         ["org-units"] = "directory.org_units", ["platform"] = "", ["policies/cross-tenant"] = "", ["policies/support-access"] = "auth.support_requests",
         ["provisioning/clients"] = "provisioning.clients", ["role-activation-requests"] = "policy.role_activation_requests",
         ["security-attributes"] = "directory.extension_attributes", ["users"] = "directory.users",
@@ -80,6 +81,26 @@ public sealed class TenantIsolationSweepTests(StackFixture stack)
                 }
             }
         }
+
+        // 0. Lists without an id: a query that lost its tenant filter shows everybody's rows (BUG-217).
+        var foreign = theirs.Values.SelectMany(x => x).Append(other.Id).Select(x => x.ToString()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        await Parallel.ForEachAsync(operations.Where(o => o.Method == HttpMethod.Get && o.IdParameters.Length == 0), new ParallelOptions { MaxDegreeOfParallelism = 6 }, async (op, _) =>
+        {
+            // Read as text: some of them are files (CSV).
+            using var http = stack.Api.CreateClient(new() { AllowAutoRedirect = false, HandleCookies = false });
+            using var request = new HttpRequestMessage(HttpMethod.Get, op.Path);
+            request.Headers.Add("Cookie", mine.Cookie);
+            using var response = await http.SendAsync(request, CancellationToken.None);
+            var shown = await response.Content.ReadAsStringAsync(CancellationToken.None);
+            lock (sent)
+            {
+                found.AddRange(foreign.Where(id => shown.Contains(id, StringComparison.OrdinalIgnoreCase)).Take(3).Select(id => $"GET {op.Path} shows {id} of the other organisation"));
+                if ((int)response.StatusCode is >= 500 or 401 || shown.Contains(other.Domain, StringComparison.OrdinalIgnoreCase))
+                {
+                    found.Add($"{(int)response.StatusCode} GET {op.Path}: {shown}");
+                }
+            }
+        });
 
         // 1. Their id in the path (a second id is theirs too). 2. Our object in the path, theirs in the body or as the second id.
         await Parallel.ForEachAsync(operations.Where(o => o.IdParameters.Length > 0), new ParallelOptions { MaxDegreeOfParallelism = 6 }, async (op, _) =>
@@ -394,6 +415,7 @@ public sealed class TenantIsolationSweepTests(StackFixture stack)
         yield return (HttpMethod.Post, admin + "provisioning/clients", new { name, kind = "token" });
         yield return (HttpMethod.Post, admin + "resource-accounts", new { kind = "ROOM", userPrincipalName = key + "@" + domain, displayName = name, managerId = r["userId"] });
         yield return (HttpMethod.Post, admin + "custom-admin-roles", new { name, permissions = new[] { "directory.users.read" } });
+        yield return (HttpMethod.Post, admin + "customers/invitations", new { name, roles = new[] { "USER_ADMIN" }, days = 30 });
         yield return (HttpMethod.Post, admin + "domains", new { domain = key + ".example" });
         yield return (HttpMethod.Post, admin + "admin-role-eligibilities", new { userId = r["userId"], role = "USER_ADMIN", scope = "TENANT", approvalRequired = true });
         yield return (HttpMethod.Post, admin + "admin-role-assignments", new { userId = r["userId"], role = "USER_ADMIN", scope = "TENANT" });

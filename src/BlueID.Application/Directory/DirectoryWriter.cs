@@ -219,7 +219,7 @@ public sealed partial class DirectoryWriter(
         }
 
         // Contract 1.19: a resource account (shared mailbox, room, equipment) has its kind, never a password; guests come by invitation only.
-        if (input.AccountType == AccountType.Guest)
+        if (input.AccountType is AccountType.Guest or AccountType.Partner)
         {
             throw new InvalidOperationException("Guests are created by invitation (DirectoryWriter.Guests).");
         }
@@ -1068,7 +1068,8 @@ public sealed partial class DirectoryWriter(
     }
 
     private async Task<User> FindUserAsync(Guid tenantId, Guid userId, CancellationToken ct) =>
-        await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == userId && u.TenantId == tenantId && u.DeletedAt == null, ct)
+        // Contract 1.87 (D170): a partner's account is not one of the organisation's people; only DirectoryWriter.Partners.cs changes it.
+        await db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == userId && u.TenantId == tenantId && u.DeletedAt == null && u.AccountType != AccountType.Partner, ct)
         ?? throw AppException.NotFound("user_not_found");
 
     /// <summary>change_log row (per-tenant sequence) and, when given, the outbox event (per-subject sequence).</summary>
@@ -1135,6 +1136,11 @@ public sealed partial class DirectoryWriter(
         if (user.AccountType == AccountType.Resource)
         {
             throw AppException.Unprocessable("resource_account_no_sign_in");
+        }
+
+        if (user.AccountType == AccountType.Partner)
+        {
+            throw AppException.Forbidden("partner_account_managed");
         }
     }
 

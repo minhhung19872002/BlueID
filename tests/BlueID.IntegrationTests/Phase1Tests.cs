@@ -274,6 +274,7 @@ public sealed class Phase1Tests(StackFixture stack)
             ["SamlIdpController"] = "SAML IdP: metadata, SSO and SLO bindings; signed messages and the session are checked inside",
             ["FederationController"] = "SAML ACS / OIDC callback from a customer IdP; state in the protected bid_fed cookie",
             ["BrandingController"] = "public logo and theme.css of verified domains, read by sign-in pages before anyone signs in",
+            ["PartnerController"] = "entry to a customer: sends to sign-in without a session, asks for MFA at home, the relationship decides inside (D170)",
             ["SupportController"] = "support link: sends to sign-in without a session, the one-time ticket and the operator's session decide (D41)",
             ["DeviceCheckController"] = "device check on the certauth host, where no session cookie exists: proxy secret and protected ticket; the answer needs the session and a one-time code (D134)",
         };

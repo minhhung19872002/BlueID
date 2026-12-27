@@ -146,14 +146,15 @@ public sealed class MyAccountHandlers(BlueIdDbContext db, ICurrentUser me, IDire
             .Select(x => new { sku = x.ProductSku, x.CreatedAt }).ToListAsync(ct);
         var licenceRequests = await db.LicenseRequests.AsNoTracking().Where(x => x.UserId == me.UserId).OrderBy(x => x.RequestedAt)
             .Select(x => new { sku = x.ProductSku, x.Reason, Status = x.Status.ToString(), x.RequestedAt, x.DecidedAt, message = x.DecisionMessage }).ToListAsync(ct);
+        // IgnoreQueryFilters on a joined table switches the filter of the first one off too: what was taken back is left out here (BUG-217).
         var joinRequests = await (from x in db.GroupJoinRequests.AsNoTracking()
                                   join g in db.Groups.IgnoreQueryFilters() on x.GroupId equals g.Id
-                                  where x.UserId == me.UserId
+                                  where x.UserId == me.UserId && x.DeletedAt == null
                                   orderby x.RequestedAt
                                   select new { @group = g.DisplayName, x.Reason, Status = x.Status.ToString(), x.RequestedAt, x.DecidedAt, message = x.DecisionMessage }).ToListAsync(ct);
         var packages = await (from x in db.AccessPackageAssignments.AsNoTracking()
                               join p in db.AccessPackages.IgnoreQueryFilters() on x.PackageId equals p.Id
-                              where x.UserId == me.UserId
+                              where x.UserId == me.UserId && x.DeletedAt == null
                               orderby x.CreatedAt
                               select new { package = p.Name, x.Status, reason = x.Justification, requestedAt = x.CreatedAt, x.DecidedAt, x.DeliveredAt, x.ExpiresAt, x.EndedAt })
             .ToListAsync(ct);
@@ -163,22 +164,22 @@ public sealed class MyAccountHandlers(BlueIdDbContext db, ICurrentUser me, IDire
             .Select(x => new { role = x.RoleCode, Scope = x.Scope.ToString(), x.CreatedAt, x.ExpiresAt }).ToListAsync(ct);
         var roleRequests = await (from x in db.RoleActivationRequests.AsNoTracking()
                                   join e in db.AdminRoleEligibilities.IgnoreQueryFilters() on x.EligibilityId equals e.Id
-                                  where x.UserId == me.UserId
+                                  where x.UserId == me.UserId && x.DeletedAt == null
                                   orderby x.RequestedAt
                                   select new { role = e.RoleCode, x.Hours, reason = x.Justification, Status = x.Status.ToString(), x.RequestedAt, x.DecidedAt, message = x.DecisionNote })
             .ToListAsync(ct);
         var terms = await (from x in db.TermsAcceptances.AsNoTracking()
                            join d in db.TermsOfUse.IgnoreQueryFilters() on x.TermsId equals d.Id
-                           where x.UserId == me.UserId
+                           where x.UserId == me.UserId && x.DeletedAt == null
                            orderby x.AcceptedAt
                            select new { terms = d.Name, x.Version, x.AcceptedAt, x.Ip }).ToListAsync(ct);
         var ownedApplications = await (from x in db.AppOwners.AsNoTracking()
                                        join app in db.ClientApplications.IgnoreQueryFilters() on x.ApplicationId equals app.Id
-                                       where x.UserId == me.UserId
+                                       where x.UserId == me.UserId && x.DeletedAt == null
                                        select new { application = app.Name, x.CreatedAt }).ToListAsync(ct);
         var productRoles = await (from x in db.AppRoleAssignments.AsNoTracking()
                                   join r1 in db.ApiResources.IgnoreQueryFilters() on x.ResourceId equals r1.Id
-                                  where x.UserId == me.UserId
+                                  where x.UserId == me.UserId && x.DeletedAt == null
                                   select new { product = r1.Name, role = x.Role, x.CreatedAt }).ToListAsync(ct);
         var export = new
         {

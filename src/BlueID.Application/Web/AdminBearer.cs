@@ -82,6 +82,11 @@ public sealed class AdminBearerMiddleware(RequestDelegate next)
         id.AddClaim(new Claim(BidClaims.Tenant, tid.ToString("D")));
         id.AddClaim(new Claim(BidClaims.Session, sid.ToString("D")));
         id.AddClaim(new Claim(ViaClaim, clientId!));
+        if (loaded!.User.AccountType == AccountType.Partner)
+        {
+            id.AddClaim(new Claim(BidClaims.Partner, loaded.User.DisplayName));
+        }
+
         if (session.SupportGrantId is { } grant)
         {
             // docs/00 D41: a token from a support session reads only, like the support cookie.

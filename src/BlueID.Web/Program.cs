@@ -44,6 +44,8 @@ builder.Services.AddSingleton<PendingSignIn>();
 builder.Services.AddScoped<BlueID.Web.Services.SamlLogoutChain>();
 builder.Services.AddScoped<SignInFinisher>();
 builder.Services.AddScoped<BlueID.Web.Services.GuestSessions>();
+builder.Services.AddScoped<BlueID.Web.Services.ReturnAddress>();
+builder.Services.AddScoped<BlueID.Web.Services.PartnerEntries>();
 builder.Services.AddScoped<BlueID.Web.Services.BrandingLookup>();
 // System mail: queued in the database by every process, delivered by the Web nodes (docs/00 D17).
 builder.Services.AddSingleton(BlueID.Infrastructure.Mail.SmtpSettings.Load(builder.Configuration, plainHttpAllowed));
@@ -57,6 +59,7 @@ builder.Services.AddSingleton<BlueID.Application.Monitoring.ConnectionMonitor>()
 builder.Services.AddSingleton<BlueID.Application.Monitoring.JobHeartbeat>();
 builder.Services.AddSingleton<BlueID.Application.Monitoring.AuditChainMonitor>();
 builder.Services.AddSingleton<BlueID.Application.Directory.RoleActivationMonitor>();
+builder.Services.AddSingleton<BlueID.Application.Directory.PartnerMonitor>();
 builder.Services.AddSingleton<BlueID.Application.Directory.AccessReviewMonitor>();
 builder.Services.AddSingleton<BlueID.Application.Directory.LifecycleWorkflowMonitor>();
 builder.Services.AddSingleton<BlueID.Application.Directory.TenantPurger>();
@@ -73,6 +76,7 @@ if (settings.RunsBackgroundWork)
     builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Monitoring.JobHeartbeat>());
     builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Monitoring.AuditChainMonitor>());
     builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Directory.RoleActivationMonitor>());
+    builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Directory.PartnerMonitor>());
     builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Directory.AccessReviewMonitor>());
     builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Directory.LifecycleWorkflowMonitor>());
     builder.Services.AddHostedService(sp => sp.GetRequiredService<BlueID.Application.Directory.TenantPurger>());

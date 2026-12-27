@@ -56,6 +56,31 @@ public sealed class SecurityNotices(BlueIdDbContext db, MailQueue queue, TimePro
         }
     }
 
+    /// <summary>Contract 1.87 (docs/00 D170): a partner's access ends soon; the customer's global administrators decide whether to be invited again.</summary>
+    public async Task PartnerEndingAsync(PartnerRelationship relationship, CancellationToken ct)
+    {
+        var tenant = await db.Tenants.IgnoreQueryFilters().AsNoTracking().FirstAsync(t => t.Id == relationship.CustomerTenantId, ct);
+        var partner = await db.Tenants.IgnoreQueryFilters().Where(t => t.Id == relationship.TenantId).Select(t => t.Name).FirstAsync(ct);
+        var admins = await (from a in db.AdminRoleAssignments.IgnoreQueryFilters()
+                            join u in db.Users.IgnoreQueryFilters() on a.UserId equals u.Id
+                            where a.TenantId == tenant.Id && a.RoleCode == Security.AdminRoles.GlobalAdmin && a.DeletedAt == null && u.DeletedAt == null && u.Mail != null &&
+                                  u.Status == UserStatus.Active
+                            select u).AsNoTracking().Distinct().ToListAsync(ct);
+        foreach (var admin in admins)
+        {
+            var language = LanguageOf(admin, tenant);
+            await queue.EnqueueAsync(tenant.Id, admin.Id, "partner_ending", admin.Mail!, language, new Dictionary<string, object?>
+            {
+                ["name"] = admin.DisplayName,
+                ["tenant"] = tenant.Name,
+                ["partner"] = partner,
+                ["relationship"] = relationship.Name,
+                ["ends"] = FormatTime(relationship.EndsAt!.Value, admin, tenant, language),
+                ["link"] = settings.Issuer + "/portal/admin/partners",
+            }, ct);
+        }
+    }
+
     /// <summary>
     /// A subscription ends within SubscriptionMonitor.WarnBefore: the tenant's global administrators and the platform operators hear it
     /// once, each in their language and time zone (docs/00 D37).

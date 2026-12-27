@@ -2663,11 +2663,11 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
 - Người quản trị toàn cục cuối cùng và tài khoản khẩn cấp chỉ tính gán thẳng: sửa nhóm không cần kiểm gì thêm mà vẫn không ai tự khoá mình ra ngoài.
 - Rà soát quyền quản trị chỉ hỏi dòng gán thẳng; vai trò qua nhóm thì rà soát thành viên của nhóm.
 
-## D170. Quan hệ đối tác với quyền uỷ thác (dự kiến contract 1.87, 2026-12-27, BlueAdmin B-58) — THIẾT KẾ, chưa làm
+## D170. Quan hệ đối tác với quyền uỷ thác (contract 1.87, 2026-12-27, BlueAdmin B-58)
 
 Chủ dự án đặt bốn điều (2026-12-27): khách phải chấp nhận, tự hết hạn, khách gỡ được bất cứ lúc nào, ghi nhật ký ở cả hai bên.
 
-- **Lời mời bằng liên kết**, không gửi thẳng theo tên miền: đối tác (`roles.write`) chọn vai trò, số ngày (1–730), nhận một liên kết có mã 256 bit (chỉ lưu SHA-256, 30 ngày) và tự chuyển cho
+- **Lời mời bằng mã**, không gửi thẳng theo tên miền: đối tác (`roles.write`) chọn vai trò, số ngày (1–730), nhận một mã 256 bit (chỉ lưu SHA-256, 30 ngày) và tự chuyển cho
   khách. BlueID không cho đối tác biết tổ chức nào tồn tại, và không ai bị gửi lời mời rác.
 - **Khách chấp nhận**: `roles.write` của tổ chức khách, phiên có MFA. Màn hình nêu tên đối tác, tên miền đã xác minh của họ, từng vai trò và ngày hết hạn. Chấp nhận được **ít** vai trò hơn lời mời,
   không bao giờ nhiều hơn. Muốn thêm vai trò hoặc thêm hạn: lời mời mới.
@@ -2681,7 +2681,7 @@ Chủ dự án đặt bốn điều (2026-12-27): khách phải chấp nhận, t
   cuối cùng hay tài khoản khẩn cấp.
 - **Phiên** mở từ phiên nhà (`parent_session_id`), phiên nhà phải có MFA. Kiểm ở **mỗi** yêu cầu: quan hệ còn hiệu lực, hai tổ chức còn hoạt động, người còn hoạt động ở nhà và còn được chỉ định, phiên nhà
   còn. Vì thế gỡ quan hệ là hết ngay, không đợi thẻ. Truy cập có điều kiện của tổ chức khách áp dụng như với người ngoài. Phiên hỗ trợ không mở được phiên đối tác.
-- **Thẻ** có `bid_account_kind = "partner"` và `bid_partner { id, tid, name, sub }` (mã quan hệ, tổ chức đối tác, `sub` ở nhà); chỉ cấp cho ứng dụng BlueAdmin và cổng BlueID. Sản phẩm khác chưa nhận loại này nên bị từ chối ở authorize.
+- **Thẻ** có `acct = "partner"` và `bid_partner { id, tid, name, sub }` (mã quan hệ, tổ chức đối tác, `sub` ở nhà); chỉ cấp cho ứng dụng BlueAdmin và cổng BlueID. Sản phẩm khác chưa nhận loại này nên bị từ chối ở authorize.
 - **Nhật ký**: mỗi việc của quan hệ (mời, chấp nhận, từ chối, đổi người, gỡ vai trò, kết thúc, hết hạn, vào) ghi ở **cả hai** tổ chức; việc làm trong tổ chức khách ghi ở đó với tên
   `partner: <tên người> (<tên đối tác>)`.
 - **Kết thúc**: khách gỡ từng vai trò hoặc cả quan hệ, đối tác tự rút, hết hạn, hoặc một bên bị tạm ngừng/xoá. Kết thúc xoá vai trò và phiên trong cùng giao dịch; tài khoản `PARTNER` bị xoá hẳn
@@ -2689,3 +2689,7 @@ Chủ dự án đặt bốn điều (2026-12-27): khách phải chấp nhận, t
 - Bổ sung sau khi BlueAdmin xem khuôn (2026-12-27): quan hệ có **tên** do đối tác đặt; tạo lời mời trả `code` (trang chấp nhận ở BlueAdmin, BlueID không biết địa chỉ của nó) đúng một lần; mã lỗi
   riêng cho mã đã dùng, hết hạn, đã rút, của chính tổ chức mình (chỉ người có đúng mã 256 bit mới thấy, nên không lộ gì); kết thúc thì phiên đối tác bị thu hồi bằng `user.sessions_revoked` có
   `sessionIds`, phiên ở tổ chức nhà không bị đụng tới. Một trình duyệt mỗi lúc ở một tổ chức.
+- Khi làm xong (2026-12-27): khách từ chối thì đối tác chỉ biết "có người từ chối", không biết tổ chức nào. Tổ chức nền tảng không nhận đối tác. Quản trị viên khách không mở, sửa, xoá được tài khoản
+  `PARTNER` ở mục người dùng (404, `AdminReach`): chỉ qua quan hệ. Phép thử: `Contract187Tests`.
+- Giới hạn cần biết: đối tác có quyền tạo người hoặc đăng ký ứng dụng (`USER_ADMIN`, `APP_ADMIN`) thì **thứ họ đã tạo** vẫn còn sau khi quan hệ kết thúc, như mọi quản trị viên khác. Nhật ký ghi rõ
+  đối tác nào tạo; khách nên xem lại khi kết thúc.

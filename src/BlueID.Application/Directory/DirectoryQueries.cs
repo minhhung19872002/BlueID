@@ -93,7 +93,7 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
         Expression<Func<User, bool>>? scope, CancellationToken ct, bool? isAdmin = null, bool? licensed = null)
     {
         top = Math.Clamp(top, 1, MaxTop);
-        var q = db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.TenantId == tenantId && u.DeletedAt == null);
+        var q = db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.TenantId == tenantId && u.DeletedAt == null && u.AccountType != AccountType.Partner);
         if (scope is not null)
         {
             q = q.Where(scope);
@@ -164,7 +164,7 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
     /// <summary>A user by id or by "upn:&lt;address&gt;" (docs/05 8.4); null when not in the tenant (or not in scope).</summary>
     public async Task<User?> FindUserAsync(Guid tenantId, string idOrUpn, CancellationToken ct, bool includeDeleted = false)
     {
-        var q = db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.TenantId == tenantId && (includeDeleted || u.DeletedAt == null));
+        var q = db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.TenantId == tenantId && u.AccountType != AccountType.Partner && (includeDeleted || u.DeletedAt == null));
         if (idOrUpn.StartsWith("upn:", StringComparison.Ordinal))
         {
             return Identifiers.TryNormalizeAddress(idOrUpn[4..], out var upn) ? await q.FirstOrDefaultAsync(u => u.UserPrincipalName == upn, ct) : null;
@@ -199,7 +199,7 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
 
     public async Task<IReadOnlyList<DirectoryUserDto>> DeletedUsersAsync(Guid tenantId, CancellationToken ct) =>
         await ToDtosAsync(await db.Users.IgnoreQueryFilters().AsNoTracking()
-            .Where(u => u.TenantId == tenantId && u.DeletedAt != null && u.DeletedRestoreUntil > clock.GetUtcNow())
+            .Where(u => u.TenantId == tenantId && u.DeletedAt != null && u.AccountType != AccountType.Partner && u.DeletedRestoreUntil > clock.GetUtcNow())
             .OrderBy(u => u.DeletedAt).ThenBy(u => u.Id).Take(MaxTop).ToListAsync(ct), ct);
 
     public async Task<IReadOnlyList<DeletedGroupDto>> DeletedGroupsAsync(Guid tenantId, Expression<Func<Group, bool>>? scope, CancellationToken ct) =>
@@ -426,7 +426,7 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
             var after = state.AfterId ?? Guid.Empty;
             var ids = kind switch
             {
-                "users" => await db.Users.IgnoreQueryFilters().Where(u => u.TenantId == tenantId && u.DeletedAt == null && u.Id > after).OrderBy(u => u.Id).Select(u => u.Id).Take(top + 1).ToListAsync(ct),
+                "users" => await db.Users.IgnoreQueryFilters().Where(u => u.TenantId == tenantId && u.DeletedAt == null && u.AccountType != AccountType.Partner && u.Id > after).OrderBy(u => u.Id).Select(u => u.Id).Take(top + 1).ToListAsync(ct),
                 "orgUnits" => await db.OrgUnits.IgnoreQueryFilters().Where(o => o.TenantId == tenantId && o.DeletedAt == null && o.Id > after).OrderBy(o => o.Id).Select(o => o.Id).Take(top + 1).ToListAsync(ct),
                 _ => await db.Groups.IgnoreQueryFilters().Where(g => g.TenantId == tenantId && g.DeletedAt == null && g.Id > after).OrderBy(g => g.Id).Select(g => g.Id).Take(top + 1).ToListAsync(ct),
             };
@@ -492,9 +492,10 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
     private async Task<List<JsonElement>> UserDeltaItemsAsync(Guid tenantId, List<Guid> ids, CancellationToken ct)
     {
         var users = await db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => ids.Contains(u.Id) && u.TenantId == tenantId).ToListAsync(ct);
-        var live = (await ToDtosAsync(users.Where(u => u.DeletedAt == null).ToList(), ct)).ToDictionary(d => d.Id);
+        var live = (await ToDtosAsync(users.Where(u => u.DeletedAt == null && u.AccountType != AccountType.Partner).ToList(), ct)).ToDictionary(d => d.Id);
         var byId = users.ToDictionary(u => u.Id);
-        return ids.Select(id => live.TryGetValue(id, out var dto)
+        // Contract 1.87 (D170): partner accounts are in the change log (their roles and sessions) but not in the directory.
+        return ids.Where(id => !byId.TryGetValue(id, out var u) || u.AccountType != AccountType.Partner).Select(id => live.TryGetValue(id, out var dto)
                 ? JsonSerializer.SerializeToElement(dto, Web.WebJson.Options)
                 : JsonSerializer.SerializeToElement(new Dictionary<string, object>
                 {

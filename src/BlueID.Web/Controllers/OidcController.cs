@@ -160,6 +160,12 @@ public sealed class OidcController(
             return Fail(Errors.AccessDenied, "The application is not available to this organisation.");
         }
 
+        // Contract 1.87 (B-58, docs/00 D170): a partner's account opens the admin center, nothing else.
+        if (!await Application.Access.PartnerAccess.MayOpenAsync(db, user, app, AdminCenterResource, ct))
+        {
+            return Fail(Errors.AccessDenied, Application.Access.PartnerAccess.RefusedDescription);
+        }
+
         // Contract 1.34 (B-29): an application the organisation blocked lets no one in, consent or not (prompt=none alike).
         if (await BlockedApps.IsBlockedAsync(db, app.Id, user.TenantId, ct))
         {
@@ -648,8 +654,13 @@ public sealed class OidcController(
 
         var (session, user, _, _) = loaded;
 
+        if (!await Application.Access.PartnerAccess.MayOpenAsync(db, user, app, AdminCenterResource, ct))
+        {
+            return Fail(Errors.InvalidGrant, Application.Access.PartnerAccess.RefusedDescription);
+        }
+
         // Contract 1.38 (B-31): the launcher tiles are the organisation's own; its guests have none.
-        if (user.AccountType == AccountType.Guest && scopes.Contains(AdminCenter.LauncherScope, StringComparer.Ordinal))
+        if (user.AccountType is AccountType.Guest or AccountType.Partner && scopes.Contains(AdminCenter.LauncherScope, StringComparer.Ordinal))
         {
             return Fail(Errors.InvalidGrant, "Guests have no app launcher of the organisation.");
         }
@@ -745,7 +756,8 @@ public sealed class OidcController(
         }
 
         var (session, user, _, _) = loaded;
-        if (!await AvailableToTenantAsync(tab, user.TenantId, ct))
+        // A tab API belongs to an application of the organisation, not to the admin center.
+        if (user.AccountType == AccountType.Partner || !await AvailableToTenantAsync(tab, user.TenantId, ct))
         {
             return Fail(Errors.InvalidGrant, "The person's organisation does not use this application.");
         }
@@ -957,6 +969,9 @@ public sealed class OidcController(
                                                Application.OAuth.LoopbackRedirects.IsLoopback(r, out _))
             ? Application.Access.ClientTypes.MobileDesktop
             : Application.Access.ClientTypes.Browser;
+
+    private string? AdminCenterResource =>
+        HttpContext.RequestServices.GetRequiredService<BlueID.Infrastructure.Configuration.BidSettings>().AdminCenterResource;
 
     private string LoginUrl(OpenIddictRequest request, string? policyAcr = null)
     {

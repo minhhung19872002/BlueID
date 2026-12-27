@@ -229,7 +229,8 @@ public sealed class ConditionalAccess(BlueIdDbContext db, GroupGraph graph, Time
             .Where(a => a.TenantId == tenantId && a.DeletedAt == null && (a.ExpiresAt == null || a.ExpiresAt > rolesAt) &&
                         (a.UserId == c.User.Id || (a.GroupId != null && groups.Contains(a.GroupId.Value))))
             .Select(a => a.RoleCode).ToListAsync(ct)).ToHashSet(StringComparer.Ordinal);
-        if (c.User.AccountType == AccountType.Guest)
+        // A partner's person comes from outside too (contract 1.87, D170).
+        if (c.User.AccountType is AccountType.Guest or AccountType.Partner)
         {
             roles.Add("GUESTS");
         }

@@ -75,7 +75,7 @@ export interface User {
   jobTitle: string | null;
   department: string | null;
   office: string | null;
-  accountType: "MEMBER" | "GUEST";
+  accountType: "MEMBER" | "GUEST" | "PARTNER";
   source: string;
   status: Status;
   locale: string | null;
@@ -98,6 +98,8 @@ export interface Me {
   permissions: string[];
   /** Contract 1.30: optional profile fields the organisation uses. */
   profileFields?: { pronouns: boolean; namePronunciation: boolean };
+  /** Contract 1.87: a person of a partner working here; the organisation they came from. */
+  partnerHomeTenantId?: string | null;
 }
 
 export interface SessionInfo {
@@ -308,6 +310,9 @@ export interface AdminRoleAssignment {
   /** Contract 1.86: without userId = held by the group; with it = the person has the role through the group. */
   groupId?: string | null;
   groupName?: string | null;
+  /** Contract 1.87: held by a person of a partner; taken back on the Partners page only. */
+  partnershipId?: string | null;
+  partnerName?: string | null;
 }
 
 export interface RowError {

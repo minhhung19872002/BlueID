@@ -11,8 +11,9 @@ using Microsoft.EntityFrameworkCore;
 namespace BlueID.Application.Features.Me;
 
 /// <param name="ProfileFields">Contract 1.30 (B-24): which optional profile fields the tenant uses (the portal shows only those).</param>
+/// <param name="PartnerHomeTenantId">Contract 1.87 (B-58): set for a person of a partner working here: the organisation they came from (/switch leads back).</param>
 public sealed record MeDto(UserDto User, string TenantName, string TenantDefaultLocale, bool IsPlatform, IReadOnlyList<string> Permissions,
-    ProfileFieldsDto? ProfileFields = null);
+    ProfileFieldsDto? ProfileFields = null, Guid? PartnerHomeTenantId = null);
 
 /// <summary>Contract 1.30 (B-24): the tenant's optional profile fields.</summary>
 public sealed record ProfileFieldsDto(bool Pronouns, bool NamePronunciation);
@@ -28,7 +29,7 @@ public sealed class GetMeHandler(BlueIdDbContext db, ICurrentUser me, Permission
         var perms = await permissions.GetAsync(me.UserId, ct);
         var fields = await policies.ProfileFieldsAsync(me.TenantId, ct);
         return new MeDto(UserDto.From(user, fields), tenant.Name, tenant.DefaultLocale, tenant.Type == Domain.TenantType.Platform, perms.Order(StringComparer.Ordinal).ToList(),
-            new ProfileFieldsDto(fields.Pronouns, fields.NamePronunciation));
+            new ProfileFieldsDto(fields.Pronouns, fields.NamePronunciation), user.AccountType == Domain.AccountType.Partner ? user.HomeTenantId : null);
     }
 }
 

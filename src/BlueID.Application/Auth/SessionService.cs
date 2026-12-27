@@ -126,7 +126,7 @@ public sealed class SessionService(BlueIdDbContext db, OAuth.BackchannelLogoutQu
         DateTimeOffset lastSeenAt, DateTimeOffset now, CancellationToken ct)
     {
         // Contract 1.19: no session of a resource account holds.
-        var valid = accountType != AccountType.Resource;
+        var valid = accountType != AccountType.Resource && (accountType != AccountType.Partner || parentSessionId is not null);
         // A guest session lives as long as the home session it came from, and only while guest access holds (docs/00 D21).
         if (valid && parentSessionId is { } parentId)
         {
@@ -140,6 +140,12 @@ public sealed class SessionService(BlueIdDbContext db, OAuth.BackchannelLogoutQu
         if (valid && supportGrantId is { } grantId)
         {
             valid = await SupportGrantHoldsAsync(grantId, now, ct);
+        }
+
+        if (valid && accountType == AccountType.Partner)
+        {
+            // Contract 1.87 (D170): the relationship, both organisations and the person at home, asked every time.
+            valid = await Access.PartnerAccess.CheckAsync(db, userId, now, ct) is null;
         }
 
         if (valid && accountType == AccountType.Guest)

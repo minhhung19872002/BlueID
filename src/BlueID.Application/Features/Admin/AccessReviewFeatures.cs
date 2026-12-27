@@ -64,7 +64,7 @@ public sealed class AccessReviewHandlers(BlueIdDbContext db, ICurrentUser me, ID
                       from u in us.DefaultIfEmpty()
                       join d in db.Users.IgnoreQueryFilters() on i.DecidedBy equals d.Id into ds
                       from d in ds.DefaultIfEmpty()
-                      where i.ReviewId == r.Id && i.TenantId == me.TenantId
+                      where i.ReviewId == r.Id && i.TenantId == me.TenantId && i.DeletedAt == null
                       orderby u.UserPrincipalName, i.RoleCode
                       select new AccessReviewItemDto(i.Id, i.UserId, u != null ? u.UserPrincipalName : null, u != null ? u.DisplayName : null, i.RoleCode, i.Decision,
                           d != null ? d.UserPrincipalName : null, i.DecidedAt, i.Justification, i.Outcome)).ToListAsync(ct);
@@ -121,7 +121,7 @@ public sealed class AccessReviewHandlers(BlueIdDbContext db, ICurrentUser me, ID
                 : [];
             var items = await (from i in db.AccessReviewItems.AsNoTracking()
                                join u in db.Users.IgnoreQueryFilters() on i.UserId equals u.Id
-                               where i.ReviewId == review.Id
+                               where i.ReviewId == review.Id && i.DeletedAt == null
                                orderby u.UserPrincipalName, i.RoleCode
                                select new { i, u.UserPrincipalName, u.DisplayName, u.LastSignInAt, u.ManagerId }).ToListAsync(ct);
             result.AddRange(items.Where(x => AccessReviewRules.MayReview(review, x.i.UserId, me.UserId, owners, x.ManagerId))

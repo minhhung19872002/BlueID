@@ -26,6 +26,8 @@ public static class BidClaims
     public const string AccessCheckedAt = "bid_cat";
     /// <summary>A support session (docs/00 D41): the operator's sign-in name.</summary>
     public const string Support = "bid_support";
+    /// <summary>Contract 1.87 (docs/00 D170): a partner's person: their name with the partner's.</summary>
+    public const string Partner = "bid_partner";
 }
 
 /// <summary>
@@ -167,6 +169,11 @@ public static class SessionCookie
         id.AddClaim(new Claim(BidClaims.Tenant, user.TenantId.ToString("D")));
         id.AddClaim(new Claim(BidClaims.Session, session.Id.ToString("D")));
         id.AddClaim(new Claim(BidClaims.Stamp, user.SecurityStamp));
+        if (user.AccountType == AccountType.Partner)
+        {
+            id.AddClaim(new Claim(BidClaims.Partner, user.DisplayName));
+        }
+
         if (accessChecked)
         {
             id.AddClaim(new Claim(BidClaims.AccessCheckedAt, DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture)));
@@ -236,6 +243,7 @@ public sealed class HttpCurrentUser(IHttpContextAccessor accessor) : ICurrentUse
     /// (contract 1.23) as done through the application, naming it.
     /// </summary>
     public Directory.Actor Actor => new(UserId, Http.User.FindFirstValue(BidClaims.Support) is { } op ? "support: " + op
+            : Http.User.FindFirstValue(BidClaims.Partner) is { } partner ? "partner: " + partner
             : Http.User.FindFirstValue(AdminBearerMiddleware.ViaClaim) is { } via ? "via: " + via : null,
         Http.Connection.RemoteIpAddress?.ToString(), Http.Request.Headers.UserAgent.ToString());
 }
@@ -288,6 +296,14 @@ public sealed class SelfGuardedAttribute(string reason) : Attribute, IAuthorizat
         if (context.HttpContext.User.Identity?.IsAuthenticated != true)
         {
             context.Result = new ChallengeResult(SessionCookie.Scheme);
+            return;
+        }
+
+        // Contract 1.87 (D170): a partner's account is made and ended by the relationship; it has no settings or sign-in methods of its own.
+        if (context.HttpContext.User.FindFirstValue(BidClaims.Partner) is not null && !HttpMethods.IsGet(context.HttpContext.Request.Method) &&
+            !HttpMethods.IsHead(context.HttpContext.Request.Method) && context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<ReadOnlyPostAttribute>() is null)
+        {
+            context.Result = new ObjectResult(ApiResponses.Error(context.HttpContext, "partner_account_managed")) { StatusCode = StatusCodes.Status403Forbidden };
             return;
         }
 

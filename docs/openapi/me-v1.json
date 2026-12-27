@@ -3064,7 +3064,8 @@
         "enum": [
           "MEMBER",
           "GUEST",
-          "RESOURCE"
+          "RESOURCE",
+          "PARTNER"
         ],
         "type": "string"
       },

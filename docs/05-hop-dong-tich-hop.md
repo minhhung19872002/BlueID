@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.86** · Ngày: 2026-12-27 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.87** · Ngày: 2026-12-27 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -523,8 +523,9 @@ Gói `BlueID.AspNetCore` làm sẵn cả 7 bước (mục 11).
 | `jti` | ✓ | ✓ | string | Mã thẻ, duy nhất |
 | `sub` | ✓ | ✓ | string | Mã người dùng **ổn định vĩnh viễn**, không đổi khi đổi tên/địa chỉ, không tái sử dụng; với thẻ ứng dụng là mã service principal |
 | `tid` | ✓ | ✓ | string | Tenant nơi phiên đăng nhập diễn ra (với khách mời: tenant **mời**, nơi họ đang làm việc) |
-| `home_tid` | khách | khách | string | Tenant gốc của khách mời |
-| `acct` | ✓ | ✓ | `member` \| `guest` | Chỉ thẻ của người dùng (thẻ ứng dụng `idtyp = app` không có) |
+| `home_tid` | khách | khách | string | Tenant gốc của khách mời; (1.87) cũng có khi `acct = partner` |
+| `acct` | ✓ | ✓ | `member` \| `guest` \| (1.87) `partner` | Chỉ thẻ của người dùng (thẻ ứng dụng `idtyp = app` không có). (1.87) `partner` = người của đối tác đang quản trị tổ chức này (mục 8.7 "Quan hệ đối tác"); **chỉ** có trong thẻ cấp cho BlueAdmin, sản phẩm khác không bao giờ nhận |
+| `bid_partner` | (1.87) `partner` | (1.87) `partner` | object | `{ "id": "<mã quan hệ>", "tid": "<tổ chức đối tác>", "name": "<tên đối tác>", "sub": "<sub của người đó ở tổ chức đối tác>" }`. `sub` của thẻ là mã riêng trong tổ chức khách |
 | `idtyp` | — | ✓ | `user` \| `app` | |
 | `app_displayname` | — | (1.37) thẻ `idtyp = app` | string | Tên đã đăng ký của ứng dụng lúc cấp thẻ (R8 của BlueChat), để sản phẩm **hiện** ai đã làm thay đổi. Chỉ là nhãn: tên do tổ chức đăng ký tự đặt, có thể trùng hay đổi — nhận diện và phân quyền luôn theo `sub`/`client_id` và `roles`. Thẻ người dùng không có |
 | `department`, `job_title`, `employee_id`, `office_location`, `bid_ext` | (1.41) tuỳ chọn | — | string; `bid_ext` object | Chỉ khi tổ chức chọn cho **ứng dụng của chính tổ chức** (`PUT /admin/v1/applications/{id}/optional-claims`, docs/00 D108), người đăng nhập thuộc tổ chức đó và có phạm vi `profile`; trường trống thì không có. `bid_ext` = `{ "<tên>": giá trị }` các thuộc tính mở rộng đã chọn (mục 8.3, kiểu như trong danh bạ). Ứng dụng của Blue (first-party) không bao giờ nhận; access token không có |
@@ -681,9 +682,9 @@ gọi API danh bạ.
 | `user.deleted` | user | `{ "restoreUntil": "2026-12-25T00:00:00Z", "permanent": false }` — xoá mềm thì `permanent=false`; xoá hẳn gửi lần nữa với `permanent=true` |
 | `user.restored` | user | `{}` |
 | `user.converted` | user | (1.24) `{ "accountType": "resource", "resourceKind": "shared_mailbox", "previousAccountType": "member" }` — người (thường là người nghỉ việc) **thành hộp thư dùng chung**, giữ nguyên `sub` và mọi địa chỉ (mục 8.6). **Không phải xoá người**: sản phẩm giữ dữ liệu (hộp thư…) và coi đối tượng là tài khoản tài nguyên từ đây. Đi sau nó, cùng giao dịch: `user.sessions_revoked` (`reason = user_converted`), `user.credentials_changed` (mật khẩu ứng dụng), `role.assignment_changed`, `user.license_changed` — sản phẩm chưa biết `user.converted` vẫn thu hồi ngay |
-| `user.sessions_revoked` | user | `{ "reason": "admin_action \| user_action \| password_reset \| refresh_token_reuse \| risk", "sessionIds": ["…"] \| null }` — `null` = mọi phiên. (1.17, ghi rõ) Phiên **khách** kết thúc theo phiên gốc mang lý do của phiên gốc: `user_disabled`, `user_deleted`, `password_changed`, `mfa_reset`, `tenant_suspended`; (1.24) `user_converted` — người thành hộp thư dùng chung (cả phiên của chính họ) |
+| `user.sessions_revoked` | user | `{ "reason": "admin_action \| user_action \| password_reset \| refresh_token_reuse \| risk", "sessionIds": ["…"] \| null }` — `null` = mọi phiên. (1.17, ghi rõ) Phiên **khách** kết thúc theo phiên gốc mang lý do của phiên gốc: `user_disabled`, `user_deleted`, `password_changed`, `mfa_reset`, `tenant_suspended`; (1.24) `user_converted` — người thành hộp thư dùng chung (cả phiên của chính họ). (1.87) `partner_access_ended`: quyền của người đối tác hết (gỡ vai trò, gỡ người, kết thúc, hết hạn), `sessionIds` chỉ gồm phiên của họ ở tổ chức khách |
 | `user.credentials_changed` | user | `{ "kind": "password \| mfa_added \| mfa_removed \| app_password_revoked", "appPasswordId"?: "…" }` |
-| `user.admin_roles_changed` | user | (1.85) `{ "adminRoles": ["USER_ADMIN"] }` — vai trò quản trị của người này vừa đổi (gán, gỡ, kích hoạt, hết hạn); danh sách là **toàn bộ** vai trò còn lại, đúng như claim `bid_admin_roles` sẽ ghi lúc này (mục 5.3), rỗng = không còn. Sản phẩm giữ vai trò trong phiên **NÊN** thay bằng danh sách này ngay. Vai trò theo đơn vị hoặc tự tạo đổi thì sự kiện cũng tới dù danh sách không đổi: hỏi lại `GET /admin/v1/me/admin-access` (mục 8.7) |
+| `user.admin_roles_changed` | user | (1.85) `{ "adminRoles": ["USER_ADMIN"] }` — vai trò quản trị của người này vừa đổi (gán, gỡ, kích hoạt, hết hạn); danh sách là **toàn bộ** vai trò còn lại, đúng như claim `bid_admin_roles` sẽ ghi lúc này (mục 5.3), rỗng = không còn. Sản phẩm giữ vai trò trong phiên **NÊN** thay bằng danh sách này ngay. Vai trò theo đơn vị hoặc tự tạo đổi thì sự kiện cũng tới dù danh sách không đổi: hỏi lại `GET /admin/v1/me/admin-access` (mục 8.7) (1.87) Cũng phát cho người của đối tác, `tid` là tổ chức **khách**, `sub` là mã của họ ở đó |
 | `user.license_changed` | user | `{ "added": ["mail.standard"], "removed": [] }` — chỉ SKU của tài nguyên nhận |
 | | | (1.54) Tài nguyên có khai `servicePlans`: thêm `"plans": ["mail.webmail"]` — các ứng dụng con **đang bật** sau thay đổi. Chỉ đổi ứng dụng con thì `added` và `removed` đều rỗng |
 | `group.created` | group | `{ "name", "type", "mail" }`; (1.84) thêm `"visibility"`, `"allowGuests"` (null trừ nhóm cộng tác) |
@@ -1300,6 +1301,27 @@ truy cập cần quản trị viên toàn cục (403 `group_is_privileged`, như
 - `bid_admin_roles` và mọi phép kiểm quyền coi vai trò qua nhóm như gán thẳng. Riêng **người quản trị toàn cục cuối cùng** và **tài khoản khẩn cấp** chỉ tính người được gán thẳng: sửa nhóm không
   bao giờ làm tổ chức mất người quản trị. `PLATFORM_ADMIN` không gán được cho nhóm; vai trò kích hoạt khi cần (eligible) vẫn chỉ cho người.
 
+**Quan hệ đối tác (1.87, B-58, docs/00 D170).** Một tổ chức (đối tác) quản trị tổ chức khác (khách) bằng các vai trò khách đã nhận, tới ngày khách đã nhận. Đọc cần `roles.read`, thay đổi cần `roles.write`.
+
+- **Phía đối tác.** `GET customers/delegable-roles` → mã các vai trò uỷ thác được (không có vai trò nào cấp được vai trò). `POST customers/invitations`
+  `{ "name": "1–128 ký tự", "roles": ["USER_ADMIN"], "days": 1–730 }` → `{ "id", "code", "expiresAt" }`: `code` chỉ có trong trả lời này, dùng một lần, 30 ngày. `GET customers/invitations` →
+  `[{ "id", "name", "roles", "days", "status": "PENDING"|"EXPIRED"|"DECLINED"|"WITHDRAWN", "createdAt", "expiresAt" }]`. `DELETE customers/invitations/{id}` rút lại.
+- `GET customers`, `GET customers/{id}` → `{ "id", "name", "customerTenantId", "customerName", "customerDomain", "status": "ACTIVE"|"ENDED"|"EXPIRED", "roles", "days", "people", "acceptedAt", "endsAt",
+  "endedAt", "endedBy": "CUSTOMER"|"PARTNER"|"EXPIRY"|null }`; `people` = `[{ "userId", "displayName", "userPrincipalName", "roles", "lastSignInAt" }]`. Tên miền là tên miền đã xác minh, `null` nếu chỉ có
+  tên miền của nền tảng. `PUT customers/{id}/people` `{ "people": [{ "userId", "roles" }] }` là **cả danh sách** (≤ 100 người, thành viên đang hoạt động). `POST customers/{id}/end` rút lui.
+- **Phía khách.** `POST partners/invitations/look` `{ "code" }` → `{ "name", "partnerName", "partnerDomain", "roles", "days", "expiresAt" }`. `POST partners/invitations/accept` `{ "code", "roles" }`: `roles` là
+  một phần hoặc cả các vai trò của lời mời; phiên phải có MFA (403 `partner_mfa_required` → đăng nhập lại với `acr_values=mfa`). `POST partners/invitations/decline` `{ "code" }`.
+- `GET partners`, `GET partners/{id}`: như `customers` với `partnerTenantId`, `partnerName`, `partnerDomain`; `people[].userId` luôn `null`. `DELETE partners/{id}/roles/{role}` gỡ một vai trò (vai trò cuối
+  cùng = kết thúc), `POST partners/{id}/end` kết thúc. Có hiệu lực ngay: phiên và thẻ của người đối tác bị từ chối ở yêu cầu kế tiếp.
+- **Vào tổ chức khách**: đưa trình duyệt tới `{issuer}/partner/{id}/start?returnUrl=…` (`returnUrl`: trang của BlueID, hoặc địa chỉ cùng gốc với một redirect URI đã đăng ký của BlueAdmin; khác thì về cổng).
+  BlueID đòi đăng nhập ở nhà và MFA, rồi mở phiên ở tổ chức khách; BlueAdmin xin thẻ như bình thường và nhận `tid` của khách, `acct = partner`. Một trình duyệt mỗi lúc ở **một** tổ chức; về nhà:
+  `{issuer}/switch?tenant=<tid nhà>&ReturnUrl=…` (`ReturnUrl` theo cùng luật với `returnUrl` ở trên). Mọi đường `/admin/v1` theo đúng vai trò đã nhận, như quản trị viên của khách.
+- **Đăng nhập lại** (`prompt=login`, `max_age`) luôn là ở tổ chức **nhà**. Muốn trở lại đúng khách sau đó, gửi kèm `bid_tenant=<tid khách>` và `acr_values=urn:blueid:acr:mfa` trong cùng yêu cầu authorize: BlueID đưa
+  người đó vào lại và thẻ có `tid` của khách, `auth_time` là lần đăng nhập vừa xong. Không gửi `bid_tenant` thì thẻ là của tổ chức nhà — BlueAdmin **PHẢI** so `tid` trước khi làm tiếp. `/switch?tenant=<tid khách>` cũng vào được như vậy.
+- Người của đối tác không có trong `users`, `/directory/v1`, SCIM, nhóm, giấy phép; `/directory/v1` trả 403 `guest_directory_limited`; authorize của sản phẩm khác trả `access_denied`. Trong
+  `GET admin-role-assignments` họ là dòng có `partnershipId`, `partnerName` (`DELETE` → 409 `role_from_partner`). Nhật ký ghi `partner: <tên người> (<tên đối tác>)`.
+- `GET /me/v1` thêm `partnerHomeTenantId` (chỉ với phiên đối tác). Quản trị viên toàn cục của khách nhận thư khi còn 30, 7 và 1 ngày; không tự gia hạn.
+
 **Nhóm trong đơn vị (1.48, B-40, docs/00 D126).** Một nhóm thuộc nhiều nhất một đơn vị; đơn vị chỉ quyết định **ai quản lý** nhóm, không đổi thành viên.
 
 - Group có thêm `orgUnitId` (null = không thuộc đơn vị), cũng ở `/directory/v1`; lọc: `filter=orgUnitId eq "<id>"` (đúng đơn vị đó, không gồm đơn vị con). `POST groups` nhận
@@ -1748,6 +1770,14 @@ nút); sản phẩm nhiều nút đăng ký `IBlueIdRevocations` / `IBlueIdEvent
 | `group_guests_not_allowed`, `group_nesting_not_allowed` | 422 | (1.84) nhóm cộng tác không nhận khách / không nhận nhóm khác làm thành viên ((1.86) nhóm giữ vai trò cũng không nhận nhóm khác) |
 | `group_not_role_assignable`, `group_role_members_only` | 422 | (1.86) nhóm không được tạo để giữ vai trò quản trị / nhóm giữ vai trò chỉ nhận người của tổ chức |
 | `role_from_group` | 409 | (1.86) người này có vai trò qua nhóm: gỡ ở nhóm |
+| `partner_name_invalid`, `partner_role_not_delegable`, `partner_people_invalid` | 400 | (1.87) tên quan hệ / vai trò không uỷ thác được hoặc ngoài lời mời / danh sách người không hợp lệ |
+| `partner_invitation_not_found` | 404 | (1.87) mã hoặc lời mời không có |
+| `partner_invitation_used`, `partner_invitation_expired`, `partner_invitation_withdrawn`, `partner_invitation_own` | 409 | (1.87) mã đã dùng hoặc đã từ chối / hết hạn / đối tác đã rút / của chính tổ chức mình |
+| `partner_mfa_required` | 403 | (1.87) chấp nhận đối tác cần phiên có MFA |
+| `partner_relationship_not_found` | 404 | (1.87) không có quan hệ này |
+| `partner_relationship_ended` | 409 | (1.87) quan hệ đã kết thúc: cần lời mời mới |
+| `role_from_partner` | 409 | (1.87) vai trò đến từ quan hệ đối tác: gỡ ở `partners` |
+| `partner_account_managed` | 403 | (1.87) tài khoản đối tác không có cài đặt hay cách đăng nhập riêng |
 | `group_role_assignable_invalid` | 400 | (1.86) `isAssignableToRole` chỉ cho nhóm `SECURITY`, `ASSIGNED`, tạo tại BlueID |
 | `group_guest_setting_not_allowed` | 400 | (1.84) `allowGuests` ở nhóm không phải nhóm cộng tác |
 | `etag_mismatch` | 412 | `If-Match` lệch |
@@ -2417,6 +2447,12 @@ BlueID giao thư cho một máy chủ thư. Máy chủ đó nhận xong mới bi
 |---|---|---|
 | B-57 vai trò quản trị cho nhóm | Có, theo quyết định của chủ dự án (2026-12-27) | Mục 8.7 "Nhóm giữ vai trò quản trị". Thay phần "chỉ cho người" của docs/00 D56 |
 
+### 13.60. Yêu cầu xử lý ở 1.87
+
+| Yêu cầu | 1.87 | Ở đâu / lý do |
+|---|---|---|
+| B-58 đối tác quản trị tổ chức khách | Có, có rào chắn theo quyết định của chủ dự án (2026-12-27) | Mục 8.7 "Quan hệ đối tác", 5.3 (`acct`, `bid_partner`), 7.2. Không uỷ thác `GLOBAL_ADMIN` và vai trò cấp được vai trò |
+
 ## 14. Lịch sử thay đổi hợp đồng
 
 | Phiên bản | Ngày | Thay đổi |
@@ -2449,6 +2485,7 @@ BlueID giao thư cho một máy chủ thư. Máy chủ đó nhận xong mới bi
 | 1.67 | 2026-12-24 | Thêm (docs/13 dòng 10e; docs/00 D146; mục 13.41): đẩy SCIM gửi thêm trường do quản trị viên chọn (`attributes`). Phép thử: `Phase11Tests`. Gói 1.67.0 (không đổi API) |
 | 1.78 | 2026-12-25 | Thêm (tự rà, BUG-201; mục 13.51): `canLeave` ở `GET /me/v1/groups`; `joinable`, `requestable` bỏ nhóm đã ở trong qua nhóm khác. Gói 1.78.0 (không đổi API). Phép thử: `Contract178Tests` |
 | 1.86 | 2026-12-27 | Thêm (yêu cầu B-57 của BlueAdmin; docs/00 D169; mục 5.3, 8.3, 8.7, 12, 13.59): nhóm giữ vai trò quản trị — `isAssignableToRole` ở Group và `POST groups`; `groupId` ở `POST admin-role-assignments`; `groupId`, `groupName` ở `GET admin-role-assignments` và `GET me/admin-access`; `assignableTo` của vai trò BlueID thêm `GROUP`; mã lỗi `group_role_assignable_invalid`, `group_not_role_assignable`, `group_role_members_only`, `role_from_group`. Nhóm đã có không giữ được vai trò. OpenAPI cập nhật. Phép thử: `Contract186Tests`. Gói 1.86.0 (không đổi API) |
+| 1.87 | 2026-12-27 | Thêm (yêu cầu B-58 của BlueAdmin; docs/00 D170; mục 5.3, 7.2, 8.7, 12, 13.60): quan hệ đối tác — `/admin/v1/partners…`, `/admin/v1/customers…`, trang `/partner/{id}/start`; giá trị `partner` của `acct` và claim `bid_partner` (chỉ trong thẻ của BlueAdmin); lý do `partner_access_ended`; `partnershipId`, `partnerName` ở `admin-role-assignments`; `partnerHomeTenantId` ở `GET /me/v1`; mã lỗi mới. Phép thử: `Contract187Tests`. Gói 1.87.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
 | 1.85 | 2026-12-27 | Thêm (yêu cầu B-56 của BlueAdmin; docs/00 D168; mục 7.2, 13.58): sự kiện `user.admin_roles_changed` với toàn bộ vai trò quản trị còn lại. Tài nguyên có `eventTypes` rỗng hoặc `user.*` nhận ngay; sản phẩm chưa biết loại này trả 2xx và bỏ qua (mục 7.3). Phép thử: `Contract185Tests`. Gói 1.85.0 (không đổi API) |
 | 1.84 | 2026-12-27 | Thêm (yêu cầu B-59 của BlueAdmin; docs/00 D167; mục 7.2, 8.3, 8.7, 12, 13.57): loại nhóm `COLLABORATION`, `allowGuests` ở Group, `POST groups`, `PATCH groups/{id}`; `visibility`, `allowGuests` trong `group.created`; mã lỗi `group_guests_not_allowed`, `group_nesting_not_allowed`, `group_guest_setting_not_allowed`. Nhóm đã có không đổi. OpenAPI cập nhật. Phép thử: `Contract184Tests`. Gói 1.84.0 (không đổi API) |
 | 1.83 | 2026-12-27 | Thêm (yêu cầu B-60 của BlueAdmin; docs/00 D166; mục 8.4, 8.7, 12, 13.56): `GET\|PUT /admin/v1/policies/release-track`, `GET /directory/v1/users/{id}/releaseTrack`; mã lỗi `release_track_*`. Mặc định như trước. OpenAPI cập nhật. Phép thử: `Contract183Tests`. Gói 1.83.0 (không đổi API) |

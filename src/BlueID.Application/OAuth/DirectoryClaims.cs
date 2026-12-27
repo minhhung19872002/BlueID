@@ -9,7 +9,7 @@ namespace BlueID.Application.OAuth;
 /// <summary>What the directory adds to a token for one resource (docs/05 5.3): roles, lic, groups / hasgroups.</summary>
 /// <param name="AdminRoles">Contract 1.22: the person's tenant-wide BlueID admin role codes (claim <c>bid_admin_roles</c>), whatever the resource.</param>
 public sealed record ResourceFacts(IReadOnlyList<string> Roles, IReadOnlyList<string> Licenses, IReadOnlyList<string>? Groups, bool HasGroups,
-    string? LifetimeOverrides = null, IReadOnlyList<string>? AdminRoles = null, IReadOnlyList<string>? Plans = null)
+    string? LifetimeOverrides = null, IReadOnlyList<string>? AdminRoles = null, IReadOnlyList<string>? Plans = null, Access.PartnerFacts? Partner = null)
 {
     public static readonly ResourceFacts None = new([], [], null, false);
 }
@@ -31,7 +31,7 @@ public sealed class DirectoryClaims(BlueIdDbContext db, GroupGraph graph, Licens
             .FirstOrDefaultAsync(r => r.Identifier == resourceIdentifier && r.DeletedAt == null, ct);
         if (resource is null)
         {
-            return ResourceFacts.None with { AdminRoles = await AdminRolesAsync(user, ct) };
+            return ResourceFacts.None with { AdminRoles = await AdminRolesAsync(user, ct), Partner = await Access.PartnerAccess.FactsAsync(db, user, ct) };
         }
 
         var (groups, roles, adminRoles) = await graph.GroupsAndRolesOfUserAsync(user.Id, user.TenantId, resource.Id, ct);
@@ -64,7 +64,8 @@ public sealed class DirectoryClaims(BlueIdDbContext db, GroupGraph graph, Licens
             }
         }
 
-        return new ResourceFacts(roles, lic, groupClaim, hasGroups, resource.TokenLifetimeOverrides, adminRoles, ServicePlans.Enabled(resource.ServicePlans, held));
+        return new ResourceFacts(roles, lic, groupClaim, hasGroups, resource.TokenLifetimeOverrides, adminRoles, ServicePlans.Enabled(resource.ServicePlans, held),
+            await Access.PartnerAccess.FactsAsync(db, user, ct));
     }
 
     /// <summary>

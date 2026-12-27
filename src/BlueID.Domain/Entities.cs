@@ -95,8 +95,9 @@ public static class DomainServices
     public static readonly IReadOnlyList<string> All = [Email];
 }
 
-/// <summary>Resource (contract 1.19): a shared mailbox, room or piece of equipment: an identity and addresses, never a sign-in.</summary>
-public enum AccountType { Member, Guest, Resource }
+/// <summary>Resource (contract 1.19): a shared mailbox, room or piece of equipment: an identity and addresses, never a sign-in.
+/// Partner (contract 1.87, docs/00 D170): a person of a partner organisation while it administers this one: admin roles and nothing else.</summary>
+public enum AccountType { Member, Guest, Resource, Partner }
 
 /// <summary>What a resource account stands for (contract 1.19). Who may use it (read, send as, book) is the product's business.</summary>
 public enum ResourceKind { SharedMailbox, Room, Equipment }
@@ -370,6 +371,8 @@ public sealed class AdminRoleAssignment : Entity
     public DateTimeOffset? ExpiresAt { get; set; }
     /// <summary>(D102) The eligibility this activation came from.</summary>
     public Guid? EligibilityId { get; set; }
+    /// <summary>Contract 1.87 (docs/00 D170): held through a partner relationship; only <c>DirectoryWriter.Partners.cs</c> writes these rows.</summary>
+    public Guid? PartnershipId { get; set; }
     public string? Justification { get; set; }
 }
 

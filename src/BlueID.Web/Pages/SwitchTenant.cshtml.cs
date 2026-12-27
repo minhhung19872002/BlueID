@@ -18,7 +18,8 @@ namespace BlueID.Web.Pages;
 /// address. Back to the home organisation is the home session itself.
 /// </summary>
 [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting(WebRateLimits.SignIn)]
-public sealed class SwitchTenantModel(BlueIdDbContext db, GuestSessions guestSessions, GuestAccess access, Invitations invitations, PolicyReader policies)
+public sealed class SwitchTenantModel(BlueIdDbContext db, GuestSessions guestSessions, GuestAccess access, Invitations invitations, PolicyReader policies,
+    ReturnAddress returns, PartnerEntries partners)
     : PageModel
 {
     [BindProperty(SupportsGet = true, Name = "tenant")]
@@ -56,7 +57,10 @@ public sealed class SwitchTenantModel(BlueIdDbContext db, GuestSessions guestSes
             return Redirect("/login?ReturnUrl=" + Uri.EscapeDataString(Request.Path + Request.QueryString));
         }
 
-        var back = SignInFinisher.SafeReturnUrl(new PageContextLike(HttpContext, Url.IsLocalUrl), ReturnUrl);
+        // After the code form only a page of BlueID: browsers apply form-action to the redirect that follows a form.
+        var back = code is null
+            ? await returns.ResolveAsync(HttpContext, Url, ReturnUrl, ct)
+            : SignInFinisher.SafeReturnUrl(new PageContextLike(HttpContext, Url.IsLocalUrl), ReturnUrl);
         var target = await ResolveTenantAsync(Tenant, ct);
         if (target is null)
         {
@@ -67,17 +71,23 @@ public sealed class SwitchTenantModel(BlueIdDbContext db, GuestSessions guestSes
         OrganisationName = target.Name;
         if (target.Id == current.User.TenantId)
         {
-            return LocalRedirect(back);
+            return Redirect(back);
         }
 
         if (target.Id == current.BaseUser.TenantId)
         {
             await guestSessions.ResumeAsync(HttpContext, current);
-            return LocalRedirect(back);
+            return Redirect(back);
         }
 
         var guest = await db.Users.IgnoreQueryFilters().AsNoTracking()
             .FirstOrDefaultAsync(u => u.TenantId == target.Id && u.HomeUserId == current.BaseUser.Id && u.DeletedAt == null && u.AccountType == AccountType.Guest, ct);
+        if (guest is null && await partners.OpenForAsync(current.BaseUser.Id, target.Id, ct) is { } partnership)
+        {
+            // Contract 1.87 (docs/00 D170): a person of a partner: that entry asks for the second factor and checks everything itself.
+            return Redirect($"/partner/{partnership:D}/start?returnUrl=" + Uri.EscapeDataString(ReturnUrl ?? ""));
+        }
+
         if (guest is null || await access.CheckAsync(guest, ct) is { } refused)
         {
             Message = "switch." + (guest is null ? "not_invited" : await access.CheckAsync(guest, ct));
@@ -113,7 +123,7 @@ public sealed class SwitchTenantModel(BlueIdDbContext db, GuestSessions guestSes
             return Page();
         }
 
-        return LocalRedirect(back);
+        return Redirect(back);
     }
 
     /// <summary>A tenant id, or one of its verified domains.</summary>
