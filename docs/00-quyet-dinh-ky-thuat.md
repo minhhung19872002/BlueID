@@ -2662,3 +2662,26 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
   hạn phiên, truy cập có điều kiện, thư cảnh báo…) vì thế đúng mà không phải sửa; đổi từng câu truy vấn thì chỉ cần sót một chỗ là hở quyền.
 - Người quản trị toàn cục cuối cùng và tài khoản khẩn cấp chỉ tính gán thẳng: sửa nhóm không cần kiểm gì thêm mà vẫn không ai tự khoá mình ra ngoài.
 - Rà soát quyền quản trị chỉ hỏi dòng gán thẳng; vai trò qua nhóm thì rà soát thành viên của nhóm.
+
+## D170. Quan hệ đối tác với quyền uỷ thác (dự kiến contract 1.87, 2026-12-27, BlueAdmin B-58) — THIẾT KẾ, chưa làm
+
+Chủ dự án đặt bốn điều (2026-12-27): khách phải chấp nhận, tự hết hạn, khách gỡ được bất cứ lúc nào, ghi nhật ký ở cả hai bên.
+
+- **Lời mời bằng liên kết**, không gửi thẳng theo tên miền: đối tác (`roles.write`) chọn vai trò, số ngày (1–730), nhận một liên kết có mã 256 bit (chỉ lưu SHA-256, 30 ngày) và tự chuyển cho
+  khách. BlueID không cho đối tác biết tổ chức nào tồn tại, và không ai bị gửi lời mời rác.
+- **Khách chấp nhận**: `roles.write` của tổ chức khách, phiên có MFA. Màn hình nêu tên đối tác, tên miền đã xác minh của họ, từng vai trò và ngày hết hạn. Chấp nhận được **ít** vai trò hơn lời mời,
+  không bao giờ nhiều hơn. Muốn thêm vai trò hoặc thêm hạn: lời mời mới.
+- **Không uỷ thác được** `GLOBAL_ADMIN`, `PLATFORM_ADMIN`, vai trò tự tạo và mọi vai trò có `roles.write`: có chúng thì đối tác tự gán quyền cho mình và ở lại sau khi quan hệ hết. Đây là chỗ chặt hơn
+  Microsoft.
+- **Người của đối tác** do quản trị viên đối tác chỉ định vào từng quan hệ, mỗi người một phần các vai trò đã nhận; chỉ thành viên đang hoạt động của đối tác. Khách thấy danh sách người này.
+- **Loại tài khoản mới `PARTNER`** trong tổ chức khách, tạo khi người đó vào lần đầu (`home_user_id`, `home_tenant_id` như khách). Không dùng `GUEST`: khách không bao giờ quản trị được, và luật đó phải giữ.
+  Gần như mọi chỗ của BlueID đòi đúng `MEMBER`, nên loại mới mặc định không được gì: không giấy phép, không nhóm, không mật khẩu, không hiện trong danh bạ, `/directory/v1`, SCIM hay sự kiện.
+- **Vai trò** là dòng của `admin_role_assignments` có `expires_at` = hết quan hệ và mã quan hệ: mọi phép kiểm quyền, thẻ và `user.admin_roles_changed` đúng sẵn. Không tính vào quản trị viên toàn cục
+  cuối cùng hay tài khoản khẩn cấp.
+- **Phiên** mở từ phiên nhà (`parent_session_id`), phiên nhà phải có MFA. Kiểm ở **mỗi** yêu cầu: quan hệ còn hiệu lực, hai tổ chức còn hoạt động, người còn hoạt động ở nhà và còn được chỉ định, phiên nhà
+  còn. Vì thế gỡ quan hệ là hết ngay, không đợi thẻ. Truy cập có điều kiện của tổ chức khách áp dụng như với người ngoài. Phiên hỗ trợ không mở được phiên đối tác.
+- **Thẻ** có `bid_account_kind = "partner"` và tổ chức nhà; chỉ cấp cho ứng dụng BlueAdmin và cổng BlueID. Sản phẩm khác chưa nhận loại này nên bị từ chối ở authorize.
+- **Nhật ký**: mỗi việc của quan hệ (mời, chấp nhận, từ chối, đổi người, gỡ vai trò, kết thúc, hết hạn, vào) ghi ở **cả hai** tổ chức; việc làm trong tổ chức khách ghi ở đó với tên
+  `partner: <tên người> (<tên đối tác>)`.
+- **Kết thúc**: khách gỡ từng vai trò hoặc cả quan hệ, đối tác tự rút, hết hạn, hoặc một bên bị tạm ngừng/xoá. Kết thúc xoá vai trò và phiên trong cùng giao dịch; tài khoản `PARTNER` bị xoá hẳn
+  sau 30 ngày. Thư báo cho quản trị viên khách khi còn 30, 7 và 1 ngày. Không tự gia hạn.
