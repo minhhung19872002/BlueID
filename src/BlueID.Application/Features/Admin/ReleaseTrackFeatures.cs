@@ -1,5 +1,6 @@
 using BlueID.Application.Common;
 using BlueID.Application.Directory;
+using BlueID.Application.Web;
 using BlueID.Domain;
 using BlueID.Infrastructure.Persistence;
 using MediatR;
