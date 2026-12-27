@@ -410,5 +410,7 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Partners (1.87, D170): `Access/PartnerAccess.cs` says which roles may be delegated and whether an `AccountType.Partner` account works now; writer `DirectoryWriter.Partners.cs`. A new query of an
   organisation's people leaves these accounts out; a new way to give a credential, a licence or a token refuses them. Tests: `Contract187Tests`; real browser: `python scripts/dev-partners-check.py [shot-dir]`.
 - Manager and direct reports in `/admin/v1` (1.88): `DirectoryQueries.ManagerAsync|DirectReportsAsync` take the reach of the administrator; a new read that names other people passes it too. Tests: `Contract188Tests`.
+- Pages between sign-in and code (BUG-218): a pushed request (PAR) keeps its `prompt`/`max_age` and hides its parameters from the URL, so a new step in `OidcController` returns through
+  `AuthorizeUrlWithout` (keeps the markers) with a marker of its own, and gets what it shows as a parameter. Tests: `ReauthenticationLoopTests`.
 - `IgnoreQueryFilters` on any table of a LINQ query switches the tenant and the deleted filter off for the whole query (BUG-217): then write both conditions out, or read the names in a query of their own.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

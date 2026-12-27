@@ -25,6 +25,10 @@ public sealed class ConsentModel(BlueIdDbContext db, IOpenIddictScopeManager sco
     [BindProperty(SupportsGet = true)]
     public string? ReturnUrl { get; set; }
 
+    /// <summary>The scopes of a pushed request (PAR), which its URL does not show (BUG-218).</summary>
+    [BindProperty(SupportsGet = true)]
+    public string? Scope { get; set; }
+
     public ClientApplication? App { get; private set; }
     public IReadOnlyList<(string Scope, string Text)> Permissions { get; private set; } = [];
 
@@ -134,7 +138,7 @@ public sealed class ConsentModel(BlueIdDbContext db, IOpenIddictScopeManager sco
         }
 
         var list = new List<(string, string)>();
-        foreach (var scope in (query.TryGetValue("scope", out var s) ? s.ToString() : "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.Ordinal))
+        foreach (var scope in (query.TryGetValue("scope", out var s) ? s.ToString() : Scope ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Distinct(StringComparer.Ordinal))
         {
             var text = ApplicationRegistry.OidcScopes.Contains(scope, StringComparer.Ordinal)
                 ? "consent.scope." + scope.Replace('.', '_')

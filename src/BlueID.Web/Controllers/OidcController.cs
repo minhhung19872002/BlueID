@@ -111,7 +111,11 @@ public sealed class OidcController(
             var sessionUser = await db.Users.IgnoreQueryFilters().AsNoTracking().FirstAsync(u => u.Id == session.UserId, ct);
             var decision = await access.EvaluateAsync(new Application.Access.AccessContext(sessionUser, app.ClientId, HttpContext.Connection.RemoteIpAddress?.ToString(),
                 ClientTypeOf(app, request), TokenClaims.AmrOf(session), session.CreatedAt), ct);
-            if (decision.Block || (reauthenticated && !decision.SatisfiedExceptTerms))
+            // A session in another organisation can ask more than the home sign-in gave: once more at home, with that level, then no more.
+            var homeMayGiveMore = !decision.Block && session.ParentSessionId is { } home && decision.RequiredAcr is { } more && !TokenClaims.Satisfies(
+                TokenClaims.AmrOf(await db.Sessions.IgnoreQueryFilters().AsNoTracking().FirstAsync(s => s.Id == home, ct)),
+                more == "phr" ? TokenClaims.AcrPhishingResistant : TokenClaims.AcrMultiFactor);
+            if (decision.Block || (reauthenticated && !decision.SatisfiedExceptTerms && !homeMayGiveMore))
             {
                 // Blocked, or still short of the policy after signing in again: refused, no loop.
                 await signIn.LogPolicyBlockAsync(sessionUser, app.ClientId, resource, HttpContext.Connection.RemoteIpAddress?.ToString(),
@@ -219,14 +223,14 @@ public sealed class OidcController(
                 // Contract 1.33 (B-28): the person may ask the administrators on the consent page (request mode); never without a page.
                 return request.HasPromptValue(PromptValues.None)
                     ? Fail(Errors.AccessDenied, "An administrator of the organisation must approve this application for these permissions.")
-                    : Redirect("/consent?ReturnUrl=" + Uri.EscapeDataString(AuthorizeUrlWithout(PromptValues.Consent)));
+                    : Redirect(ConsentUrl(request));
             }
 
             var granted = await GrantedScopesAsync(app, user, ct);
             // PROMPT 6.5: a tenant can keep people from consenting themselves; then only an administrator's consent lets the app in.
             // docs/00 D97: or only low-risk permissions of verified publishers.
             var usersMayConsent = await UserConsent.MayConsentAsync(db, user.TenantId, app, scopes, ct);
-            var needsConsent = !scopes.All(granted.Contains) || (usersMayConsent && request.HasPromptValue(PromptValues.Consent));
+            var needsConsent = !scopes.All(granted.Contains) || (usersMayConsent && request.HasPromptValue(PromptValues.Consent) && !Request.Query.ContainsKey(ConsentedMarker));
             if (needsConsent)
             {
                 if (request.HasPromptValue(PromptValues.None))
@@ -235,7 +239,7 @@ public sealed class OidcController(
                 }
 
                 // Contract 1.33 (B-28): when the tenant keeps people from consenting, the same page lets them ask an administrator instead.
-                return Redirect("/consent?ReturnUrl=" + Uri.EscapeDataString(AuthorizeUrlWithout(PromptValues.Consent)));
+                return Redirect(ConsentUrl(request));
             }
         }
 
@@ -976,7 +980,7 @@ public sealed class OidcController(
     private string LoginUrl(OpenIddictRequest request, string? policyAcr = null)
     {
         var marker = Reauth.Protect(clock.GetUtcNow().UtcTicks.ToString(System.Globalization.CultureInfo.InvariantCulture), clock.GetUtcNow().AddMinutes(10));
-        var back = AuthorizeUrlWithout(PromptValues.Login) + "&" + ReauthMarker + "=" + Uri.EscapeDataString(marker);
+        var back = AuthorizeUrlWithout(PromptValues.Login, ReauthMarker) + "&" + ReauthMarker + "=" + Uri.EscapeDataString(marker);
         var url = "/login?ReturnUrl=" + Uri.EscapeDataString(back);
         if (!string.IsNullOrEmpty(request.LoginHint))
         {
@@ -1047,7 +1051,6 @@ public sealed class OidcController(
         return first == TokenClaims.AcrSingleFactor ? null : first;
     }
 
-    /// <summary>The authorize request as a local URL without the given prompt value and without our marker (no loops).</summary>
     public const string TenantParameter = "bid_tenant";
 
     /// <summary>A tenant id, or one of its verified domains (null when unknown: the parameter is then only a hint and ignored).</summary>
@@ -1065,11 +1068,21 @@ public sealed class OidcController(
 
     private const string SelectAccount = "select_account";
     private const string SelectedMarker = "bid_sa";
+    private const string ConsentedMarker = "bid_ca";
 
-    private string AuthorizeUrlWithout(string prompt)
+    /// <summary>The consent page; a pushed request does not show its scopes in the URL, so they go along (the page records only what it shows).</summary>
+    private string ConsentUrl(OpenIddictRequest request) =>
+        "/consent?ReturnUrl=" + Uri.EscapeDataString(AuthorizeUrlWithout(PromptValues.Consent, ConsentedMarker) + "&" + ConsentedMarker + "=1") +
+        (Request.Query.ContainsKey(Parameters.RequestUri) ? "&Scope=" + Uri.EscapeDataString(request.Scope ?? "") : "");
+
+    /// <summary>
+    /// The authorize request as a local URL without the given prompt value. What was already done (signed in again, account chosen, consent asked) stays in
+    /// it: a pushed request (PAR) keeps its prompt and max_age for good, so without the markers the person would be asked for ever (BUG-218).
+    /// </summary>
+    private string AuthorizeUrlWithout(string prompt, string? marker = null)
     {
         var pairs = (Request.HasFormContentType ? Request.Form.Select(f => (f.Key, f.Value.ToString())) : Request.Query.Select(q => (q.Key, q.Value.ToString())))
-            .Where(p => p.Key != ReauthMarker && p.Key != DeniedMarker && p.Key != SelectedMarker)
+            .Where(p => p.Key != DeniedMarker && p.Key != marker)
             .Select(p => p.Key == Parameters.Prompt ? (p.Key, string.Join(' ', p.Item2.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(v => v != prompt))) : p)
             .Where(p => !(p.Key == Parameters.Prompt && p.Item2.Length == 0))
             .Select(p => new KeyValuePair<string, Microsoft.Extensions.Primitives.StringValues>(p.Key, p.Item2));

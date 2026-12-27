@@ -162,6 +162,17 @@ public sealed class Contract187Tests(StackFixture stack)
         inside.Location.Should().StartWith("/connect/authorize?");
         (await GetAsync(inside.Cookie, inside.Location!)).Location.Should().StartWith(AdminRedirect + "?code=");
 
+        // BUG-218: the way BlueAdmin really asks, pushed, with prompt=login and max_age=0: one sign-in at home, then into the customer, no loop.
+        (again["prompt"], again["max_age"], again["acr_values"]) = ("login", "0", "urn:blueid:acr:mfa");
+        (again["client_assertion_type"], again["client_assertion"]) = ("urn:ietf:params:oauth:client-assertion-type:jwt-bearer", Assertion(stack.AdminKey, "blueadmin", "admin-test"));
+        var asked = await GetAsync(there, await ReauthenticationLoopTests.PushAsync(stack, again));
+        asked.Location.Should().StartWith("/login?ReturnUrl=");
+        await DbAsync(db => db.Sessions.IgnoreQueryFilters().Where(s => s.UserId == p.AnnId).ExecuteUpdateAsync(s => s.SetProperty(x => x.CreatedAt, DateTimeOffset.UtcNow)));
+        var signedIn = await GetAsync(p.Ann, OAuthHelper.QueryOf("http://x" + asked.Location!)["ReturnUrl"]);
+        signedIn.Location.Should().StartWith("/switch?tenant=" + c.Tenant);
+        var again2 = await GetAsync(p.Ann, (await GetAsync(p.Ann, signedIn.Location!)).Location!);
+        (await GetAsync(again2.Cookie, again2.Location!)).Location.Should().StartWith(AdminRedirect + "?code=");
+
         // Home again, to the admin center or a page of BlueID, nowhere else.
         (await GetAsync(there, $"/switch?tenant={p.Tenant}&ReturnUrl=" + Uri.EscapeDataString("https://admin.test/"))).Location.Should().Be("https://admin.test/");
         (await GetAsync(there, $"/switch?tenant={p.Tenant}&ReturnUrl=" + Uri.EscapeDataString("https://evil.test/"))).Location.Should().Be("/portal/");

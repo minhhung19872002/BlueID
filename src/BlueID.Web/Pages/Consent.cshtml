@@ -32,6 +32,7 @@ else
 {
 <form method="post">
     <input type="hidden" asp-for="ReturnUrl">
+    <input type="hidden" asp-for="Scope">
     <button type="submit" name="decision" value="back">@T["consent.request_back"]</button>
 </form>
 }
@@ -39,6 +40,7 @@ else if (!Model.RequestMode)
 {
 <form method="post">
     <input type="hidden" asp-for="ReturnUrl">
+    <input type="hidden" asp-for="Scope">
     <button type="submit" name="decision" value="allow">@T["consent.allow"]</button>
     <button type="submit" name="decision" value="deny" class="secondary">@T["consent.deny"]</button>
 </form>
@@ -48,6 +50,7 @@ else if (Model.Pending is not null)
 <p id="consent-request-pending" role="status">@T["consent.request_pending"]</p>
 <form method="post">
     <input type="hidden" asp-for="ReturnUrl">
+    <input type="hidden" asp-for="Scope">
     <button type="submit" name="decision" value="back">@T["consent.request_back"]</button>
 </form>
 }
@@ -55,6 +58,7 @@ else
 {
 <form method="post">
     <input type="hidden" asp-for="ReturnUrl">
+    <input type="hidden" asp-for="Scope">
     <label for="reason">@T["consent.request_reason"]</label>
     <textarea id="reason" name="Reason" maxlength="500" required rows="4" aria-describedby="@(Model.ReasonInvalid ? "reason-error" : null)">@Model.Reason</textarea>
     @if (Model.ReasonInvalid)
