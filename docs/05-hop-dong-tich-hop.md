@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.85** · Ngày: 2026-12-27 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.86** · Ngày: 2026-12-27 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -536,7 +536,7 @@ Gói `BlueID.AspNetCore` làm sẵn cả 7 bước (mục 11).
 | `azp`, `client_id` | `azp` | `client_id` | string | Ứng dụng đã xin thẻ |
 | `scp` | — | thẻ người dùng | string (cách nhau dấu cách) | Phạm vi đã cấp, chỉ của tài nguyên `aud` |
 | `scope` | — | ✓ | string (cách nhau dấu cách) | RFC 9068: mọi phạm vi đã cấp (cả phạm vi OIDC) — thêm ở 1.1 |
-| `bid_admin_roles` | ✓ (1.22) | ✓ (1.22, mọi tài nguyên) | string[] | Mã vai trò quản trị BlueID **toàn tenant** của người dùng (vd. `GLOBAL_ADMIN`, `USER_ADMIN`; (1.27) vai trò quản trị sản phẩm `MAIL_ADMIN`, `CHAT_ADMIN`, `DRIVE_ADMIN`, `OFFICE_ADMIN`, mục 3.1; danh sách và mô tả: `GET /admin/v1/admin-roles`, mục 8.7). Vai trò giới hạn theo đơn vị tổ chức **không** có ở đây ((1.42, B-32) đọc chúng bằng `GET /admin/v1/me/admin-access`, mục 8.7). Không có vai trò → không có claim. Mã lạ: bỏ qua (mục 1 quy tắc 2). (1.23, ghi rõ) Có cả trong ID token của lần đăng nhập không xin `resource`; người điều hành nền tảng (tenant nền tảng) có `PLATFORM_ADMIN` (B-07); vai trò quản trị chỉ gán cho **người**, không cho nhóm (docs/00 D56). (1.85, ghi rõ, BUG-216) Vai trò tổ chức tự tạo (`CUSTOM_…`) và vai trò kích hoạt đã hết hạn **không** có ở đây. Danh sách đổi giữa hai lần làm mới thẻ: sự kiện `user.admin_roles_changed` (mục 7.2) |
+| `bid_admin_roles` | ✓ (1.22) | ✓ (1.22, mọi tài nguyên) | string[] | Mã vai trò quản trị BlueID **toàn tenant** của người dùng (vd. `GLOBAL_ADMIN`, `USER_ADMIN`; (1.27) vai trò quản trị sản phẩm `MAIL_ADMIN`, `CHAT_ADMIN`, `DRIVE_ADMIN`, `OFFICE_ADMIN`, mục 3.1; danh sách và mô tả: `GET /admin/v1/admin-roles`, mục 8.7). Vai trò giới hạn theo đơn vị tổ chức **không** có ở đây ((1.42, B-32) đọc chúng bằng `GET /admin/v1/me/admin-access`, mục 8.7). Không có vai trò → không có claim. Mã lạ: bỏ qua (mục 1 quy tắc 2). (1.23, ghi rõ) Có cả trong ID token của lần đăng nhập không xin `resource`; người điều hành nền tảng (tenant nền tảng) có `PLATFORM_ADMIN` (B-07); vai trò quản trị gán cho **người**; (1.86) hoặc cho nhóm tạo riêng cho việc đó, thì người trong nhóm có vai trò ở đây như gán thẳng (mục 8.7 "Nhóm giữ vai trò quản trị"). (1.85, ghi rõ, BUG-216) Vai trò tổ chức tự tạo (`CUSTOM_…`) và vai trò kích hoạt đã hết hạn **không** có ở đây. Danh sách đổi giữa hai lần làm mới thẻ: sự kiện `user.admin_roles_changed` (mục 7.2) |
 | `roles` | ✓ (vai trò của ứng dụng đăng nhập) | ✓ | string[] | Vai trò ứng dụng **của chính tài nguyên `aud`** đã gán cho người dùng/ứng dụng (trực tiếp hoặc qua nhóm) |
 | `lic` | — | ✓ | string[] | Giấy phép của tài nguyên `aud` đã gán cho người dùng, ví dụ `["mail.standard"]`. (1.29) Tenant bật tự cấp giấy phép (mục 8.7): thẻ đầu tiên của người chưa có giấy phép của tài nguyên này có thể đã mang SKU vừa được tự gán |
 | `plans` | — | ✓ | string[] | (1.54) Ứng dụng con đang bật của các SKU người dùng có (`servicePlans`, mục 3.1). **Vắng** = tài nguyên không khai ứng dụng con cho SKU nào người đó có; `[]` = tắt hết |
@@ -878,6 +878,7 @@ ASSIGNED|DYNAMIC, dynamicRule, visibility: PUBLIC|PRIVATE, source, externalId, c
 (1.44, B-36) `addresses`: mọi địa chỉ của nhóm `[{ "address", "type": "PRIMARY"|"ALIAS" }]`, địa chỉ chính (= `mail`) đứng đầu; `[]` với nhóm
 không có thư. Thư tới địa chỉ nào cũng là của nhóm. Có ở mọi nơi trả Group, kể cả `/groups/delta`.
 (1.84, B-59) `type = COLLABORATION`: **nhóm cộng tác**, và `allowGuests` (true/false; null với loại khác) — mục 8.7 "Nhóm cộng tác".
+(1.86, B-57) `isAssignableToRole` (true/false): nhóm tạo riêng để giữ vai trò quản trị — mục 8.7 "Nhóm giữ vai trò quản trị".
 
 **Domain**: `{ name, verified, verifiedAt, isDefault, federated }` — `name` dạng A-label (Punycode) chữ thường, kèm
 `unicodeName`.
@@ -1042,7 +1043,7 @@ toán: lọc theo thời gian (`from`, `to`), người (`userId` / `actorId`), t
 | Nhóm (B-14) | `GET/POST groups`, `GET/PATCH/DELETE groups/{id}` (`dynamicRule`, `membership`), `members`, `owners`, `licenses` (gán theo nhóm, B-12) |
 | Hạn dùng nhóm (1.28, B-22) | `GET groups/{id}/expiration`, `POST groups/{id}/renew` → `{ groupId, covered, expiresAt, renewedAt }` — chi tiết dưới bảng |
 | Nhóm đã xoá (1.25, B-19) | `GET groups/deleted` (`deletedAt`, `restoreUntil`, mới xoá trước), `POST groups/{id}/restore` → `{ group, skippedNestings }`, `DELETE groups/{id}/permanent` — chi tiết dưới bảng |
-| Vai trò (B-10) | `GET admin-roles` (1.23): `{ code, source: "blueid" \| "product", displayName, description, permissions, scopes: ["TENANT", "ORG_UNIT"], assignableTo: ["USER"] \| ["USER", "GROUP"], resourceId, resource, product }`; vai trò BlueID: `GET/POST admin-role-assignments`, `DELETE admin-role-assignments/{id}` (chỉ cho người, D56); (1.42, B-32) `GET me/admin-access` — vai trò của chính người gọi (dưới bảng); vai trò sản phẩm: `GET/POST app-role-assignments`, `POST app-role-assignments/remove` (người hoặc nhóm) |
+| Vai trò (B-10) | `GET admin-roles` (1.23): `{ code, source: "blueid" \| "product", displayName, description, permissions, scopes: ["TENANT", "ORG_UNIT"], assignableTo: ["USER"] \| ["USER", "GROUP"], resourceId, resource, product }`; vai trò BlueID: `GET/POST admin-role-assignments`, `DELETE admin-role-assignments/{id}` (cho người; (1.86) hoặc nhóm tạo riêng, dưới bảng); (1.42, B-32) `GET me/admin-access` — vai trò của chính người gọi (dưới bảng); vai trò sản phẩm: `GET/POST app-role-assignments`, `POST app-role-assignments/remove` (người hoặc nhóm) |
 | Gói và giấy phép (B-11, B-12) | `GET subscriptions` (`sku`, `resource`, `seats`, `used` — BlueID đếm, `validFrom` (1.23), `validTo`, `status`, `isTrial`, `expiresSoon`, `limits`, (1.50) `scheduledChanges`), `POST/DELETE users/{id}/licenses[/{sku}]`, `POST/DELETE groups/{id}/licenses[/{sku}]`; (1.45, B-37) `GET license-errors` — được gán mà không có giấy phép (dưới bảng); (1.46, B-38) `license-requests` — người dùng xin giấy phép (dưới bảng); (1.54, B-46) `servicePlans` ở `GET subscriptions`, `PUT users\|groups/{id}/licenses/{sku}`, `GET groups/{id}/license-plans` — ứng dụng con (dưới bảng) |
 | Tên miền | `GET/POST domains` (trả bản ghi TXT xác minh), `POST domains/{id}/verify\|default`, `PATCH domains/{id}` (`supportedServices`), `GET domains/{id}/usage` (1.23: `{ users, addresses }` còn dùng), `DELETE domains/{id}` (còn dùng → 409 `domain_in_use`); (1.55, B-48) `GET/POST domains/platform`, `POST domains/{id}/fallback`, `DELETE domains/{id}?useFallback=true` — tên miền nền tảng (dưới bảng) |
 | Chính sách | `GET/PUT policies/password\|mfa\|tokens` ((1.40) `policies/password` có `bannedWords` — bỏ trường khi PUT = giữ nguyên, `[]` = xoá), (1.25, B-20) `GET/PUT policies/self-service-reset` (dưới bảng), (1.28, B-22) `GET/PUT policies/groups` (dưới bảng), (1.29, B-23) `GET/PUT policies/license-auto-claim` (dưới bảng), (1.30, B-24) `GET/PUT policies/profile-fields` (dưới bảng), (1.42) `GET/PUT policies/self-service-signup` (dưới bảng), (1.42) `GET/PUT policies/certificate-auth` và `certificate-authorities` (dưới bảng), `GET/PUT policies/cross-tenant`, `access/*` (truy cập có điều kiện) |
@@ -1285,6 +1286,19 @@ truy cập cần quản trị viên toàn cục (403 `group_is_privileged`, như
   nhiều lần vẫn chỉ có một. Thành viên và chủ đọc từ danh bạ, đổi theo `group.membership_changed` và `group.updated` (`changed` có `owners`, `mail`, `visibility`, `allowGuests`).
   `group.deleted` có `permanent = false`: đóng lại nhưng **giữ dữ liệu** tới `restoreUntil`, vì nhóm khôi phục được (`group.restored`).
 - Sản phẩm chưa làm phần này coi nó là loại nhóm lạ (mục 1, quy tắc 2): không lỗi, không cần làm gì.
+
+**Nhóm giữ vai trò quản trị (1.86, B-57, docs/00 D169).** Như `isAssignableToRole` của Entra ID.
+
+- `POST groups` nhận `isAssignableToRole: true`: chỉ người có `roles.write` (`GLOBAL_ADMIN`) tạo được (403 `group_is_privileged`), chỉ nhóm `SECURITY` + `ASSIGNED`. Đặt lúc tạo, **không đổi được** về sau.
+- Từ lúc tạo, mọi thay đổi nhóm (tên, thành viên, chủ, xoá, khôi phục) chỉ `GLOBAL_ADMIN` làm được (403 `group_is_privileged`), kể cả khi nhóm chưa giữ vai trò nào. Chủ nhóm không tự sửa
+  thành viên, không ai xin vào hay tự vào được. Thành viên là người của tổ chức: không nhóm khác, không khách, không tài khoản tài nguyên.
+- Tìm các nhóm này: `GET groups?filter=isAssignableToRole eq true` (cả `/directory/v1`).
+- `POST admin-role-assignments` nhận `groupId` **thay** `userId` (đúng một trong hai). Người trong nhóm có vai trò ngay; ra khỏi nhóm, gỡ vai trò khỏi nhóm hoặc xoá nhóm thì hết ngay.
+  Mỗi người đổi vai trò có một `user.admin_roles_changed` (mục 7.2).
+- `GET admin-role-assignments`: mỗi dòng thêm `groupId`, `groupName`. `userId` rỗng = nhóm giữ; có cả hai = người này có vai trò **qua** nhóm (`DELETE` dòng đó → 409 `role_from_group`).
+  `GET me/admin-access`: mỗi vai trò thêm `groupId`, `groupName` (`null` = gán thẳng); cùng một vai trò có thể có hai dòng.
+- `bid_admin_roles` và mọi phép kiểm quyền coi vai trò qua nhóm như gán thẳng. Riêng **người quản trị toàn cục cuối cùng** và **tài khoản khẩn cấp** chỉ tính người được gán thẳng: sửa nhóm không
+  bao giờ làm tổ chức mất người quản trị. `PLATFORM_ADMIN` không gán được cho nhóm; vai trò kích hoạt khi cần (eligible) vẫn chỉ cho người.
 
 **Nhóm trong đơn vị (1.48, B-40, docs/00 D126).** Một nhóm thuộc nhiều nhất một đơn vị; đơn vị chỉ quyết định **ai quản lý** nhóm, không đổi thành viên.
 
@@ -1731,7 +1745,10 @@ nút); sản phẩm nhiều nút đăng ký `IBlueIdRevocations` / `IBlueIdEvent
 | `support_request_not_found` / `support_request_decided`, `support_request_expired`, `support_request_not_approved`, `support_request_used` | 404 / 409 | (1.47) Yêu cầu hỗ trợ không có (hoặc của người điều hành khác) / đã quyết định, quá 12 giờ, chưa được duyệt, đã mở phiên rồi |
 | `support_approval_required` | 409 | (1.47) Tổ chức vừa bật duyệt phiên hỗ trợ: gửi lại để tạo yêu cầu |
 | `group_nesting_cycle`, `group_nesting_too_deep` | 422 | |
-| `group_guests_not_allowed`, `group_nesting_not_allowed` | 422 | (1.84) nhóm cộng tác không nhận khách / không nhận nhóm khác làm thành viên |
+| `group_guests_not_allowed`, `group_nesting_not_allowed` | 422 | (1.84) nhóm cộng tác không nhận khách / không nhận nhóm khác làm thành viên ((1.86) nhóm giữ vai trò cũng không nhận nhóm khác) |
+| `group_not_role_assignable`, `group_role_members_only` | 422 | (1.86) nhóm không được tạo để giữ vai trò quản trị / nhóm giữ vai trò chỉ nhận người của tổ chức |
+| `role_from_group` | 409 | (1.86) người này có vai trò qua nhóm: gỡ ở nhóm |
+| `group_role_assignable_invalid` | 400 | (1.86) `isAssignableToRole` chỉ cho nhóm `SECURITY`, `ASSIGNED`, tạo tại BlueID |
 | `group_guest_setting_not_allowed` | 400 | (1.84) `allowGuests` ở nhóm không phải nhóm cộng tác |
 | `etag_mismatch` | 412 | `If-Match` lệch |
 | `delta_token_expired`, `cursor_invalid` | 410 / 400 | |
@@ -2394,6 +2411,12 @@ BlueID giao thư cho một máy chủ thư. Máy chủ đó nhận xong mới bi
 |---|---|---|
 | B-56 sự kiện khi vai trò quản trị đổi | Có | Mục 7.2 `user.admin_roles_changed`. Không gửi `user.sessions_revoked`: người đổi vai trò không phải đăng nhập lại |
 
+### 13.59. Yêu cầu xử lý ở 1.86
+
+| Yêu cầu | 1.86 | Ở đâu / lý do |
+|---|---|---|
+| B-57 vai trò quản trị cho nhóm | Có, theo quyết định của chủ dự án (2026-12-27) | Mục 8.7 "Nhóm giữ vai trò quản trị". Thay phần "chỉ cho người" của docs/00 D56 |
+
 ## 14. Lịch sử thay đổi hợp đồng
 
 | Phiên bản | Ngày | Thay đổi |
@@ -2425,6 +2448,7 @@ BlueID giao thư cho một máy chủ thư. Máy chủ đó nhận xong mới bi
 | 1.66 | 2026-12-24 | Thêm (docs/13 dòng 7l; docs/00 D145; mục 13.40): thuộc tính mở rộng của tổ chức qua SCIM đi vào. Phép thử: `Phase10OrganisationTests`. Gói 1.66.0 (không đổi API) |
 | 1.67 | 2026-12-24 | Thêm (docs/13 dòng 10e; docs/00 D146; mục 13.41): đẩy SCIM gửi thêm trường do quản trị viên chọn (`attributes`). Phép thử: `Phase11Tests`. Gói 1.67.0 (không đổi API) |
 | 1.78 | 2026-12-25 | Thêm (tự rà, BUG-201; mục 13.51): `canLeave` ở `GET /me/v1/groups`; `joinable`, `requestable` bỏ nhóm đã ở trong qua nhóm khác. Gói 1.78.0 (không đổi API). Phép thử: `Contract178Tests` |
+| 1.86 | 2026-12-27 | Thêm (yêu cầu B-57 của BlueAdmin; docs/00 D169; mục 5.3, 8.3, 8.7, 12, 13.59): nhóm giữ vai trò quản trị — `isAssignableToRole` ở Group và `POST groups`; `groupId` ở `POST admin-role-assignments`; `groupId`, `groupName` ở `GET admin-role-assignments` và `GET me/admin-access`; `assignableTo` của vai trò BlueID thêm `GROUP`; mã lỗi `group_role_assignable_invalid`, `group_not_role_assignable`, `group_role_members_only`, `role_from_group`. Nhóm đã có không giữ được vai trò. OpenAPI cập nhật. Phép thử: `Contract186Tests`. Gói 1.86.0 (không đổi API) |
 | 1.85 | 2026-12-27 | Thêm (yêu cầu B-56 của BlueAdmin; docs/00 D168; mục 7.2, 13.58): sự kiện `user.admin_roles_changed` với toàn bộ vai trò quản trị còn lại. Tài nguyên có `eventTypes` rỗng hoặc `user.*` nhận ngay; sản phẩm chưa biết loại này trả 2xx và bỏ qua (mục 7.3). Phép thử: `Contract185Tests`. Gói 1.85.0 (không đổi API) |
 | 1.84 | 2026-12-27 | Thêm (yêu cầu B-59 của BlueAdmin; docs/00 D167; mục 7.2, 8.3, 8.7, 12, 13.57): loại nhóm `COLLABORATION`, `allowGuests` ở Group, `POST groups`, `PATCH groups/{id}`; `visibility`, `allowGuests` trong `group.created`; mã lỗi `group_guests_not_allowed`, `group_nesting_not_allowed`, `group_guest_setting_not_allowed`. Nhóm đã có không đổi. OpenAPI cập nhật. Phép thử: `Contract184Tests`. Gói 1.84.0 (không đổi API) |
 | 1.83 | 2026-12-27 | Thêm (yêu cầu B-60 của BlueAdmin; docs/00 D166; mục 8.4, 8.7, 12, 13.56): `GET\|PUT /admin/v1/policies/release-track`, `GET /directory/v1/users/{id}/releaseTrack`; mã lỗi `release_track_*`. Mặc định như trước. OpenAPI cập nhật. Phép thử: `Contract183Tests`. Gói 1.83.0 (không đổi API) |

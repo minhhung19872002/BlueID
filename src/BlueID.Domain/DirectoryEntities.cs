@@ -29,6 +29,8 @@ public sealed class Group : Entity
     public bool AcceptsJoinRequests { get; set; }
     /// <summary>Contract 1.84: whether guests may be members of a collaboration group; says nothing about the other types, which take anybody.</summary>
     public bool AllowGuests { get; set; }
+    /// <summary>Contract 1.86 (B-57, docs/00 D169): the group may hold admin roles. Said at creation only; from then on only a global administrator changes the group.</summary>
+    public bool AssignableToRoles { get; init; }
     /// <summary><see cref="AllowGuests"/> as products and administrators see it: null where the setting does not exist.</summary>
     public bool? GuestSetting => Type == GroupType.Collaboration ? AllowGuests : null;
     /// <summary>Contract 1.25 (B-19): a deleted group can be restored until then; null on a deleted group = deleted for good.</summary>

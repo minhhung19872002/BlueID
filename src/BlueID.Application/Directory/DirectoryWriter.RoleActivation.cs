@@ -356,6 +356,11 @@ public sealed partial class DirectoryWriter
     private async Task ValidateRoleGrantAsync(Guid tenantId, Guid userId, string roleCode, AdminScope scope, Guid? orgUnitId, CancellationToken ct)
     {
         EnsureCanSignIn(await FindUserAsync(tenantId, userId, ct));
+        await ValidateRoleAsync(tenantId, roleCode, scope, orgUnitId, ct);
+    }
+
+    private async Task ValidateRoleAsync(Guid tenantId, string roleCode, AdminScope scope, Guid? orgUnitId, CancellationToken ct)
+    {
         // docs/00 D100: a custom role of this tenant counts like a built-in one.
         var custom = Security.AdminRoles.IsCustom(roleCode)
             ? await db.AdminRoles.AsNoTracking().Where(r => r.Code == roleCode && r.TenantId == tenantId).Select(r => r.Permissions).FirstOrDefaultAsync(ct)

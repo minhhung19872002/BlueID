@@ -94,6 +94,10 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
   const [appRole, setAppRole] = useState<string | null>(null);
   const [appHolder, setAppHolder] = useState<string | null>(null);
 
+  // Contract 1.86: only groups made for it can hold admin roles.
+  const roleAssignable = useQuery({ queryKey: ["groups", "role-assignable"], queryFn: () => api<Page<Group>>(`/admin/v1/groups?top=100&filter=${encodeURIComponent("isAssignableToRole eq true")}`), enabled: can("roles.write") });
+  const roleGroups = (roleAssignable.data?.items ?? []).map((g) => ({ value: `group:${g.id}`, label: g.displayName }));
+
   const unitName = (id: string | null) => (units.data ?? []).find((u) => u.id === id)?.name ?? "—";
   const people = (users.data?.items ?? []).map((u) => ({ value: `user:${u.id}`, label: `${u.displayName} (${u.userPrincipalName})` }));
 
@@ -198,11 +202,11 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
           <Table<AdminRoleAssignment> rowKey="id" dataSource={roles.data ?? []} pagination={false} style={{ overflowX: "auto" }}
             columns={[
               { title: t("org.role"), render: (_, r) => <><Tag>{roleLabel(r.role)}</Tag>{r.expiresAt && <Tag color="gold">{t("org.active_until", { time: formatDateTime(r.expiresAt, prefs) })}</Tag>}</> },
-              { title: t("user.upn"), dataIndex: "userPrincipalName", render: (v: string | null) => (v ? <bdi>{v}</bdi> : "—") },
+              { title: t("org.role_holder"), render: (_, r) => (r.userId ? <><bdi>{r.userPrincipalName ?? "—"}</bdi>{r.groupId && <> <Tag>{t("org.role_through_group", { group: r.groupName ?? "—" })}</Tag></>}</> : <Tag color="blue">{r.groupName ?? "—"}</Tag>) },
               { title: t("org.scope"), render: (_, r) => (r.scope === "TENANT" ? t("org.scope_tenant") : unitName(r.orgUnitId)) },
               {
                 title: t("common.actions"),
-                render: (_, r) => can("roles.write") && (
+                render: (_, r) => can("roles.write") && !(r.userId && r.groupId) && (
                   <Popconfirm title={t("org.remove_role")} onConfirm={() => call.mutate({ path: `/admin/v1/admin-role-assignments/${r.id}`, method: "DELETE", key: "admin-roles" })} okText={t("common.yes")} cancelText={t("common.no")}>
                     <Button size="small" danger>{t("common.remove")}</Button>
                   </Popconfirm>
@@ -211,14 +215,14 @@ export function OrganisationPage({ me, prefs }: { me: Me; prefs: DisplayPrefs })
             ]} />
           {can("roles.write") && (
             <Space wrap style={{ marginBlockStart: 12 }}>
-              <Select aria-label={t("org.pick_person")} showSearch filterOption={false} onSearch={setQ} style={{ minWidth: 260 }} placeholder={t("org.pick_person")} value={roleUser ?? undefined}
-                onChange={setRoleUser} options={people} />
+              <Select aria-label={t("org.pick_role_holder")} showSearch filterOption={false} onSearch={setQ} style={{ minWidth: 260 }} placeholder={t("org.pick_role_holder")} value={roleUser ?? undefined}
+                onChange={setRoleUser} options={[...people, ...roleGroups]} />
               <Select aria-label={t("org.role")} style={{ minWidth: 200 }} value={role} onChange={setRole} popupMatchSelectWidth={320} optionRender={roleOption} options={[...adminRoles.map((r) => ({ value: r, label: roleName(t, r) })), ...customRoles.map((r) => ({ value: r.code, label: r.displayName }))]} />
               <Select aria-label={t("org.scope_tenant")} allowClear style={{ minWidth: 200 }} placeholder={t("org.scope_tenant")} value={roleUnit ?? undefined} onChange={(v) => setRoleUnit(v ?? null)}
                 options={(units.data ?? []).map((u) => ({ value: u.id, label: u.name }))} />
               <Button disabled={!roleUser} onClick={() => call.mutate({
                 path: "/admin/v1/admin-role-assignments", method: "POST", key: "admin-roles",
-                body: { userId: roleUser!.split(":")[1], role, scope: roleUnit ? "ORG_UNIT" : "TENANT", orgUnitId: roleUnit },
+                body: { [roleUser!.startsWith("group:") ? "groupId" : "userId"]: roleUser!.split(":")[1], role, scope: roleUnit ? "ORG_UNIT" : "TENANT", orgUnitId: roleUnit },
               })}>{t("common.add")}</Button>
             </Space>
           )}

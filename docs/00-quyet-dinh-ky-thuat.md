@@ -2653,3 +2653,12 @@ quản trị viên xem ai đã chấp nhận. Quyết định:
   cùng gỡ hai vai trò của một người thì sự kiện cuối vẫn đúng.
 - **Không thu hồi phiên** khi gỡ vai trò: BlueID kiểm vai trò ở từng lời gọi, còn sản phẩm nay biết ngay. Bắt đăng nhập lại chỉ phiền người đó.
 - Vai trò kích hoạt có hạn: thẻ thôi ghi đúng lúc hết hạn, sự kiện tới khi việc nền dọn (trong vòng một phút hoặc hơn chút).
+
+## D169. Vai trò quản trị cho nhóm (contract 1.86, 2026-12-27, BlueAdmin B-57, chủ dự án đồng ý)
+
+- Thay phần "chỉ gán cho người" của D56, với rào chắn của Entra: nhóm phải được **tạo riêng** cho việc này và không đổi được, thành viên chọn tay, chỉ quản trị viên toàn cục sửa. Lo ngại của D56
+  (nhóm động, nhóm đồng bộ thành đường leo thang) không còn: hai loại đó không đánh dấu được.
+- **Mỗi thành viên có một dòng gán riêng** ghi nhóm nguồn, do `SyncGroupRolesAsync` giữ khớp dưới khoá của tổ chức. Hơn 40 chỗ hỏi "người này có vai trò gì" (thẻ, quyền, đặt lại mật khẩu, thời
+  hạn phiên, truy cập có điều kiện, thư cảnh báo…) vì thế đúng mà không phải sửa; đổi từng câu truy vấn thì chỉ cần sót một chỗ là hở quyền.
+- Người quản trị toàn cục cuối cùng và tài khoản khẩn cấp chỉ tính gán thẳng: sửa nhóm không cần kiểm gì thêm mà vẫn không ai tự khoá mình ra ngoài.
+- Rà soát quyền quản trị chỉ hỏi dòng gán thẳng; vai trò qua nhóm thì rà soát thành viên của nhóm.

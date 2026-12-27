@@ -52,7 +52,7 @@ public sealed class Contract127Tests(StackFixture stack)
         catalogue.Where(r => r.Product is not null && r.Source == "blueid").Select(r => (r.Code, r.Product))
             .Should().Equal(("MAIL_ADMIN", "BlueMail"), ("CHAT_ADMIN", "BlueChat"), ("DRIVE_ADMIN", "BlueDrive"), ("OFFICE_ADMIN", "BlueOffice"));
         catalogue.Single(r => r.Code == "OFFICE_ADMIN").Should().Match<AdminRoleDefinitionDto>(r =>
-            r.Permissions.Count == 0 && r.Scopes.SequenceEqual(new[] { "TENANT" }) && r.AssignableTo.SequenceEqual(new[] { "USER" }));
+            r.Permissions.Count == 0 && r.Scopes.SequenceEqual(new[] { "TENANT" }) && r.AssignableTo.SequenceEqual(new[] { "USER", "GROUP" }));
     }
 }
 

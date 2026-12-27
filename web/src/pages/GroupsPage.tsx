@@ -18,6 +18,7 @@ interface NewGroupForm {
   visibility: "PUBLIC" | "PRIVATE";
   orgUnitId?: string;
   allowGuests?: boolean;
+  isAssignableToRole?: boolean;
 }
 
 /** Groups (PROMPT 6.3): security, distribution, mail-enabled security; nested; dynamic by rule. */
@@ -84,6 +85,9 @@ export function GroupsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
             <Radio.Group options={(["SECURITY", "DISTRIBUTION", "MAIL_SECURITY", "COLLABORATION"] as const).map((x) => ({ value: x, label: t(`groups.type_${x.toLowerCase()}`) }))} />
           </Form.Item>
           {type !== "SECURITY" && <Form.Item name="mail" label={t("groups.mail")} rules={[{ required: true }]}><Input type="email" /></Form.Item>}
+          {type === "SECURITY" && membership !== "DYNAMIC" && me.permissions.includes("roles.write") && (
+            <Form.Item name="isAssignableToRole" valuePropName="checked" extra={t("groups.role_assignable_help")}><Checkbox>{t("groups.role_assignable")}</Checkbox></Form.Item>
+          )}
           {type === "COLLABORATION" && <Form.Item name="allowGuests" valuePropName="checked"><Checkbox>{t("groups.allow_guests")}</Checkbox></Form.Item>}
           <Form.Item name="membership" label={t("groups.membership")}>
             <Radio.Group options={(["ASSIGNED", "DYNAMIC"] as const).map((x) => ({ value: x, label: t(`groups.membership_${x.toLowerCase()}`) }))} />
@@ -160,6 +164,7 @@ function GroupDrawer({ group, me, prefs, onClose }: { group: Group; me: Me; pref
   return (
     <Drawer open width={640} onClose={onClose} title={(detail.data ?? group).displayName}>
       <GroupExpiry groupId={group.id} canWrite={canWrite} prefs={prefs} />
+      {group.isAssignableToRole && <Typography.Paragraph><Tag color="red">{t("groups.role_assignable_tag")}</Tag></Typography.Paragraph>}
       {dynamic && <Typography.Paragraph><Tag color="purple">{t("groups.membership_dynamic")}</Tag> <code>{(detail.data ?? group).dynamicRule}</code></Typography.Paragraph>}
       {(units.data?.length ?? 0) > 0 && (
         <Form layout="vertical">
@@ -182,7 +187,7 @@ function GroupDrawer({ group, me, prefs, onClose }: { group: Group; me: Me; pref
                 {canWrite && !dynamic && picker((v) => {
                   const [kind, id] = v.split(":");
                   call.mutate({ path: "/members", method: "POST", body: kind === "user" ? { userId: id } : { groupId: id } });
-                }, group.type !== "COLLABORATION")}
+                }, group.type !== "COLLABORATION" && !group.isAssignableToRole)}
                 <List
                   dataSource={members.data ?? []}
                   renderItem={(m) => (

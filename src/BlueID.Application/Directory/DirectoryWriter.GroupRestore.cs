@@ -144,6 +144,9 @@ public sealed partial class DirectoryWriter
             var after = await licensing.EffectiveAsync(affected, ct);
             await EnsureSeatsAsync(tenantId, after.Values.SelectMany(x => x).ToHashSet(StringComparer.Ordinal), ct);
             await LicenseEventsAsync(tenantId, before, after, ct);
+            await db.AdminRoleAssignments.IgnoreQueryFilters().Where(a => a.GroupId == groupId && a.UserId == null && a.DeletedAt == deletedAt)
+                .ExecuteUpdateAsync(a => a.SetProperty(x => x.DeletedAt, (DateTimeOffset?)null), ct);
+            await SyncGroupRolesAsync(group, actor, ct);
             await audit.WriteAsync(Audit(actor, tenantId, "group.restored", "group", groupId, null,
                 new { group.DisplayName, members = userRows.Count, children, parents, skippedNestings = skipped, licences = licences.Select(l => l.ProductSku),
                       roles = roles.Select(r => new { r.ResourceId, r.Role }) }), ct);

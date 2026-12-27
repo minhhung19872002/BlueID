@@ -83,7 +83,7 @@ public static class AdminRoles
     public const string PlatformAdmin = "PLATFORM_ADMIN";
 
     // Contract 1.27 (docs/05 3.1 adminRoles, BlueOffice R-OFFICE-03, docs/00 D66): administrator of one Blue product. No BlueID permission:
-    // the code travels in bid_admin_roles and the product (and the admin center) decide what it opens. Tenant-wide, people only.
+    // the code travels in bid_admin_roles and the product (and the admin center) decide what it opens. Tenant-wide only.
     public const string MailAdmin = "MAIL_ADMIN";
     public const string ChatAdmin = "CHAT_ADMIN";
     public const string DriveAdmin = "DRIVE_ADMIN";
@@ -202,18 +202,18 @@ public sealed class PermissionService(BlueIdDbContext db, TimeProvider clock)
     /// Contract 1.42 (BlueAdmin B-32, docs/00 D114): the user's live role assignments with what each one opens at its scope — an org-unit-scoped
     /// role opens only the permissions <see cref="Permissions.OrgUnitScoped"/> lets a unit role use (the same rule as RequirePermission).
     /// </summary>
-    public async Task<IReadOnlyList<(string Role, AdminScope Scope, Guid? ScopeId, DateTimeOffset? ExpiresAt, IReadOnlyList<string> Permissions)>> AssignmentsAsync(
+    public async Task<IReadOnlyList<(string Role, AdminScope Scope, Guid? ScopeId, DateTimeOffset? ExpiresAt, Guid? GroupId, IReadOnlyList<string> Permissions)>> AssignmentsAsync(
         Guid userId, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
         var rows = await db.AdminRoleAssignments.Where(a => a.UserId == userId && (a.ExpiresAt == null || a.ExpiresAt > now))
-            .Select(a => new { a.RoleCode, a.Scope, a.ScopeId, a.ExpiresAt }).ToListAsync(ct);
+            .Select(a => new { a.RoleCode, a.Scope, a.ScopeId, a.ExpiresAt, a.GroupId }).ToListAsync(ct);
         var custom = await CustomAsync(rows.Select(r => r.RoleCode), ct);
         return [.. rows.Select(r =>
         {
             var perms = AdminRoles.BuiltIn.TryGetValue(r.RoleCode, out var p) || custom.TryGetValue(r.RoleCode, out p) ? p : [];
             IReadOnlyList<string> open = [.. perms.Where(x => r.Scope == AdminScope.Tenant || Permissions.OrgUnitScoped.Contains(x)).Order(StringComparer.Ordinal)];
-            return (r.RoleCode, r.Scope, r.ScopeId, r.ExpiresAt, open);
+            return (r.RoleCode, r.Scope, r.ScopeId, r.ExpiresAt, r.GroupId, open);
         }).OrderBy(r => r.RoleCode, StringComparer.Ordinal).ThenBy(r => r.ScopeId)];
     }
 

@@ -440,6 +440,7 @@ public static class FilterAttributes
         ["membership"] = new(FilterKind.Choice, g => g.Membership, typeof(GroupMembership)),
         ["orgUnitId"] = new(FilterKind.Id, g => g.OrgUnitId),
         ["visibility"] = new(FilterKind.Choice, g => g.Visibility, typeof(GroupVisibility)),
+        ["isAssignableToRole"] = new(FilterKind.Flag, g => g.AssignableToRoles),
         ["source"] = new(FilterKind.Choice, g => g.Source, typeof(UserSource)),
         ["createdAt"] = new(FilterKind.Date, g => g.CreatedAt),
     };

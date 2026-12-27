@@ -19,7 +19,8 @@ public sealed record NewGroup(
     string? ExternalId = null,
     UserSource Source = UserSource.Local,
     Guid? OrgUnitId = null,
-    bool? AllowGuests = null);
+    bool? AllowGuests = null,
+    bool AssignableToRoles = false);
 
 /// <summary>Null = unchanged; "" clears an optional text.</summary>
 public sealed record GroupPatch(string? DisplayName = null, string? Description = null, GroupVisibility? Visibility = null, string? DynamicRule = null,
@@ -699,6 +700,7 @@ public sealed partial class DirectoryWriter
 
         var mail = await GroupMailAsync(tenantId, input.Type, input.Mail, ct);
         EnsureGuestSetting(input.Type, input.AllowGuests);
+        EnsureRoleAssignable(input);
         var rule = input.Membership == GroupMembership.Dynamic ? await ValidateRuleAsync(tenantId, input.DynamicRule, ct) : input.DynamicRule is null ? null
             : throw new ValidationFailedException([new FieldError("dynamicRule", "group_rule_only_dynamic")]);
         if (input.OrgUnitId is { } ou)
@@ -718,6 +720,7 @@ public sealed partial class DirectoryWriter
             DynamicRule = rule,
             Visibility = input.Visibility,
             AllowGuests = input.AllowGuests ?? false,
+            AssignableToRoles = input.AssignableToRoles,
             Source = input.Source,
             ExternalId = Clean(input.ExternalId),
         };
@@ -733,7 +736,7 @@ public sealed partial class DirectoryWriter
             await ChangeAsync(tenantId, "group", group.Id, "created",
                 new { name, type = EnumConversions.ToUpperName(group.Type), mail, visibility = EnumConversions.ToUpperName(group.Visibility), allowGuests = group.GuestSetting },
                 ct, "group.created");
-            await audit.WriteAsync(Audit(actor, tenantId, "group.created", "group", group.Id, null, new { name, type = group.Type.ToString(), mail, rule, group.OrgUnitId, allowGuests = group.GuestSetting }), ct);
+            await audit.WriteAsync(Audit(actor, tenantId, "group.created", "group", group.Id, null, new { name, type = group.Type.ToString(), mail, rule, group.OrgUnitId, allowGuests = group.GuestSetting, group.AssignableToRoles }), ct);
             if (rule is not null)
             {
                 await RecomputeDynamicGroupAsync(group, actor, ct);
@@ -938,6 +941,9 @@ public sealed partial class DirectoryWriter
                 ? new { restoreUntil = group.RestoreUntil, permanent = false }
                 : (object)new { restoreUntil = group.RestoreUntil, permanent = false, reason }, ct, "group.deleted");
             await LicenseEventsAsync(tenantId, before, await licensing.EffectiveAsync(users, ct), ct);
+            await db.AdminRoleAssignments.IgnoreQueryFilters().Where(a => a.GroupId == groupId && a.UserId == null && a.DeletedAt == null)
+                .ExecuteUpdateAsync(a => a.SetProperty(x => x.DeletedAt, now), ct);
+            await SyncGroupRolesAsync(group, actor, ct);
             await audit.WriteAsync(Audit(actor, tenantId, "group.deleted", "group", groupId, null, new { group.DisplayName, reason }), ct);
             return true;
         }, ct);
@@ -991,6 +997,7 @@ public sealed partial class DirectoryWriter
             await EnsureSeatsAsync(tenantId, after.Values.SelectMany(x => x).ToHashSet(StringComparer.Ordinal), ct);
             await MembershipChangedAsync(tenantId, groupId, [(userId is null ? "group" : "user", userId ?? memberGroupId!.Value)], [], ct);
             await LicenseEventsAsync(tenantId, before, after, ct);
+            await SyncGroupRolesAsync(group, actor, ct);
             await audit.WriteAsync(Audit(actor, tenantId, "group.member_added", "group", groupId, null, new { userId, groupId = memberGroupId }), ct);
             return true;
         }, ct);
@@ -1016,6 +1023,7 @@ public sealed partial class DirectoryWriter
             await db.SaveChangesAsync(ct);
             await MembershipChangedAsync(tenantId, groupId, [], [(row.MemberUserId is null ? "group" : "user", memberId)], ct);
             await LicenseEventsAsync(tenantId, before, await licensing.EffectiveAsync(users, ct), ct);
+            await SyncGroupRolesAsync(group, actor, ct);
             await audit.WriteAsync(Audit(actor, tenantId, "group.member_removed", "group", groupId, null, new { memberId }), ct);
             return true;
         }, ct);
@@ -1083,6 +1091,20 @@ public sealed partial class DirectoryWriter
     /// </summary>
     private async Task EnsureMayJoinAsync(Group group, IReadOnlyCollection<Guid> users, bool groups, CancellationToken ct)
     {
+        if (group.AssignableToRoles)
+        {
+            if (groups)
+            {
+                throw AppException.Unprocessable("group_nesting_not_allowed");
+            }
+
+            // Guests and resource accounts never hold an admin role.
+            if (users.Count > 0 && await db.Users.IgnoreQueryFilters().AnyAsync(u => users.Contains(u.Id) && u.AccountType != AccountType.Member, ct))
+            {
+                throw AppException.Unprocessable("group_role_members_only");
+            }
+        }
+
         if (group.Type != GroupType.Collaboration)
         {
             return;
@@ -1751,22 +1773,31 @@ public sealed partial class DirectoryWriter
         }
     }
 
-    /// <summary>People who can use the role now and permanently, for the whole tenant.</summary>
+    /// <summary>
+    /// People who can use the role now and permanently, for the whole tenant, given to them directly: a role through a group (contract 1.86) does
+    /// not count, so no change of a group can ever take the last one away.
+    /// </summary>
     private Task<List<Guid>> ActiveHoldersAsync(Guid tenantId, string role, CancellationToken ct) =>
         (from a in db.AdminRoleAssignments.IgnoreQueryFilters()
          join u in db.Users.IgnoreQueryFilters() on a.UserId equals u.Id
          where a.TenantId == tenantId && a.RoleCode == role && a.Scope == AdminScope.Tenant &&
-               a.DeletedAt == null && a.ExpiresAt == null && u.DeletedAt == null && u.Status == UserStatus.Active
+               a.GroupId == null && a.DeletedAt == null && a.ExpiresAt == null && u.DeletedAt == null && u.Status == UserStatus.Active
          select u.Id).Distinct().ToListAsync(ct);
 
     public async Task RemoveAdminRoleAsync(Guid tenantId, Guid assignmentId, Actor actor, CancellationToken ct)
     {
         var row = await db.AdminRoleAssignments.IgnoreQueryFilters().FirstOrDefaultAsync(a => a.Id == assignmentId && a.TenantId == tenantId && a.DeletedAt == null, ct)
                   ?? throw AppException.NotFound("role_not_assigned");
+        if (row is { UserId: not null, GroupId: not null })
+        {
+            // The person has it through the group: take them out of the group, or the role from the group.
+            throw AppException.Conflict("role_from_group");
+        }
+
         await InTransactionAsync(async () =>
         {
             await LockTenantAsync(tenantId, ct);
-            if (Access.EmergencyAccess.Roles.Contains(row.RoleCode) && row.Scope == AdminScope.Tenant && row.ExpiresAt is null)
+            if (row.GroupId is null && Access.EmergencyAccess.Roles.Contains(row.RoleCode) && row.Scope == AdminScope.Tenant && row.ExpiresAt is null)
             {
                 // Somebody else who can sign in keeps the role; under the tenant lock, so two parallel removals cannot both pass (BUG-204).
                 if (!(await ActiveHoldersAsync(tenantId, row.RoleCode, ct)).Any(id => id != row.UserId))
@@ -1783,10 +1814,14 @@ public sealed partial class DirectoryWriter
 
             row.DeletedAt = clock.GetUtcNow();
             await db.SaveChangesAsync(ct);
-            await audit.WriteAsync(Audit(actor, tenantId, "admin_role.removed", "user", row.UserId ?? Guid.Empty, null, new { role = row.RoleCode, scope = row.Scope.ToString(), row.ScopeId }), ct);
+            await audit.WriteAsync(Audit(actor, tenantId, "admin_role.removed", row.GroupId is null ? "user" : "group", row.UserId ?? row.GroupId ?? Guid.Empty, null, new { role = row.RoleCode, scope = row.Scope.ToString(), row.ScopeId }), ct);
             if (row.UserId is { } holder)
             {
                 await AdminRolesChangedAsync(tenantId, holder, ct);
+            }
+            else if (row.GroupId is { } g)
+            {
+                await SyncGroupRolesAsync(await FindGroupAsync(tenantId, g, ct), actor, ct);
             }
 
             return true;

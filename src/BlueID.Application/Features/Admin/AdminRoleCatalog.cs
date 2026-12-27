@@ -9,7 +9,7 @@ namespace BlueID.Application.Features.Admin;
 
 /// <summary>
 /// One role an administrator can hand out (contract 1.23, BlueAdmin B-10). <c>source</c> = <c>blueid</c>: a BlueID admin role, given
-/// to people only (docs/00 D56) through <c>/admin/v1/admin-role-assignments</c>, tenant-wide or (when <c>scopes</c> has ORG_UNIT) for one
+/// to people or (contract 1.86) groups made for it, through <c>/admin/v1/admin-role-assignments</c>, tenant-wide or (when <c>scopes</c> has ORG_UNIT) for one
 /// organizational unit. <c>source</c> = <c>product</c>: an app role of a Blue product (its <c>roles</c> claim), given to people or groups
 /// through <c>/admin/v1/app-role-assignments</c> with <c>resourceId</c>.
 /// </summary>
@@ -45,10 +45,10 @@ public sealed class AdminRoleCatalogHandler(BlueIdDbContext db, Web.ICurrentUser
     {
         // PLATFORM_ADMIN is not handed out through the API (the writer refuses it): not in the catalogue.
         var result = Texts.Select(t => new AdminRoleDefinitionDto(t.Key, "blueid", t.Value.Name, t.Value.Description, AdminRoles.BuiltIn[t.Key],
-            AdminRoles.BuiltIn[t.Key].Any(Permissions.OrgUnitScoped.Contains) ? TenantOrUnit : TenantOnly, ["USER"], null, null, null)).ToList();
+            AdminRoles.BuiltIn[t.Key].Any(Permissions.OrgUnitScoped.Contains) ? TenantOrUnit : TenantOnly, ["USER", "GROUP"], null, null, null)).ToList();
         // Contract 1.27: product admin roles, BlueID roles (bid_admin_roles) that open one product's administration; product = its name.
         result.AddRange(AdminRoles.ProductAdmins.Select(p => new AdminRoleDefinitionDto(p.Key, "blueid", p.Value.Name,
-            $"Administers {p.Value.Product}; no BlueID permission.", [], TenantOnly, ["USER"], null, null, p.Value.Product)));
+            $"Administers {p.Value.Product}; no BlueID permission.", [], TenantOnly, ["USER", "GROUP"], null, null, p.Value.Product)));
 
         // Blue products' roles for people (first-party resources): not the roles for applications nor the admin center's own.
         var products = await (from res in db.ApiResources.IgnoreQueryFilters().AsNoTracking()
@@ -77,7 +77,7 @@ public sealed class AdminRoleCatalogHandler(BlueIdDbContext db, Web.ICurrentUser
         {
             var perms = JsonSerializer.Deserialize<string[]>(c.Permissions) ?? [];
             result.Add(new AdminRoleDefinitionDto(c.Code, "blueid", c.Name ?? c.Code, c.Description ?? "", perms,
-                perms.All(Permissions.OrgUnitScoped.Contains) ? TenantOrUnit : TenantOnly, ["USER"], null, null, null, true));
+                perms.All(Permissions.OrgUnitScoped.Contains) ? TenantOrUnit : TenantOnly, ["USER", "GROUP"], null, null, null, true));
         }
 
         return result;
@@ -102,7 +102,7 @@ public sealed class CustomAdminRoleHandlers(Application.Directory.IDirectoryWrit
         var row = await writer.SaveCustomAdminRoleAsync(me.TenantId, r.Code, r.Body.Name, r.Body.Description, r.Body.Permissions, me.Actor, ct);
         var perms = JsonSerializer.Deserialize<string[]>(row.Permissions) ?? [];
         return new AdminRoleDefinitionDto(row.Code, "blueid", row.Name!, row.Description ?? "", perms,
-            perms.All(Permissions.OrgUnitScoped.Contains) ? ["TENANT", "ORG_UNIT"] : ["TENANT"], ["USER"], null, null, null, true);
+            perms.All(Permissions.OrgUnitScoped.Contains) ? ["TENANT", "ORG_UNIT"] : ["TENANT"], ["USER", "GROUP"], null, null, null, true);
     }
 
     public async Task<Unit> Handle(DeleteCustomAdminRole r, CancellationToken ct)

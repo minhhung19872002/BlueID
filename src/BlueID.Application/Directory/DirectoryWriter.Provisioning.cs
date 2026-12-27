@@ -108,6 +108,7 @@ public sealed partial class DirectoryWriter
                 [.. newUsers.Select(u => ("user", u)), .. newGroups.Select(g => ("group", g))],
                 [.. removed.Select(m => (m.MemberUserId is null ? "group" : "user", m.MemberUserId ?? m.MemberGroupId!.Value))], ct);
             await LicenseEventsAsync(tenantId, before, after, ct);
+            await SyncGroupRolesAsync(group, actor, ct);
             await audit.WriteAsync(Audit(actor, tenantId, "group.members_changed", "group", groupId, null,
                 new { added = newUsers.Count + newGroups.Count, removed = removed.Count }), ct);
             return true;

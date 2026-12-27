@@ -69,7 +69,7 @@ public sealed class DirectoryClaims(BlueIdDbContext db, GroupGraph graph, Licens
 
     /// <summary>
     /// Contract 1.22 (BlueAdmin B-05, B-07): tenant-wide admin role assignments of the person (as in GroupGraph.GroupsAndRolesOfUserAsync) — the same rows PermissionService reads
-    /// (admin roles are held by people only, never by groups: docs/00 D56). PLATFORM_ADMIN is one of them in the platform tenant. Roles
+    /// (a role through a group is a row of the person too: docs/00 D169). PLATFORM_ADMIN is one of them in the platform tenant. Roles
     /// scoped to an organizational unit are not listed: a product cannot tell which people they cover.
     /// </summary>
     public async Task<IReadOnlyList<string>> AdminRolesAsync(User user, CancellationToken ct) =>

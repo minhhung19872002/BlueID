@@ -212,6 +212,8 @@ export interface Group {
   orgUnitId: string | null;
   /** Contract 1.84: null unless the group is a collaboration group. */
   allowGuests: boolean | null;
+  /** Contract 1.86: made to hold admin roles; only a global administrator changes it. */
+  isAssignableToRole: boolean;
 }
 
 export interface Member {
@@ -303,6 +305,9 @@ export interface AdminRoleAssignment {
   orgUnitId: string | null;
   /** docs/00 D102: set on an activation of an eligible role. */
   expiresAt?: string | null;
+  /** Contract 1.86: without userId = held by the group; with it = the person has the role through the group. */
+  groupId?: string | null;
+  groupName?: string | null;
 }
 
 export interface RowError {

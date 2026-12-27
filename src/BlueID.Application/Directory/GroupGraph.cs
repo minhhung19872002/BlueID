@@ -33,7 +33,7 @@ public sealed class GroupGraph(BlueIdDbContext db)
 
     /// <summary>
     /// The user's groups (as <see cref="GroupsOfUserAsync"/>) and their app roles on one resource — directly or through any of those
-    /// groups — and their tenant-wide admin roles (held by people only, docs/00 D56) in a single round trip (it runs at every token issue, P12-08).
+    /// groups — and their tenant-wide admin roles (also those through a group: one row per member, docs/00 D169) in a single round trip (it runs at every token issue, P12-08).
     /// </summary>
     public async Task<(List<Guid> Groups, List<string> Roles, List<string> AdminRoles)> GroupsAndRolesOfUserAsync(Guid userId, Guid tenantId, Guid resourceId, CancellationToken ct)
     {

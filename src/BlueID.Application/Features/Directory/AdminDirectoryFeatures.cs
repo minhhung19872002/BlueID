@@ -192,7 +192,7 @@ public sealed class PeopleHandlers(IDirectoryWriter writer, ICurrentUser me, Adm
 public sealed record ListGroups(string? Search, string? Filter, int Top, string? Cursor, bool Count) : IRequest<Page<DirectoryGroupDto>>;
 public sealed record GetGroup(Guid Id) : IRequest<DirectoryGroupDto>;
 public sealed record CreateGroup(string DisplayName, GroupType Type, string? Description, string? Mail, GroupMembership Membership, string? DynamicRule,
-    GroupVisibility Visibility, Guid? OrgUnitId = null, bool? AllowGuests = null) : IRequest<DirectoryGroupDto>;
+    GroupVisibility Visibility, Guid? OrgUnitId = null, bool? AllowGuests = null, bool IsAssignableToRole = false) : IRequest<DirectoryGroupDto>;
 /// <summary>Contract 1.48 (B-40): null takes the group out of its unit.</summary>
 public sealed record SetGroupOrgUnit(Guid Id, Guid? OrgUnitId) : IRequest<DirectoryGroupDto>;
 public sealed record UpdateGroup(Guid Id, GroupPatch Patch) : IRequest<DirectoryGroupDto>;
@@ -266,8 +266,13 @@ public sealed class GroupHandlers(IDirectoryWriter writer, ICurrentUser me, Dire
             await reach.EnsureMayUseRuleAsync(ct);
         }
 
+        if (r.IsAssignableToRole)
+        {
+            await privileged.EnsureMayCreateAssignableAsync(me.UserId, ct);
+        }
+
         return await queries.GroupDtoAsync(await writer.CreateGroupAsync(me.TenantId,
-            new NewGroup(r.DisplayName ?? "", r.Type, r.Description, r.Mail, r.Membership, r.DynamicRule, r.Visibility, OrgUnitId: r.OrgUnitId, AllowGuests: r.AllowGuests), me.Actor, ct), ct);
+            new NewGroup(r.DisplayName ?? "", r.Type, r.Description, r.Mail, r.Membership, r.DynamicRule, r.Visibility, OrgUnitId: r.OrgUnitId, AllowGuests: r.AllowGuests, AssignableToRoles: r.IsAssignableToRole), me.Actor, ct), ct);
     }
 
     public async Task<DirectoryGroupDto> Handle(UpdateGroup r, CancellationToken ct)
@@ -540,11 +545,13 @@ public sealed record ListAppRoleAssignments(Guid? ResourceId) : IRequest<IReadOn
 public sealed record AssignAppRole(Guid ResourceId, string Role, Guid? UserId, Guid? GroupId, Guid? ApplicationId) : IRequest<Unit>;
 public sealed record RemoveAppRole(Guid ResourceId, string Role, Guid? UserId, Guid? GroupId, Guid? ApplicationId) : IRequest<Unit>;
 
-/// <summary><c>expiresAt</c> (1.40, docs/00 D102): set on an activation of an eligible role; null = permanent.</summary>
+/// <summary><c>expiresAt</c> (1.40, docs/00 D102): set on an activation of an eligible role; null = permanent.
+/// Contract 1.86 (B-57): <c>groupId</c> without <c>userId</c> = held by the group; with both = the person has it through that group.</summary>
 public sealed record AdminRoleAssignmentDto(Guid Id, string Role, Guid? UserId, string? UserPrincipalName, AdminScope Scope, Guid? OrgUnitId,
-    DateTimeOffset? ExpiresAt = null);
+    DateTimeOffset? ExpiresAt = null, Guid? GroupId = null, string? GroupName = null);
 public sealed record ListAdminRoleAssignments : IRequest<IReadOnlyList<AdminRoleAssignmentDto>>;
-public sealed record AssignAdminRole(Guid UserId, string Role, AdminScope Scope, Guid? OrgUnitId) : IRequest<Unit>;
+/// <summary>Exactly one of <c>userId</c> and (contract 1.86) <c>groupId</c>.</summary>
+public sealed record AssignAdminRole(Guid? UserId, string Role, AdminScope Scope, Guid? OrgUnitId, Guid? GroupId = null) : IRequest<Unit>;
 public sealed record RemoveAdminRole(Guid Id) : IRequest<Unit>;
 
 public sealed class EntitlementHandlers(IDirectoryWriter writer, ICurrentUser me, BlueIdDbContext db, Licensing licensing, TimeProvider clock) :
@@ -649,12 +656,26 @@ public sealed class EntitlementHandlers(IDirectoryWriter writer, ICurrentUser me
         await (from a in db.AdminRoleAssignments
                join u in db.Users on a.UserId equals u.Id into us
                from u in us.DefaultIfEmpty()
+               join g in db.Groups on a.GroupId equals g.Id into gs
+               from g in gs.DefaultIfEmpty()
                orderby a.RoleCode, a.Id
-               select new AdminRoleAssignmentDto(a.Id, a.RoleCode, a.UserId, u != null ? u.UserPrincipalName : null, a.Scope, a.ScopeId, a.ExpiresAt)).ToListAsync(ct);
+               select new AdminRoleAssignmentDto(a.Id, a.RoleCode, a.UserId, u != null ? u.UserPrincipalName : null, a.Scope, a.ScopeId, a.ExpiresAt,
+                   a.GroupId, g != null ? g.DisplayName : null)).ToListAsync(ct);
 
     public async Task<Unit> Handle(AssignAdminRole r, CancellationToken ct)
     {
-        await writer.AssignAdminRoleAsync(me.TenantId, r.UserId, r.Role ?? "", r.Scope, r.OrgUnitId, me.Actor, ct);
+        switch (r)
+        {
+            case { UserId: { } user, GroupId: null }:
+                await writer.AssignAdminRoleAsync(me.TenantId, user, r.Role ?? "", r.Scope, r.OrgUnitId, me.Actor, ct);
+                break;
+            case { UserId: null, GroupId: { } group }:
+                await writer.AssignAdminRoleToGroupAsync(me.TenantId, group, r.Role ?? "", r.Scope, r.OrgUnitId, me.Actor, ct);
+                break;
+            default:
+                throw new ValidationFailedException([new FieldError("principal", "member_invalid")]);
+        }
+
         return Unit.Value;
     }
 

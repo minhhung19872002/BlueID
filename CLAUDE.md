@@ -230,7 +230,7 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - `/admin/v1` takes the admin center's delegated bearer token (`Web/AdminBearer.cs`, `admin.read`/`admin.readwrite`): same principal as the
   cookie, roles still decide. Product `*.admin` scopes and `AdminCenter.Read` are reserved for the app of `BID_RESOURCE_ADMIN` (`OAuth/AdminCenter.cs`).
 - `/admin/v1` is contract: `docs/openapi/admin-v1.json` must equal `/admin/v1/openapi.json` (`AdminOpenApiTests`); after changing the admin
-  API run that test with `BID_UPDATE_CONTRACT=1` and record it in docs/05 section 14. Admin roles are assigned to people only (never groups).
+  API run that test with `BID_UPDATE_CONTRACT=1` and record it in docs/05 section 14. Admin roles go to people, or to groups made for it (1.86).
 - Contract 1.24 (D57, BlueMail R10): `DirectoryWriter.ConvertToSharedMailboxAsync` turns a person into a SHARED_MAILBOX (same id/addresses).
   A new table holding a way to sign in, a role or a licence of a person must be cleared there too (as in `PurgeUserAsync`).
 - Dev-only platform operator `e2e-operator@blue.test` (BlueAdmin B-21, D58): `BID_SEED_DEV_OPERATOR`, seeded only in Development.
@@ -243,7 +243,7 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Tab APIs `api://{clientId}`: `OAuth/TabApis` (pre-authorized Blue product resources; replaces OpenIddict's Exchange.ValidateResourcePermissions
   only for those), `OidcController.TabExchangeAsync`. External access/direct connect: extra keys in `policy.cross_tenant` jsonb, partner null = default,
   `GuestAccess.ExternalDecisionAsync`; a guest-only write must keep them (`SetCrossTenantPolicyAsync`). BlueOffice = `BID_RESOURCE_OFFICE`.
-- Product admin roles (1.27, D66): `AdminRoles.ProductAdmins`, empty permissions, tenant-wide, people only; a new Blue product adds one there.
+- Product admin roles (1.27, D66): `AdminRoles.ProductAdmins`, empty permissions, tenant-wide; a new Blue product adds one there.
 - Group policy (1.28, D67): `policy.group_policies`; naming via `GroupNaming.Apply` in `CreateGroupAsync`/`UpdateGroupAsync` only (a new way to
   create or rename groups must pass there); SCIM/LDAP groups and privileged groups are outside. Expiry is computed (`GroupExpiry.ExpiresAt`), never
   stored; `GroupExpiryMonitor.RunOnceAsync` reminds/deletes (tests call it). Anything that brings a group back must reset `RenewedAt` like restore.
@@ -405,4 +405,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Collaboration groups (1.84, D167): `GroupType.Collaboration` holds people only, guests only with `AllowGuests`; a new way to add members calls `EnsureMayJoinAsync`. Tests: `Contract184Tests`.
 - Admin role event (1.85, D168): every path that changes `admin_role_assignments` takes `LockTenantAsync` first in its transaction and ends with `AdminRolesChangedAsync`; what a token and the
   event say comes only from `AdminRoles.InTokens`. Tests: `Contract185Tests`.
+- Admin roles of groups (1.86, D169): `groups.assignable_to_roles` (set at creation only); a member's role is its own `admin_role_assignments` row with `UserId` and `GroupId`, kept right only by
+  `SyncGroupRolesAsync` (every path that changes such a group ends there). Never count rows with a `GroupId` for the last administrator or emergency accounts. Tests: `Contract186Tests`.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

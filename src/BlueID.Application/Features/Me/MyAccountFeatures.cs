@@ -30,7 +30,7 @@ public sealed record RevokeMyApp(Guid ConsentId) : IRequest<Unit>;
 public sealed record MyGroupDto(
     Guid Id, string DisplayName, string? Description, string? Mail, GroupType Type, GroupMembership Membership, string? DynamicRule,
     GroupVisibility Visibility, UserSource Source, string? ExternalId, DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, IReadOnlyList<AddressDto> Addresses,
-    Guid? OrgUnitId, bool? AllowGuests, bool CanLeave);
+    Guid? OrgUnitId, bool? AllowGuests, bool IsAssignableToRole, bool CanLeave);
 
 public sealed record ListMyGroups : IRequest<IReadOnlyList<MyGroupDto>>;
 
@@ -95,7 +95,7 @@ public sealed class MyAccountHandlers(BlueIdDbContext db, ICurrentUser me, IDire
         var direct = (await db.GroupMembers.IgnoreQueryFilters().Where(m => m.MemberUserId == me.UserId && m.DeletedAt == null).Select(m => m.GroupId)
             .ToListAsync(ct)).ToHashSet();
         return all.Select(g => new MyGroupDto(g.Id, g.DisplayName, g.Description, g.Mail, g.Type, g.Membership, g.DynamicRule, g.Visibility, g.Source, g.ExternalId,
-            g.CreatedAt, g.UpdatedAt, g.Addresses, g.OrgUnitId, g.AllowGuests,
+            g.CreatedAt, g.UpdatedAt, g.Addresses, g.OrgUnitId, g.AllowGuests, g.IsAssignableToRole,
             direct.Contains(g.Id) && g.Membership == GroupMembership.Assigned && g.Source == UserSource.Local)).ToList();
     }
 

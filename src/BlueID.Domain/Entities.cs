@@ -355,6 +355,10 @@ public sealed class AdminRole
     public string? Description { get; set; }
 }
 
+/// <summary>
+/// Who holds an admin role: a person (UserId), a group (GroupId only), or a person through that group (both, contract 1.86, docs/00 D169) — the
+/// writer keeps one row per member, so everything that asks "which roles has this person" reads UserId and is right.
+/// </summary>
 public sealed class AdminRoleAssignment : Entity
 {
     public string RoleCode { get; set; } = "";

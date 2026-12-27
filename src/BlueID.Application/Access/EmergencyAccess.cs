@@ -6,7 +6,7 @@ namespace BlueID.Application.Access;
 
 /// <summary>
 /// PROMPT 6.6: the accounts no access policy applies to. They only help while they can really be used: an active person who holds full rights
-/// over the whole organisation for good — not for a few hours, not for one unit (contract 1.79, BUG-206).
+/// over the whole organisation for good — not for a few hours, not for one unit, not through a group (contract 1.79, BUG-206).
 /// </summary>
 public static class EmergencyAccess
 {
@@ -18,7 +18,7 @@ public static class EmergencyAccess
         (from u in db.Users.IgnoreQueryFilters()
          join a in db.AdminRoleAssignments.IgnoreQueryFilters() on u.Id equals a.UserId
          where u.TenantId == tenantId && u.DeletedAt == null && u.Status == UserStatus.Active && u.AccountType == AccountType.Member &&
-               a.TenantId == tenantId && Roles.Contains(a.RoleCode) && a.Scope == AdminScope.Tenant && a.DeletedAt == null && a.ExpiresAt == null &&
+               a.TenantId == tenantId && Roles.Contains(a.RoleCode) && a.Scope == AdminScope.Tenant && a.GroupId == null && a.DeletedAt == null && a.ExpiresAt == null &&
                (withoutAssignment == null || a.Id != withoutAssignment)
          select u.Id).Distinct();
 

@@ -161,7 +161,7 @@ public sealed partial class DirectoryWriter
         else
         {
             items = await db.AdminRoleAssignments.IgnoreQueryFilters()
-                .Where(a => a.TenantId == tenantId && a.UserId != null && a.ExpiresAt == null && a.DeletedAt == null)
+                .Where(a => a.TenantId == tenantId && a.UserId != null && a.GroupId == null && a.ExpiresAt == null && a.DeletedAt == null)
                 .Select(a => new AccessReviewItem { TenantId = tenantId, UserId = a.UserId!.Value, AssignmentId = a.Id, RoleCode = a.RoleCode }).ToListAsync(ct);
         }
 

@@ -531,7 +531,7 @@ public sealed class Contract123Tests(StackFixture stack)
         var roles = (await world.CallAsync(token, HttpMethod.Get, "/admin/v1/admin-roles")).Body.GetProperty("data").EnumerateArray().ToList();
         var global = roles.Single(r => r.GetProperty("code").GetString() == AdminRoles.GlobalAdmin);
         global.GetProperty("source").GetString().Should().Be("blueid");
-        global.GetProperty("assignableTo").EnumerateArray().Select(x => x.GetString()).Should().Equal("USER");
+        global.GetProperty("assignableTo").EnumerateArray().Select(x => x.GetString()).Should().Equal(["USER", "GROUP"], "groups made for it, since contract 1.86");
         roles.Single(r => r.GetProperty("code").GetString() == AdminRoles.HelpdeskAdmin).GetProperty("scopes").EnumerateArray().Select(x => x.GetString())
             .Should().Equal("TENANT", "ORG_UNIT");
         var driveAdmin = roles.Single(r => r.GetProperty("code").GetString() == "Drive.Admin");
