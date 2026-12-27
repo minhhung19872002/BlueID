@@ -23650,16 +23650,14 @@
         "type": "object",
         "properties": {
           "track": {
-            "type": "string",
-            "nullable": true
+            "type": "string"
           },
           "groupIds": {
             "type": "array",
             "items": {
               "type": "string",
               "format": "uuid"
-            },
-            "nullable": true
+            }
           }
         },
         "additionalProperties": false
