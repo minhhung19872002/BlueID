@@ -25,7 +25,7 @@ SCHEMES = ["light", "dark"]
 SIGNED_OUT = ["/login", "/login#password", "/password/forgot", "/oauth-error?error=invalid_request", "/device"]
 SIGNED_IN = ["/accounts", "/device", "/logout", "/password/change",
              "/portal/", "/portal/security", "/portal/admin/overview", "/portal/admin/users", "/portal/admin/users#drawer", "/portal/admin/groups", "/portal/admin/guests",
-             "/portal/admin/resources", "/portal/admin/organisation", "/portal/admin/apps", "/portal/admin/access", "/portal/admin/federation",
+             "/portal/admin/resources", "/portal/admin/organisation", "/portal/admin/partners", "/portal/admin/apps", "/portal/admin/access", "/portal/admin/federation",
              "/portal/admin/provisioning", "/portal/admin/enterprise-apps", "/portal/admin/sign-ins", "/portal/admin/audit",
              "/portal/admin/reports", "/portal/admin/settings"]
 PLATFORM = ["/portal/platform/tenants", "/portal/platform/tenants#first", "/portal/platform/operations"]

@@ -408,6 +408,6 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
 - Admin roles of groups (1.86, D169): `groups.assignable_to_roles` (set at creation only); a member's role is its own `admin_role_assignments` row with `UserId` and `GroupId`, kept right only by
   `SyncGroupRolesAsync` (every path that changes such a group ends there). Never count rows with a `GroupId` for the last administrator or emergency accounts. Tests: `Contract186Tests`.
 - Partners (1.87, D170): `Access/PartnerAccess.cs` says which roles may be delegated and whether an `AccountType.Partner` account works now; writer `DirectoryWriter.Partners.cs`. A new query of an
-  organisation's people leaves these accounts out; a new way to give a credential, a licence or a token refuses them. Tests: `Contract187Tests`.
+  organisation's people leaves these accounts out; a new way to give a credential, a licence or a token refuses them. Tests: `Contract187Tests`; real browser: `python scripts/dev-partners-check.py [shot-dir]`.
 - `IgnoreQueryFilters` on any table of a LINQ query switches the tenant and the deleted filter off for the whole query (BUG-217): then write both conditions out, or read the names in a query of their own.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

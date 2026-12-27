@@ -94,12 +94,12 @@ function Partners({ canWrite, prefs }: { canWrite: boolean; prefs: DisplayPrefs 
               ))}
             </Space>
           ) : <Roles roles={r.roles} /> },
-          { title: t("partners.people"), render: (_, r) => <People people={r.people} prefs={prefs} /> },
           { title: t("common.actions"), render: (_, r) => canWrite && r.status === "ACTIVE" && (
             <Popconfirm title={t("partners.end_partner", { name: r.partnerName })} okText={t("partners.end")} cancelText={t("common.cancel")} okButtonProps={{ danger: true }}
               onConfirm={() => change.mutate(() => api(`/admin/v1/partners/${r.id}/end`, { method: "POST" }))}>
               <Button size="small" danger>{t("partners.end")}</Button>
             </Popconfirm>) },
+          { title: t("partners.people"), render: (_, r) => <People people={r.people} prefs={prefs} /> },
         ]} />
       {accepting && <AcceptDialog prefs={prefs} onClose={() => setAccepting(false)} />}
     </Card>
@@ -174,7 +174,6 @@ function Customers({ canWrite, prefs }: { canWrite: boolean; prefs: DisplayPrefs
             { title: t("partners.customer"), render: (_, r) => <><div>{r.customerName}</div><Typography.Text type="secondary">{r.customerDomain ?? t("partners.no_domain")} · {r.name}</Typography.Text></> },
             { title: t("partners.state"), render: (_, r) => <Status r={r} prefs={prefs} /> },
             { title: t("partners.roles"), render: (_, r) => <Roles roles={r.roles} /> },
-            { title: t("partners.people"), render: (_, r) => <People people={r.people} prefs={prefs} /> },
             { title: t("common.actions"), render: (_, r) => r.status === "ACTIVE" && (
               <Space wrap>
                 <Button size="small" href={`/partner/${r.id}/start?returnUrl=${encodeURIComponent("/portal/")}`}>{t("partners.enter")}</Button>
@@ -184,6 +183,7 @@ function Customers({ canWrite, prefs }: { canWrite: boolean; prefs: DisplayPrefs
                   <Button size="small" danger>{t("partners.end")}</Button>
                 </Popconfirm>}
               </Space>) },
+            { title: t("partners.people"), render: (_, r) => <People people={r.people} prefs={prefs} /> },
           ]} />
       </Card>
       <Card title={t("partners.invitations")}>
