@@ -5400,6 +5400,13 @@
               "type": "boolean",
               "default": false
             }
+          },
+          {
+            "name": "hasOwner",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {

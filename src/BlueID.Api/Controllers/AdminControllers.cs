@@ -251,8 +251,8 @@ public sealed class AdminGroupsController(ISender mediator) : ControllerBase
     [HttpGet]
     [RequirePermission(Permissions.GroupsRead, Units = true)]
     public async Task<ApiResponse<Page<DirectoryGroupDto>>> List([FromQuery] string? search, [FromQuery] string? filter, [FromQuery] int top = 100,
-        [FromQuery] string? cursor = null, [FromQuery] bool count = false, CancellationToken ct = default) =>
-        ApiResponses.Ok(await mediator.Send(new ListGroups(search, filter, top, cursor, count), ct));
+        [FromQuery] string? cursor = null, [FromQuery] bool count = false, [FromQuery] bool? hasOwner = null, CancellationToken ct = default) =>
+        ApiResponses.Ok(await mediator.Send(new ListGroups(search, filter, top, cursor, count, hasOwner), ct));
 
     /// <summary>Contract 1.25 (B-19): deleted groups that can still be restored, newest first.</summary>
     [HttpGet("deleted")]

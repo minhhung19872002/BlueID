@@ -30,13 +30,14 @@ export function GroupsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
   const [creating, setCreating] = useState(false);
   const [open, setOpen] = useState<Group | null>(null);
   const [unit, setUnit] = useState<string | null>(null);
+  const [ownerless, setOwnerless] = useState(false);
   const units = useQuery({ queryKey: ["org-units"], queryFn: () => api<OrgUnit[]>("/admin/v1/org-units") });
   const unitOptions = (units.data ?? []).map((u) => ({ value: u.id, label: u.name }));
   const canWrite = me.permissions.includes("directory.groups.write");
   const list = useInfiniteQuery({
-    queryKey: ["groups", search, unit],
+    queryKey: ["groups", search, unit, ownerless],
     initialPageParam: null as string | null,
-    queryFn: ({ pageParam }) => api<Page<Group>>(`/admin/v1/groups?top=50&count=true&search=${encodeURIComponent(search)}${unit ? `&filter=${encodeURIComponent(`orgUnitId eq "${unit}"`)}` : ""}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ""}`),
+    queryFn: ({ pageParam }) => api<Page<Group>>(`/admin/v1/groups?top=50&count=true&search=${encodeURIComponent(search)}${unit ? `&filter=${encodeURIComponent(`orgUnitId eq "${unit}"`)}` : ""}${ownerless ? "&hasOwner=false" : ""}${pageParam ? `&cursor=${encodeURIComponent(pageParam)}` : ""}`),
     getNextPageParam: (last) => last.nextCursor,
   });
   const onError = (e: unknown) => void message.error(e instanceof ApiFailure ? e.message : t("common.load_failed"));
@@ -59,6 +60,7 @@ export function GroupsPage({ me, prefs }: { me: Me; prefs: DisplayPrefs }) {
         <Input.Search allowClear aria-label={t("groups.search")} placeholder={t("groups.search")} onSearch={setSearch} style={{ maxWidth: 360 }} />
         {unitOptions.length > 0 && <Select aria-label={t("groups.unit")} allowClear showSearch optionFilterProp="label" placeholder={t("groups.unit")} style={{ minWidth: 200 }}
           value={unit ?? undefined} onChange={(v?: string) => setUnit(v ?? null)} options={unitOptions} />}
+        <Checkbox checked={ownerless} onChange={(e) => setOwnerless(e.target.checked)}>{t("groups.without_owner")}</Checkbox>
         {canWrite && <Button type="primary" onClick={() => setCreating(true)}>{t("groups.create")}</Button>}
       </Space>
       <Table<Group>

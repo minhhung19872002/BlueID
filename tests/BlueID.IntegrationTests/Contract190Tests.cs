@@ -47,6 +47,16 @@ public sealed class Contract190Tests(StackFixture stack)
         var next = first.GetProperty("data").GetProperty("nextCursor").GetString()!;
         (await ListAsync(token, $"{Groups}?hasOwner=false&top=1&cursor={Uri.EscapeDataString(next)}{mine}", counted: false)).Should().Equal(left);
 
+        // The administration API: private groups the administrator is not in are there too (those above are private).
+        var admin = await stack.CookieOfAsync(DirectoryWorld.Admin);
+        foreach (var (asked, expected) in new[] { ("false", new[] { bare, left }), ("true", [owned]) })
+        {
+            var (status, body) = await stack.ApiAsync(admin, HttpMethod.Get, $"/admin/v1/groups?hasOwner={asked}{mine}");
+            status.Should().Be(HttpStatusCode.OK, body.ToString());
+            body.GetProperty("data").GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetGuid()).Should().BeEquivalentTo(expected);
+            body.GetProperty("data").GetProperty("count").GetInt64().Should().Be(expected.Length);
+        }
+
         (await world.CallAsync(token, HttpMethod.Get, $"{Groups}?hasOwner=perhaps")).Status.Should().Be(HttpStatusCode.BadRequest);
     }
 

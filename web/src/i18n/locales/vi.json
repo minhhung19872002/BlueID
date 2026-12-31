@@ -433,6 +433,7 @@
     "codes_saved": "Tôi đã lưu"
   },
   "groups": {
+    "without_owner": "Chưa có chủ",
     "unit": "Đơn vị tổ chức",
     "no_unit": "Không thuộc đơn vị",
     "unit_help": "Quản trị viên của đơn vị này (và đơn vị cấp trên) quản lý nhóm.",

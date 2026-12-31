@@ -839,7 +839,8 @@ Xác thực: `Authorization: Bearer` access token với `aud = {issuer}/director
 - Lỗi cú pháp/thuộc tính lạ: 400 `filter_invalid` (`message` nói lý do). Luật nhóm động dùng cùng ngôn ngữ, trừ `id` và ngày (`createdAt`, `updatedAt`); (1.59) dùng được `extensions.<tên>`. Thuộc tính
   đang có trong luật nhóm động thì không xoá được định nghĩa: 409 `extension_in_use`.
 
-- (1.90, B-62) `GET /directory/v1/groups?hasOwner=false|true`: nhóm không có / có chủ (chủ đã xoá không tính).
+- (1.90, B-62) `GET /directory/v1/groups?hasOwner=false|true`: nhóm không có / có chủ (chủ đã xoá không tính). Cũng có ở `GET /admin/v1/groups`; với thẻ uỷ
+  quyền nên dùng ở đó, vì `/directory/v1` chỉ cho thấy những nhóm người đó được thấy (8.4), nhóm riêng tư khác vắng mặt mà không báo.
   `GET /directory/v1/users?withoutLicense=<tài nguyên>` (vd. `https://api.mail.bluestar.com.vn`): người mà `licenses` không có SKU nào của tài nguyên
   đó, kể cả qua nhóm; gói hết hạn không tính là có; không gồm tài khoản tài nguyên. Kết hợp được với `filter`, phân trang và `count=true`. Tài nguyên
   không có hoặc không dùng giấy phép → 400 `license_resource_unknown` (field `withoutLicense`); `hasOwner` khác `true`/`false` → 400 `bad_request`.
@@ -2663,7 +2664,7 @@ BlueID giao thư cho một máy chủ thư. Máy chủ đó nhận xong mới bi
 | B-53 văn bản mục 8.7 (`count`, giới hạn `top`) | Đã sửa | Nhật ký ≤ 500; danh sách người và nhóm ≤ 999 (văn bản cũ ghi 1000) |
 | B-54 trường lạ khi tạo, sửa người | Có, theo yêu cầu của người gọi | Mục 8.4. Không từ chối mặc định được: đó là thay đổi phá vỡ (docs/00 D172). `managerId`, `orgUnitId` vẫn có lời gọi riêng |
 | B-55 mã lỗi thiếu, `failureCode` | Đã ghi | Mục 12.1, 12.2 |
-| B-62 nhóm không chủ, người chưa có giấy phép | Có | Mục 8.2 |
+| B-62 nhóm không chủ, người chưa có giấy phép | Có | Mục 8.2; nhóm không chủ có cả ở `/admin/v1/groups` |
 
 ## 14. Lịch sử thay đổi hợp đồng
 
@@ -2759,4 +2760,4 @@ BlueID giao thư cho một máy chủ thư. Máy chủ đó nhận xong mới bi
 | 1.9 | 2026-11-29 | Thêm (Phase 10): mục 4.4 — chi tiết SCIM 2.0 (đã có đường dẫn từ 1.0), yêu cầu ký của tác tử, kênh `/agent/v1`, xác thực chuyển tiếp, API quản trị `/admin/v1/provisioning`; người dùng `SCIM`/`LDAP_SYNC` bắt đầu xuất hiện (đã có trong enum từ 1.0); mã lỗi mới. Không đổi gì sẵn có |
 | 1.8 | 2026-11-29 | Thêm (Phase 9): mục 4.3 — đăng nhập liên kết qua IdP của tổ chức (SAML 2.0, OpenID Connect): `amr` `fed` bắt đầu được phát (đã có từ 1.0) cùng `acr` tương ứng, người dùng `JIT`, mật khẩu BlueID của tên miền liên kết bị tắt; API quản trị `/admin/v1/federation`; mã lỗi mới. Không đổi gì sẵn có |
 | 1.7 | 2026-11-29 | Thêm (Phase 7–8): mục 4.2 — truy cập có điều kiện thấy từ sản phẩm (authorize `access_denied`, làm mới `invalid_grant`, `reason: "blocked_by_policy"` mới ở kiểm mật khẩu ứng dụng); API quản trị chính sách, vị trí mạng, tài khoản khẩn cấp, what-if; mã lỗi mới. Không đổi gì sẵn có |
-| 1.90 | 2026-12-31 | Thêm (yêu cầu B-54, B-62 của BlueAdmin; docs/00 D172; mục 8.2, 8.4, 13.63): `hasOwner` ở `GET /directory/v1/groups`, `withoutLicense` ở `GET /directory/v1/users`, `office`, `mobilePhone`, `usageLocation` khi tạo người, `Prefer: handling=strict`. Ghi rõ (B-53, B-55; mục 8.7, 12.1, 12.2): tên trường `count`, giới hạn `top`, mọi mã lỗi, `failureCode`. OpenAPI cập nhật. Phép thử: `Contract190Tests`, `ContractCodesTests`. Gói 1.90.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |
+| 1.90 | 2026-12-31 | Thêm (yêu cầu B-54, B-62 của BlueAdmin; docs/00 D172; mục 8.2, 8.4, 13.63): `hasOwner` ở `GET /directory/v1/groups` và `GET /admin/v1/groups`, `withoutLicense` ở `GET /directory/v1/users`, `office`, `mobilePhone`, `usageLocation` khi tạo người, `Prefer: handling=strict`. Ghi rõ (B-53, B-55; mục 8.7, 12.1, 12.2): tên trường `count`, giới hạn `top`, mọi mã lỗi, `failureCode`. OpenAPI cập nhật. Phép thử: `Contract190Tests`, `ContractCodesTests`. Gói 1.90.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |

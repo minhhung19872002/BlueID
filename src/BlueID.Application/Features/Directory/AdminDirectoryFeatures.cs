@@ -205,7 +205,7 @@ public sealed class PeopleHandlers(IDirectoryWriter writer, ICurrentUser me, Adm
 
 // ---------------- Groups ----------------
 
-public sealed record ListGroups(string? Search, string? Filter, int Top, string? Cursor, bool Count) : IRequest<Page<DirectoryGroupDto>>;
+public sealed record ListGroups(string? Search, string? Filter, int Top, string? Cursor, bool Count, bool? HasOwner = null) : IRequest<Page<DirectoryGroupDto>>;
 public sealed record GetGroup(Guid Id) : IRequest<DirectoryGroupDto>;
 public sealed record CreateGroup(string DisplayName, GroupType Type, string? Description, string? Mail, GroupMembership Membership, string? DynamicRule,
     GroupVisibility Visibility, Guid? OrgUnitId = null, bool? AllowGuests = null, bool IsAssignableToRole = false) : IRequest<DirectoryGroupDto>;
@@ -270,7 +270,7 @@ public sealed class GroupHandlers(IDirectoryWriter writer, ICurrentUser me, Dire
     }
 
     public async Task<Page<DirectoryGroupDto>> Handle(ListGroups r, CancellationToken ct) =>
-        await queries.GroupsAsync(me.TenantId, r.Filter, r.Search, r.Top, r.Cursor, r.Count, await reach.GroupsAsync(Permissions.GroupsRead, ct), ct);
+        await queries.GroupsAsync(me.TenantId, r.Filter, r.Search, r.Top, r.Cursor, r.Count, await reach.GroupsAsync(Permissions.GroupsRead, ct), ct, r.HasOwner);
 
     public async Task<DirectoryGroupDto> Handle(GetGroup r, CancellationToken ct) => await queries.GroupDtoAsync(await Find(r.Id, ct), ct);
 
