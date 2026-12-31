@@ -414,5 +414,7 @@ Integration contract: `docs/05-hop-dong-tich-hop.md` — any change to claims, e
   `AuthorizeUrlWithout` (keeps the markers) with a marker of its own, and gets what it shows as a parameter. Tests: `ReauthenticationLoopTests`.
 - Guests in collaboration groups (1.89, D171): `CollaborationGuests.BlockedAsync` is the organisation's switch; who joins by hand passes `EnsureMayJoinAsync`, by a rule the two `RecomputeDynamic*`;
   products read `guestAccess`, never `allowGuests`. Tests: `Contract189Tests`.
+- Contract 1.90 (D172): every `error.*` text has its code in docs/05 section 12, every portal `failure.*` in 12.2 (`ContractCodesTests`). Unknown body fields are ignored unless the
+  caller sends `Prefer: handling=strict` (`Web/StrictBody.cs`); never refuse them by default. Tests: `Contract190Tests`.
 - `IgnoreQueryFilters` on any table of a LINQ query switches the tenant and the deleted filter off for the whole query (BUG-217): then write both conditions out, or read the names in a query of their own.
 - Portal tabs: `web/src/PageTabs.tsx`, never antd's `Tabs` directly (BUG-147).

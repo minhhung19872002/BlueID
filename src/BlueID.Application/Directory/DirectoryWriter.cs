@@ -35,7 +35,10 @@ public sealed record NewUser(
     AccountType AccountType = AccountType.Member,
     ResourceKind? ResourceKind = null,
     int? Capacity = null,
-    string? Location = null);
+    string? Location = null,
+    string? Office = null,
+    string? MobilePhone = null,
+    string? UsageLocation = null);
 
 public sealed record UserPatch(
     string? DisplayName = null,
@@ -218,6 +221,12 @@ public sealed partial class DirectoryWriter(
             errors.Add(new FieldError("timeZone", "time_zone_invalid"));
         }
 
+        var usageLocation = Clean(input.UsageLocation);
+        if (usageLocation is not null && !IsCountryCode(usageLocation))
+        {
+            errors.Add(new FieldError("usageLocation", "usage_location_invalid"));
+        }
+
         // Contract 1.19: a resource account (shared mailbox, room, equipment) has its kind, never a password; guests come by invitation only.
         if (input.AccountType is AccountType.Guest or AccountType.Partner)
         {
@@ -277,6 +286,9 @@ public sealed partial class DirectoryWriter(
             ResourceKind = input.ResourceKind,
             Capacity = input.Capacity,
             Location = Clean(input.Location),
+            Office = Clean(input.Office),
+            MobilePhone = Clean(input.MobilePhone),
+            UsageLocation = usageLocation,
         };
         if (input.Id is { } id)
         {
@@ -331,6 +343,8 @@ public sealed partial class DirectoryWriter(
         }, ct);
     }
 
+    private static bool IsCountryCode(string value) => value.Length == 2 && value.All(char.IsAsciiLetterUpper);
+
     public async Task<User> UpdateUserAsync(Guid tenantId, Guid userId, UserPatch patch, Actor actor, CancellationToken ct)
     {
         var user = await FindUserAsync(tenantId, userId, ct);
@@ -383,7 +397,7 @@ public sealed partial class DirectoryWriter(
         Set("timeZone", patch.TimeZone, () => user.TimeZone, v => user.TimeZone = v);
         Set("hourCycle", patch.HourCycle, () => user.HourCycle, v => user.HourCycle = v);
         Set("employeeId", patch.EmployeeId, () => user.EmployeeId, v => user.EmployeeId = v);
-        if (patch.UsageLocation is { Length: > 0 } ul && !(ul.Length == 2 && ul.All(char.IsAsciiLetterUpper)))
+        if (patch.UsageLocation is { Length: > 0 } ul && !IsCountryCode(ul))
         {
             throw new ValidationFailedException([new FieldError("usageLocation", "usage_location_invalid")]);
         }

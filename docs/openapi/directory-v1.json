@@ -55,6 +55,13 @@
               "type": "boolean",
               "default": false
             }
+          },
+          {
+            "name": "withoutLicense",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -596,6 +603,13 @@
               "type": "boolean",
               "default": false
             }
+          },
+          {
+            "name": "hasOwner",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -1082,6 +1096,18 @@
           },
           "resource": {
             "$ref": "#/components/schemas/ResourceAccountInput"
+          },
+          "office": {
+            "type": "string",
+            "nullable": true
+          },
+          "mobilePhone": {
+            "type": "string",
+            "nullable": true
+          },
+          "usageLocation": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false

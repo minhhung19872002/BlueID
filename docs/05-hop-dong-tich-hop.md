@@ -1,6 +1,6 @@
 # 05 — Hợp đồng tích hợp BlueID (Integration contract)
 
-**Phiên bản hợp đồng: 1.89** · Ngày: 2026-12-27 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
+**Phiên bản hợp đồng: 1.90** · Ngày: 2026-12-31 · Trạng thái: **đã duyệt** (biên bản: `docs/00` D8)
 
 Đây là **tài liệu duy nhất** một sản phẩm (BlueMail, BlueChat, BlueDrive, BlueOffice, ứng dụng bên thứ ba) cần đọc để
 tích hợp với BlueID. Sản phẩm không đọc mã hay CSDL của BlueID; mọi thứ ở đây là chuẩn mở (OIDC, OAuth 2.0, SCIM, SET)
@@ -839,6 +839,11 @@ Xác thực: `Authorization: Bearer` access token với `aud = {issuer}/director
 - Lỗi cú pháp/thuộc tính lạ: 400 `filter_invalid` (`message` nói lý do). Luật nhóm động dùng cùng ngôn ngữ, trừ `id` và ngày (`createdAt`, `updatedAt`); (1.59) dùng được `extensions.<tên>`. Thuộc tính
   đang có trong luật nhóm động thì không xoá được định nghĩa: 409 `extension_in_use`.
 
+- (1.90, B-62) `GET /directory/v1/groups?hasOwner=false|true`: nhóm không có / có chủ (chủ đã xoá không tính).
+  `GET /directory/v1/users?withoutLicense=<tài nguyên>` (vd. `https://api.mail.bluestar.com.vn`): người mà `licenses` không có SKU nào của tài nguyên
+  đó, kể cả qua nhóm; gói hết hạn không tính là có; không gồm tài khoản tài nguyên. Kết hợp được với `filter`, phân trang và `count=true`. Tài nguyên
+  không có hoặc không dùng giấy phép → 400 `license_resource_unknown` (field `withoutLicense`); `hasOwner` khác `true`/`false` → 400 `bad_request`.
+
 ### 8.3. Đối tượng
 
 **User**
@@ -912,6 +917,10 @@ không có thư. Thư tới địa chỉ nào cũng là của nhóm. Có ở m�
 | GET | `/domains` | `directory.read` | Tên miền **đã xác minh** của tenant: `name`, `unicodeName`, `verified`, `verifiedAt`, `isDefault`, `federated`, (1.21) `supportedServices` — dịch vụ tên miền mang: `["email"]` = thư của tên miền ở các sản phẩm Blue, `[]` = chỉ định danh, thư ở nơi khác; giá trị chưa biết **PHẢI** bỏ qua (D53); (1.55) `isPlatform` = do nền tảng cấp, `isFallback` = tên miền dự phòng |
 | GET | `/tenant` | `directory.read` | `{ id, name, defaultLocale, defaultTimeZone, dataRegion, status }`; (1.80) `slug` — tên ngắn, đổi được (mục 13.53); (1.30) `helpdesk { title, phone, email, url }` \| `null` — liên hệ hỗ trợ của tổ chức (8.7), để sản phẩm hiện "liên hệ bộ phận hỗ trợ của tổ chức" |
 | GET | `/users/delta`, `/groups/delta` | `directory.delta` | Truy vấn delta (8.5); (1.20) `/orgUnits/delta` |
+
+(1.90, B-54) `POST /users` nhận thêm `office`, `mobilePhone`, `usageLocation` (hai chữ cái in hoa) ngay lúc tạo. Trường không có trong hợp đồng vẫn bị **bỏ
+qua** như trước; ai muốn được báo thì gửi `Prefer: handling=strict` (RFC 7240) ở lời gọi ghi bất kỳ của `/directory/v1`: thân có trường lạ → 400, mỗi trường
+một mục `{ "code": "field_unknown", "field": "managerId" }`, không ghi gì; câu trả lời có `Preference-Applied: handling=strict`.
 
 Ghi rõ ở 1.3:
 - Các danh sách quan hệ (`directReports`, `memberOf`, `members`, `owners`, `licenses`…) trả cùng khuôn `{ items, nextCursor }`.
@@ -1031,9 +1040,9 @@ ký kiểm toán ghi người dùng là người làm, kèm `via: <client_id>`. 
 (người điều hành nền tảng, `PLATFORM_ADMIN`) nhận cùng thẻ (B-07).
 
 **Khuôn chung.** Trả lời như 8.1 (`{ success, data, message, errors }`), mã lỗi mục 12, enum dạng `UPPER_SNAKE`. Danh sách người dùng và
-nhóm: `top` (≤ 1000), `cursor`/`nextCursor`, `count=true` (thêm `total`), `search`, `filter` (ngôn ngữ của 8.2). Nhật ký đăng nhập và kiểm
+nhóm: `top` (≤ 999), `cursor`/`nextCursor`, `count=true` (thêm `count`, như 8.2), `search`, `filter` (ngôn ngữ của 8.2). Nhật ký đăng nhập và kiểm
 toán: lọc theo thời gian (`from`, `to`), người (`userId` / `actorId`), thao tác/kết quả, trang tiếp theo bằng `before=<id của mục cuối>`
-(mới nhất trước, `top` ≤ 200). `/admin/v1` không dùng `ETag`/`If-Match` (khác `/directory/v1` 8.4), trừ (1.28) `policies/groups`: `ETag` ở `GET`/`PUT`, `If-Match` tuỳ chọn ở `PUT` (lệch → 412 `etag_mismatch`).
+(mới nhất trước, `top` ≤ 500, mặc định 50). `/admin/v1` không dùng `ETag`/`If-Match` (khác `/directory/v1` 8.4), trừ (1.28) `policies/groups`: `ETag` ở `GET`/`PUT`, `If-Match` tuỳ chọn ở `PUT` (lệch → 412 `etag_mismatch`).
 
 **Các nhóm BlueAdmin cần** (đường dẫn dưới `/admin/v1`, chi tiết trong OpenAPI):
 
@@ -1978,6 +1987,180 @@ Lỗi OAuth/OIDC dùng đúng mã của RFC 6749/OIDC; SCIM dùng `scimType` c�
 
 ---
 
+### 12.1. Mã còn lại (1.90, ghi rõ, BlueAdmin B-55)
+
+Các mã API vẫn trả từ trước mà bảng trên chưa ghi. Cột nghĩa là câu tiếng Việt BlueID trả trong `message` (`{…}` = giá trị thay vào). Mã mới của
+1.90 ở hai dòng đầu. Phép thử `ContractCodesTests` giữ cho mọi mã lỗi có mặt ở mục 12.
+
+| Mã | HTTP | Nghĩa |
+|---|---|---|
+| `field_unknown` | 400 | (1.90) Chỉ khi gọi với `Prefer: handling=strict` (mục 8.4): thân có trường BlueID không biết, tên ở `errors[].field` |
+| `license_resource_unknown` | 400 | (1.90) `withoutLicense` không phải tài nguyên có giấy phép |
+| `access_policy_name_invalid` | 400 | Tên dài từ 1 tới 200 ký tự. |
+| `address_invalid` | 400 | Hãy nhập địa chỉ hợp lệ, ví dụ ten@congty.vn. |
+| `admin_role_unknown` | 400 | Vai trò quản trị không tồn tại. |
+| `app_role_unknown` | 400 | Ứng dụng không có vai trò này. |
+| `audit_rows_not_broken` | 400 | Chỉ xác nhận được các dòng đang bị báo là không khớp. |
+| `branding_background_invalid` | 400 | Ảnh nền phải là PNG hoặc JPEG, mỗi cạnh 320 tới 4096 điểm ảnh, tối đa 1 MB. |
+| `branding_color_contrast` | 400 | Màu này quá nhạt: chữ trắng và liên kết trên nền trắng sẽ khó đọc. |
+| `branding_color_invalid` | 400 | Hãy dùng màu dạng #0b57d0. |
+| `branding_link_invalid` | 400 | Liên kết phải là địa chỉ https:// đầy đủ. |
+| `branding_logo_invalid` | 400 | Logo phải là ảnh PNG, mỗi cạnh 16–1024 điểm ảnh, tối đa 256 KB. |
+| `branding_message_invalid` | 400 | Lời nhắn dài tối đa 500 ký tự. |
+| `branding_name_invalid` | 400 | Tên hiển thị dài tối đa 100 ký tự. |
+| `bulk_action_invalid` | 400 | Thao tác hàng loạt không hợp lệ. |
+| `bulk_size_invalid` | 400 | Hãy chọn từ 1 đến {max} người. |
+| `certificate_auth_no_root` | 400 | Hãy thêm một CA gốc trước khi bật đăng nhập bằng chứng chỉ. |
+| `certificate_authority_invalid` | 400 | Kiểm lại tổ chức cấp chứng chỉ: tên (1–100 ký tự), chứng chỉ CA (PEM hoặc base64) chưa hết hạn, khoá RSA từ 2048 bit hoặc EC, và địa chỉ http(s) của danh sách thu hồi. |
+| `certificate_private_key` | 400 | Chỉ dán chứng chỉ, không bao giờ dán khoá riêng. |
+| `csv_invalid` | 400 | Không đọc được tệp CSV. |
+| `csv_password_required` | 400 | Người mới cần có mật khẩu. |
+| `csv_too_many_rows` | 400 | Tối đa {max} dòng mỗi tệp. |
+| `csv_unknown_column` | 400 | Cột không hợp lệ: {column}. |
+| `csv_upn_column_required` | 400 | Tệp cần có cột userPrincipalName. |
+| `display_name_invalid` | 400 | Nhập tên hiển thị từ 1 đến 256 ký tự. |
+| `domain_invalid` | 400 | Tên miền không hợp lệ. |
+| `domain_service_invalid` | 400 | Dịch vụ không hợp lệ. Dịch vụ được biết: email. |
+| `emergency_account_not_admin` | 400 | Tài khoản khẩn cấp phải là người của tổ chức, đang hoạt động, giữ vai trò toàn quyền lâu dài chứ không phải tạm thời. |
+| `emergency_accounts_count` | 400 | Hãy chọn từ 1 tới 5 tài khoản khẩn cấp. |
+| `grant_type_forbidden` | 400 | Loại cấp quyền này không được phép. |
+| `group_mail_not_allowed` | 400 | Nhóm bảo mật không có địa chỉ thư. |
+| `group_mail_required` | 400 | Loại nhóm này cần địa chỉ thư. |
+| `group_rule_only_dynamic` | 400 | Chỉ nhóm động mới có luật thành viên. |
+| `group_rule_required` | 400 | Nhóm động cần có luật thành viên. |
+| `hour_cycle_invalid` | 400 | Chọn định dạng 12 giờ hoặc 24 giờ. |
+| `invalid_characters` | 400 | Yêu cầu có ký tự không được phép. |
+| `ip_range_invalid` | 400 | {value} không phải dải IP (VD 203.0.113.0/24). |
+| `ip_ranges_required` | 400 | Hãy nhập từ 1 tới 500 dải IP. |
+| `license_request_message_invalid` | 400 | Lời nhắn tối đa 500 ký tự. |
+| `license_request_reason_invalid` | 400 | Hãy nhập lý do, tối đa 500 ký tự. |
+| `license_sku_unknown` | 400 | Giấy phép sản phẩm không tồn tại. |
+| `locale_invalid` | 400 | Ngôn ngữ không hợp lệ. |
+| `location_name_invalid` | 400 | Tên dài từ 1 tới 200 ký tự. |
+| `member_invalid` | 400 | Hãy chỉ định đúng một người hoặc một nhóm. |
+| `mfa_code_invalid` | 400 | Mã không đúng hoặc đã hết hạn. |
+| `org_unit_name_invalid` | 400 | Hãy nhập tên từ 1 đến 256 ký tự. |
+| `password_common` | 400 | Mật khẩu này quá phổ biến hoặc đã từng bị lộ. Hãy chọn mật khẩu khác. |
+| `password_contains_name` | 400 | Mật khẩu không được chứa tên hoặc tên đăng nhập của bạn. |
+| `password_reused` | 400 | Bạn đã dùng mật khẩu này gần đây. Hãy chọn mật khẩu khác {count} mật khẩu gần nhất. |
+| `password_same_as_current` | 400 | Hãy chọn mật khẩu khác mật khẩu hiện tại. |
+| `password_too_few_classes` | 400 | Hãy dùng ít nhất {count} loại ký tự (chữ thường, chữ hoa, chữ số, ký tự khác). |
+| `password_too_long` | 400 | Mật khẩu chỉ được tối đa {max} ký tự. |
+| `password_too_short` | 400 | Mật khẩu phải có ít nhất {min} ký tự. |
+| `policy_apps_required` | 400 | Hãy chọn ứng dụng áp dụng. |
+| `policy_condition_invalid` | 400 | Có điều kiện mang giá trị không tồn tại. |
+| `policy_does_nothing` | 400 | Hãy chọn chính sách làm gì: chặn, bắt đăng nhập hai bước, hoặc kiểm soát phiên. |
+| `policy_state_invalid` | 400 | Chính sách ở trạng thái bật, tắt hoặc chỉ báo cáo. |
+| `policy_users_required` | 400 | Hãy chọn đối tượng áp dụng. |
+| `policy_value_invalid` | 400 | Giá trị này không được phép. |
+| `policy_value_out_of_range` | 400 | Giá trị phải nằm trong khoảng {min} đến {max}. |
+| `reason_too_long` | 400 | Lý do tối đa 200 ký tự. |
+| `redirect_uri_invalid` | 400 | Địa chỉ chuyển hướng phải tuyệt đối, không có ký tự đại diện hay fragment. |
+| `resource_identifier_invalid` | 400 | Định danh tài nguyên phải là URI tuyệt đối, không có phần fragment. |
+| `scope_reserved` | 400 | Tên phạm vi này đã được dành riêng. |
+| `signing_algorithm_unsupported` | 400 | Thẻ chỉ ký được bằng RS256 hoặc ES256. |
+| `slug_invalid` | 400 | Dùng 1 đến 63 ký tự chữ thường, chữ số hoặc dấu gạch ngang. |
+| `time_zone_invalid` | 400 | Múi giờ không hợp lệ. |
+| `token_alg_invalid` | 400 | Thuật toán ký thẻ phải là RS256 hoặc ES256. |
+| `upn_invalid` | 400 | Nhập tên đăng nhập dạng địa chỉ, ví dụ ten@congty.vn. |
+| `usage_location_invalid` | 400 | Hãy dùng mã quốc gia hai chữ cái, ví dụ VN. |
+| `conformance_mode_off` | 403 | Máy khách của bộ kiểm thử tuân thủ chỉ có ở chế độ kiểm thử tuân thủ. |
+| `csrf_header_missing` | 403 | Yêu cầu bị từ chối vì lý do an toàn. Hãy tải lại trang rồi thử lại. |
+| `group_is_privileged` | 403 | Nhóm này mang vai trò trong sản phẩm hoặc được nêu trong một chính sách truy cập: chỉ quản trị viên toàn cục được thay đổi thành viên của nó. |
+| `mfa_email_not_allowed` | 403 | Tổ chức của bạn không cho phép nhận mã qua thư. |
+| `partner_entry_refused` | 403 | Tổ chức này hiện không cho bạn vào. Chính sách truy cập của họ có thể đòi thiết bị, nơi đăng nhập hoặc cách đăng nhập khác. |
+| `recent_sign_in_required` | 403 | Vì an toàn, hãy đăng nhập lại trước khi thay đổi phương thức đăng nhập. |
+| `target_is_administrator` | 403 | Chỉ quản trị viên toàn cục mới được thay đổi tài khoản của một quản trị viên khác. |
+| `certificate_authority_not_found` | 404 | Tổ chức cấp chứng chỉ này không tồn tại. |
+| `license_not_assigned` | 404 | Giấy phép này chưa được gán. |
+| `member_not_found` | 404 | Không tìm thấy thành viên. |
+| `mfa_enrolment_not_found` | 404 | Phiên thiết lập đã hết hạn. Hãy bắt đầu lại. |
+| `mfa_method_not_found` | 404 | Không tìm thấy phương thức đăng nhập. |
+| `not_found` | 404 | Không tìm thấy. |
+| `owner_not_found` | 404 | Không tìm thấy chủ nhóm. |
+| `role_not_assigned` | 404 | Vai trò này chưa được gán. |
+| `app_block_conflict` | 409 | Có người vừa chặn ứng dụng này cùng lúc. Hãy thử lại. |
+| `application_already_added` | 409 | Tổ chức của bạn đã dùng ứng dụng này. |
+| `catalog_listing_conflict` | 409 | Có người vừa sửa mục này cùng lúc. Hãy thử lại. |
+| `certificate_authority_exists` | 409 | Tổ chức cấp chứng chỉ này đã có trong danh sách. |
+| `consent_request_pending` | 409 | Đã có yêu cầu cho ứng dụng này đang chờ duyệt. |
+| `domain_default_exists` | 409 | Tổ chức đã có tên miền mặc định. |
+| `domain_is_default` | 409 | Không thể xoá tên miền mặc định. Hãy chọn tên miền mặc định khác trước. |
+| `last_global_admin` | 409 | Đây là quản trị viên toàn quyền cuối cùng còn hoạt động. Hãy giao vai trò cho người khác trước. |
+| `license_seats_in_use` | 409 | Số người đang dùng giấy phép nhiều hơn số chỗ mới. |
+| `lifecycle_run_exists` | 409 | Lượt chạy này đã bắt đầu. |
+| `mfa_credential_registered` | 409 | Khoá truy cập hoặc khoá bảo mật này đã được đăng ký. |
+| `mfa_email_exists` | 409 | Bạn đã có một địa chỉ nhận mã. Hãy xoá nó trước. |
+| `mfa_too_many` | 409 | Bạn đã có số phương thức tối đa cho loại này. |
+| `org_unit_name_taken` | 409 | Đã có đơn vị cùng tên ở đây. |
+| `org_unit_not_empty` | 409 | Đơn vị vẫn còn đơn vị con, người, nhóm hoặc vai trò được gán. |
+| `owner_exists` | 409 | Đã là chủ nhóm. |
+| `platform_tenant_exists` | 409 | Tổ chức nền tảng đã tồn tại. |
+| `scope_taken` | 409 | Tài nguyên khác đã dùng tên phạm vi này. |
+| `subscription_not_active` | 409 | Gói đã hết hạn. |
+| `tenant_slug_taken` | 409 | Tên ngắn này đã được tổ chức khác dùng. |
+| `address_is_primary` | 422 | Không thể xoá địa chỉ chính; hãy đổi nó trước (đổi tên đăng nhập của người dùng, hoặc đổi địa chỉ của nhóm). |
+| `application_not_multi_tenant` | 422 | Không thêm được ứng dụng này: đây là ứng dụng của chính tổ chức, sản phẩm có sẵn, hoặc nhà phát hành chỉ dùng cho tổ chức của họ. |
+| `certificate_authorities_too_many` | 422 | Mỗi tổ chức có tối đa 20 tổ chức cấp chứng chỉ. |
+| `domain_txt_not_found` | 422 | Chưa thấy bản ghi TXT trong DNS. Hãy công bố bản ghi rồi thử lại (thay đổi DNS có thể mất thời gian). |
+| `mfa_method_invalid` | 422 | Không thể thêm phương thức đăng nhập này. |
+| `mfa_none` | 422 | Hãy thêm một phương thức đăng nhập thứ hai trước. |
+| `org_unit_cycle` | 422 | Không thể chuyển một đơn vị vào bên dưới chính nó. |
+| `org_unit_too_deep` | 422 | Đơn vị chỉ được lồng tối đa 10 cấp. |
+| `passkey_invalid` | 422 | Không đăng ký được khoá truy cập. Hãy thử lại. |
+| `platform_tenant_not_suspendable` | 422 | Không thể tạm ngừng tổ chức nền tảng. |
+| `reset_link_invalid` | 422 | Liên kết này không còn dùng được. Hãy xin liên kết mới. |
+| `signup_link_invalid` | 422 | Liên kết này không còn dùng được. Hãy xin liên kết mới. |
+| `mfa_locked` | 422 / 400 | Bạn đã thử quá nhiều lần. Hãy đợi vài phút rồi thử lại. |
+| `internal_error` | 500 | Đã có lỗi xảy ra. Hãy thử lại sau. |
+| `blocked_by_policy` | — | Chính sách truy cập có điều kiện của tổ chức chặn lần đăng nhập này. (chỉ trong kết quả kiểm mật khẩu ứng dụng của `/internal/v1`) |
+
+### 12.2. `failureCode` của nhật ký đăng nhập (1.90, ghi rõ, BlueAdmin B-55)
+
+`GET /admin/v1/sign-ins` trả mã này khi lần đăng nhập bị từ chối hoặc chưa xong. Danh sách **mở rộng được**: ngoài các mã dưới còn các họ `reset_*`,
+`passkey_*`, `certificate_*`, `federation_*`, `federated_*`, `oidc_*`, `saml_*` nói rõ hơn lý do kỹ thuật; mã lạ **PHẢI** hiện như một lần từ chối
+chung kèm chính mã đó.
+
+| Mã | Nghĩa |
+|---|---|
+| `bad_password` | sai mật khẩu |
+| `bad_current_password` | sai mật khẩu hiện tại |
+| `unknown_user` | tên đăng nhập không có |
+| `locked` | thử quá nhiều lần, chờ một lúc |
+| `user_disabled` | tài khoản đã tắt |
+| `partner_access_ended` | quan hệ đối tác không còn cho người này vào |
+| `resource_account` | loại tài khoản này không đăng nhập được |
+| `tenant_inactive` | tổ chức đang tạm ngưng |
+| `federated_domain` | phải đăng nhập qua hệ thống của tổ chức |
+| `pass_through_unavailable` | thư mục của tổ chức không trả lời |
+| `stamp_changed` | mật khẩu hoặc tài khoản vừa thay đổi |
+| `blocked_by_policy` | bị chính sách truy cập chặn |
+| `app_blocked` | ứng dụng bị tổ chức chặn |
+| `mfa_required` | chưa xong bước xác minh thứ hai |
+| `mfa_enrolment_required` | cần cài đặt bước xác minh thứ hai |
+| `extra_challenge` | chưa xong bước kiểm tra thêm |
+| `mfa_failed` | bước xác minh thứ hai không đạt |
+| `mfa_code_invalid` | sai mã xác minh |
+| `mfa_code_reused` | mã đã dùng rồi |
+| `mfa_code_expired` | mã đã hết hạn |
+| `mfa_locked` | sai mã quá nhiều lần, chờ một lúc |
+| `phr_required` | phải dùng passkey hoặc khoá bảo mật |
+| `passkey` | passkey không được chấp nhận |
+| `certificate_missing` | chưa chọn chứng chỉ |
+| `certificate_invalid` | chứng chỉ không hợp lệ |
+| `certificate_not_enabled` | chưa bật đăng nhập bằng chứng chỉ |
+| `certificate_user_mismatch` | chứng chỉ của người khác |
+| `certificate_untrusted` | chứng chỉ do nơi không được tin cấp |
+| `certificate_usage` | chứng chỉ không dùng để đăng nhập |
+| `certificate_revocation_unknown` | không kiểm được chứng chỉ đã bị thu hồi chưa |
+| `certificate_revoked` | chứng chỉ đã bị thu hồi |
+| `guest_pending` | chưa nhận lời mời |
+| `guest_expired` | quyền khách đã hết hạn |
+| `home_account_inactive` | tài khoản ở tổ chức gốc đã tắt |
+| `cross_tenant_blocked` | hai tổ chức không cho phép khách |
+| `federated_user_not_found` | người này chưa có tài khoản ở đây |
+| `federated_domain_mismatch` | địa chỉ thuộc tên miền khác |
+
 ## 13. Chuyển đổi từ BlueID nhúng trong BlueMail
 
 BlueMail hiện có BlueID nhúng (`BlueMail.Identity`, docs/00 D3 của BlueMail). Bảng đối chiếu cho bước chuyển:
@@ -2473,6 +2656,15 @@ BlueID giao thư cho một máy chủ thư. Máy chủ đó nhận xong mới bi
 |---|---|---|
 | B-61 thiết lập khách chung cho mọi nhóm cộng tác | Có, đúng khuôn đề nghị | Mục 8.7 "Nhóm cộng tác", 7.2, 8.3. Sự kiện: `tenant.collaboration_groups_changed` |
 
+### 13.63. Yêu cầu xử lý ở 1.90
+
+| Yêu cầu | 1.90 | Ở đâu / lý do |
+|---|---|---|
+| B-53 văn bản mục 8.7 (`count`, giới hạn `top`) | Đã sửa | Nhật ký ≤ 500; danh sách người và nhóm ≤ 999 (văn bản cũ ghi 1000) |
+| B-54 trường lạ khi tạo, sửa người | Có, theo yêu cầu của người gọi | Mục 8.4. Không từ chối mặc định được: đó là thay đổi phá vỡ (docs/00 D172). `managerId`, `orgUnitId` vẫn có lời gọi riêng |
+| B-55 mã lỗi thiếu, `failureCode` | Đã ghi | Mục 12.1, 12.2 |
+| B-62 nhóm không chủ, người chưa có giấy phép | Có | Mục 8.2 |
+
 ## 14. Lịch sử thay đổi hợp đồng
 
 | Phiên bản | Ngày | Thay đổi |
@@ -2567,3 +2759,4 @@ BlueID giao thư cho một máy chủ thư. Máy chủ đó nhận xong mới bi
 | 1.9 | 2026-11-29 | Thêm (Phase 10): mục 4.4 — chi tiết SCIM 2.0 (đã có đường dẫn từ 1.0), yêu cầu ký của tác tử, kênh `/agent/v1`, xác thực chuyển tiếp, API quản trị `/admin/v1/provisioning`; người dùng `SCIM`/`LDAP_SYNC` bắt đầu xuất hiện (đã có trong enum từ 1.0); mã lỗi mới. Không đổi gì sẵn có |
 | 1.8 | 2026-11-29 | Thêm (Phase 9): mục 4.3 — đăng nhập liên kết qua IdP của tổ chức (SAML 2.0, OpenID Connect): `amr` `fed` bắt đầu được phát (đã có từ 1.0) cùng `acr` tương ứng, người dùng `JIT`, mật khẩu BlueID của tên miền liên kết bị tắt; API quản trị `/admin/v1/federation`; mã lỗi mới. Không đổi gì sẵn có |
 | 1.7 | 2026-11-29 | Thêm (Phase 7–8): mục 4.2 — truy cập có điều kiện thấy từ sản phẩm (authorize `access_denied`, làm mới `invalid_grant`, `reason: "blocked_by_policy"` mới ở kiểm mật khẩu ứng dụng); API quản trị chính sách, vị trí mạng, tài khoản khẩn cấp, what-if; mã lỗi mới. Không đổi gì sẵn có |
+| 1.90 | 2026-12-31 | Thêm (yêu cầu B-54, B-62 của BlueAdmin; docs/00 D172; mục 8.2, 8.4, 13.63): `hasOwner` ở `GET /directory/v1/groups`, `withoutLicense` ở `GET /directory/v1/users`, `office`, `mobilePhone`, `usageLocation` khi tạo người, `Prefer: handling=strict`. Ghi rõ (B-53, B-55; mục 8.7, 12.1, 12.2): tên trường `count`, giới hạn `top`, mọi mã lỗi, `failureCode`. OpenAPI cập nhật. Phép thử: `Contract190Tests`, `ContractCodesTests`. Gói 1.90.0 (không đổi API). Không bỏ, không đổi nghĩa gì sẵn có |

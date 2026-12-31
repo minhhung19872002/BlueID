@@ -91,7 +91,7 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
     // ---------------- Users ----------------
 
     public async Task<Page<DirectoryUserDto>> UsersAsync(Guid tenantId, string? filter, string? search, string? orderBy, int top, string? cursor, bool count,
-        Expression<Func<User, bool>>? scope, CancellationToken ct, bool? isAdmin = null, bool? licensed = null)
+        Expression<Func<User, bool>>? scope, CancellationToken ct, bool? isAdmin = null, bool? licensed = null, string? withoutLicense = null)
     {
         top = Math.Clamp(top, 1, MaxTop);
         var q = db.Users.IgnoreQueryFilters().AsNoTracking().Where(u => u.TenantId == tenantId && u.DeletedAt == null && u.AccountType != AccountType.Partner);
@@ -113,6 +113,17 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
                               db.GroupMembers.IgnoreQueryFilters().Any(m => m.MemberUserId == u.Id && m.DeletedAt == null &&
                                   db.Groups.IgnoreQueryFilters().Any(g => g.Id == m.GroupId && g.DeletedAt == null) &&
                                   db.LicenseAssignments.IgnoreQueryFilters().Any(a => a.GroupId == m.GroupId && a.DeletedAt == null))) == lic);
+        }
+
+        // Contract 1.90 (B-62): people whose "licenses" name no SKU of this resource (Licensing.EffectiveAsync: live subscriptions only).
+        if (withoutLicense is not null)
+        {
+            var skus = await LiveSkusOfAsync(tenantId, withoutLicense, ct);
+            q = q.Where(u => u.AccountType != AccountType.Resource &&
+                             !db.LicenseAssignments.IgnoreQueryFilters().Any(a => a.UserId == u.Id && a.DeletedAt == null && skus.Contains(a.ProductSku)) &&
+                             !db.GroupMembers.IgnoreQueryFilters().Any(m => m.MemberUserId == u.Id && m.DeletedAt == null &&
+                                 db.Groups.IgnoreQueryFilters().Any(g => g.Id == m.GroupId && g.DeletedAt == null) &&
+                                 db.LicenseAssignments.IgnoreQueryFilters().Any(a => a.GroupId == m.GroupId && a.DeletedAt == null && skus.Contains(a.ProductSku))));
         }
 
         if (!string.IsNullOrWhiteSpace(filter))
@@ -160,6 +171,26 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
         }
 
         return new Page<DirectoryUserDto>(await ToDtosAsync(rows.Take(top).ToList(), ct), next, total);
+    }
+
+    /// <summary>SKUs of a resource the tenant has a live subscription of; a resource that has no licences is refused, not answered with everybody.</summary>
+    private async Task<List<string>> LiveSkusOfAsync(Guid tenantId, string identifier, CancellationToken ct)
+    {
+        var declared = await db.ApiResources.IgnoreQueryFilters().AsNoTracking()
+            .Where(r => r.Identifier == identifier && r.DeletedAt == null &&
+                        (r.TenantId == tenantId || db.Tenants.IgnoreQueryFilters().Any(t => t.Id == r.TenantId && t.Type == TenantType.Platform)))
+            .Select(r => r.LicenseSkus).FirstOrDefaultAsync(ct);
+        var skus = declared is null ? [] : JsonSerializer.Deserialize<List<string>>(declared)!;
+        if (skus.Count == 0)
+        {
+            throw new ValidationFailedException([new FieldError("withoutLicense", "license_resource_unknown")]);
+        }
+
+        var now = clock.GetUtcNow();
+        return await db.Subscriptions.IgnoreQueryFilters()
+            .Where(s => s.TenantId == tenantId && s.DeletedAt == null && skus.Contains(s.ProductSku) && s.Status == SubscriptionStatus.Active &&
+                        s.ValidFrom <= now && (s.ValidTo == null || s.ValidTo > now))
+            .Select(s => s.ProductSku).ToListAsync(ct);
     }
 
     /// <summary>A user by id or by "upn:&lt;address&gt;" (docs/05 8.4); null when not in the tenant (or not in scope).</summary>
@@ -276,13 +307,20 @@ public sealed class DirectoryQueries(BlueIdDbContext db, GroupGraph graph, Licen
     }
 
     public async Task<Page<DirectoryGroupDto>> GroupsAsync(Guid tenantId, string? filter, string? search, int top, string? cursor, bool count,
-        Expression<Func<Group, bool>>? scope, CancellationToken ct)
+        Expression<Func<Group, bool>>? scope, CancellationToken ct, bool? hasOwner = null)
     {
         top = Math.Clamp(top, 1, MaxTop);
         var q = db.Groups.IgnoreQueryFilters().AsNoTracking().Where(g => g.TenantId == tenantId && g.DeletedAt == null);
         if (scope is not null)
         {
             q = q.Where(scope);
+        }
+
+        // Contract 1.90 (B-62): a deleted owner owns nothing, as in OwnersAsync.
+        if (hasOwner is { } owned)
+        {
+            q = q.Where(g => db.GroupOwners.IgnoreQueryFilters().Any(o => o.GroupId == g.Id && o.DeletedAt == null &&
+                db.Users.IgnoreQueryFilters().Any(u => u.Id == o.UserId && u.DeletedAt == null)) == owned);
         }
 
         if (!string.IsNullOrWhiteSpace(filter))

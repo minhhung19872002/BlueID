@@ -2701,3 +2701,12 @@ Chủ dự án đặt bốn điều (2026-12-27): khách phải chấp nhận, t
 - `guestAccess` chỉ theo thiết lập chung, không gộp `allowGuests`: từ 1.84 tắt `allowGuests` chỉ chặn khách mới, gộp vào thì khách cũ mất quyền mà không ai quyết.
 - Một sự kiện mức tổ chức thay cho `group.updated` ở từng nhóm: tổ chức có hàng nghìn nhóm thì một lần bấm không được sinh hàng nghìn sự kiện.
 - Ghi mà thiếu giá trị thì từ chối, không đoán: đoán sai là mở nội dung cho khách.
+
+## D172. Danh sách nhóm không chủ, người chưa có giấy phép; báo trường lạ (contract 1.90, 2026-12-31, BlueAdmin B-54, B-62)
+
+- Hai điều kiện là tham số riêng, không phải thuộc tính của ngôn ngữ lọc: ngôn ngữ đó còn dùng cho luật nhóm động và chạy cả trong bộ nhớ, nơi không có chủ
+  nhóm hay giấy phép của người.
+- "Chưa có giấy phép" theo đúng trường `licenses` của người đó: gói hết hạn không cho gì nên không tính. Tài nguyên không dùng giấy phép thì từ chối, không
+  trả cả tổ chức: trả về mọi người dễ bị hiểu là chưa ai được gán.
+- Trường lạ trong thân: **không** từ chối mặc định. Sản phẩm viết theo hợp đồng mới có thể gửi trường mà BlueID cũ chưa biết, và các bên đang chạy có thể gửi
+  thừa; từ chối là phá vỡ trong cùng phiên bản lớn. Ai cần thì tự chọn bằng tiêu đề chuẩn `Prefer: handling=strict`.

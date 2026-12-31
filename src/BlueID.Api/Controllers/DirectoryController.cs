@@ -19,6 +19,7 @@ namespace BlueID.Api.Controllers;
 /// application. Writes go through the same directory writer as the portal.
 /// </summary>
 [ApiController]
+[StrictBody]
 [Route("directory/v1")]
 public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWriter writer, PermissionService permissions, BlueIdDbContext db) : ControllerBase
 {
@@ -36,9 +37,9 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
     [HttpGet("users")]
     [RequireScope(Read, ReadAll, ReadWrite, ReadWriteAll)]
     public async Task<IActionResult> Users([FromQuery] string? filter, [FromQuery] string? select, [FromQuery] string? orderBy, [FromQuery] int top = 100,
-        [FromQuery] string? cursor = null, [FromQuery] bool count = false, CancellationToken ct = default)
+        [FromQuery] string? cursor = null, [FromQuery] bool count = false, [FromQuery] string? withoutLicense = null, CancellationToken ct = default)
     {
-        var page = await queries.UsersAsync(Caller.TenantId, filter, null, orderBy, top, cursor, count, null, ct);
+        var page = await queries.UsersAsync(Caller.TenantId, filter, null, orderBy, top, cursor, count, null, ct, withoutLicense: withoutLicense);
         return Ok(ApiResponses.Ok(new BlueID.Application.Common.Page<object>([.. page.Items.Select(u => Select(u, select)).ToList()], page.NextCursor, page.Count)));
     }
 
@@ -191,7 +192,7 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
         var user = await writer.CreateUserAsync(Caller.TenantId, new NewUser(body.UserPrincipalName ?? "", body.DisplayName ?? "", body.GivenName, body.FamilyName,
             body.JobTitle, body.Department, body.Locale, body.TimeZone, body.Password, !resource && (body.MustChangePassword ?? true), ExternalId: body.ExternalId,
             AccountType: resource ? AccountType.Resource : AccountType.Member, ResourceKind: body.Resource?.Kind, Capacity: body.Resource?.Capacity,
-            Location: body.Resource?.Location), Actor, ct);
+            Location: body.Resource?.Location, Office: body.Office, MobilePhone: body.MobilePhone, UsageLocation: body.UsageLocation), Actor, ct);
         var dto = await queries.UserDtoAsync((await queries.FindUserAsync(Caller.TenantId, user.Id.ToString(), ct))!, ct);
         Response.Headers.ETag = dto.ETag;
         return Created($"/directory/v1/users/{user.Id}", ApiResponses.Ok(dto));
@@ -249,7 +250,7 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
     [HttpGet("groups")]
     [RequireScope(Read, ReadAll, ReadWrite, ReadWriteAll)]
     public async Task<IActionResult> Groups([FromQuery] string? filter, [FromQuery] string? select, [FromQuery] int top = 100, [FromQuery] string? cursor = null,
-        [FromQuery] bool count = false, CancellationToken ct = default)
+        [FromQuery] bool count = false, [FromQuery] bool? hasOwner = null, CancellationToken ct = default)
     {
         System.Linq.Expressions.Expression<Func<Group, bool>>? scope = null;
         if (Caller.UserId is { } me && !await SeesAllGroupsAsync(ct))
@@ -259,7 +260,7 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
             scope = g => g.Visibility == GroupVisibility.Public || mine.Contains(g.Id);
         }
 
-        var page = await queries.GroupsAsync(Caller.TenantId, filter, null, top, cursor, count, scope, ct);
+        var page = await queries.GroupsAsync(Caller.TenantId, filter, null, top, cursor, count, scope, ct, hasOwner);
         return Ok(ApiResponses.Ok(new BlueID.Application.Common.Page<object>([.. page.Items.Select(g => Select(g, select)).ToList()], page.NextCursor, page.Count)));
     }
 
@@ -589,7 +590,7 @@ public sealed class DirectoryController(DirectoryQueries queries, IDirectoryWrit
 
     public sealed record DirectoryNewUser(string? UserPrincipalName, string? DisplayName, string? GivenName, string? FamilyName, string? JobTitle,
         string? Department, string? Locale, string? TimeZone, string? Password, bool? MustChangePassword, string? ExternalId,
-        string? AccountType = null, ResourceAccountInput? Resource = null);
+        string? AccountType = null, ResourceAccountInput? Resource = null, string? Office = null, string? MobilePhone = null, string? UsageLocation = null);
 
     public sealed record DirectoryMember(string Type, Guid Id);
 
