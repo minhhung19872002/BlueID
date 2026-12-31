@@ -7,7 +7,7 @@ và docs/08 (lỗi).
 
 | Nơi | Commit | Hợp đồng |
 |---|---|---|
-| `main` (mã nguồn) | `94ed299`, sau đó chỉ có trang này | 1.90 |
+| `main` (mã nguồn) | `2b0273b`, sau đó chỉ có trang này | 1.90 |
 | Bản thật | `7eb4b87` (nâng 2026-12-27, kiểm sau khi nâng đạt) | 1.89 |
 | Dev | `a850c07` (mã như `3cd7ced`) | 1.89 |
 | Gói đã đăng (`BlueID.AspNetCore`, `@blueid/client`) | thẻ `v1.80.0` | 1.80 |
